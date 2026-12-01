@@ -293,13 +293,14 @@ def _finish(bm, name, mats, kind="room", collection=None):
 
 
 def _part(bm, mi, fn):
-    """Run fn() (adds geometry to bm) and give every new face material `mi`."""
-    bm.faces.ensure_lookup_table()
-    r0 = len(bm.faces)
+    """Run fn() (adds geometry to bm) and give every new face material `mi`.
+    Neue Flaechen ueber eine Menge bestimmen: bmesh haengt sie nicht immer hinten an (create_cone/-cube),
+    das Abschneiden ab der alten Laenge traf sonst fremde Flaechen (Plan v5 H, 2026-12-01)."""
+    before = set(bm.faces)
     fn()
-    bm.faces.ensure_lookup_table()
-    for f in bm.faces[r0:]:
-        f.material_index = mi
+    for f in bm.faces:
+        if f not in before:
+            f.material_index = mi
 
 
 def _cube(bm, loc, size, rot=None):

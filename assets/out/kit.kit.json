@@ -469,6 +469,20 @@
    },
    "leds": [],
    "depth": 0.055
+  },
+  {
+   "node": "kit_usbstick",
+   "type": "device",
+   "he": 0,
+   "ports": {},
+   "leds": []
+  },
+  {
+   "node": "kit_co2",
+   "type": "device",
+   "he": 0,
+   "ports": {},
+   "leds": []
   }
  ]
 }

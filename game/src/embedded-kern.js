@@ -53,7 +53,13 @@ export const FAULTS = {
   power: { name: 'Stromkabel herausgezogen', bonus: 100 },
   shutdown: { name: 'Port abgeschaltet', bonus: 200 },
   webOff: { name: 'Webdienst gestoppt', bonus: 120 },
+  // Plan v5 H: physische Vorfaelle
+  badusb: { name: 'Unbekannter USB-Stick', bonus: 200 },
+  fire: { name: 'Brand im Rack', bonus: 250 },
+  disk: { name: 'Festplatte defekt', bonus: 150 },
 };
+export const CO2_ITEM = 'co2-loescher';
+export const DISK_ITEM = 'disk-2tb';
 const SLA_GRACE = 2; // Betrieb (Plan v5 J): so viele Takte darf ein Dienst ausfallen, danach SLA-Strafe
 
 // Live-Angriffe (Plan v5 F/G): STRIDE-Kategorie, Name und Abwehr-Hinweis fuer die Anzeige
@@ -136,6 +142,13 @@ export class EmbeddedKern extends LocalKern {
     this.pings = new Set();
     // Plan v5 I/J: Tickets (Stoerungen) und Betrieb (Kundendienste bringen pro Takt Geld)
     this.tickets = [];
+    // Plan v5 H: Stick auf dem Tisch (null | { state: 'liegt'|'gemeldet'|'eingesteckt', nb }), Braende (Geraet -> true),
+    // abgebrannte Geraete (nicht mehr einschaltbar, Ausbau = Schrott), RAID 1 je Server ['ok'|'defekt', ...]
+    this.usb = null;
+    this.fires = new Set();
+    this.broken = new Set();
+    this.disks = new Map();
+    this.compromised = new Set();
     this.betrieb = scenario?.betrieb ? { ticks: 0, income: 0, penalty: 0, bonus: 0,
       services: scenario.betrieb.dienste.map((d) => ({ ...d, up: null, down: 0, upTicks: 0 })) } : null;
     // Strom: eingeschaltete Geraete (Kern-IDs). Notebooks per Einschaltknopf (Akku), Netzgeraete
@@ -220,7 +233,14 @@ export class EmbeddedKern extends LocalKern {
 
   _onUninstall(rows) {
     for (const d of rows) {
+      this.fires.delete(d.id);
+      this.disks.delete(d.id);
       const cid = this.coreId.get(d.id);
+      if (this.broken.delete(d.id)) { // Schrott: Konfiguration ist weg (ein neues Geraet beginnt leer)
+        if (cid) { const r = core.removeDevice(this.t, cid); if (r.ok) this.t = r.value; this.coreId.delete(d.id); }
+        this.powered.delete(d.id); this.hardwired.delete(d.id); this.savedShut.delete(d.id);
+        continue;
+      }
       if (!cid) continue;
       this._stash(d, core.getDevice(this.t, cid));
       const r = core.removeDevice(this.t, cid);
@@ -256,6 +276,7 @@ export class EmbeddedKern extends LocalKern {
 
   /** Geraet ein-/ausschalten. Aus: alle Anschluesse shutdown (Konfiguration bleibt), an: alter Zustand. */
   _setPower(id, on, force = false) {
+    if (on && this.broken.has(id)) return; // abgebrannt: bleibt aus
     if (!force && this.powered.has(id) === on) return;
     const cid = this.coreId.get(id);
     if (!cid) { // KVM, Server: kein Netz im leyoNET-Kern, nur Strom an/aus
@@ -389,6 +410,15 @@ export class EmbeddedKern extends LocalKern {
     for (const d of this.manifest.json.devices) {
       if (!/^(sw|cs|rt|fw|nb|kvm|srv)/.test(d.id)) continue;
       for (const led of d.leds) if (!/^p\d\d$/.test(led)) leds[`${d.id}/led_${led}`] = this.powered.has(d.id) ? 'on' : 'off';
+      // Plan v5 H: Server-Einschuebe 1 + 2 = RAID 1 (gruen ok, gelb defekt), die uebrigen leer
+      if (d.id.startsWith('srv') && this.powered.has(d.id)) {
+        const disks = this.disks.get(d.id) ?? ['ok', 'ok'];
+        for (const led of d.leds) {
+          const m = /^bay(\d\d)$/.exec(led);
+          if (m) leds[`${d.id}/led_${led}`] = Number(m[1]) <= 2 ? (disks[Number(m[1]) - 1] === 'ok' ? 'on' : 'act') : 'off';
+        }
+      }
+      if (this.broken.has(d.id)) for (const led of d.leds) if (/^(fault|health)$/.test(led)) leds[`${d.id}/led_${led}`] = 'off';
     }
     return leds;
   }
@@ -600,7 +630,9 @@ export class EmbeddedKern extends LocalKern {
       d?.interfaces.forEach((i, k) => { if (i.sfpSlot && i.sfp) sfp[`${id}/${String(k + 1).padStart(2, '0')}`] = i.sfp; });
     }
     return { sfp, power, trunks: this.trunks.map((t) => ({ ...t })), plan: this._plan(), attack: this.attack ?? null,
-      tickets: this.tickets.map((t) => ({ ...t })), betrieb: this.betrieb ? { ...this.betrieb, takt_s: this.scenario.betrieb.takt_s,
+      tickets: this.tickets.map((t) => ({ ...t })),
+      incidents: { usb: this.usb ? { ...this.usb } : null, fires: [...this.fires], broken: [...this.broken], disks: Object.fromEntries(this.disks),
+        compromised: [...this.compromised] }, betrieb: this.betrieb ? { ...this.betrieb, takt_s: this.scenario.betrieb.takt_s,
         services: this.betrieb.services.map((x) => ({ ...x })) } : null };
   }
 
@@ -688,6 +720,12 @@ export class EmbeddedKern extends LocalKern {
     for (const [id, cid] of this.coreId) {
       if (core.getDevice(this.t, cid)?.webServer && this.powered.has(id)) out.push({ kind: 'webOff', target: id, about: [id] });
     }
+    // Plan v5 H: Stick (wenn keiner liegt und es ein Notebook gibt), Brand an einem Geraet mit Strom, Disk eines Servers
+    if (!this.usb && [...this.coreId.keys()].some((id) => id.startsWith('nb'))) out.push({ kind: 'badusb', target: 'tisch', about: [] });
+    for (const id of this.powered) {
+      if (/^(sw|cs|rt|fw|srv)/.test(id) && !this.fires.has(id) && !this.broken.has(id)) out.push({ kind: 'fire', target: id, about: [id] });
+      if (id.startsWith('srv') && this.coreId.has(id) && this._disks(id).includes('ok')) out.push({ kind: 'disk', target: id, about: [id] });
+    }
     const seen = new Set();
     return out.filter((c) => { const k = `${c.kind}:${c.target}`; if (open.has(k) || seen.has(k)) return false; seen.add(k); return true; });
   }
@@ -707,7 +745,16 @@ export class EmbeddedKern extends LocalKern {
       const other = l ? (l.a === target ? l.b : l.a).split('/')[0] : target.split('/')[0];
       return `${up(other)} ist nicht mehr erreichbar. Kabel und Strom sind in Ordnung – hat jemand am Switch etwas geändert?`;
     }
+    if (kind === 'badusb') return 'Auf dem Tisch liegt ein USB-Stick mit der Aufschrift «Lohnliste 2026 – vertraulich». Niemand weiss, wem er gehört.';
+    if (kind === 'fire') return `Rauchmelder im Rack: Rauch an ${up(target)}! Sofort mit CO₂ löschen (kein Wasser, kein Pulver), sonst ist das Gerät verloren.`;
+    if (kind === 'disk') return `${up(target)} meldet: RAID 1 degradiert, eine Festplatte ist ausgefallen. Der Server läuft noch – fällt die zweite aus, sind die Daten weg.`;
     return `Die Webseite auf ${up(target)} antwortet nicht mehr, der Server selbst läuft.`;
+  }
+
+  /** RAID 1 eines Servers (zwei Disks, Einschub 1 + 2) */
+  _disks(id) {
+    if (!this.disks.has(id)) this.disks.set(id, ['ok', 'ok']);
+    return this.disks.get(id);
   }
 
   _applyFault(kind, target) {
@@ -731,9 +778,26 @@ export class EmbeddedKern extends LocalKern {
       this.t = val(core.setInterfaceShutdown(this.t, e.device, e.iface, true));
       return {};
     }
+    if (kind === 'badusb') { this.usb = { state: 'liegt' }; return {}; }
+    if (kind === 'fire') { this.fires.add(target); return {}; }
+    if (kind === 'disk') {
+      const d = this._disks(target);
+      d[d.indexOf('ok')] = 'defekt';
+      if (!d.includes('ok')) this._dataLost(target);
+      return {};
+    }
     const cid = this.coreId.get(target);
     this.t = val(core.setWebServerEnabled(this.t, cid, false));
     return {};
+  }
+
+  /** Beide Disks defekt: Daten weg (Webserver und Load Balancer aus, Seiten geloescht) */
+  _dataLost(id) {
+    const cid = this.coreId.get(id);
+    if (!cid) return;
+    this.t = val(core.setWebServerEnabled(this.t, cid, false));
+    const r = core.setLoadBalancer(this.t, cid, null);
+    if (r.ok) this.t = r.value;
   }
 
   /** Ist die Stoerung behoben? Kabel: defektes raus, beide Ports wieder mit funktionierendem Kabel. */
@@ -745,6 +809,9 @@ export class EmbeddedKern extends LocalKern {
       const d = e.device && core.getDevice(this.t, e.device);
       return !!d && this.powered.has(t.target.split('/')[0]) && !d.interfaces[e.iface]?.shutdown;
     }
+    if (t.kind === 'badusb') return this.usb?.state === 'gemeldet' || (this.usb?.state === 'eingesteckt' && !this.compromised.has(this.usb.nb));
+    if (t.kind === 'fire') return !this.fires.has(t.target) && !this.broken.has(t.target);
+    if (t.kind === 'disk') return !this.disks.has(t.target) || this._disks(t.target).every((x) => x === 'ok');
     const cid = this.coreId.get(t.target);
     return !!cid && !!core.getDevice(this.t, cid)?.webServer;
   }
@@ -754,7 +821,9 @@ export class EmbeddedKern extends LocalKern {
     const now = this.betrieb?.ticks ?? 0;
     for (const t of this.tickets) {
       if (t.solved !== null || !this._fixed(t)) continue;
-      const base = FAULTS[t.kind].bonus;
+      let base = FAULTS[t.kind].bonus;
+      if (t.kind === 'badusb') { t.how = this.usb.state === 'gemeldet' ? 'gemeldet' : 'neu aufgesetzt'; if (t.how !== 'gemeldet') base = 40; }
+      if (t.kind === 'fire') { t.how = t.damage ? 'Gerät ersetzt' : 'rechtzeitig gelöscht'; if (t.damage) base = Math.round(base / 3); }
       t.solved = now;
       t.bonus = this.betrieb ? Math.max(Math.round(base / 2), base - 10 * (now - t.opened)) : base;
       if (!this.unlimited) this.budget = +(this.budget + t.bonus).toFixed(2);
@@ -796,6 +865,65 @@ export class EmbeddedKern extends LocalKern {
         opened: this.betrieb?.ticks ?? 0, solved: null, bonus: 0, ...extra });
       this._delta(before, [], []);
       return { type: 'ack', seq, rev: this.rev, ticket: this.tickets.at(-1).id };
+    }
+    // ---------- Plan v5 H: physische Vorfaelle ----------
+    if (intent.action === 'usb_report' || intent.action === 'usb_plug') {
+      if (this.usb?.state !== 'liegt') return reject('rule', 'hier liegt kein USB-Stick');
+      const before = this._leds();
+      if (intent.action === 'usb_report') this.usb = { state: 'gemeldet' };
+      else {
+        const d = this._dev(intent.device);
+        if (!d || d.type !== 'notebook' || !this.powered.has(intent.device)) return reject('rule', 'nur in ein eingeschaltetes Notebook');
+        // BadUSB: gibt sich als Tastatur aus und tippt in Sekunden Befehle - hier: Netzwerk verstellt, Hintertuer offen
+        this.usb = { state: 'eingesteckt', nb: intent.device };
+        this.compromised.add(intent.device);
+        this.t = val(core.configureHost(this.t, d.id, { ip: '', mask: '', gateway: '', dns: '' }));
+        const t = this.tickets.find((x) => x.kind === 'badusb' && x.solved === null);
+        if (t) t.text = `Der Stick war eine «Rubber Ducky»: Er hat sich als Tastatur ausgegeben und auf ${intent.device.toUpperCase()} Befehle getippt – Netzwerk verstellt, Hintertür offen. ${intent.device.toUpperCase()} neu aufsetzen (Notebook → Sicherheit) und neu einrichten.`;
+      }
+      this._delta(before, [], []);
+      return { type: 'ack', seq, rev: this.rev };
+    }
+    if (intent.action === 'host_reset') {
+      if (!this.compromised.has(intent.device)) return reject('rule', 'dieses Notebook ist nicht kompromittiert');
+      const before = this._leds();
+      this.compromised.delete(intent.device);
+      const d = this._dev(intent.device);
+      this.t = val(core.configureHost(this.t, d.id, { ip: '', mask: '', gateway: '', dns: '' }));
+      this._delta(before, [], []);
+      return { type: 'ack', seq, rev: this.rev };
+    }
+    if (intent.action === 'extinguish') {
+      if (!this.fires.has(intent.device)) return reject('rule', 'hier brennt nichts');
+      if (this.modus === 'katalog' && !(this.inventory[CO2_ITEM] > 0)) return reject('budget', 'kein CO₂-Löscher im Inventar – im Shop kaufen (B)');
+      const before = this._leds();
+      if (this.modus === 'katalog') this.inventory[CO2_ITEM]--; // leer gesprueht
+      this.fires.delete(intent.device);
+      this._delta(before, [], []);
+      return { type: 'ack', seq, rev: this.rev };
+    }
+    if (intent.action === 'fire_damage') {
+      // vom Spiel nach 30 s ohne Loeschen: das Geraet ist verloren (aus, nicht mehr einschaltbar)
+      if (!this.fires.has(intent.device)) return reject('rule', 'hier brennt nichts');
+      const before = this._leds();
+      this.fires.delete(intent.device);
+      this._setPower(intent.device, false, true);
+      this.broken.add(intent.device);
+      const t = this.tickets.find((x) => x.kind === 'fire' && x.target === intent.device && x.solved === null);
+      if (t) { t.damage = true; t.text = `${intent.device.toUpperCase()} ist ausgebrannt. Kabel abziehen, Gerät ausbauen (R) – es ist Schrott –, ein neues kaufen, einbauen und neu einrichten.`; }
+      this._delta(before, [], []);
+      return { type: 'ack', seq, rev: this.rev };
+    }
+    if (intent.action === 'disk_replace') {
+      const d = this.disks.get(intent.device);
+      const k = Number(intent.slot);
+      if (!d || d[k] !== 'defekt') return reject('rule', 'in diesem Einschub steckt keine defekte Festplatte');
+      if (this.modus === 'katalog' && !(this.inventory[DISK_ITEM] > 0)) return reject('budget', 'keine Ersatz-Festplatte im Inventar – im Shop kaufen (B)');
+      const before = this._leds();
+      if (this.modus === 'katalog') this.inventory[DISK_ITEM]--;
+      d[k] = 'ok'; // Hot-Swap, RAID baut den Spiegel neu auf
+      this._delta(before, [], []);
+      return { type: 'ack', seq, rev: this.rev };
     }
     if (intent.action === 'betrieb_tick') {
       if (!this.betrieb) return reject('rule', 'kein Betrieb in diesem Level');
@@ -909,6 +1037,8 @@ export class EmbeddedKern extends LocalKern {
       const on = !['notebook', 'server'].includes(d.type) || this.powered.has(intent.device);
       // Plan v5 F: Schutz (ARP-Waechter, SYN-Cookies, Syslog-Server), Warnungen und empfangene Syslog-Meldungen
       const sec = ['notebook', 'server'].includes(d.type) ? this._security(d, on) : {};
+      if (d.type === 'server') sec.disks = [...this._disks(intent.device)];
+      if (this.compromised.has(intent.device)) sec.compromised = true;
       // DHCP: bezogene Adresse aus der laufenden Simulation
       const lease = d.dhcp && on ? this._liveSim().getDeviceState(d.id)?.address ?? null : null;
       return { type: 'ack', seq, rev: this.rev, ip: i.ip ?? '', mask: i.mask ?? '', gateway: d.gateway ?? '',
