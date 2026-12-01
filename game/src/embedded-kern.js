@@ -594,8 +594,8 @@ export class EmbeddedKern extends LocalKern {
         const done = !!d && (d.svis ?? []).some((v) => v.vlan === (g.vlan ?? 1) && v.ip === g.ip && v.mask === g.mask);
         return { id: g.id, text: g.text, done };
       }
-      if (g.typ === 'tickets') {
-        const n = this.tickets.filter((t) => t.solved !== null).length;
+      if (g.typ === 'tickets') { // optional nur eine Art (kind) und wie geloest (how, z.B. 'gemeldet')
+        const n = this.tickets.filter((t) => t.solved !== null && (!g.kind || t.kind === g.kind) && (!g.how || t.how === g.how)).length;
         return { id: g.id, text: g.text, done: n >= g.min, progress: `${Math.min(n, g.min)}/${g.min}` };
       }
       if (g.typ === 'verdient') {
@@ -727,7 +727,8 @@ export class EmbeddedKern extends LocalKern {
       if (id.startsWith('srv') && this.coreId.has(id) && this._disks(id).includes('ok')) out.push({ kind: 'disk', target: id, about: [id] });
     }
     const seen = new Set();
-    return out.filter((c) => { const k = `${c.kind}:${c.target}`; if (open.has(k) || seen.has(k)) return false; seen.add(k); return true; });
+    // Disk: auch ein schon degradierter Server kann die zweite verlieren (dasselbe Ticket wird ernster)
+    return out.filter((c) => { const k = `${c.kind}:${c.target}`; if ((open.has(k) && c.kind !== 'disk') || seen.has(k)) return false; seen.add(k); return true; });
   }
 
   /** Text des Tickets: was der Kunde bzw. das Monitoring meldet (die Ursache muss man selbst finden) */
@@ -828,12 +829,18 @@ export class EmbeddedKern extends LocalKern {
       t.bonus = this.betrieb ? Math.max(Math.round(base / 2), base - 10 * (now - t.opened)) : base;
       if (!this.unlimited) this.budget = +(this.budget + t.bonus).toFixed(2);
       if (this.betrieb) this.betrieb.bonus += t.bonus;
+      if (t.kind === 'badusb') this.usb = null; // erledigt: der naechste Stick kann kommen
     }
   }
 
   _delta(before, add, remove) {
     this._checkTickets();
     super._delta(before, add, remove);
+  }
+
+  _emitFull() { // Ein-/Ausbau (z.B. abgebranntes Geraet raus) kann ein Ticket loesen
+    this._checkTickets();
+    super._emitFull();
   }
 
   /** Plan v5 J: ein Betriebstakt - Kundendienste pruefen, Einnahmen und SLA-Strafen verbuchen */
@@ -859,6 +866,13 @@ export class EmbeddedKern extends LocalKern {
       const c = this.faultCandidates().find((x) => x.kind === intent.kind && x.target === intent.target);
       if (!c) return reject('rule', 'diese Stoerung ist hier nicht moeglich');
       const before = this._leds();
+      const same = this.tickets.find((t) => t.kind === c.kind && t.target === c.target && t.solved === null);
+      if (same) { // zweite Disk im selben Server
+        this._applyFault(c.kind, c.target);
+        same.text = `${c.target.toUpperCase()}: Auch die zweite Festplatte ist ausgefallen – die Daten sind weg. Beide Disks tauschen, dann Webseite und Load Balancer neu einrichten (Backup!).`;
+        this._delta(before, [], []);
+        return { type: 'ack', seq, rev: this.rev, ticket: same.id };
+      }
       const text = this._ticketText(c.kind, c.target);
       const extra = this._applyFault(c.kind, c.target);
       this.tickets.push({ id: `T${this.tickets.length + 1}`, kind: c.kind, name: FAULTS[c.kind].name, target: c.target, text,

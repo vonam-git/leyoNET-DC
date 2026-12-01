@@ -22,6 +22,9 @@ const HARDWARE_KATALOG = [
   { item: 'blank-2u', name: 'Blindplatte 2 HE', kurz: 'Blind 2 HE', typ: 'geraet', vorlage: 'kit_blank_2u', he: 2, farbe: '#2b2e33', preis: 12 },
   { item: 'pdu-1u', name: 'Stromleiste 1 HE (8 × C13)', kurz: 'Stromleiste', typ: 'geraet', vorlage: 'kit_pdu_1u', he: 1, farbe: '#c0262d', preis: 90 },
   { item: 'trunk-cat6-24', name: 'Trunk-Kabel 24 × Cat 6 (Rack ↔ Rack, über die Gitterrinne)', kurz: 'Trunk', typ: 'trunk', klasse: 'trunk', farbe: '#1f4fa8', farbe_name: 'blau', preis: 180 },
+  // Plan v5 H: Werkzeug und Ersatzteile fuer physische Vorfaelle (kein Einbau, werden beim Benutzen verbraucht)
+  { item: 'co2-loescher', name: 'CO₂-Feuerlöscher 2 kg (für Elektrik)', kurz: 'CO₂-Löscher', typ: 'werkzeug', vorlage_prop: 'kit_co2', farbe: '#c8202a', preis: 120 },
+  { item: 'disk-2tb', name: 'Festplatte 2 TB (Hot-Swap, Server)', kurz: 'Disk 2 TB', typ: 'ersatzteil', farbe: '#8d96a0', preis: 140 },
   { item: 'notebook', name: 'Notebook (Admin/Client)', kurz: 'Notebook', typ: 'notebook', vorlage: 'kit_notebook', farbe: '#4a4f58', preis: 950 },
 ];
 
@@ -98,6 +101,27 @@ const DOSEN = {
 };
 const BAU = 'Bauen: Artikel im Shop (B) kaufen, in die Hand nehmen (1–9 oder I), Platz bzw. Höheneinheit anvisieren, E/Klick. '
   + 'R baut wieder aus. Tipp: Rack-Platz B4 liegt am nächsten beim Tisch.';
+
+/** Plan v5 J/H: laufendes Rechenzentrum (Level 12 + 14): Aufbau, Kabel, Konfiguration */
+const BETRIEB_RZ = {
+  aufbau: [{ vorlage: 'kit_rack', slot: 'slot_rack_8' }, { vorlage: 'kit_switch', rack: 'rack_8', u: 41, strom: false },
+    ...[38, 37, 36].map((u) => ({ vorlage: 'kit_server', rack: 'rack_8', u, strom: false })), { vorlage: 'kit_kvm', rack: 'rack_8', u: 34, strom: false },
+    { vorlage: 'kit_notebook', slot: 'slot_nb_1' }],
+  kabel: [...['sw1', 'srv1', 'srv2', 'srv3', 'kvm1'].map((d, k) => ({ from: `${d}/psu`, to: `pdu2/0${k + 1}`, item: 'strom-c13-2.0' })),
+    ...['srv1', 'srv2', 'srv3'].map((d, k) => ({ from: `${d}/01`, to: `sw1/0${k + 1}`, item: 'patch-cat6-0.5-blau' })),
+    { from: 'nb1/01', to: 'sw1/10', item: 'patch-cat6-5.0-grau' }],
+  konfig: [
+    { action: 'power', device: 'nb1', on: true },
+    ...[['nb1', 10], ['srv1', 80], ['srv2', 81], ['srv3', 82]].map(([device, x]) => ({ action: 'set_ip', device, ip: `192.168.1.${x}`, mask: '255.255.255.0', gateway: '' })),
+    { action: 'server_web', device: 'srv2', enabled: true, file: { path: '/index.html', content: '<h1>Shop AG</h1><p>Ausgeliefert von SRV2</p>' } },
+    { action: 'server_web', device: 'srv3', enabled: true, file: { path: '/index.html', content: '<h1>Shop AG · Praxis Meier</h1><p>Ausgeliefert von SRV3</p>' } },
+    { action: 'server_lb', device: 'srv1', config: { port: 80, method: 'roundRobin', backends: [{ ip: '192.168.1.81' }, { ip: '192.168.1.82' }] } },
+  ],
+};
+const DIENSTE = [
+  { id: 'shop', name: 'Shop AG', from: 'nb1', url: 'http://192.168.1.80/', chf: 40 },
+  { id: 'praxis', name: 'Praxis Meier', from: 'nb1', url: 'http://192.168.1.82/', chf: 20 },
+];
 
 export const LEVELS = [
   {
@@ -330,23 +354,8 @@ export const LEVELS = [
       + 'Ersatzkabel kaufst du im Shop (B), die Switch-Konsole erreichst du über die KVM. Der Reiter Monitoring zeigt, welche Dienste laufen.',
     scenario: {
       id: 'L12-betrieb', modus: 'katalog', budget: 300, hardware_katalog: KATALOG, inventar: {},
-      aufbau: [{ vorlage: 'kit_rack', slot: 'slot_rack_8' }, { vorlage: 'kit_switch', rack: 'rack_8', u: 41, strom: false },
-        ...[38, 37, 36].map((u) => ({ vorlage: 'kit_server', rack: 'rack_8', u, strom: false })), { vorlage: 'kit_kvm', rack: 'rack_8', u: 34, strom: false },
-        { vorlage: 'kit_notebook', slot: 'slot_nb_1' }],
-      kabel: [...['sw1', 'srv1', 'srv2', 'srv3', 'kvm1'].map((d, k) => ({ from: `${d}/psu`, to: `pdu2/0${k + 1}`, item: 'strom-c13-2.0' })),
-        ...['srv1', 'srv2', 'srv3'].map((d, k) => ({ from: `${d}/01`, to: `sw1/0${k + 1}`, item: 'patch-cat6-0.5-blau' })),
-        { from: 'nb1/01', to: 'sw1/10', item: 'patch-cat6-5.0-grau' }],
-      konfig: [
-        { action: 'power', device: 'nb1', on: true },
-        ...[['nb1', 10], ['srv1', 80], ['srv2', 81], ['srv3', 82]].map(([device, x]) => ({ action: 'set_ip', device, ip: `192.168.1.${x}`, mask: '255.255.255.0', gateway: '' })),
-        { action: 'server_web', device: 'srv2', enabled: true, file: { path: '/index.html', content: '<h1>Shop AG</h1><p>Ausgeliefert von SRV2</p>' } },
-        { action: 'server_web', device: 'srv3', enabled: true, file: { path: '/index.html', content: '<h1>Shop AG · Praxis Meier</h1><p>Ausgeliefert von SRV3</p>' } },
-        { action: 'server_lb', device: 'srv1', config: { port: 80, method: 'roundRobin', backends: [{ ip: '192.168.1.81' }, { ip: '192.168.1.82' }] } },
-      ],
-      betrieb: { takt_s: 15, stoerung_alle: 4, max_offen: 2, dienste: [
-        { id: 'shop', name: 'Shop AG', from: 'nb1', url: 'http://192.168.1.80/', chf: 40 },
-        { id: 'praxis', name: 'Praxis Meier', from: 'nb1', url: 'http://192.168.1.82/', chf: 20 },
-      ] },
+      ...BETRIEB_RZ,
+      betrieb: { takt_s: 15, stoerung_alle: 4, max_offen: 2, arten: ['cable', 'power', 'shutdown', 'webOff'], dienste: DIENSTE },
       ziele: [
         { id: 'g1', typ: 'tickets', min: 3, text: '3 Störungstickets gelöst' },
         { id: 'g2', typ: 'verdient', min: 1500, text: 'CHF 1\'500 im Betrieb verdient (Einnahmen + Prämien − SLA-Strafen)' },
@@ -376,6 +385,25 @@ export const LEVELS = [
         { id: 'g4', typ: 'core', text: 'Der Load Balancer SRV1 verteilt auf beide Standorte', requires: 'g3', check: { type: 'balanced', from: 'nb1', to: 'srv1', min: 2 } },
         { id: 'g5', typ: 'core', text: 'Ausfallsicher: Fällt SRV2 in Zürich aus, liefert Bern die Seite (192.168.1.80)', requires: 'g4',
           check: { type: 'failover', from: 'nb1', to: 'srv1', a: 'srv2', b: 'sw1', url: 'http://192.168.1.80/' } },
+      ],
+    },
+  },
+  {
+    id: 'L14', tags: ['Physische Sicherheit', 'BadUSB', 'Brand', 'RAID'], title: 'Level 14 - Physische Sicherheit: Stick, Festplatte, Feuer',
+    text: 'Wieder das laufende Rechenzentrum der Shop AG und der Praxis Meier – diesmal geht es nicht ums Netz. Bald liegt ein fremder '
+      + 'USB-Stick auf dem Tisch: E zum Untersuchen. Ein Server meldet eine defekte Festplatte (RAID 1, Reiter Speicher am Server): '
+      + 'Ersatz-Disk im Shop kaufen und im laufenden Betrieb tauschen. Und wenn der Brandalarm losgeht, bleiben 30 Sekunden: '
+      + 'CO₂-Löscher (Shop, Kategorie Sicherheit) und E auf das brennende Gerät. Wasser und Pulver zerstören Elektronik, CO₂ nicht. '
+      + 'Tipp: Den Löscher kaufst du am besten, bevor es brennt.',
+    scenario: {
+      id: 'L14-physisch', modus: 'katalog', budget: 600, hardware_katalog: KATALOG, inventar: {},
+      ...BETRIEB_RZ,
+      betrieb: { takt_s: 15, stoerung_alle: 0, dienste: DIENSTE, nochmal: ['badusb'],
+        vorfaelle: [{ tick: 1, kind: 'badusb' }, { tick: 3, kind: 'disk', target: 'srv2' }, { tick: 7, kind: 'fire', target: 'srv3' }] },
+      ziele: [
+        { id: 'g1', typ: 'tickets', kind: 'badusb', how: 'gemeldet', min: 1, text: 'Den gefundenen USB-Stick gemeldet statt eingesteckt' },
+        { id: 'g2', typ: 'tickets', kind: 'disk', min: 1, text: 'Die defekte Festplatte im laufenden Betrieb getauscht (RAID wieder gespiegelt)' },
+        { id: 'g3', typ: 'tickets', kind: 'fire', min: 1, text: 'Den Brand gelöscht und den Schaden behoben' },
       ],
     },
   },

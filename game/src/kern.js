@@ -90,6 +90,7 @@ export function reduceState(prev, msg) {
     plan: msg.plan ?? prev.plan,
     attack: msg.attack !== undefined ? msg.attack : prev.attack,
     tickets: msg.tickets ?? prev.tickets,
+    incidents: msg.incidents ?? prev.incidents,
     betrieb: msg.betrieb !== undefined ? msg.betrieb : prev.betrieb,
     placed: prev.placed,
     devices: prev.devices,

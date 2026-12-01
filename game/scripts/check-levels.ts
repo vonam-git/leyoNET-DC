@@ -487,6 +487,62 @@ async function secBase(id: string) {
   await send({ action: 'host_http', device: 'nb1', url: '192.168.1.80' });
   check('L13: alle Ziele (Verteilung, Ausfall Zuerich)', done().every(Boolean), JSON.stringify(st().goals.map((g: any) => [g.id, g.done, g.reason ?? g.hint ?? ''])));
 }
+// --- L14 Physische Sicherheit (Plan v5 H) -------------------------------------------------------
+{
+  const { send, st, done } = await play('L14', false);
+  const tick = () => send({ action: 'betrieb_tick' });
+  const inc = () => st().incidents;
+  const open = (kind: string) => st().tickets.find((t: any) => t.kind === kind && t.solved === null);
+  await tick();
+  // BadUSB: einstecken ist falsch - neu aufsetzen loest das Ticket, zaehlt aber nicht fuer das Ziel
+  await send({ action: 'fault', kind: 'badusb', target: 'tisch' });
+  check('L14: Stick liegt auf dem Tisch, Ticket offen', inc().usb?.state === 'liegt' && !!open('badusb'));
+  await send({ action: 'usb_plug', device: 'nb1' });
+  const nbi = await send({ action: 'device_info', device: 'nb1' });
+  check('L14: Stick eingesteckt -> NB1 kompromittiert, Netzwerk weg', nbi.compromised === true && nbi.ip === '' && !!open('badusb'), JSON.stringify([nbi.compromised, nbi.ip]));
+  await send({ action: 'host_reset', device: 'nb1' });
+  check('L14: neu aufgesetzt -> Ticket geloest, Ziel «gemeldet» aber offen', !open('badusb') && !done()[0], JSON.stringify(st().tickets.at(-1)));
+  await send({ action: 'set_ip', device: 'nb1', ip: '192.168.1.10', mask: '255.255.255.0', gateway: '' });
+  await send({ action: 'fault', kind: 'badusb', target: 'tisch' });
+  await send({ action: 'usb_report' });
+  check('L14: zweiter Stick gemeldet -> Ziel 1', done()[0] && st().tickets.at(-1).how === 'gemeldet', JSON.stringify(st().tickets.at(-1)));
+  // Festplatte: RAID 1 degradiert, Hot-Swap mit Ersatz-Disk aus dem Shop
+  await send({ action: 'fault', kind: 'disk', target: 'srv2' });
+  check('L14: Disk defekt -> Einschub-LED gelb, Server laeuft', st().leds['srv2/led_bay01'] === 'act' && st().leds['srv2/led_bay02'] === 'on' && st().power.srv2 === 'on', JSON.stringify([st().leds['srv2/led_bay01'], st().leds['srv2/led_bay03']]));
+  check('L14: ohne Ersatz-Disk kein Tausch', (await send({ action: 'disk_replace', device: 'srv2', slot: 0 })).type === 'reject');
+  await send({ action: 'buy', item: 'disk-2tb', qty: 1 });
+  await send({ action: 'disk_replace', device: 'srv2', slot: 0 });
+  check('L14: Disk getauscht -> Ziel 2, LED gruen', done()[1] && st().leds['srv2/led_bay01'] === 'on');
+  // beide Disks defekt: Daten weg
+  await send({ action: 'fault', kind: 'disk', target: 'srv3' });
+  await send({ action: 'fault', kind: 'disk', target: 'srv3' });
+  const s3 = await send({ action: 'device_info', device: 'srv3' });
+  check('L14: zweite Disk auch defekt -> Webserver weg', s3.web === null && s3.disks.every((d: string) => d === 'defekt'), JSON.stringify([s3.web, s3.disks]));
+  await send({ action: 'buy', item: 'disk-2tb', qty: 2 });
+  await send({ action: 'disk_replace', device: 'srv3', slot: 0 });
+  await send({ action: 'disk_replace', device: 'srv3', slot: 1 });
+  await send({ action: 'server_web', device: 'srv3', enabled: true, file: { path: '/index.html', content: 'aus dem Backup' } });
+  // Brand: ohne Loescher nichts zu machen, mit CO2 rechtzeitig geloescht
+  await send({ action: 'fault', kind: 'fire', target: 'srv3' });
+  check('L14: Brand ohne Loescher', (await send({ action: 'extinguish', device: 'srv3' })).type === 'reject' && inc().fires.includes('srv3'));
+  await send({ action: 'buy', item: 'co2-loescher', qty: 1 });
+  await send({ action: 'extinguish', device: 'srv3' });
+  check('L14: geloescht -> Ziel 3, Loescher verbraucht', done()[2] && !(st().inventory['co2-loescher'] > 0) && st().tickets.at(-1).how === 'rechtzeitig gelöscht', JSON.stringify(st().tickets.at(-1)));
+  // zu spaet: Geraet ausgebrannt, laesst sich nicht mehr einschalten, Ausbau = Schrott
+  await send({ action: 'fault', kind: 'fire', target: 'srv1' });
+  await send({ action: 'fire_damage', device: 'srv1' });
+  check('L14: ausgebrannt -> aus, Ticket offen', st().power.srv1 === 'off' && inc().broken.includes('srv1') && !!open('fire'));
+  await send({ action: 'unlink', port: 'srv1/psu' });
+  const free = ['06', '07', '08'].map((n) => `pdu2/${n}`).find((q) => !st().links.some((l: any) => l.a === q || l.b === q));
+  await send({ action: 'link', from: 'srv1/psu', to: free, cable: cable('strom-c13-2.0') });
+  check('L14: abgebranntes Geraet bleibt aus', st().power.srv1 === 'off');
+  await send({ action: 'unlink', port: 'srv1/psu' });
+  await send({ action: 'unlink', port: 'srv1/01' });
+  const servers = st().inventory['server-1u'] ?? 0;
+  const u = await send({ action: 'uninstall', device: 'srv1' });
+  check('L14: Ausbau -> Schrott (nicht im Inventar), Ticket geloest', u.type === 'ack' && (st().inventory['server-1u'] ?? 0) === servers && !open('fire'), JSON.stringify([u.reason, st().tickets.at(-1)]));
+  check('L14: alle Ziele', done().every(Boolean), JSON.stringify(done()));
+}
 // Plan v4 F: der Server spielt das Protokoll nach (server-kern.js) und muss zum selben Urteil kommen
 for (const id of new Set(runs.map((r) => r.id))) {
   const done = (r: any) => r.goals().filter((g: any) => g.done).length;

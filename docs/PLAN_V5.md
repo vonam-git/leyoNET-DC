@@ -15,7 +15,7 @@ nach einem echten Ping (vorher «bereit» mit Hinweis; Ping wird jetzt protokoll
 | E | Level mit mehreren Standorten (L8 Load Balancer und L9 VRRP sind schon da) – **erledigt**: L13 (zwei Racks als Standorte, Trunk, Transfernetz, LB über beide); Variante Klassen-Verbund = bestehende Verbundaufgaben V1–V5 | C, D | – |
 | F | Sicherheit: Angreifer-Gerät + Angriffe aus Core v1.12 (ARP-Spoofing, SYN-Flood/DDoS, Portscan, SSH-Raten, STRIDE), Abwehr – **erledigt**: Reiter «Sicherheit», DHCP am Notebook, L10 (D, E, R) + L11 (S, T); I (Portscan) ohne eigenes Ziel, nur als Live-Angriff | A | – |
 | G | Lehrer-Dashboard: Live-Zustand je Spieler, Angriffe an einzelne/alle schicken, «schnell fertig» markieren – **erledigt**: Angriff je Person/alle, Spalte «Angriff» (wirkt/abgewehrt), Einstellung auto/lehrperson/aus, Bonus-Angriff unter 10 min | F | – |
-| H | Physische Vorfälle: BadUSB-Stick, Brand (Rauchmelder, Löscher, Geräteschaden), Festplatte defekt (RAID, Disk tauschen) | D | gross (Blender: Stick, Löscher, Disk) |
+| H | Physische Vorfälle: BadUSB-Stick, Brand (Rauchmelder, Löscher, Geräteschaden), Festplatte defekt (RAID, Disk tauschen) – **erledigt**: L14, Kit-Teile kit_usbstick + kit_co2, Disk ohne eigenes Modell (Einschub-LEDs zeigen das RAID) | D | – |
 | I | Störungen beheben: defektes Kabel, Netzteil aus, Port err-disabled, Fehlkonfiguration – als Tickets – **erledigt**: Kabel defekt, Stromkabel heraus, Port shutdown, Webdienst gestoppt; Helpdesk-Reiter, Lehrperson schickt Störungen. Offen: Netzteil/Disk als Ersatzteil (mit H) | – | – |
 | J | Geld verdienen (siehe unten) – **erledigt** als L12 «Betrieb» (Takt 15 s, Einnahmen je Dienst, SLA-Strafe nach 2 Takten, Prämien, Monitoring). Offen: Betrieb auch für Standorte aus E | E, I | – |
 

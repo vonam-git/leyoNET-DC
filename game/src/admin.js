@@ -29,7 +29,8 @@ const attackName = (k) => ATTACKS.find((a) => a[0] === k)?.[2] ?? k;
 const EFFECT = { effective: 'wirkt', blocked: 'abgewehrt', noTarget: 'kein Ziel' };
 const attackSelect = () => el('select', { 'aria-label': 'Angriff' }, ATTACKS.map(([k, x, t]) => el('option', { value: k }, `${x} · ${t}`)));
 // Plan v5 I: Stoerungen (das Spiel waehlt das Ziel im Aufbau der Person und meldet ein Ticket)
-const FAULTS = [['any', 'Störung: zufällig'], ['cable', 'Kabel defekt'], ['power', 'Stromkabel herausgezogen'], ['shutdown', 'Port abgeschaltet'], ['webOff', 'Webdienst gestoppt']];
+const FAULTS = [['any', 'Störung: zufällig'], ['cable', 'Kabel defekt'], ['power', 'Stromkabel herausgezogen'], ['shutdown', 'Port abgeschaltet'], ['webOff', 'Webdienst gestoppt'],
+  ['badusb', 'USB-Stick auf dem Tisch (BadUSB)'], ['fire', 'Brand an einem Gerät'], ['disk', 'Festplatte defekt (RAID)']];
 const faultSelect = () => el('select', { 'aria-label': 'Störung' }, FAULTS.map(([k, t]) => el('option', { value: k }, t)));
 const errText = (e) => ERR[e.message] ?? `Fehler (${e.message})`;
 

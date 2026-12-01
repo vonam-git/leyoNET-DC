@@ -4,6 +4,7 @@ Alle Versionen von leyoNET DC. Copyright © 2026 Mark v. A., AGPL-3.0-or-later.
 
 ## Unveröffentlicht
 
+- Level 14 «Physische Sicherheit»: fremder USB-Stick auf dem Tisch (melden statt einstecken – sonst tippt er als BadUSB Befehle, Notebook neu aufsetzen), defekte Festplatte im RAID 1 (Server → Speicher, Hot-Swap; fallen beide aus, sind die Daten weg), Brand mit Rauch und Alarm (30 s, CO₂-Löscher, sonst ist das Gerät Schrott). Neu im Shop: CO₂-Löscher und Ersatz-Festplatte; neue 3D-Teile USB-Stick und CO₂-Löscher. Die Lehrperson kann diese Vorfälle auch schicken
 - Level 13 «Zwei Standorte, ein Webauftritt»: Zürich (Rack B4) und Bern (Rack A1), verbunden per Trunk über die Gitterrinne und statische Routen; der Load Balancer verteilt auf beide Standorte, fällt Zürich aus, liefert Bern
 - Störungen als Tickets: Kabel defekt, Stromkabel heraus, Switch-Port abgeschaltet, Webdienst gestoppt. Ticket oben links und im Reiter «Helpdesk» am Notebook, es schliesst sich, sobald der Fehler behoben ist (Prämie). Defekte Kabel landen nicht mehr im Inventar. Die Lehrperson kann Störungen an eine Person oder alle schicken
 - Level 12 «Betrieb»: ein laufendes Rechenzentrum übernehmen. Kundendienste bringen alle 15 s Geld, Ausfälle kosten SLA-Strafen, Störungen kommen von selbst; Reiter «Monitoring» mit Verfügbarkeit und Einnahmen. Der Server prüft, dass die Betriebstakte nicht schneller als die Uhr kamen

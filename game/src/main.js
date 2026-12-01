@@ -30,6 +30,7 @@ import { SpeedTimer } from './timer.js';
 import { Classroom, errorText } from './classroom.js';
 import { initTouch } from './touch.js';
 import { initGamepad } from './gamepad.js';
+import { Incidents } from './incidents.js';
 import { VERSION } from './info.js';
 import { ACTIONS, normCode, pixelRatio, QUALITY, Settings } from './settings.js';
 import { buildSave, checkSave, compareMark, MAX_FILE, parseSave, saveName, saveSize, sizeText } from './saves.js';
@@ -542,6 +543,10 @@ async function loadRoom() {
   log(`[room] ${room.colliders.length} Kollider, Lightmaps ${room.stats.lightmapped} Materialien,`,
     `${roomManifest.slots?.length ?? 0} Slots`, JSON.stringify(room.static.stats));
   room.placement = new Placement({ scene, kitScene: kitGltf.scene, kit: kitJson, slots: roomManifest.slots ?? [], trays: roomManifest.trays ?? null });
+  // Plan v5 H: physische Vorfaelle im Raum (Stick, Loescher, Brand)
+  room.incidents = new Incidents({ scene, placement: room.placement, nodeOf: (id) => room.cables?.manifest?.byId.get(id)?.node,
+    tableSlot: (roomManifest.slots ?? []).find((x) => x.node === 'slot_nb_1') ?? { pos: [5.5, 0.74, -4.67] },
+    send: (i) => room.kern.send(i), flash });
   room.cables = new CableManager({ scene, batch: room.static, getHand, hulls: [], supports: room.supports });
   ui = new GameUI({
     kern: () => room.kern, state: () => room.kernState, level: () => currentLevel, levels: LEVELS,
@@ -762,8 +767,11 @@ function opsHtml(st) {
     + `${open ? `<span class="ops-tickets">${open} Ticket${open > 1 ? 's' : ''} offen</span>` : ''}</div>`;
 }
 /** Eine Stoerung im aktuellen Aufbau ausloesen (kind 'any' = zufaellig) */
-async function raiseFault(kind = 'any', { auto = false } = {}) {
+async function raiseFault(kind = 'any', { auto = false, target = null } = {}) {
   let all = room.kern?.faultCandidates?.() ?? [];
+  const cfg = currentLevel?.scenario?.betrieb;
+  if (auto && cfg?.arten) all = all.filter((c) => cfg.arten.includes(c.kind));
+  if (target) { const t = all.filter((c) => c.kind === kind && c.target === target); if (t.length) all = t; }
   // automatisch im Betrieb: nie das Notebook, von dem aus gemessen wird (sonst waeren alle Dienste scheinbar aus)
   const probes = new Set((currentLevel?.scenario?.betrieb?.dienste ?? []).map((d) => d.from));
   if (auto) all = all.filter((c) => !c.about.some((d) => probes.has(d)));
@@ -796,7 +804,15 @@ function startOps() {
     await room.kern.send({ action: 'betrieb_tick' });
     const st = room.kernState;
     const open = (st.tickets ?? []).filter((t) => t.solved === null).length;
-    if (st.betrieb.ticks >= 2 && st.betrieb.ticks % cfg.stoerung_alle === 0 && open < (cfg.max_offen ?? 2)) raiseFault('any', { auto: true });
+    const n = st.betrieb.ticks;
+    // Plan v5 H: geplante Vorfaelle (Level 14) und Wiederholung, solange das Ziel dieser Art noch offen ist
+    for (const v of cfg.vorfaelle ?? []) if (v.tick === n) await raiseFault(v.kind, { target: v.target ?? null });
+    for (const kind of cfg.nochmal ?? []) {
+      const goal = st.goals.find((g) => currentLevel.scenario.ziele.find((z) => z.id === g.id)?.kind === kind);
+      const busy = (st.tickets ?? []).some((t) => t.kind === kind && t.solved === null);
+      if (goal && !goal.done && !busy && n > Math.max(...(cfg.vorfaelle ?? []).map((v) => v.tick)) && n % 4 === 0) await raiseFault(kind);
+    }
+    if (cfg.stoerung_alle && n >= 2 && n % cfg.stoerung_alle === 0 && open < (cfg.max_offen ?? 2)) raiseFault('any', { auto: true });
   }, 1000);
 }
 
@@ -864,6 +880,7 @@ async function startSession(levelId, ready = false, verbund = null, load = null)
   room.kernState = null;
   room.celebrated = false;
   timer.reset();
+  room.incidents?.reset();
   room.cables.reset(); // Kabel/Vorschau des vorigen Levels weg, neuer Kern-Zustand ab rev 0
   room.interact?.mark(null);
   const early = []; // Nachrichten vor Abschluss von hello puffern (Manifest noch nicht gesetzt)
@@ -888,6 +905,7 @@ async function startSession(levelId, ready = false, verbund = null, load = null)
       room.placement.drawTrunks(next.trunks, (id) => room.cables.manifest?.byId.get(id)?.node);
     }
     updatePlan(next);
+    room.incidents?.sync(next);
     if (liveAttack) refreshAttack();
     renderGoals(next);
     renderHotbar(next);
@@ -939,6 +957,13 @@ function useTarget() {
   }
   const hand = room.cables.catalog.find((c) => c.item === room.cables.selected);
   if (hand?.typ === 'trunk') { useTrunk(hand); return; }
+  // Plan v5 H: Brand loeschen, gefundenen Stick untersuchen
+  const fire = fireHover();
+  if (fire) {
+    room.kern.send({ action: 'extinguish', device: fire }).then((r) => flash(r.type === 'ack' ? `Gelöscht: ${fire.toUpperCase()} ist gerettet. Der Löscher ist leer.` : r.reason, 4000, r.type === 'ack' ? 'ok' : 'err'));
+    return;
+  }
+  if (stickHover()) { openUi(() => ui.openUsb()); return; }
   if (room.interact.hover) { usePort(); return; }
   if (outletHover()) { openUi(() => ui.openDeskOutlet(outletHover())); return; }
   if (!seated && chairHover()) { sitDown(); return; }
@@ -1001,6 +1026,20 @@ function uninstallTarget() {
   if (!h || h.distance > 2.2) return null;
   const e = room.placement.entryOf(h.name);
   return e?.fixed ? null : e;
+}
+
+/** Plan v5 H: anvisiertes Geraet im Rack (Gehaeuse) -> Kern-ID, sonst null */
+function deviceHover() {
+  const h = room?.interact?.lastHit;
+  if (!h || h.distance > 2.4 || room.interact.hover) return null;
+  const e = room.placement.entryOf(h.name);
+  return (e && room.cables.manifest?.byNode.get(e.node)?.id) ?? null;
+}
+const fireHover = () => { const id = deviceHover(); return id && room.incidents?.burning(id) ? id : null; };
+function stickHover() {
+  if (!room?.incidents?.stick) return false;
+  ray.setFromCamera(new THREE.Vector2(0, 0), camera);
+  return room.incidents.stickHit(ray);
 }
 
 /** Plan v5 D: anvisierter Server im Rack (Gehaeuse, nicht ein Port) -> Kern-ID 'srv1', sonst null */
@@ -1155,7 +1194,9 @@ function updatePrompt() {
       : wallHover() ? 'Wandbildschirm — E: Netzplan öffnen'
       : outletHover() ? 'Tischdose — E: auf ein Patchpanel auflegen'
       : chairHover() ? 'Bürostuhl — E: hinsetzen'
-      : serverHover() ? `Server ${serverHover().toUpperCase()} — E: verwalten (IP, Webserver, Load Balancer) · R: ausbauen`
+      : fireHover() ? `Brand an ${fireHover().toUpperCase()} — E: mit dem CO₂-Löscher löschen`
+      : stickHover() ? 'USB-Stick, gefunden — E: untersuchen'
+      : serverHover() ? `Server ${serverHover().toUpperCase()} — E: verwalten (IP, Webserver, Load Balancer, Speicher) · R: ausbauen`
       : uninstallTarget() ? `${niceDevice(uninstallTarget().node)} — R: ausbauen` : '');
     return;
   }
@@ -1348,6 +1389,7 @@ const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.1);
   gamepad.poll(dt);
+  room?.incidents?.tick(dt);
   updatePlayer(dt);
   updateCamera(dt);
   updatePrompt();

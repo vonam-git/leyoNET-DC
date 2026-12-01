@@ -403,3 +403,16 @@ body:has(.ui-overlay):not(:has(.ui-win.shop)) #hotbar { z-index: 5; }
 .ops .mon-sum small { display: block; color: var(--muted); }
 .ops .mon-sum b.neg { color: var(--err); }
 @media (max-width: 560px) { .ops .mon-sum { grid-template-columns: repeat(2, 1fr); } }
+#fire-alarm { position: fixed; left: 50%; top: 88px; transform: translateX(-50%); padding: 8px 14px; border-radius: 10px; z-index: 20;
+  background: rgba(200, 32, 42, .88); color: #fff; font-weight: 700; font-size: 14px; animation: fire-blink 1s steps(2) infinite; }
+@keyframes fire-blink { 50% { background: rgba(140, 20, 28, .88); } }
+@media (prefers-reduced-motion: reduce) { #fire-alarm { animation: none; } }
+/* Plan v5 H: RAID, BadUSB */
+.raid { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); }
+.raid.ok { background: var(--ok-soft); color: var(--ok); }
+.raid.degraded { background: var(--warn-soft); color: var(--warn); }
+.raid.lost { background: var(--err-soft); color: var(--err); }
+.disk-row { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; padding: 6px 2px; border-bottom: 1px solid var(--line); font-size: 14px; }
+.disk-row .st { font-weight: 600; }
+.disk-row.defekt .st { color: var(--err); }
+.disk-row.ok .st { color: var(--ok); }
