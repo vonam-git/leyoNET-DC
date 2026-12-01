@@ -31,6 +31,7 @@ export const HILFE = {
     H('Notebook'), P('{use} auf den Bildschirm. «Netzwerk» setzt IP-Adresse, Maske und Gateway (oder DHCP), «Terminal» kennt ping, ssh und curl. «Browser» öffnet Webseiten von Servern im Netz und zeigt Schritt für Schritt, was dabei passiert (DNS, TCP, HTTP).'),
     H('Konsole'), P('Konsolkabel vom Notebook (USB) zum CON-Port stecken, dann am Notebook den Reiter «Konsole» öffnen. Eine KVM im Rack geht auch ohne Konsolkabel.'),
     H('Server'), P('{use} auf einen Server im Rack öffnet seine Verwaltung: «Netzwerk» (IP für NIC1 hinten), «Webserver» (Seite in HTML schreiben) und «Load Balancer» (verteilt Anfragen auf mehrere Webserver). Netzwerkkabel an NIC1, Strom an PSU.'),
+    H('Helpdesk und Betrieb'), P('Geht im Rechenzentrum etwas kaputt (Kabel defekt, Stromkabel heraus, Port abgeschaltet, Webdienst gestoppt), kommt ein Ticket: oben links und im Reiter «Helpdesk» am Notebook. Das Ticket schliesst sich, sobald der Fehler behoben ist; ein defektes Kabel ziehst du ab und ersetzt es mit einem neuen. Im Level 12 laufen Kundendienste: Jeder laufende Dienst bringt Geld, Ausfälle kosten SLA-Strafen – der Reiter «Monitoring» zeigt, was läuft.'),
     H('Sicherheit'), P('Notebook und Server haben den Reiter «Sicherheit»: ARP-Wächter, SYN-Cookies und (Server) Syslog-Server. Dort stehen auch die Warnungen des Wächters. Ab Level 10 greift ein virtueller Angreifer an, je ein Angriff pro STRIDE-Kategorie. Bist du schnell fertig, folgt ein Bonus-Angriff auf dein Rechenzentrum; in einer Klasse kann auch die Lehrperson angreifen. Oben links steht dann, ob er wirkt und was hilft.'),
     H('Befehlszeile'), P('enable, dann configure terminal. Mit ? siehst du, was möglich ist, Tab ergänzt angefangene Wörter. Mit write speicherst du die Konfiguration im Gerät.'),
     H('Es geht nicht?'), P('Von unten nach oben prüfen: Hat das Gerät Strom? Leuchtet die LED am Port? Stimmen IP-Adresse und Maske? Stimmen VLAN und Gateway? Der Netzplan ({plan}) zeigt alle Verbindungen.'),
@@ -57,5 +58,5 @@ export const HILFE = {
 export const FREI = {
   titel: 'Freies Bauen',
   text: 'Freies Bauen mit unbegrenztem Budget gibt es auch: kein Ziel, kein Limit, dein eigenes Rechenzentrum. Dafür braucht es einen Zugangscode.',
-  woher: 'Wer leyoNET auf Patreon unterstützt, kann dort nach dem Code fragen. Die Levels 1–11 und die Verbundaufgaben bleiben für alle kostenlos.',
+  woher: 'Wer leyoNET auf Patreon unterstützt, kann dort nach dem Code fragen. Die Levels 1–12 und die Verbundaufgaben bleiben für alle kostenlos.',
 };

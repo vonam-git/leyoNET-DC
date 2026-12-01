@@ -380,3 +380,26 @@ body:has(.ui-overlay):not(:has(.ui-win.shop)) #hotbar { z-index: 5; }
 .hud-attack small { display: block; opacity: .9; font-weight: 400; margin-top: 2px; }
 .hud-attack .stride { display: inline-block; min-width: 1.4em; padding: 0 4px; border-radius: 4px; background: rgba(0, 0, 0, .35); text-align: center; font-size: 11px; }
 .bonus-attack { display: grid; gap: 4px; margin: 10px 0; padding: 10px 12px; border-radius: 10px; background: rgba(217, 68, 61, .16); border: 1px solid rgba(255, 120, 110, .5); text-align: left; }
+
+/* Plan v5 I/J: Betrieb, Helpdesk, Monitoring */
+.hud-ops { display: flex; flex-wrap: wrap; gap: 6px; margin: -2px 0 8px; font-size: 12px; }
+.hud-ops span { padding: 2px 7px; border-radius: 999px; background: rgba(255, 255, 255, .1); }
+.hud-ops .ops-svc.up { background: rgba(46, 155, 70, .35); }
+.hud-ops .ops-svc.down { background: rgba(217, 68, 61, .45); }
+.hud-ops .ops-rate.neg, .hud-ops .ops-tickets { background: rgba(217, 140, 40, .4); }
+.ops .ticket { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+.ops .ticket.open { border-color: var(--err); background: var(--err-soft); }
+.ops .ticket.done { opacity: .75; }
+.ops .ticket .th { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; }
+.ops .ticket p { margin: 4px 0 0; font-size: 13px; }
+.ops table.mon { width: 100%; border-collapse: collapse; font-size: 13px; }
+.ops table.mon th, .ops table.mon td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.ops .mono { font-family: var(--code); }
+.ops .pill { padding: 1px 8px; border-radius: 999px; background: var(--canvas); }
+.ops .pill.up { background: var(--ok-soft); color: var(--ok); }
+.ops .pill.down { background: var(--err-soft); color: var(--err); }
+.ops .mon-sum { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.ops .mon-sum div { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
+.ops .mon-sum small { display: block; color: var(--muted); }
+.ops .mon-sum b.neg { color: var(--err); }
+@media (max-width: 560px) { .ops .mon-sum { grid-template-columns: repeat(2, 1fr); } }

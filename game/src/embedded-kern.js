@@ -47,6 +47,15 @@ const val = (r) => {
 const NET_POWER = /^(sw|cs|rt|fw|srv)/;
 // Plan v5 F: Abwehr am Rechner (leyoNET-Kern) und Texte der Waechter-Warnungen
 const PROTECT = ['arpGuard', 'synCookies', 'syslogServer'];
+// Stoerungen als Tickets (Plan v5 I): Art, Name, Praemie (CHF) beim Loesen
+export const FAULTS = {
+  cable: { name: 'Kabel defekt', bonus: 150 },
+  power: { name: 'Stromkabel herausgezogen', bonus: 100 },
+  shutdown: { name: 'Port abgeschaltet', bonus: 200 },
+  webOff: { name: 'Webdienst gestoppt', bonus: 120 },
+};
+const SLA_GRACE = 2; // Betrieb (Plan v5 J): so viele Takte darf ein Dienst ausfallen, danach SLA-Strafe
+
 // Live-Angriffe (Plan v5 F/G): STRIDE-Kategorie, Name und Abwehr-Hinweis fuer die Anzeige
 export const ATTACKS = {
   arpSpoof: { stride: 'S', name: 'ARP-Spoofing', defense: 'ARP-Wächter auf den Notebooks einschalten (Notebook → Sicherheit)' },
@@ -125,6 +134,10 @@ export class EmbeddedKern extends LocalKern {
     // Gelungene Pings vom Notebook: 'nb1>192.168.1.2', 'nb1>nb2' (Ziel per IP und per Geraetename). Ein Ping-Ziel
     // von einem Notebook zaehlt erst, wenn der Ping auch wirklich ausgefuehrt wurde (sonst nur «bereit»).
     this.pings = new Set();
+    // Plan v5 I/J: Tickets (Stoerungen) und Betrieb (Kundendienste bringen pro Takt Geld)
+    this.tickets = [];
+    this.betrieb = scenario?.betrieb ? { ticks: 0, income: 0, penalty: 0, bonus: 0,
+      services: scenario.betrieb.dienste.map((d) => ({ ...d, up: null, down: 0, upTicks: 0 })) } : null;
     // Strom: eingeschaltete Geraete (Kern-IDs). Notebooks per Einschaltknopf (Akku), Netzgeraete
     // (sw/cs/rt/fw) per Stromkabel PSU <-> PDU-Steckdose. Aus = alle Anschluesse im leyoNET-Kern shutdown.
     this.powered = new Set();
@@ -151,6 +164,21 @@ export class EmbeddedKern extends LocalKern {
       if (ep.web) this.t = val(core.setWebServerEnabled(this.t, r.id, true, [{ path: '/index.html', content: ep.web }]));
       this.dosen.set(ref, r.id);
     }
+  }
+
+  /** Plan v5 J: Szenario «laufendes Rechenzentrum» - nach Aufbau und Kabeln die Konfiguration (scenario.konfig: Absichten).
+   *  Laeuft im Spiel und beim Nachspielen auf dem Server gleich, gehoert nicht ins Protokoll. */
+  _setup() {
+    const first = !this._setupDone;
+    super._setup();
+    if (!first) return;
+    const ls = this.listeners; // noch kein Zustand gesendet: keine Deltas
+    this.listeners = [];
+    for (const i of this.scenario?.konfig ?? []) {
+      const r = this._handle(i, 0);
+      if (r?.type === 'reject') console.warn('[kern] Konfig', i.action, i.device, r.reason);
+    }
+    this.listeners = ls;
   }
 
   /** Ein Manifest-Geraet im leyoNET-Kern anlegen (Patchpanels/Server/PDUs: kein Kern-Geraet). */
@@ -536,6 +564,15 @@ export class EmbeddedKern extends LocalKern {
         const done = !!d && (d.svis ?? []).some((v) => v.vlan === (g.vlan ?? 1) && v.ip === g.ip && v.mask === g.mask);
         return { id: g.id, text: g.text, done };
       }
+      if (g.typ === 'tickets') {
+        const n = this.tickets.filter((t) => t.solved !== null).length;
+        return { id: g.id, text: g.text, done: n >= g.min, progress: `${Math.min(n, g.min)}/${g.min}` };
+      }
+      if (g.typ === 'verdient') {
+        const b = this.betrieb;
+        const sum = b ? b.income - b.penalty + b.bonus : 0;
+        return { id: g.id, text: g.text, done: sum >= g.min, progress: `CHF ${Math.max(0, Math.round(sum))} / ${g.min}` };
+      }
       if (g.typ === 'no_default') {
         const d = this._dev(g.device);
         return { id: g.id, text: g.text, done: !!d && !(d.routes ?? []).some((r) => r.network === '0.0.0.0' && r.mask === '0.0.0.0') };
@@ -562,7 +599,9 @@ export class EmbeddedKern extends LocalKern {
       const d = core.getDevice(this.t, coreId);
       d?.interfaces.forEach((i, k) => { if (i.sfpSlot && i.sfp) sfp[`${id}/${String(k + 1).padStart(2, '0')}`] = i.sfp; });
     }
-    return { sfp, power, trunks: this.trunks.map((t) => ({ ...t })), plan: this._plan(), attack: this.attack ?? null };
+    return { sfp, power, trunks: this.trunks.map((t) => ({ ...t })), plan: this._plan(), attack: this.attack ?? null,
+      tickets: this.tickets.map((t) => ({ ...t })), betrieb: this.betrieb ? { ...this.betrieb, takt_s: this.scenario.betrieb.takt_s,
+        services: this.betrieb.services.map((x) => ({ ...x })) } : null };
   }
 
   /** Plan v5 F: Schutz-Schalter, Warnungen des Rechners und (Syslog-Server) empfangene Meldungen aus der laufenden Simulation */
@@ -629,8 +668,142 @@ export class EmbeddedKern extends LocalKern {
    *   ssh { from, target, user, password }         -> ack { session, lines, prompt }
    *   console { session, line }                    -> ack { lines, prompt, close } (+ delta bei Konfig-Aenderung)
    */
+  // ---------- Stoerungen + Tickets (Plan v5 I) ----------
+  /** Moegliche Stoerungen im aktuellen Aufbau: [{ kind, target, about }] (about = betroffene Geraete) */
+  faultCandidates() {
+    const open = new Set(this.tickets.filter((t) => t.solved === null).map((t) => `${t.kind}:${t.target}`));
+    const out = [];
+    const dev = (ref) => ref.split('/')[0];
+    for (const l of this.links) {
+      if (l.coreCable && !l.defekt) out.push({ kind: 'cable', target: l.id, about: [dev(l.a), dev(l.b)] });
+      if (l.coreCable) for (const ref of [l.a, l.b]) {
+        const e = this._endpoint(ref);
+        const d = e.device && core.getDevice(this.t, e.device);
+        if (d && ['switch', 'l3switch'].includes(d.type) && this.powered.has(dev(ref)) && !d.interfaces[e.iface]?.shutdown) {
+          out.push({ kind: 'shutdown', target: ref, about: [dev(l.a), dev(l.b)] });
+        }
+      }
+      if (l.power && this.powered.has(l.power) && !this.hardwired.has(l.power)) out.push({ kind: 'power', target: l.power, about: [l.power] });
+    }
+    for (const [id, cid] of this.coreId) {
+      if (core.getDevice(this.t, cid)?.webServer && this.powered.has(id)) out.push({ kind: 'webOff', target: id, about: [id] });
+    }
+    const seen = new Set();
+    return out.filter((c) => { const k = `${c.kind}:${c.target}`; if (open.has(k) || seen.has(k)) return false; seen.add(k); return true; });
+  }
+
+  /** Text des Tickets: was der Kunde bzw. das Monitoring meldet (die Ursache muss man selbst finden) */
+  _ticketText(kind, target) {
+    const up = (x) => x.toUpperCase();
+    // Endgeraet einer Verbindung (Server/Notebook vor Switch), sonst das andere Ende
+    const host = (a, b) => (/^(srv|nb)/.test(b.split('/')[0]) || !/^(srv|nb)/.test(a.split('/')[0]) ? b : a).split('/')[0];
+    if (kind === 'cable') {
+      const l = this.links.find((x) => x.id === target);
+      return `${up(host(l.a, l.b))} hat keine Netzwerkverbindung mehr, Strom ist da. Seit dem Umbau gestern wackelt etwas …`;
+    }
+    if (kind === 'power') return `${up(target)} ist nicht mehr erreichbar, am Gerät leuchtet nichts mehr.`;
+    if (kind === 'shutdown') {
+      const l = this.linkAt(target);
+      const other = l ? (l.a === target ? l.b : l.a).split('/')[0] : target.split('/')[0];
+      return `${up(other)} ist nicht mehr erreichbar. Kabel und Strom sind in Ordnung – hat jemand am Switch etwas geändert?`;
+    }
+    return `Die Webseite auf ${up(target)} antwortet nicht mehr, der Server selbst läuft.`;
+  }
+
+  _applyFault(kind, target) {
+    if (kind === 'cable') {
+      const l = this.links.find((x) => x.id === target);
+      const r = core.removeCable(this.t, l.coreCable);
+      if (r.ok) this.t = r.value;
+      l.coreCable = null;
+      l.defekt = true;
+      return { ports: [l.a, l.b] };
+    }
+    if (kind === 'power') {
+      for (const l of this.links.filter((x) => x.power === target)) {
+        if (l.item) this.inventory[l.item] = (this.inventory[l.item] ?? 0) + 1; // Kabel liegt im Inventar
+        this._remove(l, `Stromkabel an ${target.toUpperCase()} herausgerutscht`, 'fault');
+      }
+      return {};
+    }
+    if (kind === 'shutdown') {
+      const e = this._endpoint(target);
+      this.t = val(core.setInterfaceShutdown(this.t, e.device, e.iface, true));
+      return {};
+    }
+    const cid = this.coreId.get(target);
+    this.t = val(core.setWebServerEnabled(this.t, cid, false));
+    return {};
+  }
+
+  /** Ist die Stoerung behoben? Kabel: defektes raus, beide Ports wieder mit funktionierendem Kabel. */
+  _fixed(t) {
+    if (t.kind === 'cable') return !this.links.some((l) => l.id === t.target) && t.ports.every((p) => this.linkAt(p)?.coreCable);
+    if (t.kind === 'power') return this.powered.has(t.target);
+    if (t.kind === 'shutdown') {
+      const e = this._endpoint(t.target);
+      const d = e.device && core.getDevice(this.t, e.device);
+      return !!d && this.powered.has(t.target.split('/')[0]) && !d.interfaces[e.iface]?.shutdown;
+    }
+    const cid = this.coreId.get(t.target);
+    return !!cid && !!core.getDevice(this.t, cid)?.webServer;
+  }
+
+  /** Nach jeder Aenderung: geloeste Tickets abschliessen, Praemie gutschreiben (im Betrieb schneller = mehr) */
+  _checkTickets() {
+    const now = this.betrieb?.ticks ?? 0;
+    for (const t of this.tickets) {
+      if (t.solved !== null || !this._fixed(t)) continue;
+      const base = FAULTS[t.kind].bonus;
+      t.solved = now;
+      t.bonus = this.betrieb ? Math.max(Math.round(base / 2), base - 10 * (now - t.opened)) : base;
+      if (!this.unlimited) this.budget = +(this.budget + t.bonus).toFixed(2);
+      if (this.betrieb) this.betrieb.bonus += t.bonus;
+    }
+  }
+
+  _delta(before, add, remove) {
+    this._checkTickets();
+    super._delta(before, add, remove);
+  }
+
+  /** Plan v5 J: ein Betriebstakt - Kundendienste pruefen, Einnahmen und SLA-Strafen verbuchen */
+  _tick() {
+    const b = this.betrieb;
+    b.ticks++;
+    const net = this._simT();
+    for (const x of b.services) {
+      x.up = core.evaluateGoal(net, { id: 'svc', text: '', check: { type: 'http', from: x.from, url: x.url } }).passed;
+      let delta = 0;
+      if (x.up) { x.down = 0; x.upTicks++; delta = x.chf; b.income += x.chf; } else {
+        x.down++;
+        if (x.down > SLA_GRACE) { const pen = Math.round(x.chf / 2); b.penalty += pen; delta = -pen; }
+      }
+      if (!this.unlimited) this.budget = +(this.budget + delta).toFixed(2);
+    }
+  }
+
   _handle(intent, seq) {
     const reject = (code, reason) => ({ type: 'reject', seq, code, reason });
+    if (intent.action === 'fault') {
+      // Plan v5 I: Stoerung (vom Spiel im Betrieb oder von der Lehrperson ausgeloest) -> Ticket. Nur, was im Aufbau moeglich ist.
+      const c = this.faultCandidates().find((x) => x.kind === intent.kind && x.target === intent.target);
+      if (!c) return reject('rule', 'diese Stoerung ist hier nicht moeglich');
+      const before = this._leds();
+      const text = this._ticketText(c.kind, c.target);
+      const extra = this._applyFault(c.kind, c.target);
+      this.tickets.push({ id: `T${this.tickets.length + 1}`, kind: c.kind, name: FAULTS[c.kind].name, target: c.target, text,
+        opened: this.betrieb?.ticks ?? 0, solved: null, bonus: 0, ...extra });
+      this._delta(before, [], []);
+      return { type: 'ack', seq, rev: this.rev, ticket: this.tickets.at(-1).id };
+    }
+    if (intent.action === 'betrieb_tick') {
+      if (!this.betrieb) return reject('rule', 'kein Betrieb in diesem Level');
+      const before = this._leds();
+      this._tick();
+      this._delta(before, [], []);
+      return { type: 'ack', seq, rev: this.rev };
+    }
     if (intent.action === 'power') {
       // Notebook ein-/ausschalten (Akku): aus = Anschluss shutdown, keine Bedienung
       const d = this._dev(intent.device);

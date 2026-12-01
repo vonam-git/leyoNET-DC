@@ -25,7 +25,9 @@ export async function replay({ level, ready = false, intents }) {
   }
   kern.quiet = false;
   const goals = kern.goals();
-  return { done: goals.filter((g) => g.done).length, total: goals.length };
+  // Plan v5 J: Betriebstakte kommen vom Spiel im Takt - so lange muss der Lauf mindestens gedauert haben
+  const minMs = kern.betrieb ? Math.max(0, kern.betrieb.ticks - 2) * lv.scenario.betrieb.takt_s * 1000 : 0;
+  return { done: goals.filter((g) => g.done).length, total: goals.length, minMs };
 }
 
 // ---------- Verbundsaufgaben ----------

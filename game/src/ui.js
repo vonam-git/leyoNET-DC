@@ -126,6 +126,10 @@ export class GameUI {
       Konsole: () => this._consoleTab(nb),
       Sicherheit: () => this._secTab(nb, info),
     };
+    // Plan v5 I/J: Helpdesk (Tickets), sobald es Tickets gibt oder das Level Betrieb hat; Monitoring nur im Betrieb
+    const st = this.state();
+    if (st?.betrieb || st?.tickets?.length) tabs.Helpdesk = () => this._opsTab('helpdesk');
+    if (st?.betrieb) tabs.Monitoring = () => this._opsTab('monitoring');
     const w = this._win(label, tabs, { icon: 'NB', sub: (info.ip || info.lease?.ip) ? `Notebook · ${info.ip || info.lease.ip}${info.dhcp ? ' (DHCP)' : ''}` : 'Notebook · noch keine IP' });
     // Herunterfahren
     const off = el('button', { class: 'pwr-btn', title: 'Herunterfahren', onclick: async () => {
@@ -275,6 +279,41 @@ export class GameUI {
       el('div', {}, apply), msg);
     sync();
     return form;
+  }
+
+  /** Helpdesk (Tickets) und Monitoring (Kundendienste, Einnahmen) - zeichnet sich bei jeder Aenderung neu */
+  _opsTab(kind) {
+    const box = el('div', { class: 'ui-form wide ops' });
+    box.render = () => {
+      const st = this.state() ?? {};
+      const b = st.betrieb;
+      if (kind === 'helpdesk') {
+        const list = (st.tickets ?? []).slice().reverse();
+        const open = list.filter((t) => t.solved === null);
+        box.replaceChildren(
+          el('div', { class: 'lead' }, open.length ? `${open.length} offene${open.length > 1 ? '' : 's'} Ticket${open.length > 1 ? 's' : ''}. Ursache finden und beheben – das Ticket schliesst sich, sobald es wieder funktioniert. Schneller gelöst = mehr Prämie.`
+            : list.length ? 'Alles erledigt. Neue Tickets erscheinen hier.' : 'Noch keine Tickets.'),
+          ...list.map((t) => el('div', { class: `ticket ${t.solved === null ? 'open' : 'done'}` },
+            el('div', { class: 'th' }, el('b', {}, `${t.id} · ${t.name}`), el('span', {}, t.solved === null ? (b ? `offen seit ${Math.max(0, b.ticks - t.opened)} Takten` : 'offen') : `gelöst · +CHF ${t.bonus}`)),
+            el('p', {}, t.text))));
+        return;
+      }
+      if (!b) { box.replaceChildren(el('div', { class: 'lead' }, 'Kein Betrieb in diesem Level.')); return; }
+      const total = b.income - b.penalty + b.bonus;
+      box.replaceChildren(
+        el('div', { class: 'lead' }, `Kundendienste, geprüft alle ${b.takt_s} s vom Notebook aus. Läuft ein Dienst, gibt es Geld; fällt er länger als 2 Takte aus, kostet es die halbe Einnahme als SLA-Strafe.`),
+        el('table', { class: 'mon' }, el('thead', {}, el('tr', {}, ...['Dienst', 'Adresse', 'Status', 'CHF/Takt', 'Verfügbarkeit'].map((h) => el('th', {}, h)))),
+          el('tbody', {}, ...b.services.map((x) => el('tr', {},
+            el('td', {}, x.name), el('td', { class: 'mono' }, x.url.replace(/^http:\/\//, '')),
+            el('td', {}, el('span', { class: `pill ${x.up === null ? '' : x.up ? 'up' : 'down'}` }, x.up === null ? 'wartet' : x.up ? 'läuft' : `aus (${x.down})`)),
+            el('td', {}, String(x.chf)), el('td', {}, b.ticks ? `${Math.round((100 * x.upTicks) / b.ticks)} %` : '–'))))),
+        el('div', { class: 'mon-sum' }, ...[['Einnahmen', b.income], ['Prämien', b.bonus], ['SLA-Strafen', -b.penalty], ['Total', total]].map(([k, v]) =>
+          el('div', {}, el('small', {}, k), el('b', { class: v < 0 ? 'neg' : '' }, `CHF ${Math.round(v)}`)))),
+        el('div', { class: 'lead' }, `${b.ticks} Takte. Lernziel: Redundanz lohnt sich – die Shop AG läuft über den Load Balancer auf zwei Servern.`));
+    };
+    box.render();
+    this._ops = box;
+    return box;
   }
 
   /** Sicherheit (Plan v5 F): Abwehr ein-/ausschalten, Warnungen des Waechters, beim Syslog-Server die empfangenen Meldungen */
@@ -596,6 +635,7 @@ export class GameUI {
     if (this.overlay?.querySelector('.card.pick')) this._renderInv?.();
     else if (this.overlay && this._renderShop && this.overlay.querySelector('.shop-grid')) this._renderShop();
     this._renderPlan?.();
+    if (this._ops?.isConnected) this._ops.render(); // Helpdesk / Monitoring live
     this.drawScreens();
   }
 
@@ -724,7 +764,7 @@ export class GameUI {
         return el('div', { class: 'menu-grid' },
           btn('Weiterspielen', lv ? lv.title : 'zurück ins Rechenzentrum', () => { this.close(); actions.resume?.(); }, true),
           ...(vb ? [btn(`Verbundaufgabe ${'★'.repeat(vb.sterne)}`, this.settings.legacy(`${vb.titel} · Auftragsblatt (J)`), () => actions.openVerbund(), lv?.verbund !== true)] : []),
-          btn('Level wählen', 'Levels 1–11, freies Bauen, Demo-Rechenzentrum', () => actions.levels?.()),
+          btn('Level wählen', 'Levels 1–12, freies Bauen, Demo-Rechenzentrum', () => actions.levels?.()),
           ...(actions.restart && lv ? [btn('Level neu starten', 'alles zurück auf Anfang', () => { this.close(); actions.restart(); })] : []),
           btn('Spielstand speichern', actions.saveHint, () => actions.saves()),
           btn('Spielstand öffnen', 'vom Server oder aus einer Datei', () => actions.saves()),

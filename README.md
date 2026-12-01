@@ -28,7 +28,7 @@ von [leyoNET](https://github.com/vonam-git/leyoNET): Jeder Ping, jedes VLAN und 
 | ![Kabel im Rack](docs/bilder/verkabeln.webp) **Verkabeln** – Kupfer, Glasfaser mit SFP, Konsole, Strom, Trunks | ![Konsole am Notebook](docs/bilder/konsole.webp) **Konfigurieren** – Befehlszeile mit `?`, Tab, SSH und KVM |
 | ![Raum](docs/bilder/raum.webp) **Bauen** – leerer Raum, Budget, Shop und Inventar | ![Netzplan](docs/bilder/netzplan.webp) **Verstehen** – der Netzplan zeichnet mit |
 
-- **11 Levels** vom ersten Kabel über VLAN-Routing auf dem Core-Switch bis zu Webservern mit Load Balancer, redundantem Gateway (VRRP) und Abwehr von Angriffen nach STRIDE, selbst gebaut oder fertig aufgebaut
+- **12 Levels** vom ersten Kabel über VLAN-Routing auf dem Core-Switch bis zu Webservern mit Load Balancer, redundantem Gateway (VRRP), Abwehr von Angriffen nach STRIDE und dem Betrieb mit Störungstickets und Einnahmen, selbst gebaut oder fertig aufgebaut
 - **5 Verbundaufgaben** (★ bis ★★★★★): Die Klasse baut gemeinsam ein Netz aus Rechenzentren, mit Dashboard und Abnahme
 - **Klassen** mit Pseudonymen, vom Server geprüfte Ergebnisse, Admin-Board für Lehrpersonen
 - **Spielstände** auf dem Server (mit Klasse) oder als Datei, frei belegbare Tasten, Grafikstufen, Touch-Bedienung

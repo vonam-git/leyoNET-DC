@@ -404,6 +404,51 @@ async function secBase(id: string) {
   check('L11: ARP-Waechter -> S abgewehrt, alle Ziele', done().every(Boolean), JSON.stringify(done()));
   console.log(`     L11 Laufzeit ${Date.now() - t0} ms`);
 }
+// --- L12 Betrieb: Stoerungen als Tickets (Plan v5 I) + Geld verdienen (J) -----------------------------
+{
+  const { k, send, st, done } = await play('L12', false);
+  const tick = () => send({ action: 'betrieb_tick' });
+  const b = () => st().betrieb;
+  const budget0 = st().budget;
+  await tick();
+  check('L12: aufgebaut, beide Dienste laufen, Einnahmen', b().services.every((x: any) => x.up) && st().budget === budget0 + 60, JSON.stringify([b().services.map((x: any) => x.up), budget0, st().budget]));
+  const kinds = new Set(k.faultCandidates().map((c: any) => c.kind));
+  check('L12: alle Stoerungsarten moeglich', ['cable', 'power', 'shutdown', 'webOff'].every((x) => kinds.has(x)), JSON.stringify([...kinds]));
+  check('L12: unmoegliche Stoerung abgelehnt', (await send({ action: 'fault', kind: 'webOff', target: 'srv1' })).type === 'reject');
+  // 1) Webdienst gestoppt
+  await send({ action: 'fault', kind: 'webOff', target: 'srv3' });
+  await tick(); await tick(); await tick(); await tick();
+  const praxis = b().services.find((x: any) => x.id === 'praxis');
+  check('L12: Webdienst weg -> Praxis aus, Shop laeuft ueber den Load Balancer weiter, SLA-Strafe', !praxis.up && b().services[0].up && b().penalty === 20 && st().tickets[0].solved === null,
+    JSON.stringify([b(), st().tickets]));
+  await send({ action: 'server_web', device: 'srv3', enabled: true, file: { path: '/index.html', content: 'zurueck' } });
+  const t1 = st().tickets[0];
+  check('L12: Webdienst neu gestartet -> Ticket geloest, Praemie (spaeter = weniger)', t1.solved === 5 && t1.bonus === 80, JSON.stringify(t1));
+  // 2) Kabel defekt
+  const srv2link = st().links.find((l: any) => [l.a, l.b].includes('srv2/01')).id;
+  await send({ action: 'fault', kind: 'cable', target: srv2link });
+  const inv = st().inventory['patch-cat6-0.5-blau'] ?? 0;
+  await send({ action: 'unlink', port: 'sw1/02' });
+  check('L12: defektes Kabel kommt nicht ins Inventar', (st().inventory['patch-cat6-0.5-blau'] ?? 0) === inv && st().tickets[1].solved === null);
+  await send({ action: 'buy', item: 'patch-cat6-0.5-blau', qty: 1 });
+  await send({ action: 'link', from: 'srv2/01', to: 'sw1/02', cable: cable('patch-cat6-0.5-blau') });
+  check('L12: neues Kabel -> Ticket geloest', st().tickets[1].solved !== null, JSON.stringify(st().tickets[1]));
+  // 3) Port am Switch abgeschaltet
+  await send({ action: 'fault', kind: 'shutdown', target: 'sw1/01' });
+  await tick();
+  check('L12: Port des Load Balancers aus -> Shop aus', !b().services[0].up);
+  const s = await send({ action: 'console_open', device: 'sw1', from: 'kvm1' });
+  for (const line of ['enable', 'configure terminal', 'interface port1', 'no shutdown', 'end']) await send({ action: 'console', session: s.session, line });
+  check('L12: no shutdown -> Ticket geloest', st().tickets[2].solved !== null, JSON.stringify(st().tickets[2]));
+  // 4) Stromkabel heraus
+  await send({ action: 'fault', kind: 'power', target: 'srv2' });
+  check('L12: Stromkabel liegt im Inventar, SRV2 aus', st().power.srv2 === 'off' && (st().inventory['strom-c13-2.0'] ?? 0) === 1);
+  const free = ['06', '07', '08'].map((n) => `pdu2/${n}`).find((p) => !st().links.some((l: any) => l.a === p || l.b === p));
+  await send({ action: 'link', from: 'srv2/psu', to: free, cable: cable('strom-c13-2.0') });
+  check('L12: Strom wieder da -> Ticket geloest, Ziel 3 Tickets', st().tickets[3].solved !== null && done()[0], JSON.stringify(done()));
+  for (let i = 0; i < 40 && !done()[1]; i++) await tick();
+  check('L12: CHF 1500 verdient -> alle Ziele', done().every(Boolean), JSON.stringify([b().ticks, b().income, b().penalty, b().bonus]));
+}
 // Plan v4 F: der Server spielt das Protokoll nach (server-kern.js) und muss zum selben Urteil kommen
 for (const id of new Set(runs.map((r) => r.id))) {
   const done = (r: any) => r.goals().filter((g: any) => g.done).length;

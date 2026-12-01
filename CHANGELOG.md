@@ -4,6 +4,8 @@ Alle Versionen von leyoNET DC. Copyright © 2026 Mark v. A., AGPL-3.0-or-later.
 
 ## Unveröffentlicht
 
+- Störungen als Tickets: Kabel defekt, Stromkabel heraus, Switch-Port abgeschaltet, Webdienst gestoppt. Ticket oben links und im Reiter «Helpdesk» am Notebook, es schliesst sich, sobald der Fehler behoben ist (Prämie). Defekte Kabel landen nicht mehr im Inventar. Die Lehrperson kann Störungen an eine Person oder alle schicken
+- Level 12 «Betrieb»: ein laufendes Rechenzentrum übernehmen. Kundendienste bringen alle 15 s Geld, Ausfälle kosten SLA-Strafen, Störungen kommen von selbst; Reiter «Monitoring» mit Verfügbarkeit und Einnahmen. Der Server prüft, dass die Betriebstakte nicht schneller als die Uhr kamen
 - Sicherheit: Reiter «Sicherheit» an Notebook und Server (ARP-Wächter, SYN-Cookies, Syslog-Server, Warnungen, empfangene Meldungen); Notebooks auch per DHCP
 - Level 10 «Webserver härten» (STRIDE D, E, R: SYN-Flood, SSH-Passwort raten, Nachweis per Syslog) und Level 11 «Angriff im LAN» (S, T: ARP-Spoofing, falscher DHCP-Server)
 - Live-Angriffe: Die Lehrperson schickt im Admin-Board einen Angriff an eine Person oder alle; wer ein Level in unter 10 Minuten schafft, bekommt einen Bonus-Angriff. Oben links steht, ob er wirkt und was hilft; das Board zeigt «wirkt» / «abgewehrt». Pro Klasse: automatisch, nur Lehrperson oder aus

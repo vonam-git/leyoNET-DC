@@ -321,6 +321,38 @@ export const LEVELS = [
     },
   },
   {
+    id: 'L12', tags: ['Betrieb', 'Tickets', 'Monitoring', 'Geld'], title: 'Level 12 - Betrieb: das Rechenzentrum am Laufen halten',
+    text: 'Du übernimmst ein laufendes Rechenzentrum: SRV1 verteilt die Webseite der Shop AG (192.168.1.80) auf SRV2 und SRV3, '
+      + 'SRV3 hostet zusätzlich die Seite der Praxis Meier (192.168.1.82). Jeder Dienst, der läuft, bringt alle 15 Sekunden Geld; '
+      + 'fällt er länger aus, kostet es eine SLA-Strafe. Immer wieder geht etwas kaputt – das kommt als Ticket ins Helpdesk '
+      + '(Notebook NB1, Reiter Helpdesk). Ursache finden, beheben: Das Ticket schliesst sich selbst, schneller gibt mehr Prämie. '
+      + 'Ersatzkabel kaufst du im Shop (B), die Switch-Konsole erreichst du über die KVM. Der Reiter Monitoring zeigt, welche Dienste laufen.',
+    scenario: {
+      id: 'L12-betrieb', modus: 'katalog', budget: 300, hardware_katalog: KATALOG, inventar: {},
+      aufbau: [{ vorlage: 'kit_rack', slot: 'slot_rack_8' }, { vorlage: 'kit_switch', rack: 'rack_8', u: 41, strom: false },
+        ...[38, 37, 36].map((u) => ({ vorlage: 'kit_server', rack: 'rack_8', u, strom: false })), { vorlage: 'kit_kvm', rack: 'rack_8', u: 34, strom: false },
+        { vorlage: 'kit_notebook', slot: 'slot_nb_1' }],
+      kabel: [...['sw1', 'srv1', 'srv2', 'srv3', 'kvm1'].map((d, k) => ({ from: `${d}/psu`, to: `pdu2/0${k + 1}`, item: 'strom-c13-2.0' })),
+        ...['srv1', 'srv2', 'srv3'].map((d, k) => ({ from: `${d}/01`, to: `sw1/0${k + 1}`, item: 'patch-cat6-0.5-blau' })),
+        { from: 'nb1/01', to: 'sw1/10', item: 'patch-cat6-5.0-grau' }],
+      konfig: [
+        { action: 'power', device: 'nb1', on: true },
+        ...[['nb1', 10], ['srv1', 80], ['srv2', 81], ['srv3', 82]].map(([device, x]) => ({ action: 'set_ip', device, ip: `192.168.1.${x}`, mask: '255.255.255.0', gateway: '' })),
+        { action: 'server_web', device: 'srv2', enabled: true, file: { path: '/index.html', content: '<h1>Shop AG</h1><p>Ausgeliefert von SRV2</p>' } },
+        { action: 'server_web', device: 'srv3', enabled: true, file: { path: '/index.html', content: '<h1>Shop AG · Praxis Meier</h1><p>Ausgeliefert von SRV3</p>' } },
+        { action: 'server_lb', device: 'srv1', config: { port: 80, method: 'roundRobin', backends: [{ ip: '192.168.1.81' }, { ip: '192.168.1.82' }] } },
+      ],
+      betrieb: { takt_s: 15, stoerung_alle: 4, max_offen: 2, dienste: [
+        { id: 'shop', name: 'Shop AG', from: 'nb1', url: 'http://192.168.1.80/', chf: 40 },
+        { id: 'praxis', name: 'Praxis Meier', from: 'nb1', url: 'http://192.168.1.82/', chf: 20 },
+      ] },
+      ziele: [
+        { id: 'g1', typ: 'tickets', min: 3, text: '3 Störungstickets gelöst' },
+        { id: 'g2', typ: 'verdient', min: 1500, text: 'CHF 1\'500 im Betrieb verdient (Einnahmen + Prämien − SLA-Strafen)' },
+      ],
+    },
+  },
+  {
     id: 'SB', tags: ['Sandbox', 'Budget ∞'], title: 'Sandbox - einfach drauflos bauen',
     text: 'Unbeschränktes Budget, leerer Raum: kaufe Racks, Switches, Router, Firewalls, Patchpanels, KVM und Notebooks '
       + 'und baue dein eigenes Netz. Keine Ziele - alles, was der leyoNET-Kern kann, funktioniert. ' + BAU,

@@ -28,6 +28,9 @@ const ATTACKS = [['arpSpoof', 'S', 'ARP-Spoofing'], ['dhcpRogue', 'T', 'Falscher
 const attackName = (k) => ATTACKS.find((a) => a[0] === k)?.[2] ?? k;
 const EFFECT = { effective: 'wirkt', blocked: 'abgewehrt', noTarget: 'kein Ziel' };
 const attackSelect = () => el('select', { 'aria-label': 'Angriff' }, ATTACKS.map(([k, x, t]) => el('option', { value: k }, `${x} · ${t}`)));
+// Plan v5 I: Stoerungen (das Spiel waehlt das Ziel im Aufbau der Person und meldet ein Ticket)
+const FAULTS = [['any', 'Störung: zufällig'], ['cable', 'Kabel defekt'], ['power', 'Stromkabel herausgezogen'], ['shutdown', 'Port abgeschaltet'], ['webOff', 'Webdienst gestoppt']];
+const faultSelect = () => el('select', { 'aria-label': 'Störung' }, FAULTS.map(([k, t]) => el('option', { value: k }, t)));
 const errText = (e) => ERR[e.message] ?? `Fehler (${e.message})`;
 
 function el(tag, attrs = {}, ...kids) {
@@ -235,6 +238,7 @@ async function classView() {
     const until = el('input', { type: 'date', value: c.until, onchange: () => settings({ until: until.value }, 'Gespeichert.') });
     const angriffe = el('select', { onchange: () => settings({ angriffe: angriffe.value }, 'Gespeichert.') }, [['auto', 'Angriffe: automatisch bei schnellem Abschluss + von mir'], ['lehrperson', 'Angriffe: nur von mir'], ['aus', 'Angriffe: aus']].map(([v, t]) => el('option', { value: v, selected: (c.settings.angriffe ?? 'auto') === v }, t)));
     const kind = attackSelect();
+    const fkind = faultSelect();
     const open = new Set(c.settings.levels ?? me.levels.map((l) => l.id));
     const lv = me.levels.map((l) => { const i = el('input', { type: 'checkbox', checked: open.has(l.id), onchange: () => { if (i.checked) open.add(l.id); else open.delete(l.id); settings({ levels: open.size === me.levels.length ? null : [...open] }, 'Gespeichert.'); } }); return el('label', { class: 'adm-check', title: l.title }, i, l.id); });
     head.replaceChildren(el('div', { class: 'adm-head' }, el('div', {}, el('button', { class: 'adm-back', onclick: () => { view = { name: 'klassen' }; render(); } }, '← Klassen'), el('h1', {}, c.label),
@@ -249,7 +253,9 @@ async function classView() {
     // Plan v5 G: Angriff an alle, die gerade spielen
     (c.settings.angriffe ?? 'auto') === 'aus' ? '' : el('div', { class: 'row adm-attack' }, el('span', { class: 'muted' }, 'Angriff (STRIDE):'), kind,
       button('An alle online schicken', () => act(async () => { const r = await post(`classes/${id}/attack`, { kind: kind.value }); show(m, `${attackName(kind.value)} an ${r.count} Personen geschickt. Sie sehen ihn mit dem nächsten Lebenszeichen (bis 15 s).`, true); }), 'secondary'),
-      button('Alle Angriffe beenden', () => act(() => post(`classes/${id}/attack`, { kind: null }), 'Angriffe beendet.'), 'secondary')));
+      button('Alle Angriffe beenden', () => act(() => post(`classes/${id}/attack`, { kind: null }), 'Angriffe beendet.'), 'secondary')),
+    el('div', { class: 'row adm-attack' }, el('span', { class: 'muted' }, 'Störung (Ticket):'), fkind,
+      button('An alle online schicken', () => act(async () => { const r = await post(`classes/${id}/fault`, { kind: fkind.value }); show(m, `Störung an ${r.count} Personen geschickt. Sie erscheint als Ticket im Helpdesk (bis 15 s).`, true); }), 'secondary')));
   };
   const drawTable = () => {
     if (!c.table.length) { table.replaceChildren(el('p', {}, 'Noch niemand beigetreten. Im Spiel: Esc → Klasse → Code ', el('code', {}, c.code), ' eingeben.')); return; }
@@ -282,6 +288,7 @@ async function classView() {
     const u = `classes/${id}/players/${p.id}`;
     const out = msg();
     const kind = attackSelect();
+    const fkind = faultSelect();
     const run = async (action, text) => { try { const r = await post(u, { action }); show(out, r.code ? `Neuer Code: ${r.code} (gilt ab sofort, der alte nicht mehr)` : text, true); await load(); } catch (e) { show(out, errText(e)); } };
     const d = dialog(p.name, el('div', { class: 'row' }, button('Live zuschauen', () => { d.close(); observe(p); }), p.locked ? button('Freigeben', () => run('unlock', 'Freigegeben.'), 'secondary') : button('Sperren', () => run('lock', 'Gesperrt.'), 'secondary'),
       button('Lauf beenden', () => run('close', 'Der laufende Versuch zählt nicht mehr.'), 'secondary'), button('Neuer Code', () => run('code'), 'secondary'),
@@ -289,6 +296,7 @@ async function classView() {
     ...((c.settings.angriffe ?? 'auto') === 'aus' ? [] : [el('div', { class: 'row' }, kind,
       button('Angriff schicken', async () => { try { await post(u, { action: 'attack', kind: kind.value }); show(out, `${attackName(kind.value)} geschickt.`, true); await load(); } catch (e) { show(out, errText(e)); } }, 'secondary'),
       ...(p.attack ? [button('Angriff beenden', async () => { try { await post(u, { action: 'attack', kind: null }); show(out, 'Beendet.', true); await load(); } catch (e) { show(out, errText(e)); } }, 'secondary')] : []))]),
+    el('div', { class: 'row' }, fkind, button('Störung schicken', async () => { try { await post(u, { action: 'fault', kind: fkind.value }); show(out, 'Störung geschickt – sie kommt als Ticket ins Helpdesk.', true); } catch (e) { show(out, errText(e)); } }, 'secondary')),
     el('p', { class: 'muted' }, '«Neuer Code» hilft, wenn jemand den eigenen Code verloren hat. Beim Zuschauen sieht die Person einen Hinweis.'), out);
   };
   const observe = (p) => {
@@ -355,7 +363,7 @@ async function statsView() {
 // ---------- Protokoll ----------
 const ACTION = { login: 'Anmeldung', 'login.recovery': 'Anmeldung mit Wiederherstellungscode', 'account.activated': 'Zugang eingerichtet', 'account.create': 'Konto angelegt', 'account.reset': 'Konto zurückgesetzt', 'account.delete': 'Konto gelöscht',
   'class.create': 'Klasse eröffnet', 'class.settings': 'Klasse eingestellt', 'class.start': 'Klassenstart', 'class.stopp': 'Zwischenstopp', 'class.schluss': 'Schluss', 'class.delete': 'Klasse gelöscht', 'class.expired': 'Klasse abgelaufen, gelöscht', 'class.csv': 'CSV heruntergeladen',
-  'player.lock': 'gesperrt', 'player.unlock': 'freigegeben', 'player.close': 'Lauf beendet', 'player.delete': 'Pseudonym gelöscht', 'player.code': 'neuer Code', 'player.observe': 'live zugeschaut', 'player.attack': 'Angriff geschickt', 'player.attackStop': 'Angriff beendet', 'class.attack': 'Angriff an alle', 'class.attackStop': 'Angriffe beendet', 'verbund.open': 'Verbundaufgabe freigegeben', 'verbund.close': 'Verbundaufgabe geschlossen', 'verbund.reopen': 'Verbundaufgabe wieder geöffnet', 'verbund.end': 'Verbundaufgabe beendet', 'verbund.abnahme': 'Verbund-Abnahme', 'admin.reset': 'Admin zurückgesetzt' };
+  'player.lock': 'gesperrt', 'player.unlock': 'freigegeben', 'player.close': 'Lauf beendet', 'player.delete': 'Pseudonym gelöscht', 'player.code': 'neuer Code', 'player.observe': 'live zugeschaut', 'player.attack': 'Angriff geschickt', 'player.attackStop': 'Angriff beendet', 'class.attack': 'Angriff an alle', 'player.fault': 'Störung geschickt', 'class.fault': 'Störung an alle', 'class.attackStop': 'Angriffe beendet', 'verbund.open': 'Verbundaufgabe freigegeben', 'verbund.close': 'Verbundaufgabe geschlossen', 'verbund.reopen': 'Verbundaufgabe wieder geöffnet', 'verbund.end': 'Verbundaufgabe beendet', 'verbund.abnahme': 'Verbund-Abnahme', 'admin.reset': 'Admin zurückgesetzt' };
 async function auditView() {
   loading();
   try {
@@ -373,6 +381,7 @@ function helpView() {
   el('h3', {}, 'Verbundaufgaben'), el('ol', {}, ['In der Klasse eine der fünf Aufgaben (★ bis ★★★★★) freigeben. Wer den Klassencode eingegeben hat, sieht sie sofort im Spiel (Taste J).', 'Jeder Platz bekommt einen Standort mit eigenen Adressen; abgeschriebene Konfigurationen funktionieren nicht.',
     'Das Dashboard auf den Beamer legen: Der Server spielt jeden Standort nach und setzt den ganzen Verbund zusammen. Grün wird nur, was wirklich läuft.', '«Abnahme starten» prüft alle Anforderungen frisch und hält das Ergebnis fest (auch im CSV). Ein Klick auf einen Standort zeigt Ziele, Netzplan und Musterlösung.'].map((t) => el('li', {}, t))),
   el('h3', {}, 'Angriffe (STRIDE)'), el('p', {}, 'Über der Tabelle schickst du einen Angriff an alle, die gerade spielen, über ⋯ an eine Person: ARP-Spoofing (S), falscher DHCP-Server (T), Portscan (I), SYN-Flood (D), SSH-Passwort raten (E). Er läuft nur in der Simulation im Spiel und zählt nicht für die Ziele. Die Spalte «Angriff» zeigt, ob er wirkt oder abgewehrt ist. In den Einstellungen: «automatisch» greift zusätzlich an, wer ein Level in unter 10 Minuten schafft (Bonus); «nur von mir» schaltet das ab; «aus» schaltet alle Angriffe ab.'),
+  el('h3', {}, 'Störungen (Tickets)'), el('p', {}, 'Eine Störung trifft den Aufbau der Person: ein Kabel wird defekt, ein Stromkabel rutscht heraus, ein Switch-Port wird abgeschaltet oder ein Webdienst stoppt. Sie kommt als Ticket ins Helpdesk am Notebook und schliesst sich, sobald der Fehler behoben ist. Im Level 12 (Betrieb) kommen Störungen auch von selbst, und laufende Dienste bringen Geld.'),
   el('h3', {}, 'Was geprüft ist'), el('p', {}, 'Ein Level zählt erst, wenn der Server die Spielschritte im selben Simulator nachgespielt hat; auch die Zeit misst der Server. Die Anzeige x/y des laufenden Versuchs meldet dagegen das Spiel selbst.'),
   el('h3', {}, 'Statistik'), el('p', {}, 'Zahlen zu Spielern, Levels und Verbundaufgaben deiner Klassen. Der Admin sieht zusätzlich Spielstarts und Summen des ganzen Servers. Wer ohne Klasse spielt, wird nur als Spielstart gezählt.'),
   el('h3', {}, 'Datenschutz'), el('p', {}, 'Keine Namen, keine E-Mail-Adressen, keine IP-Adressen. Trage auch in Bezeichnungen keine Personennamen ein. Alles wird drei Monate nach dem Semesterende gelöscht.'),

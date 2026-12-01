@@ -21,7 +21,7 @@ import { HARDWARE, KIT_ENV, Placement } from './placement.js';
 import { addPortLabels } from './labels.js';
 import * as leyonet from '@leyonet/core'; // Simulationskern (vendor/leyonet, AGPL-3.0-or-later)
 import { RoomManifest, reduceState } from './kern.js';
-import { ATTACKS, EmbeddedKern } from './embedded-kern.js'; // leyoNET-Simulationskern (vendor/leyonet)
+import { ATTACKS, EmbeddedKern, FAULTS } from './embedded-kern.js'; // leyoNET-Simulationskern (vendor/leyonet)
 import { verbundLevel } from './verbund.js';
 import { LEVELS, levelById, readyScenario } from './levels.js';
 import { GameUI, toast } from './ui.js';
@@ -425,6 +425,7 @@ const classroom = new Classroom({
     const t = classroom.joined ? classroom.info.settings?.timer : 'frei';
     timer.setForce(t === 'ein' ? true : t === 'aus' ? false : null);
     teacherAttack();
+    teacherFault();
     verbundChanged();
   },
 });
@@ -650,7 +651,7 @@ function renderGoals(st) {
   const shown = currentLevel.verbund ? [...goals.filter((g) => !g.done).slice(0, 6)] : goals;
   const rest = currentLevel.verbund ? goals.filter((g) => !g.done).length - shown.length : 0;
   const rows = shown.map((g) => `<div class="goal ${g.done ? 'done' : g.ready ? 'ready' : ''}"><span class="tick"></span><span>${esc(g.text)}`
-    + `${g.ready && g.hint ? `<small>${esc(g.hint)}</small>` : ''}</span></div>`).join('');
+    + `${g.ready && g.hint ? `<small>${esc(g.hint)}</small>` : ''}${g.progress && !g.done ? `<small>${esc(g.progress)}</small>` : ''}</span></div>`).join('');
   let chips = '';
   if (st.modus === 'katalog') {
     const have = currentLevel.scenario.hardware_katalog.filter((c) => (st.inventory?.[c.item] ?? 0) > 0)
@@ -658,7 +659,8 @@ function renderGoals(st) {
     chips = `<div class="hud-chips"><span class="chip">Budget <b>${st.unlimited ? '∞' : `CHF ${(st.budget ?? 0).toFixed(2)}`}</b></span>${have.join('')
       || `<span class="chip">Inventar leer – <kbd>${esc(settings.key('shop'))}</kbd> Shop</span>`}</div>`;
   }
-  goalsEl.innerHTML = attackHtml() + `<div class="hud-level"><div class="hud-badge">${num}</div><div><div class="hud-title">${esc(title)}</div>`
+  noteTickets(st);
+  goalsEl.innerHTML = attackHtml() + opsHtml(st) + `<div class="hud-level"><div class="hud-badge">${num}</div><div><div class="hud-title">${esc(title)}</div>`
     + `<div class="hud-sub">${done} von ${goals.length} Zielen · ${currentLevel.verbund ? `<kbd>${esc(settings.key('verbund'))}</kbd> Auftrag` : `<kbd>${esc(settings.key('levels'))}</kbd> Level`}</div></div></div>`
     + `<div class="hud-progress"><i style="width:${goals.length ? (100 * done) / goals.length : 0}%"></i></div>${rows}${rest > 0 ? `<div class="hud-sub">… und ${rest} weitere</div>` : ''}${chips}`;
   // alle Ziele erfuellt -> einmal pro Sitzung feiern
@@ -735,6 +737,69 @@ function autoAttack(run) {
   return { kind, ...ATTACKS[kind] };
 }
 
+// ---------- Stoerungen als Tickets (Plan v5 I) + Betrieb (J) ----------
+// Tickets kommen vom Betrieb (Level mit scenario.betrieb) oder von der Lehrperson. Die Stoerung ist eine Absicht im Protokoll
+// (der Server spielt sie nach), das Spiel waehlt nur, welche. Einnahmen: Absicht betrieb_tick im Takt, der Kern rechnet.
+let seenTickets = new Map(); // id -> geloest?
+let teacherFaultId; // undefined = noch kein Stand vom Server
+let opsTimer = null;
+
+function noteTickets(st) {
+  for (const t of st.tickets ?? []) {
+    const was = seenTickets.get(t.id);
+    if (was === undefined && t.solved === null) flash(`Neues Ticket ${t.id}: ${t.text} (Helpdesk am Notebook)`, 7000, 'err');
+    if (was === false && t.solved !== null) flash(`Ticket ${t.id} gelöst – Prämie CHF ${t.bonus}`, 4000, 'ok');
+    seenTickets.set(t.id, t.solved !== null);
+  }
+}
+function opsHtml(st) {
+  const open = (st.tickets ?? []).filter((t) => t.solved === null).length;
+  const b = st.betrieb;
+  if (!b && !open) return '';
+  const svc = b ? b.services.map((x) => `<span class="ops-svc ${x.up === null ? '' : x.up ? 'up' : 'down'}">${esc(x.name)}</span>`).join('') : '';
+  const rate = b ? b.services.reduce((n, x) => n + (x.up ? x.chf : x.down > 2 ? -Math.round(x.chf / 2) : 0), 0) : 0;
+  return `<div class="hud-ops">${svc}${b && b.ticks ? `<span class="ops-rate ${rate < 0 ? 'neg' : ''}">${rate >= 0 ? '+' : '−'}CHF ${Math.abs(rate)} / ${b.takt_s} s</span>` : ''}`
+    + `${open ? `<span class="ops-tickets">${open} Ticket${open > 1 ? 's' : ''} offen</span>` : ''}</div>`;
+}
+/** Eine Stoerung im aktuellen Aufbau ausloesen (kind 'any' = zufaellig) */
+async function raiseFault(kind = 'any', { auto = false } = {}) {
+  let all = room.kern?.faultCandidates?.() ?? [];
+  // automatisch im Betrieb: nie das Notebook, von dem aus gemessen wird (sonst waeren alle Dienste scheinbar aus)
+  const probes = new Set((currentLevel?.scenario?.betrieb?.dienste ?? []).map((d) => d.from));
+  if (auto) all = all.filter((c) => !c.about.some((d) => probes.has(d)));
+  let list = kind === 'any' ? all : all.filter((c) => c.kind === kind);
+  if (!list.length) list = all;
+  if (!list.length) return false;
+  const c = list[Math.floor(Math.random() * list.length)];
+  const r = await room.kern.send({ action: 'fault', kind: c.kind, target: c.target });
+  return r.type === 'ack';
+}
+function teacherFault() {
+  const f = classroom.joined ? classroom.info.fault ?? null : null;
+  const id = f?.id ?? null;
+  if (teacherFaultId === undefined || id === teacherFaultId) { teacherFaultId = id; return; } // erster Stand: alte Stoerung nicht nochmals
+  teacherFaultId = id;
+  if (!f) return;
+  if (!room?.kernState || currentLevel?.verbund) { flash('Die Lehrperson hat eine Störung geschickt – starte ein Level, dann kommt die nächste.', 4000); return; }
+  raiseFault(f.kind).then((ok) => { if (!ok) flash('Die Lehrperson hat eine Störung geschickt – in deinem Aufbau gibt es dafür noch nichts.', 4000); });
+}
+/** Betrieb: jede Sekunde pruefen; im Takt Einnahmen verbuchen, alle paar Takte eine Stoerung (hoechstens max_offen offen) */
+function startOps() {
+  clearInterval(opsTimer);
+  const cfg = currentLevel?.scenario?.betrieb;
+  if (!cfg) return;
+  let acc = 0;
+  opsTimer = setInterval(async () => {
+    if (document.hidden || classroom.blocked || room.celebrated || !room.kernState) return;
+    if (++acc < cfg.takt_s) return;
+    acc = 0;
+    await room.kern.send({ action: 'betrieb_tick' });
+    const st = room.kernState;
+    const open = (st.tickets ?? []).filter((t) => t.solved === null).length;
+    if (st.betrieb.ticks >= 2 && st.betrieb.ticks % cfg.stoerung_alle === 0 && open < (cfg.max_offen ?? 2)) raiseFault('any', { auto: true });
+  }, 1000);
+}
+
 const levelKey = (id, ready) => `${id}${ready ? '+' : ''}`; // Bestzeiten getrennt: L2 = selbst aufgebaut, L2+ = fertig aufgebaut
 let currentReady = false;
 
@@ -788,6 +853,8 @@ async function startSession(levelId, ready = false, verbund = null, load = null)
   currentReady = !!ready;
   const scenario = ready ? readyScenario(currentLevel) : currentLevel.scenario; // Plan v4 E
   room.kern = new EmbeddedKern({ manifest: roomManifest, scenario, kit: kitJson });
+  seenTickets = new Map();
+  clearInterval(opsTimer);
   if (liveAttack?.auto) setLiveAttack(null); // Bonus-Angriff gilt nur im geschafften Level, der der Lehrperson laeuft weiter
   else if (liveAttack) room.kern.setAttack(liveAttack.kind);
   if (verbund) { room.kern.partner = verbund.partner ?? null; room.kern.deferGoals(); }
@@ -840,6 +907,8 @@ async function startSession(levelId, ready = false, verbund = null, load = null)
   const missing = room.cables.manifest.validate(room.batch.ports.userData.names);
   if (missing.length) console.error('[kern] Manifest passt nicht zu den Geraeten, fehlende Port-Nodes:', missing);
   flash(currentLevel.title, 3000);
+  for (const t of room.kernState?.tickets ?? []) seenTickets.set(t.id, t.solved !== null); // aus dem Spielstand: nicht neu melden
+  startOps();
   if (currentLevel.scenario.ziele?.length && classroom.joined && !verbund && !load) classroom.startRun(currentLevel.id, !!ready).then((e) => e && flash(e, 5000, 'err'));
   if (currentLevel.scenario.ziele?.length && !verbund) timer.start(levelKey(currentLevel.id, ready), load ? { ms: load.save.ms, counts: false } : {});
   log(`[kern] hello ok (${currentLevel.id}): ${res.manifest.devices.length} Geraete, Modus ${res.modus}, `

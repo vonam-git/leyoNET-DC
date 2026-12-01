@@ -349,7 +349,7 @@ function createApp(opts = {}) {
   const angriffeOf = (c) => c.settings.angriffe ?? 'auto';
   const publicClass = (c) => ({ label: c.label, until: c.until, settings: { timer: c.settings.timer, levels: c.settings.levels, leaderboard: c.settings.leaderboard, angriffe: angriffeOf(c) } });
   const stateFor = (c, p, l) => ({ locked: !!p.locked, paused: !!c.settings.paused, closed: !classOpen(c) || !!l.closed, observe: l.observe > now(), settings: publicClass(c).settings, verbund: vbFor(c, p, l),
-    attack: angriffeOf(c) !== 'aus' && l.attack ? l.attack : null });
+    attack: angriffeOf(c) !== 'aus' && l.attack ? l.attack : null, fault: l.fault ?? null });
   function leaderboard(c) {
     const out = {};
     for (const p of Object.values(c.players)) for (const [k, r] of Object.entries(p.results)) if (r.best) (out[k] ??= []).push({ name: p.name, ms: r.best });
@@ -464,6 +464,9 @@ function createApp(opts = {}) {
   const ATTACK = /^(arpSpoof|dhcpRogue|portScan|synFlood|sshGuess)$/;
   const EFFECT = /^(effective|blocked|noTarget)$/;
   let attackSeq = 0;
+  const FAULT = /^(any|cable|power|shutdown|webOff)$/;
+  /** Plan v5 I: Stoerung schicken - das Spiel waehlt ein passendes Ziel im Aufbau und meldet sie als Ticket */
+  const sendFault = (pid, kind) => { liveOf(pid).fault = { id: ++attackSeq, kind }; };
   /** Angriff an einen Spieler schicken (kind) oder beenden (null) */
   const sendAttack = (pid, kind) => { const l = liveOf(pid); l.attack = kind ? { id: ++attackSeq, kind, by: 'lehrperson' } : null; if (!kind) l.attackState = null; };
   const LABEL = /^[\p{L}\p{N}][\p{L}\p{N} ._/-]{0,29}$/u;
@@ -535,6 +538,7 @@ function createApp(opts = {}) {
     let r;
     try { r = await verify({ level: run.level, ready: run.ready, intents: b.intents }); } finally { run.busy = false; }
     if (r.done !== r.total || !r.total) throw err(422, 'notSolved');
+    if (!run.resumed && r.minMs && ms < r.minMs) throw err(422, 'tooFast'); // Betriebstakte schneller als die Uhr
     if (!classes.has(c.id) || !c.players[pid]) throw err(401, 'join'); // inzwischen gelöscht
     if (l.run !== run) throw err(409, 'runUnknown'); // inzwischen neu gestartet oder geschlossen
     l.run = null;
@@ -850,6 +854,15 @@ function createApp(opts = {}) {
     audit(a.user, kind ? 'class.attack' : 'class.attackStop', `${c.label}${kind ? ` ${kind}` : ''} (${n})`);
     return { ok: true, count: n };
   });
+  on('POST', '/api/admin/classes/:id/fault', (req, b, m) => {
+    const a = account(req);
+    const c = own(a, m.id);
+    const kind = str(b.kind ?? 'any', FAULT, 'kind');
+    let n = 0;
+    for (const pid of Object.keys(c.players)) if (online(pid) && !c.players[pid].locked) { sendFault(pid, kind); n++; }
+    audit(a.user, 'class.fault', `${c.label} ${kind} (${n})`);
+    return { ok: true, count: n };
+  });
   on('POST', '/api/admin/classes/:id/delete', (req, b, m) => {
     const a = account(req);
     const c = own(a, m.id);
@@ -862,8 +875,14 @@ function createApp(opts = {}) {
     const c = own(a, m.id);
     const p = Object.hasOwn(c.players, m.pid) ? c.players[m.pid] : null; // nie __proto__ o.ä.
     if (!p) throw err(404, 'playerUnknown');
-    const action = str(b.action, /^(lock|unlock|close|delete|code|observe|attack)$/, 'action');
+    const action = str(b.action, /^(lock|unlock|close|delete|code|observe|attack|fault)$/, 'action');
     const l = liveOf(m.pid);
+    if (action === 'fault') {
+      const kind = str(b.kind ?? 'any', FAULT, 'kind');
+      sendFault(m.pid, kind);
+      audit(a.user, 'player.fault', `${c.label}/${p.name} ${kind}`);
+      return { ok: true };
+    }
     if (action === 'attack') { // Plan v5 G: Angriff schicken (kind) oder beenden (kind: null)
       const kind = b.kind === null ? null : str(b.kind, ATTACK, 'kind');
       if (kind && angriffeOf(c) === 'aus') throw err(403, 'attacksOff');

@@ -234,6 +234,14 @@ test('Angriffe (Plan v5 G): an einen oder alle schicken, Zustand im Board, Einst
   assert.deepEqual([row.attack, row.attackState], [null, null]);
   assert.equal((await post(`/api/admin/classes/${id}/settings`, { angriffe: 'immer' }, ctx.lp1)).status, 400);
   await post(`/api/admin/classes/${id}/settings`, { angriffe: 'auto' }, ctx.lp1);
+  // Plan v5 I: Stoerung schicken (das Spiel waehlt das Ziel)
+  assert.equal((await post(u, { action: 'fault', kind: 'meteorit' }, ctx.lp1)).status, 400);
+  await post(u, { action: 'fault', kind: 'cable' }, ctx.lp1);
+  const f = (await beat()).json.fault;
+  assert.equal(f.kind, 'cable');
+  assert.equal((await post(`/api/admin/classes/${id}/fault`, {}, ctx.lp1)).json.count, 2);
+  const g = (await beat()).json.fault;
+  assert.deepEqual([g.kind, g.id > f.id], ['any', true]);
 });
 
 test('Statistik: nur Zahlen, Rechte, Summen und Tageswerte', async () => {
