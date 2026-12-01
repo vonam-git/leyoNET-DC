@@ -2,6 +2,12 @@
 
 Alle Versionen von leyoNET DC. Copyright © 2026 Mark v. A., AGPL-3.0-or-later.
 
+## Unveröffentlicht
+
+- Shop: Filter, Budget und Meldung bleiben beim Scrollen oben sichtbar
+- Inventar: Artikel anklicken nimmt ihn in die Hand und schliesst das Fenster direkt
+- Ping-Ziele von Notebooks zählen erst, wenn der Ping auch ausgeführt wurde; vorher steht das Ziel auf «bereit» mit Hinweis
+
 ## 1.1.0 – 2026-11-24
 
 - Admin-Board: Statistik mit Spielern (jetzt, insgesamt, online, aktiv), Spielstarts, Levels, Verbundaufgaben, Klassen und Verlauf über 30 Tage; nur Zahlen

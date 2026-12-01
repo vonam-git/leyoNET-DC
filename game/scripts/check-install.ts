@@ -69,6 +69,8 @@ for (const [nb, ip] of [['nb1', '10.0.0.1'], ['nb2', '10.0.0.2']]) {
 }
 await send({ action: 'link', from: 'nb1/01', to: 'sw1/01', cable: { item: 'patch-3' } });
 await send({ action: 'link', from: 'nb2/01', to: 'sw1/02', cable: { item: 'patch-3' } });
+check('Ping-Ziel bereit, aber erst nach ping erfuellt', !st.goals[0].done && st.goals[0].ready, JSON.stringify(st.goals));
+await send({ action: 'host_ping', device: 'nb1', target: '10.0.0.2' });
 check('Ping ueber gekauften Switch', st.goals[0].done, JSON.stringify(st.goals));
 r = await send({ action: 'uninstall', device: 'sw1' });
 check('Ausbau mit Kabeln abgelehnt', r.type === 'reject' && r.code === 'occupied', r.reason);
@@ -132,6 +134,7 @@ check('Sandbox: Budget unbeschraenkt', r.type === 'ack' && st2.inventory['switch
   await q({ action: 'link', from: 'sw1/24', to: 'pp1/24', cable: { item: 'patch-0.5' } });
   check('nur eine Seite gepatcht: kein Ping', !s3.goals[0].done);
   await q({ action: 'link', from: 'pp2/24', to: 'sw2/24', cable: { item: 'patch-0.5' } });
+  await q({ action: 'host_ping', device: 'nb1', target: '10.0.0.2' });
   check('beide Seiten gepatcht: Ping ueber den Trunk', s3.goals[0].done, JSON.stringify(s3.goals));
   await q({ action: 'unlink', port: 'pp1/24' });
   check('Patchkabel Rack 1 gezogen: Ping weg', !s3.goals[0].done);

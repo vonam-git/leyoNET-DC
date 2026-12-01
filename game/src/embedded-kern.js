@@ -43,6 +43,10 @@ const val = (r) => {
   return r.value;
 };
 
+/** Ping-Ziel, das der Spieler selbst ausfuehren kann (vom Notebook aus), nicht noPing und nicht von festen PCs */
+const needsPing = (c) => c?.type === 'ping' && /^nb\d+$/i.test(String(c.from ?? ''));
+const pingKey = (from, to) => `${String(from).toLowerCase()}>${String(to).toLowerCase()}`;
+
 export class EmbeddedKern extends LocalKern {
   constructor({ manifest, scenario, kit = null }) {
     super({ manifest, scenario, kit });
@@ -51,6 +55,9 @@ export class EmbeddedKern extends LocalKern {
     this.dosen = new Map(); // 'pp1/07' -> leyoNET-ID des Endgeraets hinter der Dose
     this.sessions = new Map(); // Konsole: Sitzungs-ID -> { session, device }
     this.sshLogins = new Set(); // Kern-IDs, auf die ein SSH-Login gelungen ist (Zieltyp ssh_login)
+    // Gelungene Pings vom Notebook: 'nb1>192.168.1.2', 'nb1>nb2' (Ziel per IP und per Geraetename). Ein Ping-Ziel
+    // von einem Notebook zaehlt erst, wenn der Ping auch wirklich ausgefuehrt wurde (sonst nur «bereit»).
+    this.pings = new Set();
     // Strom: eingeschaltete Geraete (Kern-IDs). Notebooks per Einschaltknopf (Akku), Netzgeraete
     // (sw/cs/rt/fw) per Stromkabel PSU <-> PDU-Steckdose. Aus = alle Anschluesse im leyoNET-Kern shutdown.
     this.powered = new Set();
@@ -319,6 +326,28 @@ export class EmbeddedKern extends LocalKern {
     return this._sim.net;
   }
 
+  /** Gelungenen Ping vom Notebook merken: Ziel als IP und als Name(n) aller Geraete mit dieser Adresse */
+  _notePing(from, target) {
+    const before = this._leds();
+    const keys = [pingKey(from, target)];
+    const net = this._simT();
+    let dyn = null;
+    for (const d of net.devices) {
+      let own = d.interfaces.some((x) => x.ip === target) || (d.svis ?? []).some((x) => x.ip === target);
+      if (!own && d.dhcp) { // per DHCP bezogene Adresse: aus der laufenden Simulation
+        dyn ??= this._liveSim();
+        own = dyn.getDeviceState(d.id)?.address?.ip === target;
+      }
+      if (!own) continue;
+      keys.push(pingKey(from, d.name));
+      const kid = [...this.coreId].find(([, c]) => c === d.id)?.[0];
+      if (kid) keys.push(pingKey(from, kid));
+    }
+    const fresh = keys.some((k) => !this.pings.has(k));
+    for (const k of keys) this.pings.add(k);
+    if (fresh) this._delta(before, [], []); // Ziele neu bewerten
+  }
+
   /** Laufende Simulation fuer die Konsole (ping, show): einmal hochgefahren, bis sich das Netz aendert */
   _liveSim() {
     const net = this._simT();
@@ -409,6 +438,9 @@ export class EmbeddedKern extends LocalKern {
       if (g.typ !== 'core') return base[i];
       const v = this.scenario.verbund;
       const r = core.evaluateGoal(this._simT(), { id: g.id, text: g.text, check: v ? partnerGoal(g.check, v.seat, this.partner ?? null) : g.check });
+      if (r.passed && needsPing(g.check) && !this.pings.has(pingKey(g.check.from, g.check.to))) {
+        return { id: g.id, text: g.text, done: false, ready: true, hint: `Netz bereit – jetzt im Terminal von ${g.check.from.toUpperCase()} pingen: ping ${g.check.to}` };
+      }
       return { id: g.id, text: g.text, done: r.passed, reason: r.reason?.code };
     });
   }
@@ -603,6 +635,7 @@ export class EmbeddedKern extends LocalKern {
       if (!d) return reject('unknown_port', 'unbekanntes Geraet');
       const target = String(intent.target ?? '').trim();
       const r = core.evaluateGoal(this._simT(), { id: 'ping', text: '', check: { type: 'ping', from: this.scenario?.verbund ? intent.device : d.name, to: target } });
+      if (r.passed) this._notePing(intent.device, target);
       const lines = r.passed
         ? [`Ping wird ausgefuehrt fuer ${target}:`, ...[1, 2, 3, 4].map(() => `Antwort von ${target}: Bytes=32 Zeit<1ms TTL=64`), '', 'Pakete: Gesendet = 4, Empfangen = 4, Verloren = 0 (0% Verlust)']
         : [`Ping wird ausgefuehrt fuer ${target}:`, ...[1, 2, 3, 4].map(() => 'Zeitueberschreitung der Anforderung.'), '',

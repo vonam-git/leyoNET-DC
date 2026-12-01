@@ -57,6 +57,8 @@ kbd {
 .goal { display: flex; gap: 9px; align-items: flex-start; font-size: 13px; line-height: 1.35; padding: 4px 0; }
 .goal .tick { flex: none; width: 16px; height: 16px; margin-top: 1px; border-radius: 50%; border: 2px solid var(--graphite); display: grid; place-items: center; }
 .goal.done { color: var(--muted); }
+.goal small { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }
+.goal.ready .tick { border-color: var(--ok); border-style: dashed; }
 .goal.done .tick { background: var(--ok); border-color: var(--ok); }
 .goal.done .tick::after { content: ''; width: 7px; height: 4px; border: solid var(--paper); border-width: 0 0 2px 2px; transform: rotate(-45deg) translate(1px, -1px); }
 .hud-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
@@ -146,7 +148,10 @@ kbd {
 .ui-term input { flex: 1; min-width: 0; background: transparent; border: 0; outline: 0; color: #fff; font: inherit; caret-color: var(--prompt); }
 
 /* ---------- Shop / Inventar ---------- */
-.shop-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+.shop-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: -18px -18px 14px; padding: 18px 18px 12px;
+  position: sticky; top: -18px; z-index: 2; background: var(--paper); border-bottom: 1px solid var(--line); }
+.shop-top .ui-msg { flex-basis: 100%; margin-top: 4px; min-height: 0; }
+.shop-top .ui-msg:empty { display: none; }
 .shop-budget { margin-left: auto; padding: 6px 12px; border-radius: 8px; background: var(--canvas); border: 1px solid var(--line); font-size: 13px; }
 .shop-budget b { font: 700 17px/1 var(--mono); color: var(--ink); margin-left: 8px; }
 .filter { all: unset; cursor: pointer; padding: 6px 12px; border-radius: 6px; font-size: 13px; color: var(--muted); border: 1px solid var(--line); }

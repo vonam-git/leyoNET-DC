@@ -66,7 +66,8 @@ const cable = (id: string) => ({ item: id, length: item(id).laenge, color: item(
   check('einschalten -> power on', r.type === 'ack' && st().power.nb1 === 'on' && st().power.nb2 === 'on');
   await send({ action: 'set_ip', device: 'nb1', ip: '10.0.0.1', mask: '255.255.255.0' });
   await send({ action: 'set_ip', device: 'nb2', ip: '10.0.0.2', mask: '255.255.255.0' });
-  check('an + IP -> Ping-Ziel erfuellt', done().every(Boolean), JSON.stringify(done()));
+  await send({ action: 'host_ping', device: 'nb1', target: 'nb2' }); // Ping per Name
+  check('an + IP + ping -> Ping-Ziel erfuellt', done().every(Boolean), JSON.stringify(done()));
   await send({ action: 'power', device: 'nb2', on: false });
   check('NB2 ausschalten -> Ping-Ziel wieder offen', !done()[2], JSON.stringify(done()));
 }
@@ -110,9 +111,10 @@ const cable = (id: string) => ({ item: id, length: item(id).laenge, color: item(
   check('L1: ping ohne IP scheitert', r.ok === false, `(${r.lines.at(-1)})`);
   await send({ action: 'set_ip', device: 'nb1', ip: '10.0.0.1', mask: '255.255.255.0' });
   r = await send({ action: 'set_ip', device: 'nb2', ip: '10.0.0.2', mask: '255.255.255.0', gateway: '' });
-  check('L1: IPs gesetzt -> alle Ziele erfuellt', r.type === 'ack' && done().every(Boolean), JSON.stringify(done()));
+  check('L1: IPs gesetzt -> Ping-Ziel nur bereit, nicht erfuellt (erst pingen)', r.type === 'ack' && JSON.stringify(done()) === '[true,true,false]'
+    && st().goals[2].ready === true, JSON.stringify(done()));
   r = await send({ action: 'host_ping', device: 'nb1', target: '10.0.0.2' });
-  check('L1: ping 10.0.0.2 ok', r.ok === true, `(${r.lines[1]})`);
+  check('L1: ping 10.0.0.2 ok -> alle Ziele erfuellt', r.ok === true && done().every(Boolean), `(${r.lines[1]}) ${JSON.stringify(done())}`);
   r = await send({ action: 'device_info', device: 'nb2' });
   check('L1: device_info liefert die IP', r.ip === '10.0.0.2' && r.mask === '255.255.255.0');
   r = await send({ action: 'set_ip', device: 'nb1', ip: '10.0.0.999', mask: '255.255.255.0' });
@@ -149,6 +151,7 @@ const cable = (id: string) => ({ item: id, length: item(id).laenge, color: item(
   check('L3: write memory -> Ziel 2', done()[1] === true, `(${r.lines.join(' | ')})`);
   r = await send({ action: 'link', from: 'nb1/01', to: 'sw1/03', cable: cable('patch-cat6-5.0-grau') });
   await send({ action: 'set_ip', device: 'nb1', ip: '192.168.1.50', mask: '255.255.255.0' });
+  r = await send({ action: 'host_ping', device: 'nb1', target: '192.168.1.2' });
   check('L3: NB1 am Netz, Ping auf Switch -> alle Ziele', r.type === 'ack' && done().every(Boolean), JSON.stringify(done()));
   r = await send({ action: 'ssh', from: 'nb1', target: '192.168.1.2', user: 'admin', password: 'Geheim123' });
   check('L3: ssh auf L2-Switch -> klare Ablehnung (leyoNET: nur Layer 3)', r.type === 'reject' && /Layer-3|L3/.test(r.reason), `(${r.reason})`);
@@ -179,7 +182,8 @@ const cable = (id: string) => ({ item: id, length: item(id).laenge, color: item(
     'interface eth1', 'ip address 192.168.20.1 255.255.255.0', 'end']) r = await send({ action: 'console', session: sid, line });
   check('L4: Router-Adressen -> Ziele 1+2', done()[0] && done()[1] && !done()[2], JSON.stringify(done()));
   await send({ action: 'set_ip', device: 'nb1', ip: '192.168.10.10', mask: '255.255.255.0', gateway: '192.168.10.1' });
-  r = await send({ action: 'set_ip', device: 'nb2', ip: '192.168.20.10', mask: '255.255.255.0', gateway: '192.168.20.1' });
+  await send({ action: 'set_ip', device: 'nb2', ip: '192.168.20.10', mask: '255.255.255.0', gateway: '192.168.20.1' });
+  r = await send({ action: 'host_ping', device: 'nb1', target: '192.168.20.10' }); // Ziel per Name (nb2), Ping per IP
   check('L4: Gateways gesetzt -> Ping ueber den Router, alle Ziele', r.type === 'ack' && done().every(Boolean), JSON.stringify(done()));
   for (const line of ['configure terminal', 'username admin password Geheim123', 'ip ssh', 'end']) await send({ action: 'console', session: sid, line });
   r = await send({ action: 'ssh', from: 'nb1', target: '192.168.10.1', user: 'admin', password: 'Geheim123' });
@@ -203,6 +207,7 @@ const cable = (id: string) => ({ item: id, length: item(id).laenge, color: item(
     'interface eth2', 'ip address 192.168.2.1 255.255.255.0', 'end']) r = await send({ action: 'console', session: sid, line });
   await send({ action: 'set_ip', device: 'nb1', ip: '192.168.1.10', mask: '255.255.255.0', gateway: '192.168.1.1' });
   await send({ action: 'set_ip', device: 'nb2', ip: '192.168.2.10', mask: '255.255.255.0', gateway: '192.168.2.1' });
+  await send({ action: 'host_ping', device: 'nb1', target: '192.168.2.10' });
   check('L5: LAN -> DMZ geht, DMZ -> LAN ab Werk auch (Ziel 2 offen)', done()[0] && !done()[1], JSON.stringify(done()));
   for (const line of ['configure terminal', 'firewall rule 1 deny ip any 192.168.1.0/24 in dmz', 'end']) {
     r = await send({ action: 'console', session: sid, line });
@@ -256,6 +261,7 @@ const cable = (id: string) => ({ item: id, length: item(id).laenge, color: item(
   check('L7: VLANs zugeordnet -> Ziele 1+2', done()[0] && done()[1] && !done()[2], JSON.stringify(done()));
   await send({ action: 'set_ip', device: 'nb1', ip: '192.168.10.10', mask: '255.255.255.0', gateway: '192.168.10.1' });
   await send({ action: 'set_ip', device: 'nb2', ip: '192.168.20.10', mask: '255.255.255.0', gateway: '192.168.20.1' });
+  await send({ action: 'host_ping', device: 'nb1', target: '192.168.20.10' });
   check('L7: Routing zwischen VLANs -> Ping', done()[2], JSON.stringify(done()));
   for (const line of ['configure terminal', 'username admin password Geheim123', 'ip ssh', 'end']) await send({ action: 'console', session: sid, line });
   r = await send({ action: 'ssh', from: 'nb1', target: '192.168.10.1', user: 'admin', password: 'Geheim123' });

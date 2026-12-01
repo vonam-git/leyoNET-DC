@@ -619,7 +619,8 @@ function renderGoals(st) {
   // Verbund: viele Ziele -> nur die naechsten offenen
   const shown = currentLevel.verbund ? [...goals.filter((g) => !g.done).slice(0, 6)] : goals;
   const rest = currentLevel.verbund ? goals.filter((g) => !g.done).length - shown.length : 0;
-  const rows = shown.map((g) => `<div class="goal ${g.done ? 'done' : ''}"><span class="tick"></span><span>${esc(g.text)}</span></div>`).join('');
+  const rows = shown.map((g) => `<div class="goal ${g.done ? 'done' : g.ready ? 'ready' : ''}"><span class="tick"></span><span>${esc(g.text)}`
+    + `${g.ready && g.hint ? `<small>${esc(g.hint)}</small>` : ''}</span></div>`).join('');
   let chips = '';
   if (st.modus === 'katalog') {
     const have = currentLevel.scenario.hardware_katalog.filter((c) => (st.inventory?.[c.item] ?? 0) > 0)

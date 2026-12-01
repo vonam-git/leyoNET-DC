@@ -313,7 +313,7 @@ export class GameUI {
   /** tab: 'Shop' (Taste B) oder 'Inventar' (Taste I) - beide Tabs im selben Fenster. */
   openShop(tab = 'Shop') {
     const w = this._win('Material', { Inventar: () => this._invTab(), Shop: () => this._shopTab() },
-      { icon: 'CHF', sub: 'Inventar: Artikel anklicken = in der Hand · Shop: kaufen' });
+      { icon: 'CHF', sub: 'Inventar: Artikel anklicken = in die Hand nehmen und weiterspielen · Shop: kaufen' });
     w.win.classList.add('shop'); // Hotbar bleibt darueber anklickbar
     this._show(w.win);
     w.select(tab);
@@ -327,7 +327,8 @@ export class GameUI {
       const st = this.state() ?? {};
       const sel = this.selected?.() ?? null;
       const have = (this.level().scenario.hardware_katalog ?? []).filter((c) => (st.inventory?.[c.item] ?? 0) > 0);
-      const pick = (item) => { this.onSelectItem?.(item); render(); };
+      // Auswahl gilt sofort: Fenster zu, zurueck ins Spiel (Artikel ist in der Hand)
+      const pick = (item) => { this.onSelectItem?.(item); this.close(); };
       const auto = el('div', { class: `card pick ${sel === null ? 'on' : ''}`, onclick: () => pick(null) },
         el('span', { class: 'stock' }, sel === null ? 'in der Hand' : 'Taste 1'),
         el('div', { class: 'art auto' }, 'AUTO'), el('div', { class: 'name' }, 'Automatisch'),
@@ -395,10 +396,11 @@ export class GameUI {
           this._art(c), el('div', { class: 'name' }, c.name), el('div', { class: 'meta' }, meta),
           el('div', { class: 'row' }, el('span', { class: 'price' }, `CHF ${c.preis.toFixed(2)}`), btn));
       });
+      // Filter, Budget und Meldung bleiben beim Scrollen oben stehen (.shop-top ist sticky)
       box.replaceChildren(
         el('div', { class: 'shop-top' }, ...filters,
-          el('div', { class: 'shop-budget' }, 'Budget', el('b', {}, st.unlimited ? '∞ unbeschränkt' : `CHF ${(st.budget ?? 0).toFixed(2)}`))),
-        el('div', { class: 'shop-grid' }, ...cards), msg);
+          el('div', { class: 'shop-budget' }, 'Budget', el('b', {}, st.unlimited ? '∞ unbeschränkt' : `CHF ${(st.budget ?? 0).toFixed(2)}`)), msg),
+        el('div', { class: 'shop-grid' }, ...cards));
     };
     render();
     this._renderShop = render;
