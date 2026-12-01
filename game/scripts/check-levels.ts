@@ -449,6 +449,44 @@ async function secBase(id: string) {
   for (let i = 0; i < 40 && !done()[1]; i++) await tick();
   check('L12: CHF 1500 verdient -> alle Ziele', done().every(Boolean), JSON.stringify([b().ticks, b().income, b().penalty, b().bonus]));
 }
+// --- L13 Zwei Standorte (Plan v5 E) ------------------------------------------------------------
+{
+  const { send, done, power, st } = await play('L13');
+  check('L13: Strom fuer beide Standorte', power() === true);
+  const pps = st().devices.filter((d: any) => d.id.startsWith('pp')).map((d: any) => `${d.id}@${d.rack}`);
+  check('L13: Patchpanels pp1 Zuerich (rack_8), pp2 Bern (rack_1)', pps.includes('pp1@rack_8') && pps.includes('pp2@rack_1'), pps.join(' '));
+  const tr = await send({ action: 'trunk', a: 'pp1', b: 'pp2', item: 'trunk-cat6-24' });
+  check('L13: Trunk Zuerich <-> Bern', tr.type === 'ack', tr.reason ?? '');
+  const L = [['nb1/01', 'sw1/10', 'patch-cat6-5.0-grau'], ['rt1/01', 'sw1/01'], ['srv1/01', 'sw1/02'], ['srv2/01', 'sw1/03'], ['rt1/02', 'pp1/24'],
+    ['rt2/01', 'sw2/01'], ['srv3/01', 'sw2/02'], ['pp2/24', 'rt2/02']];
+  for (const [a, b, c] of L) {
+    const r = await send({ action: 'link', from: a, to: b, cable: cable(c ?? 'patch-cat6-0.5-blau') });
+    if (r.type !== 'ack') check(`L13: Kabel ${a} -> ${b}`, false, `(${r.reason})`);
+  }
+  await send({ action: 'set_ip', device: 'nb1', ip: '192.168.1.10', mask: '255.255.255.0', gateway: '192.168.1.1' });
+  for (const [d, ip] of [['srv1', '192.168.1.80'], ['srv2', '192.168.1.81'], ['srv3', '192.168.2.81']]) {
+    await send({ action: 'set_ip', device: d, ip, mask: '255.255.255.0', gateway: ip.replace(/\d+$/, '1') });
+  }
+  await send({ action: 'server_web', device: 'srv2', enabled: true, file: { path: '/index.html', content: '<h1>Shop AG Zuerich</h1>' } });
+  await send({ action: 'server_web', device: 'srv3', enabled: true, file: { path: '/index.html', content: '<h1>Shop AG Bern</h1>' } });
+  const cfg = async (rt: string, lan: string, wan: string, route: string) => {
+    const r = await send({ action: 'console_open', device: rt, from: 'kvm1' });
+    const out: string[] = [];
+    for (const line of ['enable', 'configure terminal', 'interface eth0', `ip address ${lan} 255.255.255.0`, 'no shutdown', 'interface eth1', `ip address ${wan} 255.255.255.252`,
+      'no shutdown', 'exit', route, 'end', 'write memory']) out.push(...((await send({ action: 'console', session: r.session, line })).lines ?? []));
+    return out.filter((l) => /%|invalid/i.test(l));
+  };
+  const e = [...await cfg('rt1', '192.168.1.1', '10.0.0.1', 'ip route 192.168.2.0 255.255.255.0 10.0.0.2'),
+    ...await cfg('rt2', '192.168.2.1', '10.0.0.2', 'ip route 192.168.1.0 255.255.255.0 10.0.0.1')];
+  check('L13: Router ohne Fehler', !e.length, JSON.stringify(e));
+  await send({ action: 'server_lb', device: 'srv1', config: { port: 80, method: 'roundRobin', backends: [{ ip: '192.168.1.81' }, { ip: '192.168.2.81' }] } });
+  await send({ action: 'host_http', device: 'nb1', url: '192.168.1.81' });
+  await send({ action: 'host_ping', device: 'nb1', target: '10.0.0.2' });
+  const r3 = await send({ action: 'host_http', device: 'nb1', url: '192.168.2.81' });
+  check('L13: Seite aus Bern ueber den Trunk', r3.ok && /Bern/.test(r3.body ?? ''), r3.steps?.at(-1));
+  await send({ action: 'host_http', device: 'nb1', url: '192.168.1.80' });
+  check('L13: alle Ziele (Verteilung, Ausfall Zuerich)', done().every(Boolean), JSON.stringify(st().goals.map((g: any) => [g.id, g.done, g.reason ?? g.hint ?? ''])));
+}
 // Plan v4 F: der Server spielt das Protokoll nach (server-kern.js) und muss zum selben Urteil kommen
 for (const id of new Set(runs.map((r) => r.id))) {
   const done = (r: any) => r.goals().filter((g: any) => g.done).length;

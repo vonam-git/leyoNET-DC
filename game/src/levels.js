@@ -49,6 +49,7 @@ export const KATALOG = [...HARDWARE_KATALOG, ...KABEL_KATALOG];
 const RACK = { item: 'rack-42he', slot: 'slot_rack_8' };
 const at = (item, u) => ({ item, rack: 'rack_8', u });
 const nb = (k) => ({ item: 'notebook', slot: `slot_nb_${k}` });
+const at1 = (item, u) => ({ item, rack: 'rack_1', u }); // Plan v5 E: zweiter Standort im Rack A1 (gegenueber)
 
 /** Demo-RZ: 8 Racks voll ausgebaut (Netzwerk-Rack A1, 7 Server-Racks), Patchkabel Switch <-> Patchpanel. */
 function demo() {
@@ -349,6 +350,32 @@ export const LEVELS = [
       ziele: [
         { id: 'g1', typ: 'tickets', min: 3, text: '3 Störungstickets gelöst' },
         { id: 'g2', typ: 'verdient', min: 1500, text: 'CHF 1\'500 im Betrieb verdient (Einnahmen + Prämien − SLA-Strafen)' },
+      ],
+    },
+  },
+  {
+    id: 'L13', tags: ['Standorte', 'WAN', 'Routing', 'Load Balancer', 'Trunk'], title: 'Level 13 - Zwei Standorte, ein Webauftritt',
+    text: 'Die Shop AG will nicht von einem Standort abhängen. Standort Zürich = Rack B4 (beim Tisch), Standort Bern = Rack A1 (gegenüber). '
+      + 'Je Standort: Patchpanel U42, Switch U41, Router U39, Server ab U37 (alles mit Strom); die KVM steht in Zürich und erreicht beide Router. '
+      + 'Zürich 192.168.1.0/24: RT1 eth0 .1, SRV1 .80 (Load Balancer), SRV2 .81 (Webserver), NB1 .10 – Gateway jeweils .1. '
+      + 'Bern 192.168.2.0/24: RT2 eth0 .1, SRV3 .81 (Webserver, Gateway .1). Standortverbindung: Trunk-Kabel PP1 ↔ PP2 über die Gitterrinne '
+      + '(Trunk in der Hand, E auf ein Patchpanel, dann auf das andere), RT1 eth1 an PP1 Port 24, RT2 eth1 an PP2 Port 24, Transfernetz '
+      + '10.0.0.1/30 und 10.0.0.2/30. Routen: auf RT1 ip route 192.168.2.0 255.255.255.0 10.0.0.2, auf RT2 ip route 192.168.1.0 255.255.255.0 10.0.0.1. '
+      + 'Der Load Balancer SRV1 verteilt auf 192.168.1.81 und 192.168.2.81 – fällt Zürich aus, liefert Bern. ' + BAU,
+    bauplan: { kaufen: { 'rack-42he': 2, 'patchpanel-24': 2, 'trunk-cat6-24': 1, 'switch-24': 2, 'router-4': 2, 'server-1u': 3, 'kvm-1u': 1, notebook: 1,
+      'strom-c13-2.0': 8, 'patch-cat6-0.5-blau': 7, 'patch-cat6-5.0-grau': 1 },
+    einbau: [RACK, at('patchpanel-24', 42), at('switch-24', 41), at('router-4', 39), at('server-1u', 37), at('server-1u', 36), at('kvm-1u', 34),
+      { item: 'rack-42he', slot: 'slot_rack_1' }, at1('patchpanel-24', 42), at1('switch-24', 41), at1('router-4', 39), at1('server-1u', 37), nb(1)] },
+    scenario: {
+      id: 'L13-standorte', modus: 'katalog', budget: 15500, hardware_katalog: KATALOG, inventar: {},
+      ziele: [
+        { id: 'gs', typ: 'power', devices: ['sw1', 'sw2', 'rt1', 'rt2', 'srv1', 'srv2', 'srv3', 'kvm1'], text: 'Beide Standorte mit Strom versorgen (Switches, Router, Server, KVM)' },
+        { id: 'g1', typ: 'core', text: 'Zürich: SRV2 liefert seine Webseite an NB1 (192.168.1.81)', check: { type: 'http', from: 'nb1', url: 'http://192.168.1.81/' } },
+        { id: 'g2', typ: 'core', text: 'Standortverbindung: NB1 erreicht RT2 in Bern über den Trunk (ping 10.0.0.2)', check: { type: 'ping', from: 'nb1', to: '10.0.0.2' } },
+        { id: 'g3', typ: 'core', text: 'Bern: SRV3 liefert seine Webseite nach Zürich (192.168.2.81)', requires: 'g2', check: { type: 'http', from: 'nb1', url: 'http://192.168.2.81/' } },
+        { id: 'g4', typ: 'core', text: 'Der Load Balancer SRV1 verteilt auf beide Standorte', requires: 'g3', check: { type: 'balanced', from: 'nb1', to: 'srv1', min: 2 } },
+        { id: 'g5', typ: 'core', text: 'Ausfallsicher: Fällt SRV2 in Zürich aus, liefert Bern die Seite (192.168.1.80)', requires: 'g4',
+          check: { type: 'failover', from: 'nb1', to: 'srv1', a: 'srv2', b: 'sw1', url: 'http://192.168.1.80/' } },
       ],
     },
   },
