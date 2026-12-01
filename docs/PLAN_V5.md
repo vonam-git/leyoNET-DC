@@ -1,0 +1,49 @@
+# Plan v5 – Betrieb, Sicherheit, Störungen (Stand 2026-12-01)
+
+Ideenliste des Users vom 2026-12-01, geordnet. Erledigt sind die schnellen Punkte (4e28191):
+Shop-Budget bleibt beim Scrollen sichtbar, Inventar-Auswahl schliesst das Fenster, Ping-Ziele zählen erst
+nach einem echten Ping (vorher «bereit» mit Hinweis; Ping wird jetzt protokolliert und vom Server nachgespielt).
+
+## Reihenfolge
+
+| # | Block | Abhängig von | Grösse |
+|---|-------|--------------|--------|
+| A | Core-Update leyoNET v1.6 → v1.12 (Submodul) | – | mittel: API-Änderungen, alle Checks neu |
+| B | Controller (Gamepad-API: Xbox/PlayStation, Bewegung, Blick, E/Q/R, Hotbar, Menüs) | – | mittel |
+| C | Browser auf dem Notebook (Reiter «Browser»: Webseite eines Servers öffnen, statt nur curl) | A | klein |
+| D | Server im Rack (1–2 HE, Webserver) + Load Balancer + VRRP aus Core v1.12 | A | mittel (Blender: Server-Modell) |
+| E | Level 8–10: Webserver, Load Balancer, mehrere Standorte | C, D | gross |
+| F | Sicherheit: Angreifer-Gerät + Angriffe aus Core v1.12 (ARP-Spoofing, SYN-Flood/DDoS, Portscan, SSH-Raten, STRIDE), Abwehr | A | mittel |
+| G | Lehrer-Dashboard: Live-Zustand je Spieler, Angriffe an einzelne/alle schicken, «schnell fertig» markieren | F | mittel |
+| H | Physische Vorfälle: BadUSB-Stick, Brand (Rauchmelder, Löscher, Geräteschaden), Festplatte defekt (RAID, Disk tauschen) | D | gross (Blender: Stick, Löscher, Disk) |
+| I | Störungen beheben: defektes Kabel, Netzteil aus, Port err-disabled, Fehlkonfiguration – als Tickets | – | mittel |
+| J | Geld verdienen (siehe unten) | E, I | mittel |
+
+## Geld verdienen – Vorschlag
+
+Das Rechenzentrum betreibt Dienste für Kunden (Webseiten aus Block E). Statt nur Startbudget:
+
+- **Einnahmen aus Betrieb**: Jeder laufende Kundendienst bringt pro Spielminute Geld (Uptime). Fällt er aus
+  (Angriff, Störung, Brand), stoppen die Einnahmen, ab einer Grenze gibt es eine SLA-Strafe.
+- **Tickets**: Störungen und Vorfälle kommen als Ticket ins Helpdesk (neuer Reiter am Notebook).
+  Gelöst = Prämie, schneller = mehr. Das «Werkzeug zum Geldverdienen» ist also das Helpdesk + Monitoring.
+- **Monitoring-Bildschirm** (Reiter «Monitoring»): Dienste grün/rot, Einnahmen pro Minute – zeigt, wo es brennt.
+- Ausgaben wie bisher im Shop; Ersatzteile (Netzteil, Disk, Kabel) neu im Katalog.
+
+Lernziel: Verfügbarkeit hat einen Preis; Redundanz (VRRP, Load Balancer, RAID) lohnt sich messbar.
+
+## Offene Entscheidungen (User)
+
+- D1 Mehrere Standorte: im selben Raum (Racks als Standorte, WAN über Provider-Router) oder je Standort ein
+  eigener Raum (neuer Blender-Build pro Raum, Ladezeit) oder über den Klassen-Verbund?
+- D2 Angriffe bei schnellen Lernenden: automatisch (Spiel schickt nach Levelabschluss unter Zielzeit einen Angriff)
+  oder nur durch die Lehrperson im Dashboard?
+- D3 Geld-Modell wie oben (Uptime + Tickets) übernehmen?
+- D4 Reihenfolge: zuerst A+B+C (Grundlage) und dann F+G (Sicherheit, weil der Core das schon kann)?
+
+## Regeln, die betroffen sind
+
+- Neue 3D-Teile (Server, USB-Stick, Feuerlöscher, Disk, Rauchmelder) über blender/tasks + bake.py, Polycount
+  max 50k Tris je Gerät, kit.glb wächst (Erstladung schon ~25 MB).
+- Neue Dateien/Texturen brauchen Einträge in docs/herkunft.json.
+- Core-Update ändert die AGPL-Quelle im Submodul – Lizenz bleibt AGPL-3.0-or-later.
