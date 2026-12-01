@@ -6,6 +6,7 @@ Alle Versionen von leyoNET DC. Copyright © 2026 Mark v. A., AGPL-3.0-or-later.
 
 - Shop: Filter, Budget und Meldung bleiben beim Scrollen oben sichtbar
 - Inventar: Artikel anklicken nimmt ihn in die Hand und schliesst das Fenster direkt
+- Notebook: neuer Reiter «Browser» – Webseiten von Servern im simulierten Netz öffnen, mit Ablauf (DNS, TCP, HTTP), Quelltext, Links und Zurück; curl zeigt jetzt den Seiteninhalt
 - Controller (Xbox, PlayStation, Gamepad-API): gehen, umsehen, benutzen, Hotbar, Shop/Inventar/Netzplan/Menü, Fenster mit Steuerkreuz bedienen; Hilfe-Reiter «Controller»
 - leyoNET-Kern auf v1.12.0 (Sicherheits-Szenarien, Redundanz und Lastverteilung als Grundlage für neue Levels)
 - Ping-Ziele von Notebooks zählen erst, wenn der Ping auch ausgeführt wurde; vorher steht das Ziel auf «bereit» mit Hinweis

@@ -47,6 +47,41 @@ const val = (r) => {
 const needsPing = (c) => c?.type === 'ping' && /^nb\d+$/i.test(String(c.from ?? ''));
 const pingKey = (from, to) => `${String(from).toLowerCase()}>${String(to).toLowerCase()}`;
 
+/** Ablauf des Seitenabrufs (leyoNET HttpClient-Schritte) auf Deutsch - wie leyoNET de.json «console.browser.*» */
+const BROWSER_TEXT = {
+  'browser.resolve': 'DNS: Frage den DNS-Server nach der Adresse von «{host}» …',
+  'browser.resolved': 'DNS: «{host}» hat die Adresse {ip} (Antwort von {server}).',
+  'browser.resolvedCached': 'DNS: «{host}» hat die Adresse {ip} (aus dem eigenen DNS-Cache).',
+  'browser.connect': 'TCP: Baue Verbindung zu {ip}:{port} auf (SYN) …',
+  'browser.connected': 'TCP: Verbindung steht (SYN, SYN-ACK, ACK), eigener Port {localPort}.',
+  'browser.request': 'HTTP: Sende «GET {path}» an {host}.',
+  'browser.response': 'HTTP: Antwort {status} {reason}, {size} Zeichen Inhalt.',
+  'browser.closed': 'TCP: Verbindung abgebaut (FIN).',
+  'browser.incomplete': 'HTTP: Der Server hat die Verbindung ohne vollständige Antwort geschlossen.',
+  'browser.noAddress': 'Dieses Gerät hat keine Adresse oder keine Route zum Ziel.',
+  'browser.invalidUrl': '«{url}» ist keine gültige Adresse. Beispiel: 192.168.1.80/index.html',
+  'browser.httpsUnsupported': 'HTTPS (Verschlüsselung) wird nicht simuliert. Verwende http://',
+  'browser.dns.invalidName': 'DNS: «{host}» ist kein gültiger Name.',
+  'browser.dns.noDnsServer': 'DNS: Kein DNS-Server eingetragen, «{host}» kann nicht aufgelöst werden.',
+  'browser.dns.nxdomain': 'DNS: Der Server {server} kennt «{host}» nicht.',
+  'browser.dns.timeout': 'DNS: Der Server {server} antwortet nicht.',
+  'browser.dns.servfail': 'DNS: Der Server {server} konnte «{host}» nicht auflösen (SERVFAIL).',
+  'browser.dns.noRoute': 'DNS: Keine Route zum DNS-Server {server}.',
+  'browser.dns.hostUnreachable': 'DNS: DNS-Server {server} nicht erreichbar (keine ARP-Antwort).',
+  'browser.dns.gatewayUnreachable': 'DNS: Standardgateway antwortet nicht; DNS-Server {server} nicht erreichbar.',
+  'browser.tcp.refused': 'TCP: {ip}:{port} hat die Verbindung abgewiesen (RST). Läuft dort ein Webserver?',
+  'browser.tcp.timeout': 'TCP: Keine Bestätigung von {ip} trotz Wiederholungen; Verbindung abgebrochen.',
+  'browser.tcp.reset': 'TCP: Die Verbindung wurde von {ip} zurückgesetzt.',
+  'browser.tcp.noRoute': 'TCP: Keine Route zu {ip}.',
+  'browser.tcp.hostUnreachable': 'TCP: {ip} nicht erreichbar (keine ARP-Antwort).',
+  'browser.tcp.gatewayUnreachable': 'TCP: Standardgateway antwortet nicht; {ip} nicht erreichbar.',
+};
+function browserLine(code, p = {}) {
+  const t = BROWSER_TEXT[code];
+  if (!t) return code.startsWith('browser.image') ? null : `% ${code}`;
+  return t.replace(/\{(\w+)\}/g, (m, k) => (p[k] ?? m));
+}
+
 export class EmbeddedKern extends LocalKern {
   constructor({ manifest, scenario, kit = null }) {
     super({ manifest, scenario, kit });
@@ -642,12 +677,26 @@ export class EmbeddedKern extends LocalKern {
           `Pakete: Gesendet = 4, Empfangen = 0, Verloren = 4 (100% Verlust)${r.reason ? `   [${r.reason.code}]` : ''}`];
       return { type: 'ack', seq, rev: this.rev, ok: r.passed, lines };
     }
-    if (intent.action === 'host_http') { // curl vom Notebook (nur lesen)
+    if (intent.action === 'host_http') { // Browser / curl vom Notebook (nur lesen): Seite wirklich in der Simulation abrufen
       const d = this._dev(intent.device);
       if (!d) return reject('unknown_port', 'unbekanntes Geraet');
-      const url = String(intent.url ?? '').trim().slice(0, 200);
-      const r = core.evaluateGoal(this._simT(), { id: 'http', text: '', check: { type: 'http', from: this.scenario?.verbund ? intent.device : d.name, url: /^https?:/.test(url) ? url : `http://${url}` } });
-      return { type: 'ack', seq, rev: this.rev, ok: r.passed, lines: r.passed ? ['HTTP/1.1 200 OK'] : [`curl: keine Antwort von ${url}${r.reason ? `   [${r.reason.code}]` : ''}`] };
+      const raw = String(intent.url ?? '').trim().slice(0, 200);
+      const url = /^[a-z]+:\/\//i.test(raw) ? raw : `http://${raw}`;
+      if (this.quiet) return { type: 'ack', seq, rev: this.rev, ok: false, lines: [] }; // Nachspielen: aendert nichts
+      const sim = this._liveSim();
+      const id = this.scenario?.verbund ? this._simT().devices.find((x) => x.name === intent.device)?.id : d.id;
+      if (!id) return reject('unknown_port', 'unbekanntes Geraet');
+      sim.browse(id, url);
+      sim.runUntil(sim.now + SIM_ACTION_MS);
+      const b = sim.getDeviceState(id).browser;
+      const res = b?.response;
+      const ok = b?.status === 'done' && res?.status === 200;
+      const steps = (b?.steps ?? []).map((st) => browserLine(st.code, st.params)).filter(Boolean);
+      const body = res && !res.dataUrl ? String(res.body ?? '').slice(0, 200_000) : '';
+      const lines = ok ? [`HTTP/1.1 ${res.status} ${res.reason ?? 'OK'}`, '', ...body.split('\n').slice(0, 60)]
+        : [res ? `HTTP/1.1 ${res.status} ${res.reason ?? ''}` : `curl: keine Antwort von ${b?.url ?? url}`, ...steps.slice(-1)];
+      return { type: 'ack', seq, rev: this.rev, ok, lines, url: b?.url ?? url, status: res?.status ?? null, reason: res?.reason ?? '',
+        body, dataUrl: res?.dataUrl ?? null, images: b?.images ?? {}, source: String(b?.raw ?? '').slice(0, 200_000), steps };
     }
     if (intent.action === 'ssh') {
       const from = this._dev(intent.from);

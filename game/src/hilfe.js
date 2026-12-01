@@ -28,7 +28,7 @@ export const HILFE = {
     H('Glasfaser'), P('Zuerst auf beiden Seiten das gleiche SFP-Modul einsetzen, dann das Glasfaserkabel stecken.'),
   ],
   Konfigurieren: [
-    H('Notebook'), P('{use} auf den Bildschirm. «Netzwerk» setzt IP-Adresse, Maske und Gateway, «Terminal» kennt ping, ssh und curl.'),
+    H('Notebook'), P('{use} auf den Bildschirm. «Netzwerk» setzt IP-Adresse, Maske und Gateway, «Terminal» kennt ping, ssh und curl. «Browser» öffnet Webseiten von Servern im Netz und zeigt Schritt für Schritt, was dabei passiert (DNS, TCP, HTTP).'),
     H('Konsole'), P('Konsolkabel vom Notebook (USB) zum CON-Port stecken, dann am Notebook den Reiter «Konsole» öffnen. Eine KVM im Rack geht auch ohne Konsolkabel.'),
     H('Befehlszeile'), P('enable, dann configure terminal. Mit ? siehst du, was möglich ist, Tab ergänzt angefangene Wörter. Mit write speicherst du die Konfiguration im Gerät.'),
     H('Es geht nicht?'), P('Von unten nach oben prüfen: Hat das Gerät Strom? Leuchtet die LED am Port? Stimmen IP-Adresse und Maske? Stimmen VLAN und Gateway? Der Netzplan ({plan}) zeigt alle Verbindungen.'),

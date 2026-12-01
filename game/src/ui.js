@@ -122,6 +122,7 @@ export class GameUI {
     const tabs = {
       Netzwerk: () => this._netTab(nb, info),
       Terminal: () => this._termTab(nb),
+      Browser: () => this._browserTab(nb),
       Konsole: () => this._consoleTab(nb),
     };
     const w = this._win(label, tabs, { icon: 'NB', sub: info.ip ? `Notebook · ${info.ip}` : 'Notebook · noch keine IP' });
@@ -182,6 +183,66 @@ export class GameUI {
       el('div', {}, apply), msg);
   }
 
+  /** Browser (Plan v5 C): Seite in der leyoNET-Simulation abrufen (DNS, TCP, HTTP) und anzeigen.
+   *  Die Seite laeuft ohne Skripte (iframe sandbox, gleicher Ursprung nur fuers Abfangen der Links),
+   *  eine CSP blockt alles von aussen - Bilder kommen als data:-URL aus der Simulation. */
+  _browserTab(nb) {
+    this._browser ??= new Map();
+    const mem = this._browser.get(nb) ?? { url: 'http://', back: [] };
+    this._browser.set(nb, mem);
+    const addr = el('input', { class: 'addr', value: mem.url, spellcheck: 'false', autocomplete: 'off', placeholder: 'Adresse, z.B. 192.168.1.80' });
+    const steps = el('ol', { class: 'br-steps', 'aria-live': 'polite' });
+    const page = el('div', { class: 'br-page' }, el('p', { class: 'br-empty' }, 'Adresse eingeben, z.B. 192.168.1.80 – darunter siehst du, was im Netz passiert (DNS, TCP, HTTP).'));
+    let view = 'page';
+    let last = null;
+    const viewBtn = el('button', { class: 'btn secondary', onclick: () => { view = view === 'page' ? 'source' : 'page'; viewBtn.textContent = view === 'page' ? 'Quelltext' : 'Seite'; render(); } }, 'Quelltext');
+    const backBtn = el('button', { class: 'btn secondary', title: 'Zurück', onclick: () => { const u = mem.back.pop(); if (u) load(u, false); } }, '←');
+    const render = () => {
+      const r = last;
+      if (!r) return;
+      backBtn.disabled = !mem.back.length;
+      steps.replaceChildren(...(r.steps ?? []).map((t, i, a) => el('li', { class: !r.ok && i === a.length - 1 ? 'err' : '' }, t)));
+      if (view === 'source') { page.replaceChildren(el('pre', { class: 'br-src' }, r.source || 'Noch keine Antwort erhalten.')); return; }
+      if (r.dataUrl) { page.replaceChildren(el('div', { class: 'br-img' }, el('img', { src: r.dataUrl, alt: r.url }))); return; }
+      if (r.status == null) { page.replaceChildren(el('div', { class: 'br-fail' }, el('b', {}, 'Seite nicht erreichbar'), el('span', {}, (r.steps ?? []).at(-1) ?? r.reason ?? ''))); return; }
+      const frame = el('iframe', { sandbox: 'allow-same-origin', title: `Seite ${r.url}` });
+      frame.srcdoc = '<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data:">'
+        + '<style>body{font:15px/1.5 system-ui,sans-serif;margin:16px;color:#111;background:#fff}</style>' + withImages(r);
+      frame.addEventListener('load', () => {
+        frame.contentDocument?.addEventListener('click', (e) => {
+          const a = e.target?.closest?.('a[href]');
+          if (!a) return;
+          e.preventDefault();
+          try { load(new URL(a.getAttribute('href'), r.url).href); } catch { /* ungueltiger Link */ }
+        });
+      });
+      page.replaceChildren(frame);
+    };
+    /** <img src="bild.png"> durch die von der Simulation nachgeladenen Bilder ersetzen (nicht geladene bleiben leer) */
+    const withImages = (r) => r.body.replace(/(<img\b[^>]*\bsrc\s*=\s*)(["'])([^"']+)\2/gi, (m, head, q, src) => {
+      if (/^data:/i.test(src)) return m;
+      let path = '';
+      try { path = new URL(src, r.url).pathname; } catch { return `${head}${q}${q}`; }
+      return `${head}${q}${r.images?.[path] ?? ''}${q}`;
+    });
+    const load = async (url, push = true) => {
+      url = url.trim();
+      if (!url || url === 'http://') return;
+      if (push && last?.url && last.url !== url) mem.back.push(last.url);
+      addr.value = url;
+      steps.replaceChildren(el('li', { class: 'muted' }, 'lädt …'));
+      const r = await this.kern().send({ action: 'host_http', device: nb, url });
+      if (r.type === 'reject') { last = { url, ok: false, status: null, steps: [r.reason] }; render(); return; }
+      last = r;
+      mem.url = addr.value = r.url ?? url;
+      render();
+    };
+    addr.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); if (e.key === 'Enter') load(addr.value); });
+    const go = el('button', { class: 'btn', onclick: () => load(addr.value) }, 'Laden');
+    if (mem.url && mem.url !== 'http://') setTimeout(() => load(mem.url, false), 0);
+    return el('div', { class: 'ui-browser' }, el('div', { class: 'br-bar' }, backBtn, addr, go, viewBtn), steps, page);
+  }
+
   _termTab(nb) {
     let ssh = null; // { session, prompt } nach erfolgreichem ssh
     let pending = null; // { user, target } wartet auf Passwort
@@ -212,7 +273,7 @@ export class GameUI {
         const [cmd, ...args] = line.split(/\s+/);
         if (!cmd) return;
         if (cmd === 'help' || cmd === '?') {
-          t.print('Befehle: ipconfig | ping <adresse> | curl <url> | ssh <benutzer>@<adresse> | cls');
+          t.print('Befehle: ipconfig | ping <adresse> | curl <url> | ssh <benutzer>@<adresse> | cls', 'Webseiten ansehen: Reiter «Browser».');
         } else if (cmd === 'cls' || cmd === 'clear') {
           t.clear();
         } else if (cmd === 'ipconfig') {

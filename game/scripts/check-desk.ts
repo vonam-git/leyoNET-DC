@@ -1,4 +1,5 @@
 // Plan v4 D: Pult - Gestell (vorkonfigurieren), Steckdosenleiste, Stromleiste 1 HE, Tischdose -> Patchpanel, Trunk-Wege ueber Kopf.
+import * as core from '../../vendor/leyonet/src/core/index.ts';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { EmbeddedKern } from '../src/embedded-kern.js';
@@ -104,6 +105,24 @@ await send({ action: 'set_ip', device: 'nb1', ip: '10.0.0.1', mask: '255.255.255
 await send({ action: 'set_ip', device: 'nb2', ip: '10.0.0.2', mask: '255.255.255.0' });
 r = await send({ action: 'host_ping', device: 'nb1', target: '10.0.0.2' });
 check('Ping NB1 -> NB2 ueber Tischdose, Decke, Patchpanel, Switch', r.ok, r.lines?.at(-1));
+// Browser (Plan v5 C): Webserver auf NB2 einschalten, Seite von NB1 aus abrufen
+{
+  const nb2 = k.coreId.get('nb2');
+  r = await send({ action: 'host_http', device: 'nb1', url: '10.0.0.2' });
+  check('Browser: Notebook ohne Webserver -> RST mit Hinweis', !r.ok && /abgewiesen/.test(r.steps.at(-1) ?? ''), r.steps.at(-1));
+  k.t = { ...k.t, devices: k.t.devices.map((d: any) => (d.id === nb2 ? { ...d, type: 'server' } : d)) }; // nur im Test: NB2 als Server
+  const res = core.setWebServerEnabled(k.t, nb2, true, [{ path: '/index.html', content: '<h1>Hallo von NB2</h1><a href="/b.html">weiter</a>' }]);
+  if (res.ok) k.t = res.value;
+  r = await send({ action: 'host_http', device: 'nb1', url: '10.0.0.2' });
+  check('Browser: Seite von NB2 geladen (DNS-frei, TCP, HTTP 200)', r.ok && r.status === 200 && /Hallo von NB2/.test(r.body) && r.steps.some((x: string) => x.startsWith('TCP: Verbindung steht')),
+    `${r.status} ${r.steps.length} Schritte`);
+  r = await send({ action: 'host_http', device: 'nb1', url: 'http://10.0.0.2/b.html' });
+  check('Browser: fehlende Seite -> 404', !r.ok && r.status === 404, `${r.status}`);
+  r = await send({ action: 'host_http', device: 'nb1', url: 'http://10.0.0.77/' });
+  check('Browser: unbekannte Adresse -> keine Antwort mit Grund', !r.ok && r.status === null && r.steps.length > 0, r.steps.at(-1));
+  r = await send({ action: 'host_http', device: 'nb1', url: 'https://10.0.0.2/' });
+  check('Browser: https -> Hinweis', !r.ok && /HTTPS/.test(r.steps.at(-1) ?? ''), r.steps.at(-1));
+}
 const plan = planModel(st);
 check('Netzplan: Tischdose fest an PP1', plan.nodes.some((n: any) => n.id === 'td1') && plan.edges.some((e: any) => e.kind === 'trunk' && [e.a, e.b].sort().join() === 'pp1,td1'));
 r = await send({ action: 'desk_unpatch', device: 'td1' });

@@ -10,7 +10,7 @@ nach einem echten Ping (vorher «bereit» mit Hinweis; Ping wird jetzt protokoll
 |---|-------|--------------|--------|
 | A | Core-Update leyoNET v1.6 → v1.12 (Submodul) – **erledigt**, alle Checks grün ohne Anpassung | – | – |
 | B | Controller (Gamepad-API: Xbox/PlayStation, Bewegung, Blick, E/Q/R, Hotbar, Menüs) – **erledigt** (game/src/gamepad.js) | – | – |
-| C | Browser auf dem Notebook (Reiter «Browser»: Webseite eines Servers öffnen, statt nur curl) | A | klein |
+| C | Browser auf dem Notebook (Reiter «Browser»: Webseite eines Servers öffnen, statt nur curl) – **erledigt** | A | – |
 | D | Server im Rack (1–2 HE, Webserver) + Load Balancer + VRRP aus Core v1.12 | A | mittel (Blender: Server-Modell) |
 | E | Level 8–10: Webserver, Load Balancer, mehrere Standorte | C, D | gross |
 | F | Sicherheit: Angreifer-Gerät + Angriffe aus Core v1.12 (ARP-Spoofing, SYN-Flood/DDoS, Portscan, SSH-Raten, STRIDE), Abwehr | A | mittel |
