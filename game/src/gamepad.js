@@ -1,6 +1,6 @@
 // Controller-Steuerung (Plan v5 B): Gamepad-API im Standard-Layout (Xbox, PlayStation, Switch Pro).
 // Im Spiel: linker Stick laufen, rechter Stick umsehen, A benutzen, B abbrechen, X ausbauen, Y Inventar,
-// LB/RB Hotbar, LT zoomen, RT benutzen, L3 ducken, Steuerkreuz hoch Shop / runter Karte, Ansicht Netzplan, Menu Menue.
+// LB/RB Hotbar, LT zoomen, RT benutzen, L3 ducken, R3 springen, Steuerkreuz hoch Shop / runter Karte, Ansicht Netzplan, Menu Menue.
 // In Fenstern: Steuerkreuz oder linker Stick waehlt ein Bedienelement, A klickt, B schliesst, LB/RB wechselt den Reiter.
 const DEAD = 0.18; // Totzone der Sticks
 const LOOK_SPEED = 2.6; // rad/s bei vollem Ausschlag
@@ -57,6 +57,7 @@ export function initGamepad(on) {
     if (hit(B.VIEW)) on.plan();
     if (hit(B.MENU)) on.menu();
     if (hit(B.L3)) on.crouch();
+    if (hit(B.R3)) on.jump?.();
   }
 
   // ---------- Fenster: raeumliche Navigation ----------

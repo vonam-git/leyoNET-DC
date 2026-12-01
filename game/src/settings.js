@@ -9,6 +9,7 @@ export const ACTIONS = [
   { id: 'left', group: 'Bewegen', label: 'Links', code: 'KeyA', help: 'Seitwärts gehen. Im Sitzen: mit dem Stuhl am Pult entlangrollen.' },
   { id: 'right', group: 'Bewegen', label: 'Rechts', code: 'KeyD', help: 'Seitwärts gehen. Im Sitzen: mit dem Stuhl am Pult entlangrollen.' },
   { id: 'run', group: 'Bewegen', label: 'Rennen', code: 'ShiftLeft', help: 'Gedrückt halten.' },
+  { id: 'jump', group: 'Bewegen', label: 'Springen', code: 'Space', help: 'Hüpfen (nicht im Sitzen oder geduckt).' },
   { id: 'crouch', group: 'Bewegen', label: 'Ducken', code: 'KeyC', help: 'Ein- und ausschalten. Hilft bei den unteren Höheneinheiten.' },
   { id: 'use', group: 'Bauen', label: 'Benutzen', code: 'KeyE', letter: 'E', help: 'Einbauen, Kabel stecken, Notebook öffnen, hinsetzen. Linksklick macht dasselbe.' },
   { id: 'cancel', group: 'Bauen', label: 'Abbrechen', code: 'KeyQ', letter: 'Q', help: 'Ein angefangenes Kabel wieder weglegen.' },

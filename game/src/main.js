@@ -148,6 +148,7 @@ addEventListener('keydown', (e) => {
   keys.add(normCode(e.code));
   if (e.code === 'KeyV' && CHARACTER) togglePerspective();
   if (act === 'crouch') toggleCrouch();
+  if (act === 'jump') jump();
   if (CHARACTER && e.code === 'Digit1') triggerAction('push');
   if (CHARACTER && e.code === 'Digit2') triggerAction('pickup');
   if (CHARACTER && e.code === 'Digit3') triggerAction('grab');
@@ -272,6 +273,7 @@ const gamepad = initGamepad({
   remove: () => removeSfp(),
   zoom: (on) => { zoomHeld = on; },
   crouch: () => toggleCrouch(),
+  jump: () => jump(),
   menu: () => ui && openMenu(),
   shop: () => ui && WINDOW_ACTIONS.shop(),
   inventory: () => ui && WINDOW_ACTIONS.inventory(),
@@ -298,6 +300,7 @@ const touch = initTouch(renderer.domElement, {
   remove: () => removeSfp(),
   zoom: (on) => { zoomHeld = on; },
   crouch: () => toggleCrouch(),
+  jump: () => jump(),
   menu: () => ui && openMenu(),
   shop: () => ui && WINDOW_ACTIONS.shop(),
   inventory: () => ui && WINDOW_ACTIONS.inventory(),
@@ -1112,7 +1115,22 @@ function standUp() {
   player.position.addScaledVector(new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), 0.55);
 }
 function eyeHeight() {
-  return seated ? HEAD_H_SIT : crouched ? HEAD_H_CROUCH : HEAD_H;
+  return (seated ? HEAD_H_SIT : crouched ? HEAD_H_CROUCH : HEAD_H) + hop.y;
+}
+
+// Springen (Leertaste, Controller R3): einfacher Sprung mit Schwerkraft, etwa 45 cm hoch
+const hop = { y: 0, vy: 0 };
+const JUMP_V = 3.0; // m/s -> h = v^2 / 2g = 0.46 m
+function jump() {
+  if (seated || crouched || hop.y > 0 || anim?.busy) return;
+  hop.vy = JUMP_V;
+}
+function updateHop(dt) {
+  if (!hop.y && !hop.vy) return;
+  hop.vy -= 9.81 * dt;
+  hop.y += hop.vy * dt;
+  if (hop.y <= 0) { hop.y = 0; hop.vy = 0; }
+  if (player) player.position.y = hop.y;
 }
 
 function cancelCable() {
@@ -1391,6 +1409,7 @@ renderer.setAnimationLoop(() => {
   gamepad.poll(dt);
   room?.incidents?.tick(dt);
   updatePlayer(dt);
+  updateHop(dt);
   updateCamera(dt);
   updatePrompt();
   moveMapArrow();

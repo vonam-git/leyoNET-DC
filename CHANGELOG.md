@@ -4,6 +4,7 @@ Alle Versionen von leyoNET DC. Copyright © 2026 Mark v. A., AGPL-3.0-or-later.
 
 ## Unveröffentlicht
 
+- Springen: Leertaste (auf dem Controller rechten Stick drücken), etwa 45 cm hoch; die Taste lässt sich in den Einstellungen ändern
 - Level 14 «Physische Sicherheit»: fremder USB-Stick auf dem Tisch (melden statt einstecken – sonst tippt er als BadUSB Befehle, Notebook neu aufsetzen), defekte Festplatte im RAID 1 (Server → Speicher, Hot-Swap; fallen beide aus, sind die Daten weg), Brand mit Rauch und Alarm (30 s, CO₂-Löscher, sonst ist das Gerät Schrott). Neu im Shop: CO₂-Löscher und Ersatz-Festplatte; neue 3D-Teile USB-Stick und CO₂-Löscher. Die Lehrperson kann diese Vorfälle auch schicken
 - Level 13 «Zwei Standorte, ein Webauftritt»: Zürich (Rack B4) und Bern (Rack A1), verbunden per Trunk über die Gitterrinne und statische Routen; der Load Balancer verteilt auf beide Standorte, fällt Zürich aus, liefert Bern
 - Störungen als Tickets: Kabel defekt, Stromkabel heraus, Switch-Port abgeschaltet, Webdienst gestoppt. Ticket oben links und im Reiter «Helpdesk» am Notebook, es schliesst sich, sobald der Fehler behoben ist (Prämie). Defekte Kabel landen nicht mehr im Inventar. Die Lehrperson kann Störungen an eine Person oder alle schicken

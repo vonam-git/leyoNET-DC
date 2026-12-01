@@ -16,7 +16,7 @@ export const WILLKOMMEN = {
 export const HILFE = {
   Start: [
     H('Worum geht es?'), P('Jedes Level gibt dir einen Raum, ein Budget und Ziele. Wenn alle Ziele abgehakt sind, ist das Level geschafft. Wie du dorthin kommst, ist dir überlassen.'),
-    H('Bewegen'), P('{forward} {left} {back} {right} gehen, {run} rennen, {crouch} ducken. Rechte Maustaste halten: zoomen. Esc gibt die Maus frei und öffnet das Menü.'),
+    H('Bewegen'), P('{forward} {left} {back} {right} gehen, {run} rennen, {jump} springen, {crouch} ducken. Rechte Maustaste halten: zoomen. Esc gibt die Maus frei und öffnet das Menü.'),
     H('Selbst oder fertig aufgebaut?'), P('«Selbst aufbauen» beginnt im leeren Raum. Bei «Fertig aufgebaut» stehen die Geräte schon, du verkabelst und konfigurierst.'),
   ],
   Bauen: [
@@ -38,7 +38,7 @@ export const HILFE = {
     H('Es geht nicht?'), P('Von unten nach oben prüfen: Hat das Gerät Strom? Leuchtet die LED am Port? Stimmen IP-Adresse und Maske? Stimmen VLAN und Gateway? Der Netzplan ({plan}) zeigt alle Verbindungen.'),
   ],
   Controller: [
-    H('Im Raum'), P('Linker Stick gehen, rechter Stick umsehen, linker Stick drücken ducken. A oder rechter Trigger benutzen, B abbrechen, X ausbauen, Y Inventar. '
+    H('Im Raum'), P('Linker Stick gehen, rechter Stick umsehen, linker Stick drücken ducken, rechter Stick drücken springen. A oder rechter Trigger benutzen, B abbrechen, X ausbauen, Y Inventar. '
       + 'LB/RB oder Steuerkreuz links/rechts wechseln den Artikel in der Hand. Linker Trigger halten: zoomen. Steuerkreuz hoch Shop, runter Karte, Ansicht-Taste Netzplan, Menü-Taste Menü.'),
     H('In Fenstern'), P('Steuerkreuz oder linker Stick wählt einen Knopf, A drückt ihn, B schliesst das Fenster. LB/RB wechselt den Reiter, rechter Stick scrollt. '
       + 'IP-Adressen und Befehle tippst du weiterhin mit der Tastatur.'),
