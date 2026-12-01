@@ -31,6 +31,8 @@ import { Classroom, errorText } from './classroom.js';
 import { initTouch } from './touch.js';
 import { initGamepad } from './gamepad.js';
 import { Incidents } from './incidents.js';
+import { Team, teamError } from './team.js';
+import { Avatars, TEAM_COLORS } from './avatars.js';
 import { VERSION } from './info.js';
 import { ACTIONS, normCode, pixelRatio, QUALITY, Settings } from './settings.js';
 import { buildSave, checkSave, compareMark, MAX_FILE, parseSave, saveName, saveSize, sizeText } from './saves.js';
@@ -257,6 +259,7 @@ function openMenu() {
     restart: currentLevel ? () => (currentLevel.verbund ? openVerbund(true) : startSession(currentLevel.id, currentReady)) : null,
     verbund: () => verbundInfo(),
     openVerbund: () => openVerbund(),
+    team: { team, open: openTeam, join: joinTeam, leave: leaveTeam, list: () => team.list(), canList: () => classroom.joined, level: () => currentLevel },
   }));
 }
 document.getElementById('source')?.prepend(`v${VERSION} · `);
@@ -433,6 +436,45 @@ const classroom = new Classroom({
     verbundChanged();
   },
 });
+
+// ---------- Team (Plan v6): bis 4 Personen im selben Rechenzentrum ----------
+const avatars = new Avatars(scene);
+let teamDetach = null;
+const team = new Team({
+  token: () => classroom.me?.token ?? null,
+  onChange: () => { avatars.update(team.members); if (room?.kernState && currentLevel) renderGoals(room.kernState); },
+  onPose: () => (player ? { x: +player.position.x.toFixed(3), y: +hop.y.toFixed(3), z: +player.position.z.toFixed(3), yaw: +yaw.toFixed(3), pitch: +pitch.toFixed(3), crouch: crouched } : null),
+});
+team.onLost = () => { teamDetach?.(); teamDetach = null; avatars.clear(); flash('Die Team-Verbindung ist weg – du spielst allein weiter.', 5000, 'err'); };
+function teamHtml() {
+  if (!team.active) return '';
+  const dots = team.members.map((m) => `<span class="tm ${m.online ? '' : 'off'}" style="--c:${TEAM_COLORS[m.color % 4]}" title="${esc(m.name)}${m.host ? ' (führt)' : ''}">${esc(m.name)}${m.me ? ' (du)' : ''}</span>`).join('');
+  return `<div class="hud-team"><b>Team ${esc(team.me.code)}</b>${dots}</div>`;
+}
+/** Team fuer das laufende Level oeffnen: der bisherige Stand geht mit */
+async function openTeam() {
+  if (!currentLevel || currentLevel.verbund) return 'Teams gibt es in den Levels, nicht in Verbundaufgaben.';
+  try { await team.open(currentLevel.id, currentReady, [...classroom.log]); } catch (e) { return teamError(e.message); }
+  teamDetach = team.attach(room.kern);
+  if (classroom.joined && currentLevel.scenario.ziele?.length) classroom.startRun(currentLevel.id, currentReady, true);
+  return null;
+}
+/** Mit Code beitreten: Level des Teams starten und das Protokoll nachspielen */
+async function joinTeam(code) {
+  if (team.active) await leaveTeam();
+  let r;
+  try { r = await team.join(code); } catch (e) { return teamError(e.message); }
+  const lv = levelById(r.level);
+  if (!lv || lv.id !== r.level) { await team.leave(); return 'Dieses Level kennt dein Spiel nicht (andere Version?).'; }
+  await startSession(r.level, r.ready, null, null, { team: r.log.map((e) => e.intent) });
+  return null;
+}
+async function leaveTeam() {
+  teamDetach?.();
+  teamDetach = null;
+  avatars.clear();
+  await team.leave();
+}
 
 // ---------- Minikarte + Wandbildschirm (Plan v4 C + I) ----------
 const mapEl = document.getElementById('minimap');
@@ -668,7 +710,7 @@ function renderGoals(st) {
       || `<span class="chip">Inventar leer – <kbd>${esc(settings.key('shop'))}</kbd> Shop</span>`}</div>`;
   }
   noteTickets(st);
-  goalsEl.innerHTML = attackHtml() + opsHtml(st) + `<div class="hud-level"><div class="hud-badge">${num}</div><div><div class="hud-title">${esc(title)}</div>`
+  goalsEl.innerHTML = teamHtml() + attackHtml() + opsHtml(st) + `<div class="hud-level"><div class="hud-badge">${num}</div><div><div class="hud-title">${esc(title)}</div>`
     + `<div class="hud-sub">${done} von ${goals.length} Zielen · ${currentLevel.verbund ? `<kbd>${esc(settings.key('verbund'))}</kbd> Auftrag` : `<kbd>${esc(settings.key('levels'))}</kbd> Level`}</div></div></div>`
     + `<div class="hud-progress"><i style="width:${goals.length ? (100 * done) / goals.length : 0}%"></i></div>${rows}${rest > 0 ? `<div class="hud-sub">… und ${rest} weitere</div>` : ''}${chips}`;
   // alle Ziele erfuellt -> einmal pro Sitzung feiern
@@ -802,6 +844,7 @@ function startOps() {
   let acc = 0;
   opsTimer = setInterval(async () => {
     if (document.hidden || classroom.blocked || room.celebrated || !room.kernState) return;
+    if (team.active && !team.host) return; // im Team fuehrt eine Person Takt und Stoerungen
     if (++acc < cfg.takt_s) return;
     acc = 0;
     await room.kern.send({ action: 'betrieb_tick' });
@@ -864,8 +907,12 @@ function openVerbund(askAgain = false) {
 
 /** Sitzung mit dem Kern: hello -> Manifest pruefen (E1) -> Zustand + Deltas rendern (E3). */
 // verbund: { intents, partner } vom Server; load: { save, run } Spielstand (run = Lauf des Servers oder null)
-async function startSession(levelId, ready = false, verbund = null, load = null) {
-  const intents = verbund?.intents ?? load?.save.intents ?? [];
+async function startSession(levelId, ready = false, verbund = null, load = null, opts = {}) {
+  // Plan v6: anderes Level als das Team -> Team verlassen; Beitritt bringt das Protokoll des Teams mit
+  if (!opts.team && team.active) await leaveTeam();
+  teamDetach?.();
+  teamDetach = null;
+  const intents = opts.team ?? verbund?.intents ?? load?.save.intents ?? [];
   room.kern?.stopGoals?.();
   if (!verbund) classroom.leaveVerbund();
   currentLevel = verbund ? levelId : levelById(levelId);
@@ -925,12 +972,17 @@ async function startSession(levelId, ready = false, verbund = null, load = null)
   room.cables.setSession({ manifest, modus: res.modus, catalog: res.catalog });
   for (const m of early.splice(0)) handle(m);
   if (intents.length) handle(room.kern.state());
+  if (opts.team) { // ab jetzt geht jede Aenderung ueber den Team-Server
+    teamDetach = team.attach(room.kern);
+    const g = room.kern.goals();
+    room.celebrated = g.length > 0 && g.every((x) => x.done);
+  }
   const missing = room.cables.manifest.validate(room.batch.ports.userData.names);
   if (missing.length) console.error('[kern] Manifest passt nicht zu den Geraeten, fehlende Port-Nodes:', missing);
   flash(currentLevel.title, 3000);
   for (const t of room.kernState?.tickets ?? []) seenTickets.set(t.id, t.solved !== null); // aus dem Spielstand: nicht neu melden
   startOps();
-  if (currentLevel.scenario.ziele?.length && classroom.joined && !verbund && !load) classroom.startRun(currentLevel.id, !!ready).then((e) => e && flash(e, 5000, 'err'));
+  if (currentLevel.scenario.ziele?.length && classroom.joined && !verbund && !load) classroom.startRun(currentLevel.id, !!ready, !!opts.team).then((e) => e && flash(e, 5000, 'err'));
   if (currentLevel.scenario.ziele?.length && !verbund) timer.start(levelKey(currentLevel.id, ready), load ? { ms: load.save.ms, counts: false } : {});
   log(`[kern] hello ok (${currentLevel.id}): ${res.manifest.devices.length} Geraete, Modus ${res.modus}, `
     + `${missing.length ? `${missing.length} FEHLENDE Nodes` : 'Manifest ok'}`);
@@ -1408,6 +1460,7 @@ renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.1);
   gamepad.poll(dt);
   room?.incidents?.tick(dt);
+  avatars.tick(dt);
   updatePlayer(dt);
   updateHop(dt);
   updateCamera(dt);

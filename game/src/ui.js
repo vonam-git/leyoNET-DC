@@ -800,6 +800,47 @@ export class GameUI {
     render();
   }
 
+  // ---------- Team (Plan v6) ----------
+  /** t: { team, open(), join(code), leave(), list(), canList(), level() } aus main.js */
+  _teamTab(t) {
+    const box = el('div', { class: 'ui-doc team-tab' });
+    const msg = el('div', { class: 'ui-msg' });
+    const say = (text, ok = false) => { msg.className = `ui-msg ${ok ? 'ok' : 'err'}`; msg.textContent = text ?? ''; };
+    const render = async () => {
+      const tm = t.team;
+      if (tm.active) {
+        box.replaceChildren(el('h3', {}, 'Im Team'),
+          el('div', { class: 'team-code' }, el('small', {}, 'Team-Code für die anderen'), el('b', {}, tm.me.code)),
+          el('p', {}, `${t.level()?.title ?? tm.me.level} · bis zu 4 Personen. Alle bauen am selben Rechenzentrum; was du tust, sehen die anderen sofort.`),
+          el('ul', { class: 'team-list' }, ...tm.members.map((m) => el('li', {}, el('i', { style: `background:${['#1f6fd1', '#e0812a', '#2e9b46', '#b03ab8'][m.color % 4]}` }),
+            `${m.name}${m.me ? ' (du)' : ''}${m.host ? ' · führt Takt und Störungen' : ''}${m.online ? '' : ' · offline'}`))),
+          el('div', { class: 'row' }, el('button', { class: 'btn secondary', onclick: async () => { await t.leave(); render(); } }, 'Team verlassen')), msg);
+        return;
+      }
+      const code = el('input', { placeholder: 'Team-Code, z.B. K7MP2Q', maxlength: 8, autocomplete: 'off', spellcheck: 'false', style: 'text-transform:uppercase' });
+      code.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); if (e.key === 'Enter') joinBtn.click(); });
+      const joinBtn = el('button', { class: 'btn', onclick: async () => { say('Beitreten …', true); const e = await t.join(code.value.trim()); if (e) say(e); else this.close(); } }, 'Beitreten');
+      const lv = t.level();
+      const openBtn = el('button', { class: 'btn', onclick: async () => { const e = await t.open(); if (e) say(e); else render(); } }, 'Team öffnen');
+      if (!lv || lv.verbund) openBtn.disabled = true;
+      const listBox = el('div');
+      box.replaceChildren(el('h3', {}, 'Zusammen bauen'),
+        el('p', {}, 'Bis zu 4 Personen arbeiten im selben Rechenzentrum: Wer ein Team öffnet, bekommt einen Code; die anderen geben ihn ein. Die Ziele gelten für alle. In einer Klasse zählt das Level, aber ohne Bestzeit.'),
+        el('div', { class: 'row' }, openBtn, el('span', { class: 'muted' }, lv ? `mit dem aktuellen Level: ${lv.title}` : 'zuerst ein Level starten')),
+        el('h3', {}, 'Einem Team beitreten'), el('div', { class: 'row' }, code, joinBtn), listBox, msg);
+      if (t.canList()) {
+        try {
+          const list = await t.list();
+          listBox.replaceChildren(el('p', { class: 'muted' }, list.length ? 'Offene Teams in deiner Klasse:' : 'In deiner Klasse ist gerade kein Team offen.'),
+            ...list.map((x) => el('div', { class: 'row' }, el('span', {}, `${x.code} · ${x.level}${x.ready ? '+' : ''} · ${x.names.join(', ')}`),
+              el('button', { class: 'btn secondary', ...(x.full ? { disabled: '' } : {}), onclick: async () => { const e = await t.join(x.code); if (e) say(e); else this.close(); } }, x.full ? 'voll' : 'Beitreten'))));
+        } catch { /* ohne Server */ }
+      }
+    };
+    render();
+    return box;
+  }
+
   // ---------- Esc-Menue (Plan v4) ----------
   /** actions: { resume, levels, plan } */
   openMenu(actions = {}) {
@@ -833,6 +874,7 @@ export class GameUI {
           btn('Einstellungen', 'Tasten, Grafik, Anzeige', () => actions.settings()),
           btn('Hilfe', 'kurze Anleitungen', () => actions.help()),
           btn('Netzplan', 'Geräte und Verbindungen als Plan', () => actions.plan?.()),
+          ...(actions.team ? [btn('Team', actions.team.team.active ? `Team ${actions.team.team.me.code} · ${actions.team.team.members.length} von 4` : 'zu zweit bis zu viert im selben Rechenzentrum', () => w.select('Team'))] : []),
           btn('Klasse', actions.classroom?.joined ? `${actions.classroom.me.name} · ${actions.classroom.me.label}` : 'mit einem Klassencode beitreten', () => w.select('Klasse')),
           btn('Admin-Board', 'für Lehrpersonen: Klassen, Statistik, live zuschauen', () => w.select('Admin')),
           link('Unterstützen', 'patreon.com/leyonet – freiwillig, leyoNET bleibt kostenlos', LINKS.patreon));
@@ -854,6 +896,7 @@ export class GameUI {
           el('div', { class: 'row' }, ext('Lizenztexte', './lizenzen.txt')));
       },
       Klasse: () => this._classTab(actions.classroom),
+      ...(actions.team ? { Team: () => this._teamTab(actions.team) } : {}),
       Admin: () => el('div', { class: 'ui-doc' }, el('h3', {}, 'Admin-Board'),
         el('p', {}, actions.classroom?.server ? 'Für Lehrpersonen: Klassen eröffnen, Fortschritt und Zeiten sehen, live zuschauen, anhalten und freigeben. Anmeldung mit Passwort und Authenticator-App.'
           : 'Das Admin-Board braucht den leyoNET-DC-Server. Auf dieser Seite läuft er nicht.'),

@@ -4,6 +4,7 @@ Alle Versionen von leyoNET DC. Copyright © 2026 Mark v. A., AGPL-3.0-or-later.
 
 ## Unveröffentlicht
 
+- Team: bis zu 4 Personen bauen im selben Rechenzentrum (Esc → Team). Team öffnen gibt einen Code, die anderen treten bei (in einer Klasse auch aus einer Liste); die anderen erscheinen als Figur mit Namen, alles Gebaute sehen alle sofort. Geschafft zählt für das ganze Team, ohne Bestzeit. Die Lehrperson kann Teams pro Klasse ausschalten
 - Springen: Leertaste (auf dem Controller rechten Stick drücken), etwa 45 cm hoch; die Taste lässt sich in den Einstellungen ändern
 - Level 14 «Physische Sicherheit»: fremder USB-Stick auf dem Tisch (melden statt einstecken – sonst tippt er als BadUSB Befehle, Notebook neu aufsetzen), defekte Festplatte im RAID 1 (Server → Speicher, Hot-Swap; fallen beide aus, sind die Daten weg), Brand mit Rauch und Alarm (30 s, CO₂-Löscher, sonst ist das Gerät Schrott). Neu im Shop: CO₂-Löscher und Ersatz-Festplatte; neue 3D-Teile USB-Stick und CO₂-Löscher. Die Lehrperson kann diese Vorfälle auch schicken
 - Level 13 «Zwei Standorte, ein Webauftritt»: Zürich (Rack B4) und Bern (Rack A1), verbunden per Trunk über die Gitterrinne und statische Routen; der Load Balancer verteilt auf beide Standorte, fällt Zürich aus, liefert Bern

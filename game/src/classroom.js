@@ -128,12 +128,12 @@ export class Classroom {
     };
   }
 
-  async startRun(level, ready) {
+  async startRun(level, ready, team = false) {
     this.run = null;
     if (!this.me) return null;
     const token = (this._runToken = {});
     try {
-      const r = await this._call('POST', 'run', { level, ready });
+      const r = await this._call('POST', 'run', { level, ready, ...(team ? { team: true } : {}) });
       if (token === this._runToken) this.run = r.run;
       return null;
     } catch (e) { return errorText(e.message); }

@@ -347,7 +347,7 @@ function createApp(opts = {}) {
   const classOpen = (c) => c.settings.open && Date.parse(c.until) + DAY > now();
   // Plan v5 G: Angriffe - «auto» (Spiel greift nach schnellem Abschluss an, Lehrperson kann schicken), «lehrperson» (nur sie), «aus»
   const angriffeOf = (c) => c.settings.angriffe ?? 'auto';
-  const publicClass = (c) => ({ label: c.label, until: c.until, settings: { timer: c.settings.timer, levels: c.settings.levels, leaderboard: c.settings.leaderboard, angriffe: angriffeOf(c) } });
+  const publicClass = (c) => ({ label: c.label, until: c.until, settings: { timer: c.settings.timer, levels: c.settings.levels, leaderboard: c.settings.leaderboard, angriffe: angriffeOf(c), teams: c.settings.teams !== false } });
   const stateFor = (c, p, l) => ({ locked: !!p.locked, paused: !!c.settings.paused, closed: !classOpen(c) || !!l.closed, observe: l.observe > now(), settings: publicClass(c).settings, verbund: vbFor(c, p, l),
     attack: angriffeOf(c) !== 'aus' && l.attack ? l.attack : null, fault: l.fault ?? null });
   function leaderboard(c) {
@@ -520,7 +520,7 @@ function createApp(opts = {}) {
     if (!classOpen(c) || p.locked || c.settings.paused) throw err(403, 'notAllowed');
     if (c.settings.levels && !c.settings.levels.includes(level)) throw err(403, 'levelLocked');
     l.closed = false;
-    l.run = { id: crypto.randomBytes(8).toString('hex'), level, ready: bool(b.ready, 'ready'), start: now() };
+    l.run = { id: crypto.randomBytes(8).toString('hex'), level, ready: bool(b.ready, 'ready'), start: now(), ...(b.team === true ? { team: true } : {}) };
     Object.assign(l, { seen: now(), level, ready: l.run.ready, done: 0, total: 0, plan: null });
     return { run: l.run.id };
   });
@@ -533,19 +533,19 @@ function createApp(opts = {}) {
     if (!classOpen(c) || p.locked) throw err(403, 'notAllowed');
     if (!Array.isArray(b.intents) || b.intents.length > MAX_INTENTS) throw err(400, 'invalid:intents');
     const ms = now() - run.start; // Zeit misst der Server
-    if (ms < b.intents.length * MIN_MS_PER_INTENT) throw err(422, 'tooFast'); // von Hand nicht möglich (Skript)
+    if (!run.team && ms < b.intents.length * MIN_MS_PER_INTENT) throw err(422, 'tooFast'); // von Hand nicht möglich (Skript); im Team bauen mehrere
     run.busy = true; // ein Lauf zählt einmal, auch bei gleichzeitigen Anfragen
     let r;
     try { r = await verify({ level: run.level, ready: run.ready, intents: b.intents }); } finally { run.busy = false; }
     if (r.done !== r.total || !r.total) throw err(422, 'notSolved');
-    if (!run.resumed && r.minMs && ms < r.minMs) throw err(422, 'tooFast'); // Betriebstakte schneller als die Uhr
+    if (!run.resumed && !run.team && r.minMs && ms < r.minMs) throw err(422, 'tooFast'); // Betriebstakte schneller als die Uhr
     if (!classes.has(c.id) || !c.players[pid]) throw err(401, 'join'); // inzwischen gelöscht
     if (l.run !== run) throw err(409, 'runUnknown'); // inzwischen neu gestartet oder geschlossen
     l.run = null;
     const key = `${run.level}${run.ready ? '+' : ''}`;
     const old = p.results[key];
     // Aus einem Spielstand: zählt als geschafft, aber ohne Bestzeit (in der Pause steht die Uhr still)
-    const record = !run.resumed && (!old || !old.best || ms < old.best);
+    const record = !run.resumed && !run.team && (!old || !old.best || ms < old.best); // Team: geschafft, aber ohne Bestzeit
     p.results[key] = { best: record ? ms : old ? old.best : null, count: (old ? old.count : 0) + 1, day: today(now()) };
     p.day = today(now());
     saveClass(c);
@@ -686,6 +686,129 @@ function createApp(opts = {}) {
   });
 
   // ---------- Admin-Board: Anmeldung ----------
+  // ---------- Plan v6: Team - bis 4 Personen bauen im selben Rechenzentrum ----------
+  // Der Server fuehrt pro Team ein Protokoll der Absichten in fester Reihenfolge; jedes Spiel wendet alle Absichten in dieser
+  // Reihenfolge auf seinen eigenen Kern an (gleicher Kern, gleiche Reihenfolge = gleiches Rechenzentrum). Nur im Speicher.
+  // Beitritt mit Team-Code (auch ohne Klasse) oder in der Klasse aus der Liste offener Teams. Positionen fuer die Figuren.
+  const TEAM_MAX = 4;
+  const TEAM_IDLE_MS = 30 * 60_000;
+  const TEAM_ONLINE_MS = 12_000;
+  const MAX_TEAMS = 400;
+  const ACTION = /^[a-z_]{1,30}$/;
+  const teams = new Map(); // id -> { id, code, level, ready, cls, host, members: Map, log: [], last }
+  const teamMembers = new Map(); // sha(Mitglieds-Token) -> [teamId, memberId]
+  function teamSweep() {
+    for (const t of teams.values()) {
+      for (const [mid, m] of t.members) if (now() - m.seen > TEAM_IDLE_MS) dropMember(t, mid);
+      if (!t.members.size || now() - t.last > TEAM_IDLE_MS) { for (const m of t.members.values()) teamMembers.delete(m.key); teams.delete(t.id); }
+    }
+  }
+  function dropMember(t, mid) {
+    const m = t.members.get(mid);
+    if (!m) return;
+    teamMembers.delete(m.key);
+    t.members.delete(mid);
+    if (t.host === mid) t.host = [...t.members.keys()][0] ?? null; // naechste Person fuehrt Takt und Stoerungen
+  }
+  /** optional angemeldet in einer Klasse: { c, p, pid } oder null */
+  const maybePlayer = (req) => { if (!bearer(req)) return null; return player(req); };
+  function newMember(t, who) {
+    const used = new Set([...t.members.values()].map((m) => m.color));
+    const color = [0, 1, 2, 3].find((k) => !used.has(k)) ?? 0;
+    const token = crypto.randomBytes(24).toString('base64url');
+    const mid = crypto.randomBytes(4).toString('hex');
+    const name = who ? who.p.name : `Gast ${color + 1}`;
+    const m = { key: sha(token), name, pid: who?.pid ?? null, color, seen: now(), pose: null };
+    t.members.set(mid, m);
+    teamMembers.set(m.key, [t.id, mid]);
+    if (!t.host) t.host = mid;
+    return { token, mid, name, color };
+  }
+  function teamAccess(req, who, level) {
+    if (!who) return null;
+    const { c, p } = who;
+    if (!classOpen(c) || p.locked || c.settings.paused) throw err(403, 'notAllowed');
+    if (c.settings.teams === false) throw err(403, 'teamsOff');
+    if (level && c.settings.levels && !c.settings.levels.includes(level)) throw err(403, 'levelLocked');
+    return c.id;
+  }
+  const teamView = (t, me) => ({ team: t.id, code: t.code, level: t.level, ready: t.ready, host: t.host === me,
+    members: [...t.members].map(([mid, m]) => ({ id: mid, name: m.name, color: m.color, host: t.host === mid, me: mid === me, online: now() - m.seen < TEAM_ONLINE_MS, pose: mid === me ? null : m.pose })) });
+  function memberOf(b) {
+    const hit = typeof b.member === 'string' && /^[A-Za-z0-9_-]{20,64}$/.test(b.member) ? teamMembers.get(sha(b.member)) : null;
+    const t = hit && teams.get(hit[0]);
+    const m = t && t.members.get(hit[1]);
+    if (!m) throw err(401, 'teamGone');
+    return { t, mid: hit[1], m };
+  }
+  on('POST', '/api/team/open', (req, b) => {
+    limit(req, 'team', 20);
+    teamSweep();
+    if (teams.size >= MAX_TEAMS) throw err(503, 'busy');
+    const who = maybePlayer(req);
+    const level = str(b.level, LEVEL, 'level');
+    const cls = teamAccess(req, who, level);
+    let cc;
+    do cc = code(6); while ([...teams.values()].some((x) => x.code === cc));
+    // bisheriger Stand des Levels (wer mitten im Level ein Team oeffnet, nimmt ihn mit)
+    const start = b.intents === undefined ? [] : b.intents;
+    if (!Array.isArray(start) || start.length > MAX_INTENTS) throw err(400, 'invalid:intents');
+    for (const i of start) if (!i || typeof i !== 'object' || Array.isArray(i) || typeof i.action !== 'string' || !ACTION.test(i.action) || i.action === 'hello') throw err(400, 'invalid:intents');
+    const t = { id: crypto.randomBytes(6).toString('hex'), code: cc, level, ready: bool(b.ready, 'ready'), cls, host: null, members: new Map(), log: [], last: now() };
+    teams.set(t.id, t);
+    const me = newMember(t, who);
+    t.log = start.map((intent, k) => ({ seq: k + 1, by: me.mid, intent }));
+    return { member: me.token, ...teamView(t, me.mid), log: t.log };
+  }, MAX_FINISH);
+  on('POST', '/api/team/list', (req) => {
+    const who = player(req);
+    teamSweep();
+    return { teams: [...teams.values()].filter((t) => t.cls === who.c.id).map((t) => ({ code: t.code, level: t.level, ready: t.ready,
+      names: [...t.members.values()].map((m) => m.name), full: t.members.size >= TEAM_MAX })) };
+  });
+  on('POST', '/api/team/join', (req, b) => {
+    if (peek(ipKey(req, 'tmiss'), 60_000) >= 30) throw err(429, 'tooMany');
+    limit(req, 'team', 20);
+    teamSweep();
+    const given = normCode(b.code);
+    const t = [...teams.values()].find((x) => same(x.code, given));
+    if (!t) { count(ipKey(req, 'tmiss')); throw err(404, 'teamUnknown'); }
+    const who = maybePlayer(req);
+    if (t.cls && (!who || who.c.id !== t.cls)) throw err(403, 'teamOtherClass'); // Team einer Klasse: nur fuer diese Klasse
+    if (who) teamAccess(req, who, t.level);
+    if (t.members.size >= TEAM_MAX) throw err(409, 'teamFull');
+    const me = newMember(t, who);
+    t.last = now();
+    return { member: me.token, ...teamView(t, me.mid), log: t.log };
+  });
+  on('POST', '/api/team/sync', (req, b) => {
+    const { t, mid, m } = memberOf(b);
+    if (count(`tsync:${mid}`) > 400) throw err(429, 'tooMany');
+    m.seen = now();
+    if (b.pose && typeof b.pose === 'object') {
+      const n = (v, lo, hi) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : 0);
+      m.pose = { x: n(b.pose.x, -50, 50), y: n(b.pose.y, -5, 5), z: n(b.pose.z, -50, 50), yaw: n(b.pose.yaw, -100, 100), pitch: n(b.pose.pitch, -2, 2), crouch: !!b.pose.crouch };
+    }
+    if (b.intents !== undefined) {
+      if (!Array.isArray(b.intents) || b.intents.length > 20) throw err(400, 'invalid:intents');
+      for (const i of b.intents) {
+        if (!i || typeof i !== 'object' || Array.isArray(i) || typeof i.action !== 'string' || !ACTION.test(i.action) || i.action === 'hello') throw err(400, 'invalid:intents');
+        if (JSON.stringify(i).length > 24_000) throw err(413, 'tooLarge');
+      }
+      if (t.log.length + b.intents.length > MAX_INTENTS) throw err(413, 'tooMuch');
+      for (const i of b.intents) t.log.push({ seq: t.log.length + 1, by: mid, intent: i });
+      t.last = now();
+    }
+    const since = Number.isInteger(b.since) && b.since >= 0 ? b.since : 0;
+    return { ...teamView(t, mid), log: t.log.slice(since) };
+  });
+  on('POST', '/api/team/leave', (req, b) => {
+    const { t, mid } = memberOf(b);
+    dropMember(t, mid);
+    if (!t.members.size) teams.delete(t.id);
+    return { ok: true };
+  });
+
   on('POST', '/api/admin/activate', async (req, b) => {
     limit(req, 'login', 10);
     const inv = normInvite(b.invite);
@@ -811,7 +934,7 @@ function createApp(opts = {}) {
     const a = account(req);
     const c = own(a, m.id);
     const s = { ...c.settings };
-    for (const k of ['open', 'paused', 'leaderboard']) if (b[k] !== undefined) s[k] = bool(b[k], k);
+    for (const k of ['open', 'paused', 'leaderboard', 'teams']) if (b[k] !== undefined) s[k] = bool(b[k], k);
     if (b.timer !== undefined) s.timer = str(b.timer, /^(frei|ein|aus)$/, 'timer');
     if (b.angriffe !== undefined) s.angriffe = str(b.angriffe, /^(auto|lehrperson|aus)$/, 'angriffe');
     if (b.levels !== undefined) {
