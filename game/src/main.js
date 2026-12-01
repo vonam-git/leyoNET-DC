@@ -29,6 +29,7 @@ import { drawPlan, drawRoomMap, drawWall, fitView, planModel, roomMapScale, THEM
 import { SpeedTimer } from './timer.js';
 import { Classroom, errorText } from './classroom.js';
 import { initTouch } from './touch.js';
+import { initGamepad } from './gamepad.js';
 import { VERSION } from './info.js';
 import { ACTIONS, normCode, pixelRatio, QUALITY, Settings } from './settings.js';
 import { buildSave, checkSave, compareMark, MAX_FILE, parseSave, saveName, saveSize, sizeText } from './saves.js';
@@ -258,6 +259,33 @@ function openMenu() {
 }
 document.getElementById('source')?.prepend(`v${VERSION} · `);
 // Touch (Plan v4 J)
+// Controller (Plan v5 B): pollt pro Frame, gleiche Aktionen wie Tastatur/Touch
+const gamepad = initGamepad({
+  look: (dyaw, dpitch) => {
+    const f = camera.fov / FOV;
+    yaw += dyaw * f;
+    pitch = THREE.MathUtils.clamp(pitch + dpitch * f, -1.3, firstPerson ? 1.3 : 0.6);
+  },
+  use: () => { if (ui && !ui.open && !classroom.blocked) useTarget(); },
+  cancel: () => cancelCable(),
+  remove: () => removeSfp(),
+  zoom: (on) => { zoomHeld = on; },
+  crouch: () => toggleCrouch(),
+  menu: () => ui && openMenu(),
+  shop: () => ui && WINDOW_ACTIONS.shop(),
+  inventory: () => ui && WINDOW_ACTIONS.inventory(),
+  plan: () => ui && WINDOW_ACTIONS.plan(),
+  map: () => ui && WINDOW_ACTIONS.map(),
+  hotbar: (step) => {
+    if (!ui || !hotbarItems.length) return;
+    const k = hotbarItems.indexOf(room.cables.selected ?? null);
+    selectSlot((k + step + hotbarItems.length) % hotbarItems.length);
+  },
+  uiOpen: () => !!ui?.open || !!classroom.blocked,
+  uiRoot: () => ui?.overlay ?? null,
+  uiClose: () => ui?.close(),
+});
+
 const touch = initTouch(renderer.domElement, {
   look: (dx, dy) => {
     const sens = MOUSE_SENS * 1.9 * (camera.fov / FOV);
@@ -1059,7 +1087,7 @@ function updatePlayer(dt) {
   if (down('back')) move.sub(forward);
   if (down('right')) move.add(right);
   if (down('left')) move.sub(right);
-  const tm = touch.move;
+  const tm = gamepad.move.x || gamepad.move.y ? gamepad.move : touch.move;
   if (tm.x || tm.y) move.addScaledVector(forward, tm.y).addScaledVector(right, tm.x);
   // Plan v4: sitzend mit A/D am Pult entlangrollen, W/S = aufstehen
   if (seated && (down('forward') || down('back') || Math.abs(tm.y) > 0.7)) standUp();
@@ -1170,6 +1198,7 @@ function trackFps() {
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.1);
+  gamepad.poll(dt);
   updatePlayer(dt);
   updateCamera(dt);
   updatePrompt();

@@ -10,7 +10,7 @@ export const WILLKOMMEN = {
   schritte: ['Level wählen. Level 1 braucht nur zwei Notebooks und ein Kabel.', 'In den Raum klicken: Die Maus schaut jetzt um dich herum, mit {forward} {left} {back} {right} gehst du.',
     'Mit {shop} einkaufen, mit {use} oder Linksklick einbauen und einstecken.', 'Links oben stehen die Ziele. Esc öffnet jederzeit das Menü mit Speichern, Einstellungen und Hilfe.'],
   hinweis: 'Unten im Bild zeigt eine Leiste die wichtigsten Tasten. Sie lässt sich mit {hints} aus- und wieder einblenden. Was {use} gerade tun würde, steht immer beim Fadenkreuz.',
-  touch: 'Auf dem Tablet: links mit dem Daumen gehen, rechts wischen zum Umsehen, antippen zum Benutzen.',
+  touch: 'Auf dem Tablet: links mit dem Daumen gehen, rechts wischen zum Umsehen, antippen zum Benutzen. Ein Controller (Xbox, PlayStation) geht auch: siehe Hilfe → Controller.',
 };
 
 export const HILFE = {
@@ -32,6 +32,12 @@ export const HILFE = {
     H('Konsole'), P('Konsolkabel vom Notebook (USB) zum CON-Port stecken, dann am Notebook den Reiter «Konsole» öffnen. Eine KVM im Rack geht auch ohne Konsolkabel.'),
     H('Befehlszeile'), P('enable, dann configure terminal. Mit ? siehst du, was möglich ist, Tab ergänzt angefangene Wörter. Mit write speicherst du die Konfiguration im Gerät.'),
     H('Es geht nicht?'), P('Von unten nach oben prüfen: Hat das Gerät Strom? Leuchtet die LED am Port? Stimmen IP-Adresse und Maske? Stimmen VLAN und Gateway? Der Netzplan ({plan}) zeigt alle Verbindungen.'),
+  ],
+  Controller: [
+    H('Im Raum'), P('Linker Stick gehen, rechter Stick umsehen, linker Stick drücken ducken. A oder rechter Trigger benutzen, B abbrechen, X ausbauen, Y Inventar. '
+      + 'LB/RB oder Steuerkreuz links/rechts wechseln den Artikel in der Hand. Linker Trigger halten: zoomen. Steuerkreuz hoch Shop, runter Karte, Ansicht-Taste Netzplan, Menü-Taste Menü.'),
+    H('In Fenstern'), P('Steuerkreuz oder linker Stick wählt einen Knopf, A drückt ihn, B schliesst das Fenster. LB/RB wechselt den Reiter, rechter Stick scrollt. '
+      + 'IP-Adressen und Befehle tippst du weiterhin mit der Tastatur.'),
   ],
   Spielstand: [
     H('Speichern'), P('Im Menü (Esc) «Spielstand speichern». Mit Klasse liegt er auf dem Server, bis zu fünf Stück. Ohne Klasse, ohne Server oder wenn er zu gross ist (über 128 KB), wird er als Datei heruntergeladen.'),
