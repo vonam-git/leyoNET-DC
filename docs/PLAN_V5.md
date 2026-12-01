@@ -8,7 +8,7 @@ nach einem echten Ping (vorher «bereit» mit Hinweis; Ping wird jetzt protokoll
 
 | # | Block | Abhängig von | Grösse |
 |---|-------|--------------|--------|
-| A | Core-Update leyoNET v1.6 → v1.12 (Submodul) | – | mittel: API-Änderungen, alle Checks neu |
+| A | Core-Update leyoNET v1.6 → v1.12 (Submodul) – **erledigt**, alle Checks grün ohne Anpassung | – | – |
 | B | Controller (Gamepad-API: Xbox/PlayStation, Bewegung, Blick, E/Q/R, Hotbar, Menüs) | – | mittel |
 | C | Browser auf dem Notebook (Reiter «Browser»: Webseite eines Servers öffnen, statt nur curl) | A | klein |
 | D | Server im Rack (1–2 HE, Webserver) + Load Balancer + VRRP aus Core v1.12 | A | mittel (Blender: Server-Modell) |
