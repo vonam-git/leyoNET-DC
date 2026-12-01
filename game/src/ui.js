@@ -124,8 +124,9 @@ export class GameUI {
       Terminal: () => this._termTab(nb),
       Browser: () => this._browserTab(nb),
       Konsole: () => this._consoleTab(nb),
+      Sicherheit: () => this._secTab(nb, info),
     };
-    const w = this._win(label, tabs, { icon: 'NB', sub: info.ip ? `Notebook · ${info.ip}` : 'Notebook · noch keine IP' });
+    const w = this._win(label, tabs, { icon: 'NB', sub: (info.ip || info.lease?.ip) ? `Notebook · ${info.ip || info.lease.ip}${info.dhcp ? ' (DHCP)' : ''}` : 'Notebook · noch keine IP' });
     // Herunterfahren
     const off = el('button', { class: 'pwr-btn', title: 'Herunterfahren', onclick: async () => {
       await this.kern().send({ action: 'power', device: nb, on: false });
@@ -155,6 +156,7 @@ export class GameUI {
       Netzwerk: () => this._netTab(srv, info),
       Webserver: () => this._webTab(srv, info),
       'Load Balancer': () => this._lbTab(srv, info),
+      Sicherheit: () => this._secTab(srv, info),
     };
     const w = this._win(label, tabs, { icon: 'SRV', sub: `Server · NIC1 ${info.ip || 'noch keine IP'}` });
     this._show(w.win);
@@ -239,20 +241,69 @@ export class GameUI {
     const mask = f('mask', info.mask || '255.255.255.0', '255.255.255.0');
     const gw = f('gw', info.gateway, '(leer = keins)');
     const msg = el('div', { class: 'ui-msg' });
+    // Plan v5 F: Notebooks koennen die Adresse per DHCP beziehen
+    const isNb = nb.startsWith('nb');
+    const dhcp = el('input', { type: 'checkbox', ...(info.dhcp ? { checked: '' } : {}) });
+    const leaseInfo = el('div', { class: 'lead' });
+    const sync = () => {
+      for (const i of [ip, mask, gw]) { i.disabled = dhcp.checked; i.closest('label')?.toggleAttribute('hidden', dhcp.checked); }
+      leaseInfo.textContent = !dhcp.checked ? '' : info.lease ? `Vom DHCP-Server: ${info.lease.ip} / ${info.lease.mask}, Gateway ${info.lease.gateway || '–'}`
+        : 'Noch keine Adresse vom DHCP-Server (Pool eingerichtet? Kabel gesteckt?)';
+    };
+    dhcp.addEventListener('change', sync);
     const apply = el('button', { class: 'btn', onclick: async () => {
-      const r = await this.kern().send({ action: 'set_ip', device: nb, ip: ip.value.trim(), mask: mask.value.trim(), gateway: gw.value.trim() });
+      const r = await this.kern().send(dhcp.checked ? { action: 'set_ip', device: nb, dhcp: true }
+        : { action: 'set_ip', device: nb, ip: ip.value.trim(), mask: mask.value.trim(), gateway: gw.value.trim() });
       msg.className = `ui-msg ${r.type === 'ack' ? 'ok' : 'err'}`;
       msg.textContent = r.type === 'ack' ? 'Gespeichert.' : r.reason;
-      info.ip = ip.value.trim(); info.mask = mask.value.trim(); info.gateway = gw.value.trim();
+      if (r.type !== 'ack') return;
+      info.dhcp = dhcp.checked;
+      if (dhcp.checked) {
+        const now = await this.kern().send({ action: 'device_info', device: nb });
+        info.lease = now.lease ?? null;
+        sync();
+      } else { info.ip = ip.value.trim(); info.mask = mask.value.trim(); info.gateway = gw.value.trim(); }
     } }, 'Übernehmen');
     for (const i of [ip, mask, gw]) {
       i.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); if (e.key === 'Enter') apply.click(); });
     }
     const field = (label, input) => el('label', { class: 'field' }, el('span', {}, label), input);
-    return el('div', { class: 'ui-form' },
+    const form = el('div', { class: 'ui-form' },
       el('div', { class: 'lead' }, `${nb.startsWith('srv') ? 'NIC1' : 'Netzwerkadapter «Ethernet»'} · Internetprotokoll Version 4 (TCP/IPv4)`),
+      ...(isNb ? [el('label', { class: 'check' }, dhcp, el('span', {}, 'IP-Adresse automatisch beziehen (DHCP)')), leaseInfo] : []),
       field('IPv4-Adresse', ip), field('Subnetzmaske', mask), field('Standardgateway', gw),
       el('div', {}, apply), msg);
+    sync();
+    return form;
+  }
+
+  /** Sicherheit (Plan v5 F): Abwehr ein-/ausschalten, Warnungen des Waechters, beim Syslog-Server die empfangenen Meldungen */
+  _secTab(dev, info) {
+    const isSrv = dev.startsWith('srv');
+    const p = info.protect ?? {};
+    const msg = el('div', { class: 'ui-msg' });
+    const box = (key, label, hint) => {
+      const c = el('input', { type: 'checkbox', ...(p[key] ? { checked: '' } : {}) });
+      c.addEventListener('change', async () => {
+        const r = await this.kern().send({ action: 'host_protect', device: dev, key, on: c.checked });
+        msg.className = `ui-msg ${r.type === 'ack' ? 'ok' : 'err'}`;
+        msg.textContent = r.type === 'ack' ? `${label}: ${c.checked ? 'ein' : 'aus'}` : r.reason;
+        if (r.type === 'ack') p[key] = c.checked; else c.checked = !c.checked;
+      });
+      return el('label', { class: 'check' }, c, el('span', {}, label, el('small', { class: 'hint' }, hint)));
+    };
+    const alerts = info.alerts ?? [];
+    const log = info.syslog ?? [];
+    return el('div', { class: 'ui-form wide' },
+      el('div', { class: 'lead' }, 'Abwehr auf diesem Rechner. Ob sie wirkt, zeigt ein Angriff (Level-Ziele oder die Lehrperson).'),
+      box('arpGuard', 'ARP-Wächter', 'merkt sich die MAC-Adresse des Gateways und weist gefälschte ARP-Angaben ab (Spoofing)'),
+      box('synCookies', 'SYN-Cookies', 'der Webserver merkt sich halb offene Verbindungen nicht mehr, ein SYN-Flood läuft ins Leere (DoS)'),
+      ...(isSrv ? [box('syslogServer', 'Syslog-Server', 'nimmt Meldungen von Switches und Routern an (UDP 514): Angriffe werden nachweisbar')] : []),
+      msg,
+      el('div', { class: 'lead' }, alerts.length ? 'Warnungen des Wächters:' : 'Keine Warnungen.'),
+      ...(alerts.length ? [el('ul', { class: 'sec-list' }, ...alerts.slice().reverse().map((a) => el('li', { class: 'err' }, a.text)))] : []),
+      ...(isSrv && p.syslogServer ? [el('div', { class: 'lead' }, log.length ? 'Empfangene Syslog-Meldungen:' : 'Noch keine Syslog-Meldungen (am Router/Switch: logging host <IP dieses Servers>).'),
+        ...(log.length ? [el('ul', { class: 'sec-list mono' }, ...log.slice().reverse().map((m) => el('li', {}, `${m.host} ${m.msgid}: ${m.text}`)))] : [])] : []));
   }
 
   /** Browser (Plan v5 C): Seite in der leyoNET-Simulation abrufen (DNS, TCP, HTTP) und anzeigen.
@@ -673,7 +724,7 @@ export class GameUI {
         return el('div', { class: 'menu-grid' },
           btn('Weiterspielen', lv ? lv.title : 'zurück ins Rechenzentrum', () => { this.close(); actions.resume?.(); }, true),
           ...(vb ? [btn(`Verbundaufgabe ${'★'.repeat(vb.sterne)}`, this.settings.legacy(`${vb.titel} · Auftragsblatt (J)`), () => actions.openVerbund(), lv?.verbund !== true)] : []),
-          btn('Level wählen', 'Levels 1–9, freies Bauen, Demo-Rechenzentrum', () => actions.levels?.()),
+          btn('Level wählen', 'Levels 1–11, freies Bauen, Demo-Rechenzentrum', () => actions.levels?.()),
           ...(actions.restart && lv ? [btn('Level neu starten', 'alles zurück auf Anfang', () => { this.close(); actions.restart(); })] : []),
           btn('Spielstand speichern', actions.saveHint, () => actions.saves()),
           btn('Spielstand öffnen', 'vom Server oder aus einer Datei', () => actions.saves()),
@@ -872,14 +923,17 @@ export class GameUI {
   }
 
   /** "Level geschafft"-Dialog */
-  showDone(level, next, run = null, verdict = null) {
+  showDone(level, next, run = null, verdict = null, bonus = null) {
     markWon(level.id);
     const box = el('div', { class: 'ui-win done-box', style: 'height:auto' },
       el('div', { class: 'check' }), el('h2', {}, 'Level geschafft!'), el('p', {}, level.title),
       run ? el('div', { class: 'time' }, el('b', {}, formatTime(run.ms)), el('span', {}, run.record ? (run.best === null ? 'erste Bestzeit!' : `neue Bestzeit! bisher ${formatTime(run.best)}`) : run.best === null ? 'aus einem Spielstand, ohne Bestzeit' : `Bestzeit ${formatTime(run.best)}`)) : '',
       ...(verdict ? [this._verdict(verdict)] : []),
+      // Plan v5 G: schnell fertig -> Bonus-Angriff auf das eben gebaute Rechenzentrum
+      ...(bonus ? [el('div', { class: 'bonus-attack' }, el('b', {}, `Bonus: Dein Rechenzentrum wird angegriffen – ${bonus.name} (STRIDE ${bonus.stride})`),
+        el('span', {}, `Das ging schnell! Bleib im Level und wehre den Angriff ab. Tipp: ${bonus.defense}.`))] : []),
       el('div', { class: 'actions' },
-        el('button', { class: 'btn secondary', onclick: () => this.close() }, 'Weiterspielen'),
+        el('button', { class: `btn ${bonus ? '' : 'secondary'}`, onclick: () => this.close() }, bonus ? 'Angriff abwehren' : 'Weiterspielen'),
         next ? el('button', { class: 'btn', onclick: () => this.chooseStart(next) }, `Weiter: ${next.title.replace(/^Level \d+ - /, '')}`)
           : el('button', { class: 'btn', onclick: () => this.openLevels() }, 'Level-Übersicht')));
     this._show(box);

@@ -22,6 +22,12 @@ const ERR = { login: 'Bitte neu anmelden.', loginWrong: 'Anmeldung stimmt nicht.
   codeWrong: 'Der Code stimmt nicht.', setupExpired: 'Zu lange gewartet – bitte neu beginnen.', exists: 'Gibt es schon.', tooMany: 'Zu viele Anfragen – kurz warten.', forbidden: 'Dafür fehlt die Berechtigung.',
   'invalid:password': 'Das Passwort braucht mindestens 12 Zeichen.', 'invalid:label': 'Bezeichnung: 1–30 Zeichen, z.B. INF22a.', 'invalid:until': 'Das Datum liegt in der Vergangenheit oder zu weit weg.',
   'invalid:user': 'Kürzel: 2–20 Kleinbuchstaben, Ziffern, Punkt oder Strich.', classUnknown: 'Diese Klasse gibt es nicht mehr.', noTask: 'Keine Aufgabe freigegeben.', taskUnknown: 'Diese Aufgabe kennt der Server nicht – Server aktualisieren.', busy: 'Der Server ist ausgelastet – gleich nochmals versuchen.', offline: 'Der Server ist nicht erreichbar.' };
+ERR.attacksOff = 'Angriffe sind für diese Klasse ausgeschaltet (Einstellungen).';
+// Plan v5 G: Angriffe aus dem leyoNET-Kern, je eine STRIDE-Kategorie (Texte wie im Spiel, embedded-kern.js ATTACKS)
+const ATTACKS = [['arpSpoof', 'S', 'ARP-Spoofing'], ['dhcpRogue', 'T', 'Falscher DHCP-Server'], ['portScan', 'I', 'Portscan'], ['synFlood', 'D', 'SYN-Flood (DoS)'], ['sshGuess', 'E', 'SSH-Passwort raten']];
+const attackName = (k) => ATTACKS.find((a) => a[0] === k)?.[2] ?? k;
+const EFFECT = { effective: 'wirkt', blocked: 'abgewehrt', noTarget: 'kein Ziel' };
+const attackSelect = () => el('select', { 'aria-label': 'Angriff' }, ATTACKS.map(([k, x, t]) => el('option', { value: k }, `${x} · ${t}`)));
 const errText = (e) => ERR[e.message] ?? `Fehler (${e.message})`;
 
 function el(tag, attrs = {}, ...kids) {
@@ -227,6 +233,8 @@ async function classView() {
     const toggle = (key, label) => { const i = el('input', { type: 'checkbox', checked: c.settings[key], onchange: () => settings({ [key]: i.checked }, 'Gespeichert.') }); return el('label', { class: 'adm-check' }, i, label); };
     const timer = el('select', { onchange: () => settings({ timer: timer.value }, 'Gespeichert.') }, [['frei', 'Timer: frei wählbar'], ['ein', 'Timer: für alle ein'], ['aus', 'Timer: für alle aus']].map(([v, t]) => el('option', { value: v, selected: c.settings.timer === v }, t)));
     const until = el('input', { type: 'date', value: c.until, onchange: () => settings({ until: until.value }, 'Gespeichert.') });
+    const angriffe = el('select', { onchange: () => settings({ angriffe: angriffe.value }, 'Gespeichert.') }, [['auto', 'Angriffe: automatisch bei schnellem Abschluss + von mir'], ['lehrperson', 'Angriffe: nur von mir'], ['aus', 'Angriffe: aus']].map(([v, t]) => el('option', { value: v, selected: (c.settings.angriffe ?? 'auto') === v }, t)));
+    const kind = attackSelect();
     const open = new Set(c.settings.levels ?? me.levels.map((l) => l.id));
     const lv = me.levels.map((l) => { const i = el('input', { type: 'checkbox', checked: open.has(l.id), onchange: () => { if (i.checked) open.add(l.id); else open.delete(l.id); settings({ levels: open.size === me.levels.length ? null : [...open] }, 'Gespeichert.'); } }); return el('label', { class: 'adm-check', title: l.title }, i, l.id); });
     head.replaceChildren(el('div', { class: 'adm-head' }, el('div', {}, el('button', { class: 'adm-back', onclick: () => { view = { name: 'klassen' }; render(); } }, '← Klassen'), el('h1', {}, c.label),
@@ -237,7 +245,11 @@ async function classView() {
       button('CSV herunterladen', async () => { try { save(`${c.label}.csv`, await get(`classes/${id}/csv`)); } catch (e) { show(m, errText(e)); } }, 'secondary'),
       sure('Klasse löschen', 'Wirklich alles löschen?', async () => { try { await post(`classes/${id}/delete`); view = { name: 'klassen' }; render(); } catch (e) { show(m, errText(e)); } })),
     el('details', { class: 'adm-set' }, el('summary', {}, 'Einstellungen'), el('div', { class: 'row' }, timer, toggle('leaderboard', 'Rangliste für die Klasse (Pseudonyme)'), el('label', { class: 'adm-check' }, 'Semesterende ', until)),
-      el('div', { class: 'row' }, el('span', { class: 'muted' }, 'Offene Levels:'), ...lv)));
+      el('div', { class: 'row' }, el('span', { class: 'muted' }, 'Offene Levels:'), ...lv), el('div', { class: 'row' }, angriffe)),
+    // Plan v5 G: Angriff an alle, die gerade spielen
+    (c.settings.angriffe ?? 'auto') === 'aus' ? '' : el('div', { class: 'row adm-attack' }, el('span', { class: 'muted' }, 'Angriff (STRIDE):'), kind,
+      button('An alle online schicken', () => act(async () => { const r = await post(`classes/${id}/attack`, { kind: kind.value }); show(m, `${attackName(kind.value)} an ${r.count} Personen geschickt. Sie sehen ihn mit dem nächsten Lebenszeichen (bis 15 s).`, true); }), 'secondary'),
+      button('Alle Angriffe beenden', () => act(() => post(`classes/${id}/attack`, { kind: null }), 'Angriffe beendet.'), 'secondary')));
   };
   const drawTable = () => {
     if (!c.table.length) { table.replaceChildren(el('p', {}, 'Noch niemand beigetreten. Im Spiel: Esc → Klasse → Code ', el('code', {}, c.code), ' eingeben.')); return; }
@@ -251,20 +263,32 @@ async function classView() {
       return el('td', { class: `heat ${now ? 'now' : ''}`, style: r ? `--h:${heat.toFixed(2)}` : null, title: r ? `${r.count}× gelöst, zuletzt ${day(r.day)}` : null },
         now && p.total ? el('small', {}, `${p.done}/${p.total}`) : null, r ? (r.best ? formatTime(r.best) : '✓') : '');
     };
-    table.replaceChildren(el('div', { class: 'adm-scroll' }, el('table', { class: 'adm-table' }, el('thead', {}, el('tr', {}, ['', 'Pseudonym', 'Status', ...keys, 'zuletzt', ''].map((h) => el('th', {}, h)))),
+    table.replaceChildren(el('div', { class: 'adm-scroll' }, el('table', { class: 'adm-table' }, el('thead', {}, el('tr', {}, ['', 'Pseudonym', 'Status', 'Angriff', ...keys, 'zuletzt', ''].map((h) => el('th', {}, h)))),
       el('tbody', {}, c.table.map((p) => el('tr', { class: p.locked ? 'locked' : '' },
         el('td', {}, el('i', { class: `dot ${p.online ? 'on' : ''}`, title: p.online ? 'online' : 'nicht online' })), el('td', {}, el('b', {}, p.name)),
         el('td', {}, p.locked ? 'gesperrt' : p.online ? (p.level ? `${p.level}${p.ready ? ' (fertig aufgebaut)' : ''}${p.since !== null ? ` · ${formatTime(p.since).replace(/\.\d$/, '')}` : ''}` : 'im Menü') : '–'),
-        ...keys.map((k) => cell(p, k)), el('td', {}, day(p.day)), el('td', {}, el('button', { class: 'adm-more', 'aria-label': `Aktionen für ${p.name}`, onclick: () => playerDialog(p) }, '⋯'))))))),
+        attackCell(p), ...keys.map((k) => cell(p, k)), el('td', {}, day(p.day)), el('td', {}, el('button', { class: 'adm-more', 'aria-label': `Aktionen für ${p.name}`, onclick: () => playerDialog(p) }, '⋯'))))))),
     el('p', { class: 'muted' }, `${c.table.filter((p) => p.online).length} von ${c.table.length} online. Zeiten sind vom Server geprüft; dunkler = näher an der Bestzeit. «+» = fertig aufgebaut gestartet. Die Zahl x/y zeigt den laufenden Versuch.`));
+  };
+  /** Angriff: geschickt und/oder laufend (Rueckmeldung des Spiels: wirkt / abgewehrt / kein Ziel; «Bonus» = automatisch) */
+  const attackCell = (p) => {
+    const s = p.attackState;
+    if (!s && !p.attack) return el('td', {}, '');
+    const k = s?.kind ?? p.attack;
+    return el('td', { class: `adm-att ${s?.effect ?? 'wait'}`, title: s?.auto ? 'automatisch nach schnellem Abschluss' : 'von dir geschickt' },
+      `${s?.auto ? 'Bonus · ' : ''}${attackName(k)} · ${s ? EFFECT[s.effect] : 'unterwegs …'}`);
   };
   const playerDialog = (p) => {
     const u = `classes/${id}/players/${p.id}`;
     const out = msg();
+    const kind = attackSelect();
     const run = async (action, text) => { try { const r = await post(u, { action }); show(out, r.code ? `Neuer Code: ${r.code} (gilt ab sofort, der alte nicht mehr)` : text, true); await load(); } catch (e) { show(out, errText(e)); } };
     const d = dialog(p.name, el('div', { class: 'row' }, button('Live zuschauen', () => { d.close(); observe(p); }), p.locked ? button('Freigeben', () => run('unlock', 'Freigegeben.'), 'secondary') : button('Sperren', () => run('lock', 'Gesperrt.'), 'secondary'),
       button('Lauf beenden', () => run('close', 'Der laufende Versuch zählt nicht mehr.'), 'secondary'), button('Neuer Code', () => run('code'), 'secondary'),
       sure('Löschen', 'Wirklich löschen?', async () => { await run('delete', 'Gelöscht.'); d.close(); })),
+    ...((c.settings.angriffe ?? 'auto') === 'aus' ? [] : [el('div', { class: 'row' }, kind,
+      button('Angriff schicken', async () => { try { await post(u, { action: 'attack', kind: kind.value }); show(out, `${attackName(kind.value)} geschickt.`, true); await load(); } catch (e) { show(out, errText(e)); } }, 'secondary'),
+      ...(p.attack ? [button('Angriff beenden', async () => { try { await post(u, { action: 'attack', kind: null }); show(out, 'Beendet.', true); await load(); } catch (e) { show(out, errText(e)); } }, 'secondary')] : []))]),
     el('p', { class: 'muted' }, '«Neuer Code» hilft, wenn jemand den eigenen Code verloren hat. Beim Zuschauen sieht die Person einen Hinweis.'), out);
   };
   const observe = (p) => {
@@ -331,7 +355,7 @@ async function statsView() {
 // ---------- Protokoll ----------
 const ACTION = { login: 'Anmeldung', 'login.recovery': 'Anmeldung mit Wiederherstellungscode', 'account.activated': 'Zugang eingerichtet', 'account.create': 'Konto angelegt', 'account.reset': 'Konto zurückgesetzt', 'account.delete': 'Konto gelöscht',
   'class.create': 'Klasse eröffnet', 'class.settings': 'Klasse eingestellt', 'class.start': 'Klassenstart', 'class.stopp': 'Zwischenstopp', 'class.schluss': 'Schluss', 'class.delete': 'Klasse gelöscht', 'class.expired': 'Klasse abgelaufen, gelöscht', 'class.csv': 'CSV heruntergeladen',
-  'player.lock': 'gesperrt', 'player.unlock': 'freigegeben', 'player.close': 'Lauf beendet', 'player.delete': 'Pseudonym gelöscht', 'player.code': 'neuer Code', 'player.observe': 'live zugeschaut', 'verbund.open': 'Verbundaufgabe freigegeben', 'verbund.close': 'Verbundaufgabe geschlossen', 'verbund.reopen': 'Verbundaufgabe wieder geöffnet', 'verbund.end': 'Verbundaufgabe beendet', 'verbund.abnahme': 'Verbund-Abnahme', 'admin.reset': 'Admin zurückgesetzt' };
+  'player.lock': 'gesperrt', 'player.unlock': 'freigegeben', 'player.close': 'Lauf beendet', 'player.delete': 'Pseudonym gelöscht', 'player.code': 'neuer Code', 'player.observe': 'live zugeschaut', 'player.attack': 'Angriff geschickt', 'player.attackStop': 'Angriff beendet', 'class.attack': 'Angriff an alle', 'class.attackStop': 'Angriffe beendet', 'verbund.open': 'Verbundaufgabe freigegeben', 'verbund.close': 'Verbundaufgabe geschlossen', 'verbund.reopen': 'Verbundaufgabe wieder geöffnet', 'verbund.end': 'Verbundaufgabe beendet', 'verbund.abnahme': 'Verbund-Abnahme', 'admin.reset': 'Admin zurückgesetzt' };
 async function auditView() {
   loading();
   try {
@@ -348,6 +372,7 @@ function helpView() {
     'Klassenstart öffnet die Klasse, Zwischenstopp hält alle an, Schluss beendet die Lektion.', 'Die Tabelle zeigt geprüfte Zeiten. Über ⋯ kannst du live zuschauen, sperren, einen neuen Code geben oder löschen.'].map((t) => el('li', {}, t))),
   el('h3', {}, 'Verbundaufgaben'), el('ol', {}, ['In der Klasse eine der fünf Aufgaben (★ bis ★★★★★) freigeben. Wer den Klassencode eingegeben hat, sieht sie sofort im Spiel (Taste J).', 'Jeder Platz bekommt einen Standort mit eigenen Adressen; abgeschriebene Konfigurationen funktionieren nicht.',
     'Das Dashboard auf den Beamer legen: Der Server spielt jeden Standort nach und setzt den ganzen Verbund zusammen. Grün wird nur, was wirklich läuft.', '«Abnahme starten» prüft alle Anforderungen frisch und hält das Ergebnis fest (auch im CSV). Ein Klick auf einen Standort zeigt Ziele, Netzplan und Musterlösung.'].map((t) => el('li', {}, t))),
+  el('h3', {}, 'Angriffe (STRIDE)'), el('p', {}, 'Über der Tabelle schickst du einen Angriff an alle, die gerade spielen, über ⋯ an eine Person: ARP-Spoofing (S), falscher DHCP-Server (T), Portscan (I), SYN-Flood (D), SSH-Passwort raten (E). Er läuft nur in der Simulation im Spiel und zählt nicht für die Ziele. Die Spalte «Angriff» zeigt, ob er wirkt oder abgewehrt ist. In den Einstellungen: «automatisch» greift zusätzlich an, wer ein Level in unter 10 Minuten schafft (Bonus); «nur von mir» schaltet das ab; «aus» schaltet alle Angriffe ab.'),
   el('h3', {}, 'Was geprüft ist'), el('p', {}, 'Ein Level zählt erst, wenn der Server die Spielschritte im selben Simulator nachgespielt hat; auch die Zeit misst der Server. Die Anzeige x/y des laufenden Versuchs meldet dagegen das Spiel selbst.'),
   el('h3', {}, 'Statistik'), el('p', {}, 'Zahlen zu Spielern, Levels und Verbundaufgaben deiner Klassen. Der Admin sieht zusätzlich Spielstarts und Summen des ganzen Servers. Wer ohne Klasse spielt, wird nur als Spielstart gezählt.'),
   el('h3', {}, 'Datenschutz'), el('p', {}, 'Keine Namen, keine E-Mail-Adressen, keine IP-Adressen. Trage auch in Bezeichnungen keine Personennamen ein. Alles wird drei Monate nach dem Semesterende gelöscht.'),

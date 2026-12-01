@@ -45,6 +45,24 @@ const val = (r) => {
 
 /** Geraete mit Netzteil, die erst mit Stromkabel laufen (Anschluesse im Kern sonst shutdown) */
 const NET_POWER = /^(sw|cs|rt|fw|srv)/;
+// Plan v5 F: Abwehr am Rechner (leyoNET-Kern) und Texte der Waechter-Warnungen
+const PROTECT = ['arpGuard', 'synCookies', 'syslogServer'];
+// Live-Angriffe (Plan v5 F/G): STRIDE-Kategorie, Name und Abwehr-Hinweis fuer die Anzeige
+export const ATTACKS = {
+  arpSpoof: { stride: 'S', name: 'ARP-Spoofing', defense: 'ARP-Wächter auf den Notebooks einschalten (Notebook → Sicherheit)' },
+  dhcpRogue: { stride: 'T', name: 'Falscher DHCP-Server', defense: 'Am Switch: ip dhcp snooping, Router-Port trust, übrige Ports switchport port-security' },
+  portScan: { stride: 'I', name: 'Portscan', defense: 'Nur nötige Dienste offen lassen (Webserver: Port 80)' },
+  synFlood: { stride: 'D', name: 'SYN-Flood (DoS)', defense: 'SYN-Cookies auf dem Webserver einschalten (Server → Sicherheit)' },
+  sshGuess: { stride: 'E', name: 'SSH-Passwort raten', defense: 'Langes Passwort am Router/Switch (username … password …) oder SSH aus' },
+};
+const ALERT_TEXT = {
+  arpChange: 'ARP: Die MAC-Adresse einer bekannten IP hat gewechselt (ARP-Spoofing?)',
+  arpBlocked: 'ARP-Wächter: gefälschte ARP-Angabe abgewiesen',
+  arpFlood: 'ARP: viele ungefragte ARP-Angaben (ARP-Spoofing)',
+  arpRejected: 'ARP-Wächter: falsche ARP-Angabe nicht übernommen',
+  synFlood: 'SYN-Flood: viele halb offene Verbindungen (DoS)',
+  portScan: 'Portscan: ein Gerät probiert viele Ports durch',
+};
 /** Ping-Ziel, das der Spieler selbst ausfuehren kann (vom Notebook aus), nicht noPing und nicht von festen PCs */
 const needsPing = (c) => c?.type === 'ping' && /^nb\d+$/i.test(String(c.from ?? ''));
 const pingKey = (from, to) => `${String(from).toLowerCase()}>${String(to).toLowerCase()}`;
@@ -400,15 +418,50 @@ export class EmbeddedKern extends LocalKern {
     if (fresh) this._delta(before, [], []); // Ziele neu bewerten
   }
 
-  /** Laufende Simulation fuer die Konsole (ping, show): einmal hochgefahren, bis sich das Netz aendert */
+  /** Laufende Simulation fuer die Konsole (ping, show): einmal hochgefahren, bis sich das Netz aendert.
+   *  Plan v5 F: Laeuft ein Live-Angriff, steckt der virtuelle Angreifer mit im Netz (nur in dieser Simulation). */
   _liveSim() {
     const net = this._simT();
-    if (this._live?.net !== net) {
-      const sim = new core.Simulation(net);
+    if (this._live?.net !== net || this._live.attack !== this.attack) {
+      const placed = this.attack ? core.withAttacker(net, this.attack) : null;
+      const sim = new core.Simulation(placed?.topology ?? net);
       sim.runUntil(SIM_BOOT_MS);
-      this._live = { net, sim };
+      this._live = { net, sim, attack: this.attack, attacker: placed?.attacker ?? null };
     }
     return this._live.sim;
+  }
+
+  /** Plan v5 F/G: Live-Angriff starten (kind aus core.ATTACK_KINDS) oder beenden (null). Kein Teil des Protokolls:
+   *  Ziele und das Nachspiel auf dem Server sehen ihn nicht, er wirkt nur auf Browser, Warnungen und die Anzeige. */
+  setAttack(kind) {
+    const k = kind && ATTACKS[kind] ? kind : null;
+    if (k === (this.attack ?? null)) return;
+    this.attack = k;
+    this._attackMemo = null;
+    if (this.started) this._delta(this._leds(), [], []);
+  }
+
+  /** Zustand des Live-Angriffs: { kind, stride, effect: 'effective'|'blocked'|'noTarget', defense, sent, captured } oder null */
+  attackStatus() {
+    if (!this.attack) return null;
+    const net = this._simT();
+    if (this._attackMemo?.net !== net || this._attackMemo.kind !== this.attack) {
+      let effect = 'noTarget';
+      try { effect = core.attackEffect(net, this.attack); } catch { /* Netz noch unvollstaendig */ }
+      this._attackMemo = { net, kind: this.attack, effect };
+    }
+    const sim = this._liveSim();
+    const a = this._live.attacker ? sim.getDeviceState(this._live.attacker)?.attack : null;
+    return { kind: this.attack, ...ATTACKS[this.attack], effect: this._attackMemo.effect, sent: a?.sent ?? 0, captured: a?.captured ?? 0, compromised: a?.compromised ?? null };
+  }
+
+  /** Plan v5 G: Angriff, der in diesem Netz gerade wirken wuerde (fuer den automatischen Angriff nach schnellem Abschluss) */
+  effectiveAttack(order = Object.keys(ATTACKS)) {
+    const net = this._simT();
+    for (const kind of order) {
+      try { if (core.attackEffect(net, kind) === 'effective') return kind; } catch { /* weiter */ }
+    }
+    return null;
   }
 
   /** «ping» an der Konsole: im Netz wirklich ausfuehren -> Ausgabezeilen */
@@ -509,7 +562,17 @@ export class EmbeddedKern extends LocalKern {
       const d = core.getDevice(this.t, coreId);
       d?.interfaces.forEach((i, k) => { if (i.sfpSlot && i.sfp) sfp[`${id}/${String(k + 1).padStart(2, '0')}`] = i.sfp; });
     }
-    return { sfp, power, trunks: this.trunks.map((t) => ({ ...t })), plan: this._plan() };
+    return { sfp, power, trunks: this.trunks.map((t) => ({ ...t })), plan: this._plan(), attack: this.attack ?? null };
+  }
+
+  /** Plan v5 F: Schutz-Schalter, Warnungen des Rechners und (Syslog-Server) empfangene Meldungen aus der laufenden Simulation */
+  _security(d, on) {
+    const protect = Object.fromEntries(PROTECT.map((k) => [k, !!d[k]]));
+    if (!on) return { protect, alerts: [], syslog: [] };
+    const st = this._liveSim().getDeviceState(d.id) ?? {};
+    const alerts = (st.alerts ?? []).slice(-20).map((a) => ({ kind: a.kind, text: ALERT_TEXT[a.kind] ?? a.kind, ...(a.params ?? {}) }));
+    const syslog = d.syslogServer ? (st.syslog ?? []).slice(-30).map((m) => ({ host: m.host ?? '', msgid: m.msgid, text: m.text ?? '' })) : [];
+    return { protect, alerts, syslog };
   }
 
   /** Netzplan (Plan v4): Adressen je Geraet, Endgeraete hinter Dosen, Kabelstatus aus dem leyoNET-Kern */
@@ -670,8 +733,27 @@ export class EmbeddedKern extends LocalKern {
       if (!d) return reject('unknown_port', 'unbekanntes Geraet');
       const i = d.interfaces[0] ?? {};
       const srv = d.type === 'server' ? { web: d.webServer ? { files: d.webServer.files.map((f) => ({ ...f })) } : null, lb: d.loadBalancer ?? null } : {};
+      const on = !['notebook', 'server'].includes(d.type) || this.powered.has(intent.device);
+      // Plan v5 F: Schutz (ARP-Waechter, SYN-Cookies, Syslog-Server), Warnungen und empfangene Syslog-Meldungen
+      const sec = ['notebook', 'server'].includes(d.type) ? this._security(d, on) : {};
+      // DHCP: bezogene Adresse aus der laufenden Simulation
+      const lease = d.dhcp && on ? this._liveSim().getDeviceState(d.id)?.address ?? null : null;
       return { type: 'ack', seq, rev: this.rev, ip: i.ip ?? '', mask: i.mask ?? '', gateway: d.gateway ?? '',
-        console: this.consoleOf(intent.device), power: !['notebook', 'server'].includes(d.type) || this.powered.has(intent.device) ? 'on' : 'off', ...srv };
+        ...(d.dhcp ? { dhcp: true, lease: lease?.ip ? { ip: lease.ip, mask: lease.mask ?? '', gateway: lease.gateway ?? '' } : null } : {}),
+        console: this.consoleOf(intent.device), power: on ? 'on' : 'off', ...srv, ...sec };
+    }
+    if (intent.action === 'host_protect') {
+      // Plan v5 F: Abwehr am Rechner ein-/ausschalten
+      const d = this._dev(intent.device);
+      if (!d || !['notebook', 'server'].includes(d.type)) return reject('rule', 'nur fuer Notebooks und Server');
+      if (!this.powered.has(intent.device)) return reject('rule', `${intent.device.toUpperCase()} hat keinen Strom`);
+      if (!PROTECT.includes(intent.key)) return reject('rule', 'unbekannter Schutz');
+      const before = this._leds();
+      const r = intent.key === 'syslogServer' ? core.setSyslogServer(this.t, d.id, !!intent.on) : core.setProtection(this.t, d.id, intent.key, !!intent.on);
+      if (!r.ok) return reject('rule', `nicht moeglich (${r.error.code})`);
+      this.t = r.value;
+      this._delta(before, [], []);
+      return { type: 'ack', seq, rev: this.rev };
     }
     if (intent.action === 'server_web' || intent.action === 'server_lb') {
       // Plan v5 D: Webserver (ein/aus, Seite speichern) und Load Balancer (Port, Verfahren, Backends) am Server
@@ -705,8 +787,10 @@ export class EmbeddedKern extends LocalKern {
       const before = this._leds();
       // leyoNET configureHost: IP, Maske, Gateway in einem Schritt (atomar, eigene Pruefung);
       // leeres Gateway = keins. (setDefaultGateway ist die Default-Route fuer Router, nicht fuer Hosts.)
-      const r = core.configureHost(this.t, d.id, { ip: intent.ip ?? '', mask: intent.mask ?? '', gateway: intent.gateway ?? '',
-        dns: d.dns ?? '' });
+      // Plan v5 F: Notebooks auch per DHCP (Adresse, Maske, Gateway vom DHCP-Server, z.B. Pool auf dem Router)
+      const dhcp = !!intent.dhcp && d.type === 'notebook';
+      const r = core.configureHost(this.t, d.id, dhcp ? { ip: '', mask: '', gateway: '', dns: '', dhcp: true }
+        : { ip: intent.ip ?? '', mask: intent.mask ?? '', gateway: intent.gateway ?? '', dns: d.dns ?? '' });
       if (!r.ok) return reject('rule', `ungueltige Eingabe (${r.error.code}${r.error.field ? `: ${r.error.field}` : ''})`);
       this.t = r.value;
       this._delta(before, [], []);

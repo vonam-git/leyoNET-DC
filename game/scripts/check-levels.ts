@@ -328,6 +328,82 @@ const cable = (id: string) => ({ item: id, length: item(id).laenge, color: item(
   check('L9: Browser NB1 -> SRV1 ueber VRRP-Gateway', r.ok, r.steps?.at(-1));
   check('L9: alle Ziele (Master, Backup, Ausfall)', done().every(Boolean), JSON.stringify(done()) + JSON.stringify(r.type === 'ack' ? '' : r));
 }
+// --- L10 / L11 Sicherheit (Plan v5 F) ---------------------------------------------------------
+async function secBase(id: string) {
+  const g = await play(id);
+  check(`${id}: Strom fuer alles`, g.power() === true);
+  for (const [a, b, c] of [['nb1/01', 'sw1/10', 'patch-cat6-5.0-grau'], ['rt1/01', 'sw1/01'], ['srv1/01', 'sw1/02']]) {
+    const r = await g.send({ action: 'link', from: a, to: b, cable: cable(c ?? 'patch-cat6-0.5-blau') });
+    if (r.type !== 'ack') check(`${id}: Kabel ${a} -> ${b}`, false, `(${r.reason})`);
+  }
+  await g.send({ action: 'set_ip', device: 'srv1', ip: '192.168.1.80', mask: '255.255.255.0', gateway: '192.168.1.1' });
+  await g.send({ action: 'server_web', device: 'srv1', enabled: true, file: { path: '/index.html', content: '<h1>Shop</h1>' } });
+  const s = await g.send({ action: 'console_open', device: 'rt1', from: 'kvm1' });
+  const cli = async (lines: string[]) => {
+    const out: string[] = [];
+    for (const line of lines) out.push(...((await g.send({ action: 'console', session: s.session, line })).lines ?? []));
+    return out.filter((l) => /%|invalid/i.test(l));
+  };
+  const goal = (gid: string) => g.st().goals.find((x: any) => x.id === gid);
+  return { ...g, cli, goal };
+}
+{
+  const t0 = Date.now();
+  const { k, send, cli, goal } = await secBase('L10');
+  await send({ action: 'set_ip', device: 'nb1', ip: '192.168.1.10', mask: '255.255.255.0', gateway: '192.168.1.1' });
+  const e = await cli(['enable', 'configure terminal', 'interface eth0', 'ip address 192.168.1.1 255.255.255.0', 'no shutdown', 'exit',
+    'username admin password cisco', 'ip ssh', 'end']);
+  check('L10: Router ohne Fehler', !e.length, JSON.stringify(e));
+  await send({ action: 'host_http', device: 'nb1', url: '192.168.1.80' });
+  check('L10: Seite da, SYN-Flood wirkt ohne SYN-Cookies', goal('g1').done && !goal('g2').done, JSON.stringify([goal('g1'), goal('g2')]));
+  // Plan v5 F/G: Live-Angriff (Lehrperson / automatisch) - wirkt nur in der laufenden Simulation, nicht im Protokoll
+  k.setAttack('synFlood');
+  const a1 = k.attackStatus();
+  const b1 = await send({ action: 'host_http', device: 'nb1', url: '192.168.1.80' });
+  const al = await send({ action: 'device_info', device: 'srv1' });
+  check('L10 live: SYN-Flood wirkt, Seite laedt nicht, Waechter warnt', a1?.effect === 'effective' && a1.stride === 'D' && !b1.ok && al.alerts.some((x: any) => x.kind === 'synFlood'),
+    JSON.stringify([a1, b1.ok, b1.lines?.slice(-1), al.alerts]));
+  check('L10 live: wirksamer Angriff gefunden', k.effectiveAttack() !== null, String(k.effectiveAttack()));
+  const r1 = await send({ action: 'host_protect', device: 'srv1', key: 'synCookies', on: true });
+  check('L10: SYN-Cookies -> D abgewehrt', r1.type === 'ack' && goal('g2').done, JSON.stringify(goal('g2')));
+  const b2 = await send({ action: 'host_http', device: 'nb1', url: '192.168.1.80' });
+  check('L10 live: mit SYN-Cookies abgewehrt, Seite laedt', k.attackStatus()?.effect === 'blocked' && b2.ok, JSON.stringify([k.attackStatus(), b2.lines?.slice(-1)]));
+  k.setAttack(null);
+  check('L10 live: Angriff beendet', k.attackStatus() === null);
+  const ssh = await send({ action: 'ssh', from: 'nb1', target: '192.168.1.1', user: 'admin', password: 'cisco' });
+  check('L10: SSH-Login, schwaches Passwort wird erraten', goal('g3').done && !goal('g4').done, JSON.stringify([ssh.type, goal('g3'), goal('g4')]));
+  await cli(['configure terminal', 'username admin password Zug-nach-Sursee-17', 'end']);
+  check('L10: starkes Passwort -> E abgewehrt, noch nicht protokolliert', goal('g4').done && !goal('g5').done, JSON.stringify([goal('g4'), goal('g5')]));
+  await send({ action: 'host_protect', device: 'srv1', key: 'syslogServer', on: true });
+  await cli(['configure terminal', 'logging host 192.168.1.80', 'end']);
+  check('L10: Syslog -> R erfuellt', goal('g5').done, JSON.stringify(goal('g5')));
+  const info = await send({ action: 'device_info', device: 'srv1' });
+  check('L10: Server-Info zeigt Schutz', info.protect?.synCookies && info.protect?.syslogServer, JSON.stringify(info.protect));
+  console.log(`     L10 Laufzeit ${Date.now() - t0} ms`);
+}
+{
+  const t0 = Date.now();
+  const { send, cli, goal, done } = await secBase('L11');
+  const e = await cli(['enable', 'configure terminal', 'interface eth0', 'ip address 192.168.1.1 255.255.255.0', 'no shutdown', 'exit',
+    'ip dhcp excluded-address 192.168.1.1 192.168.1.99', 'ip dhcp pool LAN', 'network 192.168.1.0 255.255.255.0', 'default-router 192.168.1.1', 'end']);
+  check('L11: Router-DHCP ohne Fehler', !e.length, JSON.stringify(e));
+  const r = await send({ action: 'set_ip', device: 'nb1', dhcp: true });
+  const info = await send({ action: 'device_info', device: 'nb1' });
+  check('L11: NB1 per DHCP', r.type === 'ack' && info.dhcp && /^192\.168\.1\.1\d\d$/.test(info.lease?.ip ?? '') && goal('g1').done, JSON.stringify([info.lease, goal('g1')]));
+  await send({ action: 'host_http', device: 'nb1', url: '192.168.1.80' });
+  check('L11: Seite da, beide Angriffe wirken ohne Abwehr', goal('g2').done && !goal('g3').done && !goal('g4').done, JSON.stringify(done()));
+  const sw = await send({ action: 'console_open', device: 'sw1', from: 'kvm1' });
+  const swOut: string[] = [];
+  for (const line of ['enable', 'configure terminal', 'ip dhcp snooping', 'interface port1', 'ip dhcp snooping trust', 'exit'])
+    swOut.push(...((await send({ action: 'console', session: sw.session, line })).lines ?? []));
+  check('L11: nur Snooping reicht nicht (Vorrat leer)', !goal('g3').done, JSON.stringify(goal('g3')));
+  for (const line of ['interface range port2-24', 'switchport port-security', 'end'])
+    swOut.push(...((await send({ action: 'console', session: sw.session, line })).lines ?? []));
+  check('L11: Snooping + Port-Security -> T abgewehrt', goal('g3').done && !goal('g4').done, JSON.stringify([swOut.filter((l) => /%/.test(l)), goal('g3'), goal('g4')]));
+  await send({ action: 'host_protect', device: 'nb1', key: 'arpGuard', on: true });
+  check('L11: ARP-Waechter -> S abgewehrt, alle Ziele', done().every(Boolean), JSON.stringify(done()));
+  console.log(`     L11 Laufzeit ${Date.now() - t0} ms`);
+}
 // Plan v4 F: der Server spielt das Protokoll nach (server-kern.js) und muss zum selben Urteil kommen
 for (const id of new Set(runs.map((r) => r.id))) {
   const done = (r: any) => r.goals().filter((g: any) => g.done).length;

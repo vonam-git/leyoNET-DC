@@ -13,8 +13,8 @@ nach einem echten Ping (vorher «bereit» mit Hinweis; Ping wird jetzt protokoll
 | C | Browser auf dem Notebook (Reiter «Browser»: Webseite eines Servers öffnen, statt nur curl) – **erledigt** | A | – |
 | D | Server im Rack (1–2 HE, Webserver) + Load Balancer + VRRP aus Core v1.12 – **erledigt**: Server-Port NIC1 im Bausatz, Server-Fenster, L8 (LB) + L9 (VRRP) | A | – |
 | E | Level mit mehreren Standorten (L8 Load Balancer und L9 VRRP sind schon da) | C, D | gross |
-| F | Sicherheit: Angreifer-Gerät + Angriffe aus Core v1.12 (ARP-Spoofing, SYN-Flood/DDoS, Portscan, SSH-Raten, STRIDE), Abwehr | A | mittel |
-| G | Lehrer-Dashboard: Live-Zustand je Spieler, Angriffe an einzelne/alle schicken, «schnell fertig» markieren | F | mittel |
+| F | Sicherheit: Angreifer-Gerät + Angriffe aus Core v1.12 (ARP-Spoofing, SYN-Flood/DDoS, Portscan, SSH-Raten, STRIDE), Abwehr – **erledigt**: Reiter «Sicherheit», DHCP am Notebook, L10 (D, E, R) + L11 (S, T); I (Portscan) ohne eigenes Ziel, nur als Live-Angriff | A | – |
+| G | Lehrer-Dashboard: Live-Zustand je Spieler, Angriffe an einzelne/alle schicken, «schnell fertig» markieren – **erledigt**: Angriff je Person/alle, Spalte «Angriff» (wirkt/abgewehrt), Einstellung auto/lehrperson/aus, Bonus-Angriff unter 10 min | F | – |
 | H | Physische Vorfälle: BadUSB-Stick, Brand (Rauchmelder, Löscher, Geräteschaden), Festplatte defekt (RAID, Disk tauschen) | D | gross (Blender: Stick, Löscher, Disk) |
 | I | Störungen beheben: defektes Kabel, Netzteil aus, Port err-disabled, Fehlkonfiguration – als Tickets | – | mittel |
 | J | Geld verdienen (siehe unten) | E, I | mittel |

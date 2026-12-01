@@ -4,6 +4,10 @@ Alle Versionen von leyoNET DC. Copyright © 2026 Mark v. A., AGPL-3.0-or-later.
 
 ## Unveröffentlicht
 
+- Sicherheit: Reiter «Sicherheit» an Notebook und Server (ARP-Wächter, SYN-Cookies, Syslog-Server, Warnungen, empfangene Meldungen); Notebooks auch per DHCP
+- Level 10 «Webserver härten» (STRIDE D, E, R: SYN-Flood, SSH-Passwort raten, Nachweis per Syslog) und Level 11 «Angriff im LAN» (S, T: ARP-Spoofing, falscher DHCP-Server)
+- Live-Angriffe: Die Lehrperson schickt im Admin-Board einen Angriff an eine Person oder alle; wer ein Level in unter 10 Minuten schafft, bekommt einen Bonus-Angriff. Oben links steht, ob er wirkt und was hilft; das Board zeigt «wirkt» / «abgewehrt». Pro Klasse: automatisch, nur Lehrperson oder aus
+- Server-Tests: Level 1 im Test pingt jetzt (Ping-Ziele zählen erst nach einem echten Ping)
 - Shop: Filter, Budget und Meldung bleiben beim Scrollen oben sichtbar
 - Inventar: Artikel anklicken nimmt ihn in die Hand und schliesst das Fenster direkt
 - Server im Rack: Netzwerkanschluss NIC1, Verwaltung mit E (IP, Webserver, Load Balancer)

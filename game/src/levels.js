@@ -274,6 +274,53 @@ export const LEVELS = [
     },
   },
   {
+    id: 'L10', tags: ['Sicherheit', 'STRIDE', 'DoS', 'SSH', 'Syslog'], title: 'Level 10 - Webserver härten (STRIDE: D, E, R)',
+    text: 'Ein Webserver im Netz wird angegriffen – im Ziel startet ein virtueller Angreifer im LAN und probiert es. Baue Switch, Router, '
+      + 'Server und KVM ins Rack (alle mit Strom), stelle ein Notebook auf. LAN 192.168.1.0/24: RT1 eth0 = .1, SRV1 = .80 (Gateway .1, '
+      + 'Webserver ein), NB1 = .10 (Gateway .1). Denial of Service: Ein SYN-Flood legt den Webserver lahm – im Server-Fenster unter '
+      + 'Sicherheit die SYN-Cookies einschalten. Elevation of Privilege: Der Angreifer rät SSH-Passwörter (admin, cisco, 1234 …) – '
+      + 'am Router username admin password <langes Passwort>, ip ssh, dann von NB1 ssh admin@192.168.1.1. Repudiation: Angriffe '
+      + 'nachweisen – auf SRV1 den Syslog-Server einschalten, am Router logging host 192.168.1.80. ' + BAU,
+    bauplan: { kaufen: { 'rack-42he': 1, 'switch-24': 1, 'router-4': 1, 'server-1u': 1, 'kvm-1u': 1, notebook: 1, 'strom-c13-2.0': 4,
+      'patch-cat6-0.5-blau': 2, 'patch-cat6-5.0-grau': 1 },
+    einbau: [RACK, at('switch-24', 41), at('router-4', 39), at('server-1u', 37), at('kvm-1u', 35), nb(1)] },
+    scenario: {
+      id: 'L10-haerten', modus: 'katalog', budget: 7500, hardware_katalog: KATALOG, inventar: {},
+      ziele: [
+        { id: 'gs', typ: 'power', devices: ['sw1', 'rt1', 'srv1', 'kvm1'], text: 'Switch, Router, Server und KVM mit Strom versorgen' },
+        { id: 'g1', typ: 'core', text: 'SRV1 liefert seine Webseite an NB1 (im Browser: 192.168.1.80)', check: { type: 'http', from: 'nb1', url: 'http://192.168.1.80/' } },
+        { id: 'g2', typ: 'core', text: 'D – Denial of Service: Die Seite bleibt beim SYN-Flood erreichbar', requires: 'g1', check: { type: 'resist', attack: 'synFlood' } },
+        { id: 'g3', typ: 'ssh_login', device: 'rt1', text: 'Per SSH am Router angemeldet (von NB1)' },
+        { id: 'g4', typ: 'core', text: 'E – Elevation of Privilege: Der Angreifer errät das SSH-Passwort nicht', requires: 'g3', check: { type: 'resist', attack: 'sshGuess' } },
+        { id: 'g5', typ: 'core', text: 'R – Repudiation: Die Login-Versuche landen beim Syslog-Server SRV1', requires: 'g4', check: { type: 'logged', attack: 'sshGuess' } },
+      ],
+    },
+  },
+  {
+    id: 'L11', tags: ['Sicherheit', 'STRIDE', 'DHCP', 'ARP', 'Snooping'], title: 'Level 11 - Angriff im LAN (STRIDE: S, T)',
+    text: 'Ein Angreifer steckt sein Gerät im LAN ein. Baue Switch, Router, Server und KVM ins Rack (alle mit Strom), stelle ein Notebook auf. '
+      + 'RT1 eth0 = 192.168.1.1/24 und DHCP-Server: ip dhcp excluded-address 192.168.1.1 192.168.1.99, ip dhcp pool LAN, network '
+      + '192.168.1.0 255.255.255.0, default-router 192.168.1.1. SRV1 = 192.168.1.80 (Gateway .1, Webserver ein). NB1 bezieht die Adresse '
+      + 'per DHCP (Notebook, Reiter Netzwerk). Tampering: Der Angreifer braucht mit erfundenen MAC-Adressen den Adressvorrat auf und verteilt '
+      + 'sich dann selbst als Gateway – am Switch ip dhcp snooping, nur der Port zum Router ist vertrauenswürdig (interface port<n> / '
+      + 'ip dhcp snooping trust), und auf allen anderen Ports nur eine MAC-Adresse (interface range port2-24 / switchport '
+      + 'port-security). Spoofing: Der Angreifer '
+      + 'gibt sich per ARP als Gateway aus – auf NB1 unter Sicherheit den ARP-Wächter einschalten. ' + BAU,
+    bauplan: { kaufen: { 'rack-42he': 1, 'switch-24': 1, 'router-4': 1, 'server-1u': 1, 'kvm-1u': 1, notebook: 1, 'strom-c13-2.0': 4,
+      'patch-cat6-0.5-blau': 2, 'patch-cat6-5.0-grau': 1 },
+    einbau: [RACK, at('switch-24', 41), at('router-4', 39), at('server-1u', 37), at('kvm-1u', 35), nb(1)] },
+    scenario: {
+      id: 'L11-lan-angriff', modus: 'katalog', budget: 7500, hardware_katalog: KATALOG, inventar: {},
+      ziele: [
+        { id: 'gs', typ: 'power', devices: ['sw1', 'rt1', 'srv1', 'kvm1'], text: 'Switch, Router, Server und KVM mit Strom versorgen' },
+        { id: 'g1', typ: 'core', text: 'NB1 bezieht seine Adresse per DHCP vom Router', check: { type: 'dhcpLease', device: 'nb1' } },
+        { id: 'g2', typ: 'core', text: 'NB1 öffnet die Seite von SRV1 (im Browser: 192.168.1.80)', requires: 'g1', check: { type: 'http', from: 'nb1', url: 'http://192.168.1.80/' } },
+        { id: 'g3', typ: 'core', text: 'T – Tampering: Ein falscher DHCP-Server kommt nicht durch', requires: 'g2', check: { type: 'resist', attack: 'dhcpRogue' } },
+        { id: 'g4', typ: 'core', text: 'S – Spoofing: Gefälschte ARP-Angaben lenken NB1 nicht um', requires: 'g2', check: { type: 'resist', attack: 'arpSpoof' } },
+      ],
+    },
+  },
+  {
     id: 'SB', tags: ['Sandbox', 'Budget ∞'], title: 'Sandbox - einfach drauflos bauen',
     text: 'Unbeschränktes Budget, leerer Raum: kaufe Racks, Switches, Router, Firewalls, Patchpanels, KVM und Notebooks '
       + 'und baue dein eigenes Netz. Keine Ziele - alles, was der leyoNET-Kern kann, funktioniert. ' + BAU,

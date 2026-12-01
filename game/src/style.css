@@ -366,3 +366,17 @@ body:has(.ui-overlay):not(:has(.ui-win.shop)) #hotbar { z-index: 5; }
 .field select { font-family: inherit; font-size: 14px; height: 40px; padding: 0 10px; }
 .field textarea:focus, .field select:focus { outline: none; border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
 .web-src { min-height: 150px; resize: vertical; }
+
+/* Plan v5 F: Sicherheit */
+.sec-list { margin: 0; padding-left: 18px; max-height: 180px; overflow: auto; font-size: 13px; }
+.sec-list li { margin: 2px 0; }
+.sec-list li.err { color: var(--err); }
+.ui-form label.check small.hint { display: block; font-weight: 400; color: var(--muted); margin-top: 1px; }
+.ui-form label[hidden] { display: none; }
+.sec-list.mono { font-family: ui-monospace, monospace; font-size: 12px; }
+.hud-attack { margin: -2px 0 8px; padding: 7px 9px; border-radius: 8px; background: rgba(217, 68, 61, .22); border: 1px solid rgba(255, 120, 110, .55); font-size: 13px; line-height: 1.35; }
+.hud-attack.blocked { background: rgba(46, 155, 70, .22); border-color: rgba(110, 220, 140, .55); }
+.hud-attack.noTarget { background: rgba(140, 140, 150, .18); border-color: rgba(200, 200, 210, .35); }
+.hud-attack small { display: block; opacity: .9; font-weight: 400; margin-top: 2px; }
+.hud-attack .stride { display: inline-block; min-width: 1.4em; padding: 0 4px; border-radius: 4px; background: rgba(0, 0, 0, .35); text-align: center; font-size: 11px; }
+.bonus-attack { display: grid; gap: 4px; margin: 10px 0; padding: 10px 12px; border-radius: 10px; background: rgba(217, 68, 61, .16); border: 1px solid rgba(255, 120, 110, .5); text-align: left; }

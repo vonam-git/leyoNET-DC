@@ -87,3 +87,9 @@ html:has(body.admin), body.admin { height: auto; min-height: 100%; overflow: aut
 .st-chart details { margin-top: 6px; font-size: 13px; color: var(--muted); } .st-chart summary { cursor: pointer; }
 .st-table td { font-variant-numeric: tabular-nums; } .st-bar { width: 110px; height: 10px; border-radius: 3px; background: color-mix(in srgb, var(--chart) 14%, var(--paper)); overflow: hidden; } .st-bar i { display: block; height: 100%; border-radius: 0 3px 3px 0; background: var(--chart); }
 .st-foot { font-size: 13px; margin: 14px 0 0; max-width: 90ch; }
+/* Plan v5 G: Angriffe */
+.adm-table td.adm-att { white-space: nowrap; font-size: 13px; }
+.adm-table td.adm-att.effective { color: var(--err); background: var(--err-soft); }
+.adm-table td.adm-att.blocked { color: var(--ok); background: var(--ok-soft); }
+.adm-table td.adm-att.noTarget, .adm-table td.adm-att.wait { color: var(--muted); }
+.adm-attack select { max-width: 100%; }

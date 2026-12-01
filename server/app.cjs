@@ -345,8 +345,11 @@ function createApp(opts = {}) {
     return { c, p, pid: hit[1] };
   }
   const classOpen = (c) => c.settings.open && Date.parse(c.until) + DAY > now();
-  const publicClass = (c) => ({ label: c.label, until: c.until, settings: { timer: c.settings.timer, levels: c.settings.levels, leaderboard: c.settings.leaderboard } });
-  const stateFor = (c, p, l) => ({ locked: !!p.locked, paused: !!c.settings.paused, closed: !classOpen(c) || !!l.closed, observe: l.observe > now(), settings: publicClass(c).settings, verbund: vbFor(c, p, l) });
+  // Plan v5 G: Angriffe - «auto» (Spiel greift nach schnellem Abschluss an, Lehrperson kann schicken), «lehrperson» (nur sie), «aus»
+  const angriffeOf = (c) => c.settings.angriffe ?? 'auto';
+  const publicClass = (c) => ({ label: c.label, until: c.until, settings: { timer: c.settings.timer, levels: c.settings.levels, leaderboard: c.settings.leaderboard, angriffe: angriffeOf(c) } });
+  const stateFor = (c, p, l) => ({ locked: !!p.locked, paused: !!c.settings.paused, closed: !classOpen(c) || !!l.closed, observe: l.observe > now(), settings: publicClass(c).settings, verbund: vbFor(c, p, l),
+    attack: angriffeOf(c) !== 'aus' && l.attack ? l.attack : null });
   function leaderboard(c) {
     const out = {};
     for (const p of Object.values(c.players)) for (const [k, r] of Object.entries(p.results)) if (r.best) (out[k] ??= []).push({ name: p.name, ms: r.best });
@@ -458,6 +461,11 @@ function createApp(opts = {}) {
   const bool = (v, name) => { if (typeof v !== 'boolean') throw err(400, `invalid:${name}`); return v; };
   const int = (v, lo, hi, name) => { if (!Number.isInteger(v) || v < lo || v > hi) throw err(400, `invalid:${name}`); return v; };
   const LEVEL = /^[A-Z][A-Z0-9]{0,7}$/;
+  const ATTACK = /^(arpSpoof|dhcpRogue|portScan|synFlood|sshGuess)$/;
+  const EFFECT = /^(effective|blocked|noTarget)$/;
+  let attackSeq = 0;
+  /** Angriff an einen Spieler schicken (kind) oder beenden (null) */
+  const sendAttack = (pid, kind) => { const l = liveOf(pid); l.attack = kind ? { id: ++attackSeq, kind, by: 'lehrperson' } : null; if (!kind) l.attackState = null; };
   const LABEL = /^[\p{L}\p{N}][\p{L}\p{N} ._/-]{0,29}$/u;
 
   const routes = [];
@@ -553,6 +561,12 @@ function createApp(opts = {}) {
     }
     if (b.level !== undefined) l.level = str(b.level, LEVEL, 'level');
     if (l.observe > now() && b.plan && typeof b.plan === 'object') { l.plan = b.plan; l.planAt = now(); }
+    // Plan v5 G: laufender Angriff im Spiel (geschickt oder automatisch) und ob er wirkt - nur Anzeige im Admin-Board
+    if (b.attack === null) l.attackState = null;
+    else if (b.attack !== undefined) {
+      if (typeof b.attack !== 'object') throw err(400, 'invalid:attack');
+      l.attackState = { kind: str(b.attack.kind, ATTACK, 'attack'), effect: str(b.attack.effect, EFFECT, 'attack'), auto: !!b.attack.auto, at: now() };
+    }
     return stateFor(c, p, l);
   });
   on('GET', '/api/me', (req) => {
@@ -773,7 +787,7 @@ function createApp(opts = {}) {
     let cc;
     do cc = code(6); while ([...classes.values()].some((c) => c.code === cc));
     const c = { id: crypto.randomBytes(6).toString('hex'), code: cc, label, owner: a.id, created: today(now()), until: b.until,
-      settings: { open: true, paused: false, leaderboard: false, timer: 'frei', levels: null }, players: {} };
+      settings: { open: true, paused: false, leaderboard: false, timer: 'frei', levels: null, angriffe: 'auto' }, players: {} };
     classes.set(c.id, c);
     saveClass(c);
     audit(a.user, 'class.create', label);
@@ -785,7 +799,8 @@ function createApp(opts = {}) {
     return { ...classRow(c), table: Object.entries(c.players).map(([pid, p]) => {
       const l = live.get(pid);
       return { id: pid, name: p.name, locked: !!p.locked, online: online(pid), day: p.day, results: p.results,
-        level: l?.level ?? null, ready: !!l?.ready, done: l?.done ?? 0, total: l?.total ?? 0, since: l?.run ? now() - l.run.start : null };
+        level: l?.level ?? null, ready: !!l?.ready, done: l?.done ?? 0, total: l?.total ?? 0, since: l?.run ? now() - l.run.start : null,
+        attack: l?.attack?.kind ?? null, attackState: online(pid) ? l?.attackState ?? null : null };
     }).sort((x, y) => x.name.localeCompare(y.name, 'de')) };
   });
   on('POST', '/api/admin/classes/:id/settings', (req, b, m) => {
@@ -794,6 +809,7 @@ function createApp(opts = {}) {
     const s = { ...c.settings };
     for (const k of ['open', 'paused', 'leaderboard']) if (b[k] !== undefined) s[k] = bool(b[k], k);
     if (b.timer !== undefined) s.timer = str(b.timer, /^(frei|ein|aus)$/, 'timer');
+    if (b.angriffe !== undefined) s.angriffe = str(b.angriffe, /^(auto|lehrperson|aus)$/, 'angriffe');
     if (b.levels !== undefined) {
       if (b.levels !== null && (!Array.isArray(b.levels) || b.levels.length > 40)) throw err(400, 'invalid:levels');
       s.levels = b.levels === null ? null : b.levels.map((x) => str(x, LEVEL, 'levels'));
@@ -819,6 +835,21 @@ function createApp(opts = {}) {
     audit(a.user, `class.${preset}`, c.label);
     return classRow(c);
   });
+  /** Plan v5 G: Angriff an alle, die gerade online sind (kind), oder alle Angriffe beenden (kind: null) */
+  on('POST', '/api/admin/classes/:id/attack', (req, b, m) => {
+    const a = account(req);
+    const c = own(a, m.id);
+    const kind = b.kind === null ? null : str(b.kind, ATTACK, 'kind');
+    if (kind && angriffeOf(c) === 'aus') throw err(403, 'attacksOff');
+    let n = 0;
+    for (const pid of Object.keys(c.players)) {
+      if (kind ? !online(pid) || c.players[pid].locked : !live.get(pid)?.attack) continue;
+      sendAttack(pid, kind);
+      n++;
+    }
+    audit(a.user, kind ? 'class.attack' : 'class.attackStop', `${c.label}${kind ? ` ${kind}` : ''} (${n})`);
+    return { ok: true, count: n };
+  });
   on('POST', '/api/admin/classes/:id/delete', (req, b, m) => {
     const a = account(req);
     const c = own(a, m.id);
@@ -831,8 +862,15 @@ function createApp(opts = {}) {
     const c = own(a, m.id);
     const p = Object.hasOwn(c.players, m.pid) ? c.players[m.pid] : null; // nie __proto__ o.ä.
     if (!p) throw err(404, 'playerUnknown');
-    const action = str(b.action, /^(lock|unlock|close|delete|code|observe)$/, 'action');
+    const action = str(b.action, /^(lock|unlock|close|delete|code|observe|attack)$/, 'action');
     const l = liveOf(m.pid);
+    if (action === 'attack') { // Plan v5 G: Angriff schicken (kind) oder beenden (kind: null)
+      const kind = b.kind === null ? null : str(b.kind, ATTACK, 'kind');
+      if (kind && angriffeOf(c) === 'aus') throw err(403, 'attacksOff');
+      sendAttack(m.pid, kind);
+      audit(a.user, kind ? 'player.attack' : 'player.attackStop', `${c.label}/${p.name}${kind ? ` ${kind}` : ''}`);
+      return { ok: true };
+    }
     if (action === 'observe') { // Live-Beobachtung: solange das Fenster offen ist; die Lernenden sehen einen Hinweis
       if (l.observe <= now()) { audit(a.user, 'player.observe', `${c.label}/${p.name}`); l.plan = null; }
       l.observe = now() + OBSERVE_MS;

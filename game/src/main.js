@@ -21,7 +21,7 @@ import { HARDWARE, KIT_ENV, Placement } from './placement.js';
 import { addPortLabels } from './labels.js';
 import * as leyonet from '@leyonet/core'; // Simulationskern (vendor/leyonet, AGPL-3.0-or-later)
 import { RoomManifest, reduceState } from './kern.js';
-import { EmbeddedKern } from './embedded-kern.js'; // leyoNET-Simulationskern (vendor/leyonet)
+import { ATTACKS, EmbeddedKern } from './embedded-kern.js'; // leyoNET-Simulationskern (vendor/leyonet)
 import { verbundLevel } from './verbund.js';
 import { LEVELS, levelById, readyScenario } from './levels.js';
 import { GameUI, toast } from './ui.js';
@@ -414,7 +414,8 @@ const timer = new SpeedTimer(document.getElementById('timer'));
 // ---------- Klasse (Plan v4 F) ----------
 const lockEl = document.getElementById('classlock');
 const classroom = new Classroom({
-  getState: () => ({ level: currentLevel?.id ?? null, goals: room?.kernState?.goals ?? [], kern: room?.kernState }),
+  getState: () => ({ level: currentLevel?.id ?? null, goals: room?.kernState?.goals ?? [], kern: room?.kernState,
+    attack: liveAttack ? { kind: liveAttack.kind, effect: attackStatus?.effect ?? 'noTarget', auto: liveAttack.auto } : null }),
   onChange: () => {
     const text = classroom.blocked;
     if (text && lockEl.hidden) { keys.clear(); touch.reset(); zoomHeld = false; if (document.pointerLockElement) document.exitPointerLock(); }
@@ -423,6 +424,7 @@ const classroom = new Classroom({
     document.getElementById('observed').hidden = !classroom.observed;
     const t = classroom.joined ? classroom.info.settings?.timer : 'frei';
     timer.setForce(t === 'ein' ? true : t === 'aus' ? false : null);
+    teacherAttack();
     verbundChanged();
   },
 });
@@ -656,7 +658,7 @@ function renderGoals(st) {
     chips = `<div class="hud-chips"><span class="chip">Budget <b>${st.unlimited ? '∞' : `CHF ${(st.budget ?? 0).toFixed(2)}`}</b></span>${have.join('')
       || `<span class="chip">Inventar leer – <kbd>${esc(settings.key('shop'))}</kbd> Shop</span>`}</div>`;
   }
-  goalsEl.innerHTML = `<div class="hud-level"><div class="hud-badge">${num}</div><div><div class="hud-title">${esc(title)}</div>`
+  goalsEl.innerHTML = attackHtml() + `<div class="hud-level"><div class="hud-badge">${num}</div><div><div class="hud-title">${esc(title)}</div>`
     + `<div class="hud-sub">${done} von ${goals.length} Zielen · ${currentLevel.verbund ? `<kbd>${esc(settings.key('verbund'))}</kbd> Auftrag` : `<kbd>${esc(settings.key('levels'))}</kbd> Level`}</div></div></div>`
     + `<div class="hud-progress"><i style="width:${goals.length ? (100 * done) / goals.length : 0}%"></i></div>${rows}${rest > 0 ? `<div class="hud-sub">… und ${rest} weitere</div>` : ''}${chips}`;
   // alle Ziele erfuellt -> einmal pro Sitzung feiern
@@ -666,8 +668,71 @@ function renderGoals(st) {
     const run = timer.stop();
     const verdict = classroom.joined ? classroom.finish() : null; // Server spielt das Protokoll nach
     const k = LEVELS.indexOf(currentLevel);
-    setTimeout(() => openUi(() => ui.showDone(currentLevel, LEVELS[k + 1], timer.enabled ? run : null, verdict)), 600);
+    const bonus = autoAttack(run); // Plan v5 G: schnell fertig -> das Rechenzentrum wird angegriffen
+    setTimeout(() => openUi(() => ui.showDone(currentLevel, LEVELS[k + 1], timer.enabled ? run : null, verdict, bonus)), 600);
   }
+}
+
+// ---------- Angriffe (Plan v5 F/G) ----------
+// Live-Angriff auf das eigene Rechenzentrum: von der Lehrperson (Klasse) oder automatisch nach schnellem Abschluss.
+// Er laeuft nur in der Simulation des Spiels (Browser, Waechter-Warnungen) und zaehlt nicht fuer die Ziele.
+const FAST_MS = 10 * 60_000;
+let liveAttack = null; // { kind, auto, id }
+let attackStatus = null; // EmbeddedKern.attackStatus()
+let attackTimer = null;
+let teacherAttackId = null;
+let blockedAt = 0;
+
+function setLiveAttack(kind, { auto = false, id = null } = {}) {
+  liveAttack = kind ? { kind, auto, id } : null;
+  attackStatus = null;
+  blockedAt = 0;
+  room?.kern?.setAttack?.(kind);
+  refreshAttack();
+}
+/** Wirkt der Angriff (noch)? Nach jeder Aenderung am Netz, gebuendelt (jede Pruefung rechnet eigene Simulationen) */
+function refreshAttack() {
+  clearTimeout(attackTimer);
+  attackTimer = setTimeout(() => {
+    const before = attackStatus?.effect;
+    attackStatus = liveAttack ? room?.kern?.attackStatus?.() ?? null : null;
+    if (liveAttack && attackStatus?.effect === 'blocked' && before === 'effective') {
+      flash(`Angriff abgewehrt: ${attackStatus.name}`, 5000, 'ok');
+      blockedAt = performance.now();
+      if (liveAttack.auto) setTimeout(() => { if (liveAttack?.auto && attackStatus?.effect === 'blocked') setLiveAttack(null); }, 8000);
+    }
+    if (room?.kernState && currentLevel) renderGoals(room.kernState);
+  }, 500);
+}
+function attackHtml() {
+  if (!liveAttack) return '';
+  const a = attackStatus ?? { ...ATTACKS[liveAttack.kind], effect: null };
+  const by = liveAttack.auto ? 'Bonus-Angriff' : 'Angriff der Lehrperson';
+  const state = a.effect === 'effective' ? 'wirkt!' : a.effect === 'blocked' ? 'abgewehrt' : a.effect === 'noTarget' ? 'findet kein Ziel' : 'wird geprüft …';
+  return `<div class="hud-attack ${a.effect ?? ''}"><b>${esc(by)}: ${esc(a.name)} <span class="stride">${esc(a.stride)}</span> – ${state}</b>`
+    + `${a.effect === 'effective' ? `<small>Abwehr: ${esc(a.defense)}</small>` : ''}</div>`;
+}
+/** Klasse: Angriff vom Server (neue id = neuer Angriff, null = beendet) */
+function teacherAttack() {
+  const a = classroom.joined ? classroom.info.attack ?? null : null;
+  if ((a?.id ?? null) === teacherAttackId) return;
+  teacherAttackId = a?.id ?? null;
+  if (a && ATTACKS[a.kind]) {
+    setLiveAttack(a.kind, { id: a.id });
+    flash(`Achtung: Die Lehrperson greift dein Rechenzentrum an – ${ATTACKS[a.kind].name}`, 6000, 'err');
+  } else if (liveAttack && !liveAttack.auto) {
+    setLiveAttack(null);
+    flash('Die Lehrperson hat den Angriff beendet.', 3000);
+  }
+}
+/** Schnell fertig (unter 10 Minuten) und Klasse erlaubt es: ein Angriff, der in diesem Netz wirkt -> { kind, name } */
+function autoAttack(run) {
+  const mode = classroom.joined ? classroom.info.settings?.angriffe ?? 'auto' : 'auto';
+  if (mode !== 'auto' || liveAttack || currentLevel.sandbox || !run || run.ms > FAST_MS) return null;
+  const kind = room.kern.effectiveAttack?.();
+  if (!kind) return null;
+  setLiveAttack(kind, { auto: true });
+  return { kind, ...ATTACKS[kind] };
 }
 
 const levelKey = (id, ready) => `${id}${ready ? '+' : ''}`; // Bestzeiten getrennt: L2 = selbst aufgebaut, L2+ = fertig aufgebaut
@@ -723,6 +788,8 @@ async function startSession(levelId, ready = false, verbund = null, load = null)
   currentReady = !!ready;
   const scenario = ready ? readyScenario(currentLevel) : currentLevel.scenario; // Plan v4 E
   room.kern = new EmbeddedKern({ manifest: roomManifest, scenario, kit: kitJson });
+  if (liveAttack?.auto) setLiveAttack(null); // Bonus-Angriff gilt nur im geschafften Level, der der Lehrperson laeuft weiter
+  else if (liveAttack) room.kern.setAttack(liveAttack.kind);
   if (verbund) { room.kern.partner = verbund.partner ?? null; room.kern.deferGoals(); }
   classroom.setRun(load?.run ?? null); // der Lauf des verlassenen Levels gilt nicht mehr
   classroom.record(room.kern, intents);
@@ -754,6 +821,7 @@ async function startSession(levelId, ready = false, verbund = null, load = null)
       room.placement.drawTrunks(next.trunks, (id) => room.cables.manifest?.byId.get(id)?.node);
     }
     updatePlan(next);
+    if (liveAttack) refreshAttack();
     renderGoals(next);
     renderHotbar(next);
     ui.refresh();
