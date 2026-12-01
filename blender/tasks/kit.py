@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import bpy  # noqa: E402
 
 import check_mesh  # noqa: E402
-from lib import bake, devices, furniture, render  # noqa: E402
+from lib import bake, devices, furniture, incidents, render  # noqa: E402
 
 NAME = "kit"
 render.reset_scene()
@@ -37,12 +37,16 @@ units = [
 bench = furniture.build_bench("kit_bench")             # Plan v4 D: Pult - Gestell, Steckdosenleiste, Tischdose
 desk_units = [devices.build_desk_strip("kit_desk_strip"), devices.build_table_outlet("kit_table_outlet")]
 nb = furniture.build_notebook("kit_notebook")
+# Plan v5 H: physische Vorfaelle - gefundener USB-Stick (BadUSB), CO2-Feuerloescher 2 kg
+props_h = [incidents.build_usb_stick("kit_usbstick"), incidents.build_co2_extinguisher("kit_co2")]
 
 # Aufstellung nur fuer die Renders (das Spiel setzt die Transformation jeder Kopie selbst)
 for k, d in enumerate(units):
     d.location = (0.9, 0.0, 0.15 + k * 0.12)
 nb.location = (1.6, 0.0, 0.6)
 bench.location = (1.6, 0.0, 1.0)
+for k, d in enumerate(props_h):
+    d.location = (2.3, 0.0, 0.6 + k * 0.3)
 for k, d in enumerate(desk_units):
     d.location = (1.6, 0.0, 1.5 + k * 0.15)
 bpy.context.view_layer.update()
@@ -68,7 +72,7 @@ render.setup_lights(objs)
 render.render_front(NAME, objs, res_long=1600, samples=32, front=(0, -1, 0))
 render.render_turntable(NAME, objs, frames=8, res=(960, 720), samples=12, elevation=0.4)
 
-templates = [rack, *units, nb, bench, *desk_units]
+templates = [rack, *units, nb, bench, *desk_units, *props_h]
 for t in templates:   # Vorlagen fuer den Export in den Ursprung (Spiel klont + positioniert)
     t.location = (0.0, 0.0, 0.0)
 bpy.context.view_layer.update()

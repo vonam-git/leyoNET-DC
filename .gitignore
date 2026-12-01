@@ -9,7 +9,7 @@ assets/src/mixamo/
 __pycache__/
 assets/build/
 assets/src/ambientcg/
-assets/textures/
+assets/textures
 
 # Server (Plan v4 F): gebuendelter Kern (npm run build:server) + Laufzeitdaten
 server/kern.cjs

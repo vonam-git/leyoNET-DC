@@ -43,6 +43,92 @@ const val = (r) => {
   return r.value;
 };
 
+/** Geraete mit Netzteil, die erst mit Stromkabel laufen (Anschluesse im Kern sonst shutdown) */
+const NET_POWER = /^(sw|cs|rt|fw|srv)/;
+// Plan v5 F: Abwehr am Rechner (leyoNET-Kern) und Texte der Waechter-Warnungen
+const PROTECT = ['arpGuard', 'synCookies', 'syslogServer'];
+// Stoerungen als Tickets (Plan v5 I): Art, Name, Praemie (CHF) beim Loesen
+export const FAULTS = {
+  cable: { name: 'Kabel defekt', bonus: 150 },
+  power: { name: 'Stromkabel herausgezogen', bonus: 100 },
+  shutdown: { name: 'Port abgeschaltet', bonus: 200 },
+  webOff: { name: 'Webdienst gestoppt', bonus: 120 },
+  // Plan v5 H: physische Vorfaelle
+  badusb: { name: 'Unbekannter USB-Stick', bonus: 200 },
+  fire: { name: 'Brand im Rack', bonus: 250 },
+  disk: { name: 'Festplatte defekt', bonus: 150 },
+};
+export const CO2_ITEM = 'co2-loescher';
+export const DISK_ITEM = 'disk-2tb';
+const SLA_GRACE = 2; // Betrieb (Plan v5 J): so viele Takte darf ein Dienst ausfallen, danach SLA-Strafe
+
+// Live-Angriffe (Plan v5 F/G): STRIDE-Kategorie, Name und Abwehr-Hinweis fuer die Anzeige
+export const ATTACKS = {
+  arpSpoof: { stride: 'S', name: 'ARP-Spoofing', defense: 'ARP-Wächter auf den Notebooks einschalten (Notebook → Sicherheit)' },
+  dhcpRogue: { stride: 'T', name: 'Falscher DHCP-Server', defense: 'Am Switch: ip dhcp snooping, Router-Port trust, übrige Ports switchport port-security' },
+  portScan: { stride: 'I', name: 'Portscan', defense: 'Nur nötige Dienste offen lassen (Webserver: Port 80)' },
+  synFlood: { stride: 'D', name: 'SYN-Flood (DoS)', defense: 'SYN-Cookies auf dem Webserver einschalten (Server → Sicherheit)' },
+  sshGuess: { stride: 'E', name: 'SSH-Passwort raten', defense: 'Langes Passwort am Router/Switch (username … password …) oder SSH aus' },
+};
+const ALERT_TEXT = {
+  arpChange: 'ARP: Die MAC-Adresse einer bekannten IP hat gewechselt (ARP-Spoofing?)',
+  arpBlocked: 'ARP-Wächter: gefälschte ARP-Angabe abgewiesen',
+  arpFlood: 'ARP: viele ungefragte ARP-Angaben (ARP-Spoofing)',
+  arpRejected: 'ARP-Wächter: falsche ARP-Angabe nicht übernommen',
+  synFlood: 'SYN-Flood: viele halb offene Verbindungen (DoS)',
+  portScan: 'Portscan: ein Gerät probiert viele Ports durch',
+};
+/** Ping-Ziel, das der Spieler selbst ausfuehren kann (vom Notebook aus), nicht noPing und nicht von festen PCs */
+const needsPing = (c) => c?.type === 'ping' && /^nb\d+$/i.test(String(c.from ?? ''));
+const pingKey = (from, to) => `${String(from).toLowerCase()}>${String(to).toLowerCase()}`;
+/** Webseiten-Ziel vom Notebook: zaehlt erst, wenn die Seite im Browser (oder mit curl) wirklich geoeffnet wurde */
+const needsBrowse = (c) => c?.type === 'http' && /^nb\d+$/i.test(String(c.from ?? ''));
+/** http://192.168.1.80:80/index.html -> http://192.168.1.80/ (gleiche Seite, gleicher Schluessel) */
+function urlKey(from, url) {
+  let u = String(url ?? '').trim();
+  if (!/^[a-z]+:\/\//i.test(u)) u = `http://${u}`;
+  try {
+    const x = new URL(u);
+    const path = x.pathname === '/index.html' ? '/' : x.pathname;
+    return `${String(from).toLowerCase()}>${x.protocol}//${x.hostname.toLowerCase()}${x.port && x.port !== '80' ? `:${x.port}` : ''}${path}`;
+  } catch { return `${String(from).toLowerCase()}>${u.toLowerCase()}`; }
+}
+
+/** Ablauf des Seitenabrufs (leyoNET HttpClient-Schritte) auf Deutsch - wie leyoNET de.json «console.browser.*» */
+const BROWSER_TEXT = {
+  'browser.resolve': 'DNS: Frage den DNS-Server nach der Adresse von «{host}» …',
+  'browser.resolved': 'DNS: «{host}» hat die Adresse {ip} (Antwort von {server}).',
+  'browser.resolvedCached': 'DNS: «{host}» hat die Adresse {ip} (aus dem eigenen DNS-Cache).',
+  'browser.connect': 'TCP: Baue Verbindung zu {ip}:{port} auf (SYN) …',
+  'browser.connected': 'TCP: Verbindung steht (SYN, SYN-ACK, ACK), eigener Port {localPort}.',
+  'browser.request': 'HTTP: Sende «GET {path}» an {host}.',
+  'browser.response': 'HTTP: Antwort {status} {reason}, {size} Zeichen Inhalt.',
+  'browser.closed': 'TCP: Verbindung abgebaut (FIN).',
+  'browser.incomplete': 'HTTP: Der Server hat die Verbindung ohne vollständige Antwort geschlossen.',
+  'browser.noAddress': 'Dieses Gerät hat keine Adresse oder keine Route zum Ziel.',
+  'browser.invalidUrl': '«{url}» ist keine gültige Adresse. Beispiel: 192.168.1.80/index.html',
+  'browser.httpsUnsupported': 'HTTPS (Verschlüsselung) wird nicht simuliert. Verwende http://',
+  'browser.dns.invalidName': 'DNS: «{host}» ist kein gültiger Name.',
+  'browser.dns.noDnsServer': 'DNS: Kein DNS-Server eingetragen, «{host}» kann nicht aufgelöst werden.',
+  'browser.dns.nxdomain': 'DNS: Der Server {server} kennt «{host}» nicht.',
+  'browser.dns.timeout': 'DNS: Der Server {server} antwortet nicht.',
+  'browser.dns.servfail': 'DNS: Der Server {server} konnte «{host}» nicht auflösen (SERVFAIL).',
+  'browser.dns.noRoute': 'DNS: Keine Route zum DNS-Server {server}.',
+  'browser.dns.hostUnreachable': 'DNS: DNS-Server {server} nicht erreichbar (keine ARP-Antwort).',
+  'browser.dns.gatewayUnreachable': 'DNS: Standardgateway antwortet nicht; DNS-Server {server} nicht erreichbar.',
+  'browser.tcp.refused': 'TCP: {ip}:{port} hat die Verbindung abgewiesen (RST). Läuft dort ein Webserver?',
+  'browser.tcp.timeout': 'TCP: Keine Bestätigung von {ip} trotz Wiederholungen; Verbindung abgebrochen.',
+  'browser.tcp.reset': 'TCP: Die Verbindung wurde von {ip} zurückgesetzt.',
+  'browser.tcp.noRoute': 'TCP: Keine Route zu {ip}.',
+  'browser.tcp.hostUnreachable': 'TCP: {ip} nicht erreichbar (keine ARP-Antwort).',
+  'browser.tcp.gatewayUnreachable': 'TCP: Standardgateway antwortet nicht; {ip} nicht erreichbar.',
+};
+function browserLine(code, p = {}) {
+  const t = BROWSER_TEXT[code];
+  if (!t) return code.startsWith('browser.image') ? null : `% ${code}`;
+  return t.replace(/\{(\w+)\}/g, (m, k) => (p[k] ?? m));
+}
+
 export class EmbeddedKern extends LocalKern {
   constructor({ manifest, scenario, kit = null }) {
     super({ manifest, scenario, kit });
@@ -51,6 +137,20 @@ export class EmbeddedKern extends LocalKern {
     this.dosen = new Map(); // 'pp1/07' -> leyoNET-ID des Endgeraets hinter der Dose
     this.sessions = new Map(); // Konsole: Sitzungs-ID -> { session, device }
     this.sshLogins = new Set(); // Kern-IDs, auf die ein SSH-Login gelungen ist (Zieltyp ssh_login)
+    // Gelungene Pings vom Notebook: 'nb1>192.168.1.2', 'nb1>nb2' (Ziel per IP und per Geraetename). Ein Ping-Ziel
+    // von einem Notebook zaehlt erst, wenn der Ping auch wirklich ausgefuehrt wurde (sonst nur «bereit»).
+    this.pings = new Set();
+    // Plan v5 I/J: Tickets (Stoerungen) und Betrieb (Kundendienste bringen pro Takt Geld)
+    this.tickets = [];
+    // Plan v5 H: Stick auf dem Tisch (null | { state: 'liegt'|'gemeldet'|'eingesteckt', nb }), Braende (Geraet -> true),
+    // abgebrannte Geraete (nicht mehr einschaltbar, Ausbau = Schrott), RAID 1 je Server ['ok'|'defekt', ...]
+    this.usb = null;
+    this.fires = new Set();
+    this.broken = new Set();
+    this.disks = new Map();
+    this.compromised = new Set();
+    this.betrieb = scenario?.betrieb ? { ticks: 0, income: 0, penalty: 0, bonus: 0,
+      services: scenario.betrieb.dienste.map((d) => ({ ...d, up: null, down: 0, upTicks: 0 })) } : null;
     // Strom: eingeschaltete Geraete (Kern-IDs). Notebooks per Einschaltknopf (Akku), Netzgeraete
     // (sw/cs/rt/fw) per Stromkabel PSU <-> PDU-Steckdose. Aus = alle Anschluesse im leyoNET-Kern shutdown.
     this.powered = new Set();
@@ -65,7 +165,7 @@ export class EmbeddedKern extends LocalKern {
     for (const d of this.manifest.json.devices) this._coreAdd(d);
     const noPower = new Set(scenario?.ohne_strom ?? []);
     for (const id of this.coreId.keys()) {
-      if (!/^(sw|cs|rt|fw)/.test(id)) continue;
+      if (!NET_POWER.test(id)) continue;
       if (noPower.has(id)) this._setPower(id, false, true);
       else { this.hardwired.add(id); this.powered.add(id); }
     }
@@ -77,6 +177,21 @@ export class EmbeddedKern extends LocalKern {
       if (ep.web) this.t = val(core.setWebServerEnabled(this.t, r.id, true, [{ path: '/index.html', content: ep.web }]));
       this.dosen.set(ref, r.id);
     }
+  }
+
+  /** Plan v5 J: Szenario «laufendes Rechenzentrum» - nach Aufbau und Kabeln die Konfiguration (scenario.konfig: Absichten).
+   *  Laeuft im Spiel und beim Nachspielen auf dem Server gleich, gehoert nicht ins Protokoll. */
+  _setup() {
+    const first = !this._setupDone;
+    super._setup();
+    if (!first) return;
+    const ls = this.listeners; // noch kein Zustand gesendet: keine Deltas
+    this.listeners = [];
+    for (const i of this.scenario?.konfig ?? []) {
+      const r = this._handle(i, 0);
+      if (r?.type === 'reject') console.warn('[kern] Konfig', i.action, i.device, r.reason);
+    }
+    this.listeners = ls;
   }
 
   /** Ein Manifest-Geraet im leyoNET-Kern anlegen (Patchpanels/Server/PDUs: kein Kern-Geraet). */
@@ -96,8 +211,11 @@ export class EmbeddedKern extends LocalKern {
       r = val(core.addDevice(this.t, 'router', d.id, pos(), { ports: 4 }));     // eth0..eth3
     } else if (d.id.startsWith('fw')) {
       r = val(core.addDevice(this.t, 'firewall', d.id, pos(), { ports: 4 }));   // WAN LAN DMZ OPT1
+    } else if (d.id.startsWith('srv') && d.ports?.['01']) {
+      // Plan v5 D: Server = leyoNET 'server' (eine Schnittstelle = NIC1): IP, Webserver, Load Balancer
+      r = val(core.addDevice(this.t, 'server', d.id, pos()));
     }
-    if (!r) return; // Patchpanels passiv, Server/PDU (noch) ohne Netz
+    if (!r) return; // Patchpanels passiv, PDU ohne Netz (alte Server-Vorlage ohne NIC-Port ebenso)
     this.t = r.topology;
     this.coreId.set(d.id, r.id);
   }
@@ -107,15 +225,22 @@ export class EmbeddedKern extends LocalKern {
     for (const d of rows) {
       this._coreAdd(d);
       this._restore(d);
-      if (/^(kvm|srv)/.test(d.id)) { if (powered) { this.hardwired.add(d.id); this.powered.add(d.id); } continue; }
-      if (!/^(sw|cs|rt|fw)/.test(d.id) || !this.coreId.has(d.id)) continue;
+      if (/^(kvm|srv)/.test(d.id) && !this.coreId.has(d.id)) { if (powered) { this.hardwired.add(d.id); this.powered.add(d.id); } continue; }
+      if (!NET_POWER.test(d.id) || !this.coreId.has(d.id)) continue;
       if (powered) { this.hardwired.add(d.id); this.powered.add(d.id); } else this._setPower(d.id, false, true);
     }
   }
 
   _onUninstall(rows) {
     for (const d of rows) {
+      this.fires.delete(d.id);
+      this.disks.delete(d.id);
       const cid = this.coreId.get(d.id);
+      if (this.broken.delete(d.id)) { // Schrott: Konfiguration ist weg (ein neues Geraet beginnt leer)
+        if (cid) { const r = core.removeDevice(this.t, cid); if (r.ok) this.t = r.value; this.coreId.delete(d.id); }
+        this.powered.delete(d.id); this.hardwired.delete(d.id); this.savedShut.delete(d.id);
+        continue;
+      }
       if (!cid) continue;
       this._stash(d, core.getDevice(this.t, cid));
       const r = core.removeDevice(this.t, cid);
@@ -151,6 +276,7 @@ export class EmbeddedKern extends LocalKern {
 
   /** Geraet ein-/ausschalten. Aus: alle Anschluesse shutdown (Konfiguration bleibt), an: alter Zustand. */
   _setPower(id, on, force = false) {
+    if (on && this.broken.has(id)) return; // abgebrannt: bleibt aus
     if (!force && this.powered.has(id) === on) return;
     const cid = this.coreId.get(id);
     if (!cid) { // KVM, Server: kein Netz im leyoNET-Kern, nur Strom an/aus
@@ -284,6 +410,15 @@ export class EmbeddedKern extends LocalKern {
     for (const d of this.manifest.json.devices) {
       if (!/^(sw|cs|rt|fw|nb|kvm|srv)/.test(d.id)) continue;
       for (const led of d.leds) if (!/^p\d\d$/.test(led)) leds[`${d.id}/led_${led}`] = this.powered.has(d.id) ? 'on' : 'off';
+      // Plan v5 H: Server-Einschuebe 1 + 2 = RAID 1 (gruen ok, gelb defekt), die uebrigen leer
+      if (d.id.startsWith('srv') && this.powered.has(d.id)) {
+        const disks = this.disks.get(d.id) ?? ['ok', 'ok'];
+        for (const led of d.leds) {
+          const m = /^bay(\d\d)$/.exec(led);
+          if (m) leds[`${d.id}/led_${led}`] = Number(m[1]) <= 2 ? (disks[Number(m[1]) - 1] === 'ok' ? 'on' : 'act') : 'off';
+        }
+      }
+      if (this.broken.has(d.id)) for (const led of d.leds) if (/^(fault|health)$/.test(led)) leds[`${d.id}/led_${led}`] = 'off';
     }
     return leds;
   }
@@ -319,15 +454,72 @@ export class EmbeddedKern extends LocalKern {
     return this._sim.net;
   }
 
-  /** Laufende Simulation fuer die Konsole (ping, show): einmal hochgefahren, bis sich das Netz aendert */
+  /** Gelungenen Ping vom Notebook merken: Ziel als IP und als Name(n) aller Geraete mit dieser Adresse */
+  _notePing(from, target) {
+    const before = this._leds();
+    const keys = [pingKey(from, target)];
+    const net = this._simT();
+    let dyn = null;
+    for (const d of net.devices) {
+      let own = d.interfaces.some((x) => x.ip === target) || (d.svis ?? []).some((x) => x.ip === target);
+      if (!own && d.dhcp) { // per DHCP bezogene Adresse: aus der laufenden Simulation
+        dyn ??= this._liveSim();
+        own = dyn.getDeviceState(d.id)?.address?.ip === target;
+      }
+      if (!own) continue;
+      keys.push(pingKey(from, d.name));
+      const kid = [...this.coreId].find(([, c]) => c === d.id)?.[0];
+      if (kid) keys.push(pingKey(from, kid));
+    }
+    const fresh = keys.some((k) => !this.pings.has(k));
+    for (const k of keys) this.pings.add(k);
+    if (fresh) this._delta(before, [], []); // Ziele neu bewerten
+  }
+
+  /** Laufende Simulation fuer die Konsole (ping, show): einmal hochgefahren, bis sich das Netz aendert.
+   *  Plan v5 F: Laeuft ein Live-Angriff, steckt der virtuelle Angreifer mit im Netz (nur in dieser Simulation). */
   _liveSim() {
     const net = this._simT();
-    if (this._live?.net !== net) {
-      const sim = new core.Simulation(net);
+    if (this._live?.net !== net || this._live.attack !== this.attack) {
+      const placed = this.attack ? core.withAttacker(net, this.attack) : null;
+      const sim = new core.Simulation(placed?.topology ?? net);
       sim.runUntil(SIM_BOOT_MS);
-      this._live = { net, sim };
+      this._live = { net, sim, attack: this.attack, attacker: placed?.attacker ?? null };
     }
     return this._live.sim;
+  }
+
+  /** Plan v5 F/G: Live-Angriff starten (kind aus core.ATTACK_KINDS) oder beenden (null). Kein Teil des Protokolls:
+   *  Ziele und das Nachspiel auf dem Server sehen ihn nicht, er wirkt nur auf Browser, Warnungen und die Anzeige. */
+  setAttack(kind) {
+    const k = kind && ATTACKS[kind] ? kind : null;
+    if (k === (this.attack ?? null)) return;
+    this.attack = k;
+    this._attackMemo = null;
+    if (this.started) this._delta(this._leds(), [], []);
+  }
+
+  /** Zustand des Live-Angriffs: { kind, stride, effect: 'effective'|'blocked'|'noTarget', defense, sent, captured } oder null */
+  attackStatus() {
+    if (!this.attack) return null;
+    const net = this._simT();
+    if (this._attackMemo?.net !== net || this._attackMemo.kind !== this.attack) {
+      let effect = 'noTarget';
+      try { effect = core.attackEffect(net, this.attack); } catch { /* Netz noch unvollstaendig */ }
+      this._attackMemo = { net, kind: this.attack, effect };
+    }
+    const sim = this._liveSim();
+    const a = this._live.attacker ? sim.getDeviceState(this._live.attacker)?.attack : null;
+    return { kind: this.attack, ...ATTACKS[this.attack], effect: this._attackMemo.effect, sent: a?.sent ?? 0, captured: a?.captured ?? 0, compromised: a?.compromised ?? null };
+  }
+
+  /** Plan v5 G: Angriff, der in diesem Netz gerade wirken wuerde (fuer den automatischen Angriff nach schnellem Abschluss) */
+  effectiveAttack(order = Object.keys(ATTACKS)) {
+    const net = this._simT();
+    for (const kind of order) {
+      try { if (core.attackEffect(net, kind) === 'effective') return kind; } catch { /* weiter */ }
+    }
+    return null;
   }
 
   /** «ping» an der Konsole: im Netz wirklich ausfuehren -> Ausgabezeilen */
@@ -402,6 +594,15 @@ export class EmbeddedKern extends LocalKern {
         const done = !!d && (d.svis ?? []).some((v) => v.vlan === (g.vlan ?? 1) && v.ip === g.ip && v.mask === g.mask);
         return { id: g.id, text: g.text, done };
       }
+      if (g.typ === 'tickets') { // optional nur eine Art (kind) und wie geloest (how, z.B. 'gemeldet')
+        const n = this.tickets.filter((t) => t.solved !== null && (!g.kind || t.kind === g.kind) && (!g.how || t.how === g.how)).length;
+        return { id: g.id, text: g.text, done: n >= g.min, progress: `${Math.min(n, g.min)}/${g.min}` };
+      }
+      if (g.typ === 'verdient') {
+        const b = this.betrieb;
+        const sum = b ? b.income - b.penalty + b.bonus : 0;
+        return { id: g.id, text: g.text, done: sum >= g.min, progress: `CHF ${Math.max(0, Math.round(sum))} / ${g.min}` };
+      }
       if (g.typ === 'no_default') {
         const d = this._dev(g.device);
         return { id: g.id, text: g.text, done: !!d && !(d.routes ?? []).some((r) => r.network === '0.0.0.0' && r.mask === '0.0.0.0') };
@@ -409,6 +610,12 @@ export class EmbeddedKern extends LocalKern {
       if (g.typ !== 'core') return base[i];
       const v = this.scenario.verbund;
       const r = core.evaluateGoal(this._simT(), { id: g.id, text: g.text, check: v ? partnerGoal(g.check, v.seat, this.partner ?? null) : g.check });
+      if (r.passed && needsPing(g.check) && !this.pings.has(pingKey(g.check.from, g.check.to))) {
+        return { id: g.id, text: g.text, done: false, ready: true, hint: `Netz bereit – jetzt im Terminal von ${g.check.from.toUpperCase()} pingen: ping ${g.check.to}` };
+      }
+      if (r.passed && needsBrowse(g.check) && !this.pings.has(urlKey(g.check.from, g.check.url))) {
+        return { id: g.id, text: g.text, done: false, ready: true, hint: `Seite bereit – jetzt im Browser von ${g.check.from.toUpperCase()} öffnen: ${g.check.url.replace(/^http:\/\//, '')}` };
+      }
       return { id: g.id, text: g.text, done: r.passed, reason: r.reason?.code };
     });
   }
@@ -422,7 +629,21 @@ export class EmbeddedKern extends LocalKern {
       const d = core.getDevice(this.t, coreId);
       d?.interfaces.forEach((i, k) => { if (i.sfpSlot && i.sfp) sfp[`${id}/${String(k + 1).padStart(2, '0')}`] = i.sfp; });
     }
-    return { sfp, power, trunks: this.trunks.map((t) => ({ ...t })), plan: this._plan() };
+    return { sfp, power, trunks: this.trunks.map((t) => ({ ...t })), plan: this._plan(), attack: this.attack ?? null,
+      tickets: this.tickets.map((t) => ({ ...t })),
+      incidents: { usb: this.usb ? { ...this.usb } : null, fires: [...this.fires], broken: [...this.broken], disks: Object.fromEntries(this.disks),
+        compromised: [...this.compromised] }, betrieb: this.betrieb ? { ...this.betrieb, takt_s: this.scenario.betrieb.takt_s,
+        services: this.betrieb.services.map((x) => ({ ...x })) } : null };
+  }
+
+  /** Plan v5 F: Schutz-Schalter, Warnungen des Rechners und (Syslog-Server) empfangene Meldungen aus der laufenden Simulation */
+  _security(d, on) {
+    const protect = Object.fromEntries(PROTECT.map((k) => [k, !!d[k]]));
+    if (!on) return { protect, alerts: [], syslog: [] };
+    const st = this._liveSim().getDeviceState(d.id) ?? {};
+    const alerts = (st.alerts ?? []).slice(-20).map((a) => ({ kind: a.kind, text: ALERT_TEXT[a.kind] ?? a.kind, ...(a.params ?? {}) }));
+    const syslog = d.syslogServer ? (st.syslog ?? []).slice(-30).map((m) => ({ host: m.host ?? '', msgid: m.msgid, text: m.text ?? '' })) : [];
+    return { protect, alerts, syslog };
   }
 
   /** Netzplan (Plan v4): Adressen je Geraet, Endgeraete hinter Dosen, Kabelstatus aus dem leyoNET-Kern */
@@ -479,8 +700,252 @@ export class EmbeddedKern extends LocalKern {
    *   ssh { from, target, user, password }         -> ack { session, lines, prompt }
    *   console { session, line }                    -> ack { lines, prompt, close } (+ delta bei Konfig-Aenderung)
    */
+  // ---------- Stoerungen + Tickets (Plan v5 I) ----------
+  /** Moegliche Stoerungen im aktuellen Aufbau: [{ kind, target, about }] (about = betroffene Geraete) */
+  faultCandidates() {
+    const open = new Set(this.tickets.filter((t) => t.solved === null).map((t) => `${t.kind}:${t.target}`));
+    const out = [];
+    const dev = (ref) => ref.split('/')[0];
+    for (const l of this.links) {
+      if (l.coreCable && !l.defekt) out.push({ kind: 'cable', target: l.id, about: [dev(l.a), dev(l.b)] });
+      if (l.coreCable) for (const ref of [l.a, l.b]) {
+        const e = this._endpoint(ref);
+        const d = e.device && core.getDevice(this.t, e.device);
+        if (d && ['switch', 'l3switch'].includes(d.type) && this.powered.has(dev(ref)) && !d.interfaces[e.iface]?.shutdown) {
+          out.push({ kind: 'shutdown', target: ref, about: [dev(l.a), dev(l.b)] });
+        }
+      }
+      if (l.power && this.powered.has(l.power) && !this.hardwired.has(l.power)) out.push({ kind: 'power', target: l.power, about: [l.power] });
+    }
+    for (const [id, cid] of this.coreId) {
+      if (core.getDevice(this.t, cid)?.webServer && this.powered.has(id)) out.push({ kind: 'webOff', target: id, about: [id] });
+    }
+    // Plan v5 H: Stick (wenn keiner liegt und es ein Notebook gibt), Brand an einem Geraet mit Strom, Disk eines Servers
+    if (!this.usb && [...this.coreId.keys()].some((id) => id.startsWith('nb'))) out.push({ kind: 'badusb', target: 'tisch', about: [] });
+    for (const id of this.powered) {
+      if (/^(sw|cs|rt|fw|srv)/.test(id) && !this.fires.has(id) && !this.broken.has(id)) out.push({ kind: 'fire', target: id, about: [id] });
+      if (id.startsWith('srv') && this.coreId.has(id) && this._disks(id).includes('ok')) out.push({ kind: 'disk', target: id, about: [id] });
+    }
+    const seen = new Set();
+    // Disk: auch ein schon degradierter Server kann die zweite verlieren (dasselbe Ticket wird ernster)
+    return out.filter((c) => { const k = `${c.kind}:${c.target}`; if ((open.has(k) && c.kind !== 'disk') || seen.has(k)) return false; seen.add(k); return true; });
+  }
+
+  /** Text des Tickets: was der Kunde bzw. das Monitoring meldet (die Ursache muss man selbst finden) */
+  _ticketText(kind, target) {
+    const up = (x) => x.toUpperCase();
+    // Endgeraet einer Verbindung (Server/Notebook vor Switch), sonst das andere Ende
+    const host = (a, b) => (/^(srv|nb)/.test(b.split('/')[0]) || !/^(srv|nb)/.test(a.split('/')[0]) ? b : a).split('/')[0];
+    if (kind === 'cable') {
+      const l = this.links.find((x) => x.id === target);
+      return `${up(host(l.a, l.b))} hat keine Netzwerkverbindung mehr, Strom ist da. Seit dem Umbau gestern wackelt etwas …`;
+    }
+    if (kind === 'power') return `${up(target)} ist nicht mehr erreichbar, am Gerät leuchtet nichts mehr.`;
+    if (kind === 'shutdown') {
+      const l = this.linkAt(target);
+      const other = l ? (l.a === target ? l.b : l.a).split('/')[0] : target.split('/')[0];
+      return `${up(other)} ist nicht mehr erreichbar. Kabel und Strom sind in Ordnung – hat jemand am Switch etwas geändert?`;
+    }
+    if (kind === 'badusb') return 'Auf dem Tisch liegt ein USB-Stick mit der Aufschrift «Lohnliste 2026 – vertraulich». Niemand weiss, wem er gehört.';
+    if (kind === 'fire') return `Rauchmelder im Rack: Rauch an ${up(target)}! Sofort mit CO₂ löschen (kein Wasser, kein Pulver), sonst ist das Gerät verloren.`;
+    if (kind === 'disk') return `${up(target)} meldet: RAID 1 degradiert, eine Festplatte ist ausgefallen. Der Server läuft noch – fällt die zweite aus, sind die Daten weg.`;
+    return `Die Webseite auf ${up(target)} antwortet nicht mehr, der Server selbst läuft.`;
+  }
+
+  /** RAID 1 eines Servers (zwei Disks, Einschub 1 + 2) */
+  _disks(id) {
+    if (!this.disks.has(id)) this.disks.set(id, ['ok', 'ok']);
+    return this.disks.get(id);
+  }
+
+  _applyFault(kind, target) {
+    if (kind === 'cable') {
+      const l = this.links.find((x) => x.id === target);
+      const r = core.removeCable(this.t, l.coreCable);
+      if (r.ok) this.t = r.value;
+      l.coreCable = null;
+      l.defekt = true;
+      return { ports: [l.a, l.b] };
+    }
+    if (kind === 'power') {
+      for (const l of this.links.filter((x) => x.power === target)) {
+        if (l.item) this.inventory[l.item] = (this.inventory[l.item] ?? 0) + 1; // Kabel liegt im Inventar
+        this._remove(l, `Stromkabel an ${target.toUpperCase()} herausgerutscht`, 'fault');
+      }
+      return {};
+    }
+    if (kind === 'shutdown') {
+      const e = this._endpoint(target);
+      this.t = val(core.setInterfaceShutdown(this.t, e.device, e.iface, true));
+      return {};
+    }
+    if (kind === 'badusb') { this.usb = { state: 'liegt' }; return {}; }
+    if (kind === 'fire') { this.fires.add(target); return {}; }
+    if (kind === 'disk') {
+      const d = this._disks(target);
+      d[d.indexOf('ok')] = 'defekt';
+      if (!d.includes('ok')) this._dataLost(target);
+      return {};
+    }
+    const cid = this.coreId.get(target);
+    this.t = val(core.setWebServerEnabled(this.t, cid, false));
+    return {};
+  }
+
+  /** Beide Disks defekt: Daten weg (Webserver und Load Balancer aus, Seiten geloescht) */
+  _dataLost(id) {
+    const cid = this.coreId.get(id);
+    if (!cid) return;
+    this.t = val(core.setWebServerEnabled(this.t, cid, false));
+    const r = core.setLoadBalancer(this.t, cid, null);
+    if (r.ok) this.t = r.value;
+  }
+
+  /** Ist die Stoerung behoben? Kabel: defektes raus, beide Ports wieder mit funktionierendem Kabel. */
+  _fixed(t) {
+    if (t.kind === 'cable') return !this.links.some((l) => l.id === t.target) && t.ports.every((p) => this.linkAt(p)?.coreCable);
+    if (t.kind === 'power') return this.powered.has(t.target);
+    if (t.kind === 'shutdown') {
+      const e = this._endpoint(t.target);
+      const d = e.device && core.getDevice(this.t, e.device);
+      return !!d && this.powered.has(t.target.split('/')[0]) && !d.interfaces[e.iface]?.shutdown;
+    }
+    if (t.kind === 'badusb') return this.usb?.state === 'gemeldet' || (this.usb?.state === 'eingesteckt' && !this.compromised.has(this.usb.nb));
+    if (t.kind === 'fire') return !this.fires.has(t.target) && !this.broken.has(t.target);
+    if (t.kind === 'disk') return !this.disks.has(t.target) || this._disks(t.target).every((x) => x === 'ok');
+    const cid = this.coreId.get(t.target);
+    return !!cid && !!core.getDevice(this.t, cid)?.webServer;
+  }
+
+  /** Nach jeder Aenderung: geloeste Tickets abschliessen, Praemie gutschreiben (im Betrieb schneller = mehr) */
+  _checkTickets() {
+    const now = this.betrieb?.ticks ?? 0;
+    for (const t of this.tickets) {
+      if (t.solved !== null || !this._fixed(t)) continue;
+      let base = FAULTS[t.kind].bonus;
+      if (t.kind === 'badusb') { t.how = this.usb.state === 'gemeldet' ? 'gemeldet' : 'neu aufgesetzt'; if (t.how !== 'gemeldet') base = 40; }
+      if (t.kind === 'fire') { t.how = t.damage ? 'Gerät ersetzt' : 'rechtzeitig gelöscht'; if (t.damage) base = Math.round(base / 3); }
+      t.solved = now;
+      t.bonus = this.betrieb ? Math.max(Math.round(base / 2), base - 10 * (now - t.opened)) : base;
+      if (!this.unlimited) this.budget = +(this.budget + t.bonus).toFixed(2);
+      if (this.betrieb) this.betrieb.bonus += t.bonus;
+      if (t.kind === 'badusb') this.usb = null; // erledigt: der naechste Stick kann kommen
+    }
+  }
+
+  _delta(before, add, remove) {
+    this._checkTickets();
+    super._delta(before, add, remove);
+  }
+
+  _emitFull() { // Ein-/Ausbau (z.B. abgebranntes Geraet raus) kann ein Ticket loesen
+    this._checkTickets();
+    super._emitFull();
+  }
+
+  /** Plan v5 J: ein Betriebstakt - Kundendienste pruefen, Einnahmen und SLA-Strafen verbuchen */
+  _tick() {
+    const b = this.betrieb;
+    b.ticks++;
+    const net = this._simT();
+    for (const x of b.services) {
+      x.up = core.evaluateGoal(net, { id: 'svc', text: '', check: { type: 'http', from: x.from, url: x.url } }).passed;
+      let delta = 0;
+      if (x.up) { x.down = 0; x.upTicks++; delta = x.chf; b.income += x.chf; } else {
+        x.down++;
+        if (x.down > SLA_GRACE) { const pen = Math.round(x.chf / 2); b.penalty += pen; delta = -pen; }
+      }
+      if (!this.unlimited) this.budget = +(this.budget + delta).toFixed(2);
+    }
+  }
+
   _handle(intent, seq) {
     const reject = (code, reason) => ({ type: 'reject', seq, code, reason });
+    if (intent.action === 'fault') {
+      // Plan v5 I: Stoerung (vom Spiel im Betrieb oder von der Lehrperson ausgeloest) -> Ticket. Nur, was im Aufbau moeglich ist.
+      const c = this.faultCandidates().find((x) => x.kind === intent.kind && x.target === intent.target);
+      if (!c) return reject('rule', 'diese Stoerung ist hier nicht moeglich');
+      const before = this._leds();
+      const same = this.tickets.find((t) => t.kind === c.kind && t.target === c.target && t.solved === null);
+      if (same) { // zweite Disk im selben Server
+        this._applyFault(c.kind, c.target);
+        same.text = `${c.target.toUpperCase()}: Auch die zweite Festplatte ist ausgefallen – die Daten sind weg. Beide Disks tauschen, dann Webseite und Load Balancer neu einrichten (Backup!).`;
+        this._delta(before, [], []);
+        return { type: 'ack', seq, rev: this.rev, ticket: same.id };
+      }
+      const text = this._ticketText(c.kind, c.target);
+      const extra = this._applyFault(c.kind, c.target);
+      this.tickets.push({ id: `T${this.tickets.length + 1}`, kind: c.kind, name: FAULTS[c.kind].name, target: c.target, text,
+        opened: this.betrieb?.ticks ?? 0, solved: null, bonus: 0, ...extra });
+      this._delta(before, [], []);
+      return { type: 'ack', seq, rev: this.rev, ticket: this.tickets.at(-1).id };
+    }
+    // ---------- Plan v5 H: physische Vorfaelle ----------
+    if (intent.action === 'usb_report' || intent.action === 'usb_plug') {
+      if (this.usb?.state !== 'liegt') return reject('rule', 'hier liegt kein USB-Stick');
+      const before = this._leds();
+      if (intent.action === 'usb_report') this.usb = { state: 'gemeldet' };
+      else {
+        const d = this._dev(intent.device);
+        if (!d || d.type !== 'notebook' || !this.powered.has(intent.device)) return reject('rule', 'nur in ein eingeschaltetes Notebook');
+        // BadUSB: gibt sich als Tastatur aus und tippt in Sekunden Befehle - hier: Netzwerk verstellt, Hintertuer offen
+        this.usb = { state: 'eingesteckt', nb: intent.device };
+        this.compromised.add(intent.device);
+        this.t = val(core.configureHost(this.t, d.id, { ip: '', mask: '', gateway: '', dns: '' }));
+        const t = this.tickets.find((x) => x.kind === 'badusb' && x.solved === null);
+        if (t) t.text = `Der Stick war eine «Rubber Ducky»: Er hat sich als Tastatur ausgegeben und auf ${intent.device.toUpperCase()} Befehle getippt – Netzwerk verstellt, Hintertür offen. ${intent.device.toUpperCase()} neu aufsetzen (Notebook → Sicherheit) und neu einrichten.`;
+      }
+      this._delta(before, [], []);
+      return { type: 'ack', seq, rev: this.rev };
+    }
+    if (intent.action === 'host_reset') {
+      if (!this.compromised.has(intent.device)) return reject('rule', 'dieses Notebook ist nicht kompromittiert');
+      const before = this._leds();
+      this.compromised.delete(intent.device);
+      const d = this._dev(intent.device);
+      this.t = val(core.configureHost(this.t, d.id, { ip: '', mask: '', gateway: '', dns: '' }));
+      this._delta(before, [], []);
+      return { type: 'ack', seq, rev: this.rev };
+    }
+    if (intent.action === 'extinguish') {
+      if (!this.fires.has(intent.device)) return reject('rule', 'hier brennt nichts');
+      if (this.modus === 'katalog' && !(this.inventory[CO2_ITEM] > 0)) return reject('budget', 'kein CO₂-Löscher im Inventar – im Shop kaufen (B)');
+      const before = this._leds();
+      if (this.modus === 'katalog') this.inventory[CO2_ITEM]--; // leer gesprueht
+      this.fires.delete(intent.device);
+      this._delta(before, [], []);
+      return { type: 'ack', seq, rev: this.rev };
+    }
+    if (intent.action === 'fire_damage') {
+      // vom Spiel nach 30 s ohne Loeschen: das Geraet ist verloren (aus, nicht mehr einschaltbar)
+      if (!this.fires.has(intent.device)) return reject('rule', 'hier brennt nichts');
+      const before = this._leds();
+      this.fires.delete(intent.device);
+      this._setPower(intent.device, false, true);
+      this.broken.add(intent.device);
+      const t = this.tickets.find((x) => x.kind === 'fire' && x.target === intent.device && x.solved === null);
+      if (t) { t.damage = true; t.text = `${intent.device.toUpperCase()} ist ausgebrannt. Kabel abziehen, Gerät ausbauen (R) – es ist Schrott –, ein neues kaufen, einbauen und neu einrichten.`; }
+      this._delta(before, [], []);
+      return { type: 'ack', seq, rev: this.rev };
+    }
+    if (intent.action === 'disk_replace') {
+      const d = this.disks.get(intent.device);
+      const k = Number(intent.slot);
+      if (!d || d[k] !== 'defekt') return reject('rule', 'in diesem Einschub steckt keine defekte Festplatte');
+      if (this.modus === 'katalog' && !(this.inventory[DISK_ITEM] > 0)) return reject('budget', 'keine Ersatz-Festplatte im Inventar – im Shop kaufen (B)');
+      const before = this._leds();
+      if (this.modus === 'katalog') this.inventory[DISK_ITEM]--;
+      d[k] = 'ok'; // Hot-Swap, RAID baut den Spiegel neu auf
+      this._delta(before, [], []);
+      return { type: 'ack', seq, rev: this.rev };
+    }
+    if (intent.action === 'betrieb_tick') {
+      if (!this.betrieb) return reject('rule', 'kein Betrieb in diesem Level');
+      const before = this._leds();
+      this._tick();
+      this._delta(before, [], []);
+      return { type: 'ack', seq, rev: this.rev };
+    }
     if (intent.action === 'power') {
       // Notebook ein-/ausschalten (Akku): aus = Anschluss shutdown, keine Bedienung
       const d = this._dev(intent.device);
@@ -582,17 +1047,67 @@ export class EmbeddedKern extends LocalKern {
       const d = this._dev(intent.device);
       if (!d) return reject('unknown_port', 'unbekanntes Geraet');
       const i = d.interfaces[0] ?? {};
+      const srv = d.type === 'server' ? { web: d.webServer ? { files: d.webServer.files.map((f) => ({ ...f })) } : null, lb: d.loadBalancer ?? null } : {};
+      const on = !['notebook', 'server'].includes(d.type) || this.powered.has(intent.device);
+      // Plan v5 F: Schutz (ARP-Waechter, SYN-Cookies, Syslog-Server), Warnungen und empfangene Syslog-Meldungen
+      const sec = ['notebook', 'server'].includes(d.type) ? this._security(d, on) : {};
+      if (d.type === 'server') sec.disks = [...this._disks(intent.device)];
+      if (this.compromised.has(intent.device)) sec.compromised = true;
+      // DHCP: bezogene Adresse aus der laufenden Simulation
+      const lease = d.dhcp && on ? this._liveSim().getDeviceState(d.id)?.address ?? null : null;
       return { type: 'ack', seq, rev: this.rev, ip: i.ip ?? '', mask: i.mask ?? '', gateway: d.gateway ?? '',
-        console: this.consoleOf(intent.device), power: d.type !== 'notebook' || this.powered.has(intent.device) ? 'on' : 'off' };
+        ...(d.dhcp ? { dhcp: true, lease: lease?.ip ? { ip: lease.ip, mask: lease.mask ?? '', gateway: lease.gateway ?? '' } : null } : {}),
+        console: this.consoleOf(intent.device), power: on ? 'on' : 'off', ...srv, ...sec };
+    }
+    if (intent.action === 'host_protect') {
+      // Plan v5 F: Abwehr am Rechner ein-/ausschalten
+      const d = this._dev(intent.device);
+      if (!d || !['notebook', 'server'].includes(d.type)) return reject('rule', 'nur fuer Notebooks und Server');
+      if (!this.powered.has(intent.device)) return reject('rule', `${intent.device.toUpperCase()} hat keinen Strom`);
+      if (!PROTECT.includes(intent.key)) return reject('rule', 'unbekannter Schutz');
+      const before = this._leds();
+      const r = intent.key === 'syslogServer' ? core.setSyslogServer(this.t, d.id, !!intent.on) : core.setProtection(this.t, d.id, intent.key, !!intent.on);
+      if (!r.ok) return reject('rule', `nicht moeglich (${r.error.code})`);
+      this.t = r.value;
+      this._delta(before, [], []);
+      return { type: 'ack', seq, rev: this.rev };
+    }
+    if (intent.action === 'server_web' || intent.action === 'server_lb') {
+      // Plan v5 D: Webserver (ein/aus, Seite speichern) und Load Balancer (Port, Verfahren, Backends) am Server
+      const d = this._dev(intent.device);
+      if (!d || d.type !== 'server') return reject('rule', 'nur fuer Server');
+      if (!this.powered.has(intent.device)) return reject('rule', `${intent.device.toUpperCase()} hat keinen Strom – Stromkabel von der PDU an das Netzteil (PSU)`);
+      const before = this._leds();
+      let r;
+      if (intent.action === 'server_web') {
+        r = core.setWebServerEnabled(this.t, d.id, !!intent.enabled);
+        if (r.ok && intent.enabled && intent.file) {
+          const path = String(intent.file.path ?? '/index.html').trim().slice(0, 80);
+          const full = path.startsWith('/') ? path : `/${path}`;
+          const exists = core.getDevice(r.value, d.id)?.webServer?.files.some((f) => f.path === full);
+          r = core.saveWebFile(r.value, d.id, { path: full, content: String(intent.file.content ?? '').slice(0, 20_000) }, exists ? full : undefined);
+        }
+      } else {
+        const c = intent.config;
+        r = core.setLoadBalancer(this.t, d.id, c ? { port: Number(c.port ?? 80), method: c.method ?? 'roundRobin',
+          backends: (c.backends ?? []).slice(0, 8).map((b) => ({ ip: String(b.ip ?? '') })) } : null);
+      }
+      if (!r.ok) return reject('rule', `ungueltige Eingabe (${r.error.code}${r.error.field ? `: ${r.error.field}` : ''})`);
+      this.t = r.value;
+      this._delta(before, [], []);
+      return { type: 'ack', seq, rev: this.rev };
     }
     if (intent.action === 'set_ip') {
       const d = this._dev(intent.device);
-      if (!d || d.type !== 'notebook') return reject('rule', 'nur fuer Notebooks');
+      if (!d || !['notebook', 'server'].includes(d.type)) return reject('rule', 'nur fuer Notebooks und Server');
+      if (d.type === 'server' && !this.powered.has(intent.device)) return reject('rule', `${intent.device.toUpperCase()} hat keinen Strom`);
       const before = this._leds();
       // leyoNET configureHost: IP, Maske, Gateway in einem Schritt (atomar, eigene Pruefung);
       // leeres Gateway = keins. (setDefaultGateway ist die Default-Route fuer Router, nicht fuer Hosts.)
-      const r = core.configureHost(this.t, d.id, { ip: intent.ip ?? '', mask: intent.mask ?? '', gateway: intent.gateway ?? '',
-        dns: d.dns ?? '' });
+      // Plan v5 F: Notebooks auch per DHCP (Adresse, Maske, Gateway vom DHCP-Server, z.B. Pool auf dem Router)
+      const dhcp = !!intent.dhcp && d.type === 'notebook';
+      const r = core.configureHost(this.t, d.id, dhcp ? { ip: '', mask: '', gateway: '', dns: '', dhcp: true }
+        : { ip: intent.ip ?? '', mask: intent.mask ?? '', gateway: intent.gateway ?? '', dns: d.dns ?? '' });
       if (!r.ok) return reject('rule', `ungueltige Eingabe (${r.error.code}${r.error.field ? `: ${r.error.field}` : ''})`);
       this.t = r.value;
       this._delta(before, [], []);
@@ -603,18 +1118,42 @@ export class EmbeddedKern extends LocalKern {
       if (!d) return reject('unknown_port', 'unbekanntes Geraet');
       const target = String(intent.target ?? '').trim();
       const r = core.evaluateGoal(this._simT(), { id: 'ping', text: '', check: { type: 'ping', from: this.scenario?.verbund ? intent.device : d.name, to: target } });
+      if (r.passed) this._notePing(intent.device, target);
       const lines = r.passed
         ? [`Ping wird ausgefuehrt fuer ${target}:`, ...[1, 2, 3, 4].map(() => `Antwort von ${target}: Bytes=32 Zeit<1ms TTL=64`), '', 'Pakete: Gesendet = 4, Empfangen = 4, Verloren = 0 (0% Verlust)']
         : [`Ping wird ausgefuehrt fuer ${target}:`, ...[1, 2, 3, 4].map(() => 'Zeitueberschreitung der Anforderung.'), '',
           `Pakete: Gesendet = 4, Empfangen = 0, Verloren = 4 (100% Verlust)${r.reason ? `   [${r.reason.code}]` : ''}`];
       return { type: 'ack', seq, rev: this.rev, ok: r.passed, lines };
     }
-    if (intent.action === 'host_http') { // curl vom Notebook (nur lesen)
+    if (intent.action === 'host_http') { // Browser / curl vom Notebook (nur lesen): Seite wirklich in der Simulation abrufen
       const d = this._dev(intent.device);
       if (!d) return reject('unknown_port', 'unbekanntes Geraet');
-      const url = String(intent.url ?? '').trim().slice(0, 200);
-      const r = core.evaluateGoal(this._simT(), { id: 'http', text: '', check: { type: 'http', from: this.scenario?.verbund ? intent.device : d.name, url: /^https?:/.test(url) ? url : `http://${url}` } });
-      return { type: 'ack', seq, rev: this.rev, ok: r.passed, lines: r.passed ? ['HTTP/1.1 200 OK'] : [`curl: keine Antwort von ${url}${r.reason ? `   [${r.reason.code}]` : ''}`] };
+      const raw = String(intent.url ?? '').trim().slice(0, 200);
+      const url = /^[a-z]+:\/\//i.test(raw) ? raw : `http://${raw}`;
+      if (this.quiet) { // Nachspielen auf dem Server: nur merken, ob die Seite da war (fuer Webseiten-Ziele)
+        const r = core.evaluateGoal(this._simT(), { id: 'http', text: '', check: { type: 'http', from: this.scenario?.verbund ? intent.device : d.name, url } });
+        if (r.passed) this.pings.add(urlKey(intent.device, url));
+        return { type: 'ack', seq, rev: this.rev, ok: r.passed, lines: [] };
+      }
+      const sim = this._liveSim();
+      const id = this.scenario?.verbund ? this._simT().devices.find((x) => x.name === intent.device)?.id : d.id;
+      if (!id) return reject('unknown_port', 'unbekanntes Geraet');
+      sim.browse(id, url);
+      sim.runUntil(sim.now + SIM_ACTION_MS);
+      const b = sim.getDeviceState(id).browser;
+      const res = b?.response;
+      const ok = b?.status === 'done' && res?.status === 200;
+      if (ok && !this.pings.has(urlKey(intent.device, b.url))) { // Webseiten-Ziele neu bewerten
+        const before = this._leds();
+        this.pings.add(urlKey(intent.device, b.url));
+        this._delta(before, [], []);
+      }
+      const steps = (b?.steps ?? []).map((st) => browserLine(st.code, st.params)).filter(Boolean);
+      const body = res && !res.dataUrl ? String(res.body ?? '').slice(0, 200_000) : '';
+      const lines = ok ? [`HTTP/1.1 ${res.status} ${res.reason ?? 'OK'}`, '', ...body.split('\n').slice(0, 60)]
+        : [res ? `HTTP/1.1 ${res.status} ${res.reason ?? ''}` : `curl: keine Antwort von ${b?.url ?? url}`, ...steps.slice(-1)];
+      return { type: 'ack', seq, rev: this.rev, ok, lines, url: b?.url ?? url, status: res?.status ?? null, reason: res?.reason ?? '',
+        body, dataUrl: res?.dataUrl ?? null, images: b?.images ?? {}, source: String(b?.raw ?? '').slice(0, 200_000), steps };
     }
     if (intent.action === 'ssh') {
       const from = this._dev(intent.from);

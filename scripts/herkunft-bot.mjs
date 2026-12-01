@@ -48,6 +48,9 @@ if (existsSync(join(ROOT, sm.pfad, 'LICENSE'))) {
   if (!read(`${sm.pfad}/LICENSE`).includes(sm.lizenzdatei_enthaelt)) bad(`Submodul ${sm.pfad}: LICENSE ist nicht mehr ${sm.lizenz}`);
 } else bad(`Submodul ${sm.pfad}: LICENSE fehlt (git submodule update --init?)`);
 
+/** Private (RFC 1918) und Dokumentations-Adressen (RFC 5737): nur im simulierten Netz, kein Abruf */
+const SIM_NET = /^(10\.\d+|172\.(1[6-9]|2\d|3[01])|192\.168|192\.0\.2|198\.51\.100|203\.0\.113)\.\d+(\.\d+)?$/;
+
 // ---- 3. Quelltext des Spiels: Importe aus dem Submodul und Adressen im Netz ----
 const SRC = [...readdirSync(join(ROOT, 'game/src')).filter((f) => /\.(js|ts|css|json)$/.test(f)).map((f) => `game/src/${f}`), 'game/index.html', 'game/admin.html', 'game/public/favicon.svg'];
 for (const f of SRC) {
@@ -57,6 +60,7 @@ for (const f of SRC) {
   }
   if (f === 'game/src/herkunft.json') continue; // enthaelt die Quellen selbst
   for (const m of t.matchAll(/https?:\/\/([a-z0-9.-]+)/gi)) {
+    if (SIM_NET.test(m[1])) continue; // Adresse im simulierten Netz (Level-Ziele), wird nie abgerufen
     if (m[1].includes('.') && !reg.links[m[1].toLowerCase()]) bad(`${f}: Adresse ${m[1]} ist nicht im Register (links)`);
   }
 }

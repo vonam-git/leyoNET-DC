@@ -88,6 +88,10 @@ export function reduceState(prev, msg) {
     power: msg.power ?? prev.power,
     trunks: msg.trunks ?? prev.trunks,
     plan: msg.plan ?? prev.plan,
+    attack: msg.attack !== undefined ? msg.attack : prev.attack,
+    tickets: msg.tickets ?? prev.tickets,
+    incidents: msg.incidents ?? prev.incidents,
+    betrieb: msg.betrieb !== undefined ? msg.betrieb : prev.betrieb,
     placed: prev.placed,
     devices: prev.devices,
     unlimited: prev.unlimited,
@@ -214,10 +218,11 @@ export class LocalKern {
     }
     if ((this.trunks ?? []).some((t) => ids.has(t.a) || ids.has(t.b))) return { code: 'occupied', reason: 'zuerst den Trunk bzw. die Leitung der Tischdose lösen' };
     const rows = this.manifest.json.devices.filter((d) => ids.has(d.id));
+    const broken = rows.some((d) => this.broken?.has(d.id)); // Plan v5 H: abgebranntes Geraet ist Schrott
     this._onUninstall(rows);
     this.placed.splice(this.placed.indexOf(entry), 1);
     this._setManifest({ ...this.manifest.json, devices: this.manifest.json.devices.filter((d) => !ids.has(d.id)) });
-    if (entry.item && this.catalog.has(entry.item) && this.modus === 'katalog') this.inventory[entry.item] = (this.inventory[entry.item] ?? 0) + 1;
+    if (!broken && entry.item && this.catalog.has(entry.item) && this.modus === 'katalog') this.inventory[entry.item] = (this.inventory[entry.item] ?? 0) + 1;
     return null;
   }
 
@@ -324,7 +329,7 @@ export class LocalKern {
     this._applyUnlink(link);
     this.links.splice(this.links.indexOf(link), 1);
     // nur abgezogene Kabel zurueck ins Inventar; defekte (fault) / vom Kern entzogene nicht
-    if (by === 'player' && link.item && this.catalog.has(link.item)) {
+    if (by === 'player' && link.item && !link.defekt && this.catalog.has(link.item)) { // defektes Kabel: Abfall
       this.inventory[link.item] = (this.inventory[link.item] ?? 0) + 1;
     }
     this._delta(before, [], [{ id: link.id, reason, by }]);

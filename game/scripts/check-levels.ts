@@ -39,7 +39,7 @@ async function play(id: string, powerOn = true) {
     for (const d of st.devices.filter((x: any) => x.id.startsWith('nb'))) await send({ action: 'power', device: d.id, on: true });
     // Netzgeraete: Stromkabel von der rechten 0U-PDU (pdu2) an das Netzteil
     let n = 1;
-    for (const d of st.devices.filter((x: any) => /^(sw|cs|rt|fw|kvm)/.test(x.id))) {
+    for (const d of st.devices.filter((x: any) => /^(sw|cs|rt|fw|kvm|srv)/.test(x.id))) {
       const r = await send({ action: 'link', from: `${d.id}/psu`, to: `pdu2/${String(n++).padStart(2, '0')}`, cable: cable('strom-c13-2.0') });
       if (r.type !== 'ack') check(`${id}: Strom ${d.id}`, false, `(${r.reason})`);
     }
@@ -66,7 +66,8 @@ const cable = (id: string) => ({ item: id, length: item(id).laenge, color: item(
   check('einschalten -> power on', r.type === 'ack' && st().power.nb1 === 'on' && st().power.nb2 === 'on');
   await send({ action: 'set_ip', device: 'nb1', ip: '10.0.0.1', mask: '255.255.255.0' });
   await send({ action: 'set_ip', device: 'nb2', ip: '10.0.0.2', mask: '255.255.255.0' });
-  check('an + IP -> Ping-Ziel erfuellt', done().every(Boolean), JSON.stringify(done()));
+  await send({ action: 'host_ping', device: 'nb1', target: 'nb2' }); // Ping per Name
+  check('an + IP + ping -> Ping-Ziel erfuellt', done().every(Boolean), JSON.stringify(done()));
   await send({ action: 'power', device: 'nb2', on: false });
   check('NB2 ausschalten -> Ping-Ziel wieder offen', !done()[2], JSON.stringify(done()));
 }
@@ -110,9 +111,10 @@ const cable = (id: string) => ({ item: id, length: item(id).laenge, color: item(
   check('L1: ping ohne IP scheitert', r.ok === false, `(${r.lines.at(-1)})`);
   await send({ action: 'set_ip', device: 'nb1', ip: '10.0.0.1', mask: '255.255.255.0' });
   r = await send({ action: 'set_ip', device: 'nb2', ip: '10.0.0.2', mask: '255.255.255.0', gateway: '' });
-  check('L1: IPs gesetzt -> alle Ziele erfuellt', r.type === 'ack' && done().every(Boolean), JSON.stringify(done()));
+  check('L1: IPs gesetzt -> Ping-Ziel nur bereit, nicht erfuellt (erst pingen)', r.type === 'ack' && JSON.stringify(done()) === '[true,true,false]'
+    && st().goals[2].ready === true, JSON.stringify(done()));
   r = await send({ action: 'host_ping', device: 'nb1', target: '10.0.0.2' });
-  check('L1: ping 10.0.0.2 ok', r.ok === true, `(${r.lines[1]})`);
+  check('L1: ping 10.0.0.2 ok -> alle Ziele erfuellt', r.ok === true && done().every(Boolean), `(${r.lines[1]}) ${JSON.stringify(done())}`);
   r = await send({ action: 'device_info', device: 'nb2' });
   check('L1: device_info liefert die IP', r.ip === '10.0.0.2' && r.mask === '255.255.255.0');
   r = await send({ action: 'set_ip', device: 'nb1', ip: '10.0.0.999', mask: '255.255.255.0' });
@@ -149,6 +151,7 @@ const cable = (id: string) => ({ item: id, length: item(id).laenge, color: item(
   check('L3: write memory -> Ziel 2', done()[1] === true, `(${r.lines.join(' | ')})`);
   r = await send({ action: 'link', from: 'nb1/01', to: 'sw1/03', cable: cable('patch-cat6-5.0-grau') });
   await send({ action: 'set_ip', device: 'nb1', ip: '192.168.1.50', mask: '255.255.255.0' });
+  r = await send({ action: 'host_ping', device: 'nb1', target: '192.168.1.2' });
   check('L3: NB1 am Netz, Ping auf Switch -> alle Ziele', r.type === 'ack' && done().every(Boolean), JSON.stringify(done()));
   r = await send({ action: 'ssh', from: 'nb1', target: '192.168.1.2', user: 'admin', password: 'Geheim123' });
   check('L3: ssh auf L2-Switch -> klare Ablehnung (leyoNET: nur Layer 3)', r.type === 'reject' && /Layer-3|L3/.test(r.reason), `(${r.reason})`);
@@ -179,7 +182,8 @@ const cable = (id: string) => ({ item: id, length: item(id).laenge, color: item(
     'interface eth1', 'ip address 192.168.20.1 255.255.255.0', 'end']) r = await send({ action: 'console', session: sid, line });
   check('L4: Router-Adressen -> Ziele 1+2', done()[0] && done()[1] && !done()[2], JSON.stringify(done()));
   await send({ action: 'set_ip', device: 'nb1', ip: '192.168.10.10', mask: '255.255.255.0', gateway: '192.168.10.1' });
-  r = await send({ action: 'set_ip', device: 'nb2', ip: '192.168.20.10', mask: '255.255.255.0', gateway: '192.168.20.1' });
+  await send({ action: 'set_ip', device: 'nb2', ip: '192.168.20.10', mask: '255.255.255.0', gateway: '192.168.20.1' });
+  r = await send({ action: 'host_ping', device: 'nb1', target: '192.168.20.10' }); // Ziel per Name (nb2), Ping per IP
   check('L4: Gateways gesetzt -> Ping ueber den Router, alle Ziele', r.type === 'ack' && done().every(Boolean), JSON.stringify(done()));
   for (const line of ['configure terminal', 'username admin password Geheim123', 'ip ssh', 'end']) await send({ action: 'console', session: sid, line });
   r = await send({ action: 'ssh', from: 'nb1', target: '192.168.10.1', user: 'admin', password: 'Geheim123' });
@@ -203,6 +207,7 @@ const cable = (id: string) => ({ item: id, length: item(id).laenge, color: item(
     'interface eth2', 'ip address 192.168.2.1 255.255.255.0', 'end']) r = await send({ action: 'console', session: sid, line });
   await send({ action: 'set_ip', device: 'nb1', ip: '192.168.1.10', mask: '255.255.255.0', gateway: '192.168.1.1' });
   await send({ action: 'set_ip', device: 'nb2', ip: '192.168.2.10', mask: '255.255.255.0', gateway: '192.168.2.1' });
+  await send({ action: 'host_ping', device: 'nb1', target: '192.168.2.10' });
   check('L5: LAN -> DMZ geht, DMZ -> LAN ab Werk auch (Ziel 2 offen)', done()[0] && !done()[1], JSON.stringify(done()));
   for (const line of ['configure terminal', 'firewall rule 1 deny ip any 192.168.1.0/24 in dmz', 'end']) {
     r = await send({ action: 'console', session: sid, line });
@@ -256,10 +261,287 @@ const cable = (id: string) => ({ item: id, length: item(id).laenge, color: item(
   check('L7: VLANs zugeordnet -> Ziele 1+2', done()[0] && done()[1] && !done()[2], JSON.stringify(done()));
   await send({ action: 'set_ip', device: 'nb1', ip: '192.168.10.10', mask: '255.255.255.0', gateway: '192.168.10.1' });
   await send({ action: 'set_ip', device: 'nb2', ip: '192.168.20.10', mask: '255.255.255.0', gateway: '192.168.20.1' });
+  await send({ action: 'host_ping', device: 'nb1', target: '192.168.20.10' });
   check('L7: Routing zwischen VLANs -> Ping', done()[2], JSON.stringify(done()));
   for (const line of ['configure terminal', 'username admin password Geheim123', 'ip ssh', 'end']) await send({ action: 'console', session: sid, line });
   r = await send({ action: 'ssh', from: 'nb1', target: '192.168.10.1', user: 'admin', password: 'Geheim123' });
   check('L7: ssh admin@192.168.10.1 auf den L3-Switch -> alle Ziele', r.type === 'ack' && done().every(Boolean), `(${r.prompt ?? r.reason}) ${JSON.stringify(done())}`);
+}
+// --- L8 Webserver + Load Balancer (Plan v5 D) ------------------------------------------------------
+{
+  const { send, done, power } = await play('L8');
+  check('L8: Strom fuer Switch und drei Server', power() === true);
+  for (const [d, p] of [['srv1', '01'], ['srv2', '02'], ['srv3', '03']]) {
+    const r = await send({ action: 'link', from: `${d}/01`, to: `sw1/${p}`, cable: cable('patch-cat6-0.5-blau') });
+    if (r.type !== 'ack') check(`L8: ${d} NIC1 an den Switch`, false, `(${r.reason})`);
+  }
+  await send({ action: 'link', from: 'nb1/01', to: 'sw1/10', cable: cable('patch-cat6-5.0-grau') });
+  await send({ action: 'set_ip', device: 'nb1', ip: '192.168.1.10', mask: '255.255.255.0' });
+  for (const [d, ip] of [['srv1', '80'], ['srv2', '81'], ['srv3', '82']]) {
+    const r = await send({ action: 'set_ip', device: d, ip: `192.168.1.${ip}`, mask: '255.255.255.0' });
+    if (r.type !== 'ack') check(`L8: IP ${d}`, false, `(${r.reason})`);
+  }
+  let r = await send({ action: 'server_web', device: 'nb1', enabled: true });
+  check('L8: Webserver nur auf Servern', r.type === 'reject', `(${r.reason})`);
+  for (const d of ['srv2', 'srv3']) await send({ action: 'server_web', device: d, enabled: true, file: { path: '/index.html', content: `<h1>Hallo von ${d}</h1>` } });
+  r = await send({ action: 'device_info', device: 'srv2' });
+  check('L8: device_info zeigt die Seite', r.web?.files?.[0]?.content === '<h1>Hallo von srv2</h1>', JSON.stringify(r.web));
+  check('L8: Webserver laufen, aber noch nicht im Browser geoeffnet -> nur bereit', !done()[0] && !done()[1], JSON.stringify(done()));
+  r = await send({ action: 'host_http', device: 'nb1', url: '192.168.1.81' });
+  check('L8: Browser NB1 -> SRV2', r.ok && /Hallo von srv2/.test(r.body), r.steps?.at(-1));
+  await send({ action: 'host_http', device: 'nb1', url: 'http://192.168.1.82/index.html' });
+  check('L8: beide Webserver geoeffnet -> Ziele 1+2', done()[0] && done()[1] && !done()[2], JSON.stringify(done()));
+  r = await send({ action: 'server_lb', device: 'srv1', config: { port: 80, method: 'roundRobin', backends: [{ ip: '192.168.1.81' }, { ip: '192.168.1.82' }] } });
+  check('L8: Load Balancer eingerichtet', r.type === 'ack', r.reason ?? '');
+  const seen = new Set<string>();
+  for (let i = 0; i < 4; i++) { r = await send({ action: 'host_http', device: 'nb1', url: '192.168.1.80' }); seen.add(r.body.match(/srv\d/)?.[0] ?? '-'); }
+  check('L8: Load Balancer antwortet abwechselnd von SRV2 und SRV3', seen.has('srv2') && seen.has('srv3'), [...seen].join(' '));
+  check('L8: alle Ziele (LB, Verteilung, Ausfall)', done().every(Boolean), JSON.stringify(done()));
+  r = await send({ action: 'server_lb', device: 'srv1', config: { port: 80, method: 'roundRobin', backends: [{ ip: 'abc' }] } });
+  check('L8: ungueltige Backend-IP -> reject', r.type === 'reject', `(${r.reason})`);
+}
+// --- L9 VRRP (Plan v5 D) ------------------------------------------------------------------------
+{
+  const { send, done, power } = await play('L9');
+  check('L9: Strom fuer alles', power() === true);
+  const L = [['nb1/01', 'sw1/10', 'patch-cat6-5.0-grau'], ['rt1/01', 'sw1/01'], ['rt2/01', 'sw1/02'], ['rt1/02', 'sw2/01'], ['rt2/02', 'sw2/02'], ['srv1/01', 'sw2/10']];
+  for (const [a, b, c] of L) {
+    const r = await send({ action: 'link', from: a, to: b, cable: cable(c ?? 'patch-cat6-0.5-blau') });
+    if (r.type !== 'ack') check(`L9: Kabel ${a} -> ${b}`, false, `(${r.reason})`);
+  }
+  await send({ action: 'set_ip', device: 'nb1', ip: '192.168.1.10', mask: '255.255.255.0', gateway: '192.168.1.1' });
+  await send({ action: 'set_ip', device: 'srv1', ip: '192.168.2.80', mask: '255.255.255.0', gateway: '192.168.2.1' });
+  await send({ action: 'server_web', device: 'srv1', enabled: true, file: { path: '/index.html', content: '<h1>Shop</h1>' } });
+  const cfg = async (rt: string, x: string, extra: string[]) => {
+    const r = await send({ action: 'console_open', device: rt, from: 'kvm1' });
+    const out: string[] = [];
+    for (const line of ['enable', 'configure terminal', 'interface eth0', `ip address 192.168.1.${x} 255.255.255.0`, 'vrrp 1 ip 192.168.1.1',
+      ...extra.filter((l) => l.startsWith('vrrp 1')), 'interface eth1', `ip address 192.168.2.${x} 255.255.255.0`, 'vrrp 2 ip 192.168.2.1',
+      ...extra.filter((l) => l.startsWith('vrrp 2')), 'end', 'write memory']) out.push(...((await send({ action: 'console', session: r.session, line })).lines ?? []));
+    return out.filter((l) => /%|invalid/i.test(l));
+  };
+  const e1 = await cfg('rt1', '2', ['vrrp 1 priority 110', 'vrrp 1 track eth1 decrement 20', 'vrrp 2 priority 110', 'vrrp 2 track eth0 decrement 20']);
+  const e2 = await cfg('rt2', '3', []);
+  check('L9: VRRP auf beiden Routern ohne Fehler', !e1.length && !e2.length, JSON.stringify([...e1, ...e2]));
+  check('L9: Seite ueber das virtuelle Gateway bereit, noch nicht geoeffnet', !done()[0], JSON.stringify(done()));
+  const r = await send({ action: 'host_http', device: 'nb1', url: '192.168.2.80' });
+  check('L9: Browser NB1 -> SRV1 ueber VRRP-Gateway', r.ok, r.steps?.at(-1));
+  check('L9: alle Ziele (Master, Backup, Ausfall)', done().every(Boolean), JSON.stringify(done()) + JSON.stringify(r.type === 'ack' ? '' : r));
+}
+// --- L10 / L11 Sicherheit (Plan v5 F) ---------------------------------------------------------
+async function secBase(id: string) {
+  const g = await play(id);
+  check(`${id}: Strom fuer alles`, g.power() === true);
+  for (const [a, b, c] of [['nb1/01', 'sw1/10', 'patch-cat6-5.0-grau'], ['rt1/01', 'sw1/01'], ['srv1/01', 'sw1/02']]) {
+    const r = await g.send({ action: 'link', from: a, to: b, cable: cable(c ?? 'patch-cat6-0.5-blau') });
+    if (r.type !== 'ack') check(`${id}: Kabel ${a} -> ${b}`, false, `(${r.reason})`);
+  }
+  await g.send({ action: 'set_ip', device: 'srv1', ip: '192.168.1.80', mask: '255.255.255.0', gateway: '192.168.1.1' });
+  await g.send({ action: 'server_web', device: 'srv1', enabled: true, file: { path: '/index.html', content: '<h1>Shop</h1>' } });
+  const s = await g.send({ action: 'console_open', device: 'rt1', from: 'kvm1' });
+  const cli = async (lines: string[]) => {
+    const out: string[] = [];
+    for (const line of lines) out.push(...((await g.send({ action: 'console', session: s.session, line })).lines ?? []));
+    return out.filter((l) => /%|invalid/i.test(l));
+  };
+  const goal = (gid: string) => g.st().goals.find((x: any) => x.id === gid);
+  return { ...g, cli, goal };
+}
+{
+  const t0 = Date.now();
+  const { k, send, cli, goal } = await secBase('L10');
+  await send({ action: 'set_ip', device: 'nb1', ip: '192.168.1.10', mask: '255.255.255.0', gateway: '192.168.1.1' });
+  const e = await cli(['enable', 'configure terminal', 'interface eth0', 'ip address 192.168.1.1 255.255.255.0', 'no shutdown', 'exit',
+    'username admin password cisco', 'ip ssh', 'end']);
+  check('L10: Router ohne Fehler', !e.length, JSON.stringify(e));
+  await send({ action: 'host_http', device: 'nb1', url: '192.168.1.80' });
+  check('L10: Seite da, SYN-Flood wirkt ohne SYN-Cookies', goal('g1').done && !goal('g2').done, JSON.stringify([goal('g1'), goal('g2')]));
+  // Plan v5 F/G: Live-Angriff (Lehrperson / automatisch) - wirkt nur in der laufenden Simulation, nicht im Protokoll
+  k.setAttack('synFlood');
+  const a1 = k.attackStatus();
+  const b1 = await send({ action: 'host_http', device: 'nb1', url: '192.168.1.80' });
+  const al = await send({ action: 'device_info', device: 'srv1' });
+  check('L10 live: SYN-Flood wirkt, Seite laedt nicht, Waechter warnt', a1?.effect === 'effective' && a1.stride === 'D' && !b1.ok && al.alerts.some((x: any) => x.kind === 'synFlood'),
+    JSON.stringify([a1, b1.ok, b1.lines?.slice(-1), al.alerts]));
+  check('L10 live: wirksamer Angriff gefunden', k.effectiveAttack() !== null, String(k.effectiveAttack()));
+  const r1 = await send({ action: 'host_protect', device: 'srv1', key: 'synCookies', on: true });
+  check('L10: SYN-Cookies -> D abgewehrt', r1.type === 'ack' && goal('g2').done, JSON.stringify(goal('g2')));
+  const b2 = await send({ action: 'host_http', device: 'nb1', url: '192.168.1.80' });
+  check('L10 live: mit SYN-Cookies abgewehrt, Seite laedt', k.attackStatus()?.effect === 'blocked' && b2.ok, JSON.stringify([k.attackStatus(), b2.lines?.slice(-1)]));
+  k.setAttack(null);
+  check('L10 live: Angriff beendet', k.attackStatus() === null);
+  const ssh = await send({ action: 'ssh', from: 'nb1', target: '192.168.1.1', user: 'admin', password: 'cisco' });
+  check('L10: SSH-Login, schwaches Passwort wird erraten', goal('g3').done && !goal('g4').done, JSON.stringify([ssh.type, goal('g3'), goal('g4')]));
+  await cli(['configure terminal', 'username admin password Zug-nach-Sursee-17', 'end']);
+  check('L10: starkes Passwort -> E abgewehrt, noch nicht protokolliert', goal('g4').done && !goal('g5').done, JSON.stringify([goal('g4'), goal('g5')]));
+  await send({ action: 'host_protect', device: 'srv1', key: 'syslogServer', on: true });
+  await cli(['configure terminal', 'logging host 192.168.1.80', 'end']);
+  check('L10: Syslog -> R erfuellt', goal('g5').done, JSON.stringify(goal('g5')));
+  const info = await send({ action: 'device_info', device: 'srv1' });
+  check('L10: Server-Info zeigt Schutz', info.protect?.synCookies && info.protect?.syslogServer, JSON.stringify(info.protect));
+  console.log(`     L10 Laufzeit ${Date.now() - t0} ms`);
+}
+{
+  const t0 = Date.now();
+  const { send, cli, goal, done } = await secBase('L11');
+  const e = await cli(['enable', 'configure terminal', 'interface eth0', 'ip address 192.168.1.1 255.255.255.0', 'no shutdown', 'exit',
+    'ip dhcp excluded-address 192.168.1.1 192.168.1.99', 'ip dhcp pool LAN', 'network 192.168.1.0 255.255.255.0', 'default-router 192.168.1.1', 'end']);
+  check('L11: Router-DHCP ohne Fehler', !e.length, JSON.stringify(e));
+  const r = await send({ action: 'set_ip', device: 'nb1', dhcp: true });
+  const info = await send({ action: 'device_info', device: 'nb1' });
+  check('L11: NB1 per DHCP', r.type === 'ack' && info.dhcp && /^192\.168\.1\.1\d\d$/.test(info.lease?.ip ?? '') && goal('g1').done, JSON.stringify([info.lease, goal('g1')]));
+  await send({ action: 'host_http', device: 'nb1', url: '192.168.1.80' });
+  check('L11: Seite da, beide Angriffe wirken ohne Abwehr', goal('g2').done && !goal('g3').done && !goal('g4').done, JSON.stringify(done()));
+  const sw = await send({ action: 'console_open', device: 'sw1', from: 'kvm1' });
+  const swOut: string[] = [];
+  for (const line of ['enable', 'configure terminal', 'ip dhcp snooping', 'interface port1', 'ip dhcp snooping trust', 'exit'])
+    swOut.push(...((await send({ action: 'console', session: sw.session, line })).lines ?? []));
+  check('L11: nur Snooping reicht nicht (Vorrat leer)', !goal('g3').done, JSON.stringify(goal('g3')));
+  for (const line of ['interface range port2-24', 'switchport port-security', 'end'])
+    swOut.push(...((await send({ action: 'console', session: sw.session, line })).lines ?? []));
+  check('L11: Snooping + Port-Security -> T abgewehrt', goal('g3').done && !goal('g4').done, JSON.stringify([swOut.filter((l) => /%/.test(l)), goal('g3'), goal('g4')]));
+  await send({ action: 'host_protect', device: 'nb1', key: 'arpGuard', on: true });
+  check('L11: ARP-Waechter -> S abgewehrt, alle Ziele', done().every(Boolean), JSON.stringify(done()));
+  console.log(`     L11 Laufzeit ${Date.now() - t0} ms`);
+}
+// --- L12 Betrieb: Stoerungen als Tickets (Plan v5 I) + Geld verdienen (J) -----------------------------
+{
+  const { k, send, st, done } = await play('L12', false);
+  const tick = () => send({ action: 'betrieb_tick' });
+  const b = () => st().betrieb;
+  const budget0 = st().budget;
+  await tick();
+  check('L12: aufgebaut, beide Dienste laufen, Einnahmen', b().services.every((x: any) => x.up) && st().budget === budget0 + 60, JSON.stringify([b().services.map((x: any) => x.up), budget0, st().budget]));
+  const kinds = new Set(k.faultCandidates().map((c: any) => c.kind));
+  check('L12: alle Stoerungsarten moeglich', ['cable', 'power', 'shutdown', 'webOff'].every((x) => kinds.has(x)), JSON.stringify([...kinds]));
+  check('L12: unmoegliche Stoerung abgelehnt', (await send({ action: 'fault', kind: 'webOff', target: 'srv1' })).type === 'reject');
+  // 1) Webdienst gestoppt
+  await send({ action: 'fault', kind: 'webOff', target: 'srv3' });
+  await tick(); await tick(); await tick(); await tick();
+  const praxis = b().services.find((x: any) => x.id === 'praxis');
+  check('L12: Webdienst weg -> Praxis aus, Shop laeuft ueber den Load Balancer weiter, SLA-Strafe', !praxis.up && b().services[0].up && b().penalty === 20 && st().tickets[0].solved === null,
+    JSON.stringify([b(), st().tickets]));
+  await send({ action: 'server_web', device: 'srv3', enabled: true, file: { path: '/index.html', content: 'zurueck' } });
+  const t1 = st().tickets[0];
+  check('L12: Webdienst neu gestartet -> Ticket geloest, Praemie (spaeter = weniger)', t1.solved === 5 && t1.bonus === 80, JSON.stringify(t1));
+  // 2) Kabel defekt
+  const srv2link = st().links.find((l: any) => [l.a, l.b].includes('srv2/01')).id;
+  await send({ action: 'fault', kind: 'cable', target: srv2link });
+  const inv = st().inventory['patch-cat6-0.5-blau'] ?? 0;
+  await send({ action: 'unlink', port: 'sw1/02' });
+  check('L12: defektes Kabel kommt nicht ins Inventar', (st().inventory['patch-cat6-0.5-blau'] ?? 0) === inv && st().tickets[1].solved === null);
+  await send({ action: 'buy', item: 'patch-cat6-0.5-blau', qty: 1 });
+  await send({ action: 'link', from: 'srv2/01', to: 'sw1/02', cable: cable('patch-cat6-0.5-blau') });
+  check('L12: neues Kabel -> Ticket geloest', st().tickets[1].solved !== null, JSON.stringify(st().tickets[1]));
+  // 3) Port am Switch abgeschaltet
+  await send({ action: 'fault', kind: 'shutdown', target: 'sw1/01' });
+  await tick();
+  check('L12: Port des Load Balancers aus -> Shop aus', !b().services[0].up);
+  const s = await send({ action: 'console_open', device: 'sw1', from: 'kvm1' });
+  for (const line of ['enable', 'configure terminal', 'interface port1', 'no shutdown', 'end']) await send({ action: 'console', session: s.session, line });
+  check('L12: no shutdown -> Ticket geloest', st().tickets[2].solved !== null, JSON.stringify(st().tickets[2]));
+  // 4) Stromkabel heraus
+  await send({ action: 'fault', kind: 'power', target: 'srv2' });
+  check('L12: Stromkabel liegt im Inventar, SRV2 aus', st().power.srv2 === 'off' && (st().inventory['strom-c13-2.0'] ?? 0) === 1);
+  const free = ['06', '07', '08'].map((n) => `pdu2/${n}`).find((p) => !st().links.some((l: any) => l.a === p || l.b === p));
+  await send({ action: 'link', from: 'srv2/psu', to: free, cable: cable('strom-c13-2.0') });
+  check('L12: Strom wieder da -> Ticket geloest, Ziel 3 Tickets', st().tickets[3].solved !== null && done()[0], JSON.stringify(done()));
+  for (let i = 0; i < 40 && !done()[1]; i++) await tick();
+  check('L12: CHF 1500 verdient -> alle Ziele', done().every(Boolean), JSON.stringify([b().ticks, b().income, b().penalty, b().bonus]));
+}
+// --- L13 Zwei Standorte (Plan v5 E) ------------------------------------------------------------
+{
+  const { send, done, power, st } = await play('L13');
+  check('L13: Strom fuer beide Standorte', power() === true);
+  const pps = st().devices.filter((d: any) => d.id.startsWith('pp')).map((d: any) => `${d.id}@${d.rack}`);
+  check('L13: Patchpanels pp1 Zuerich (rack_8), pp2 Bern (rack_1)', pps.includes('pp1@rack_8') && pps.includes('pp2@rack_1'), pps.join(' '));
+  const tr = await send({ action: 'trunk', a: 'pp1', b: 'pp2', item: 'trunk-cat6-24' });
+  check('L13: Trunk Zuerich <-> Bern', tr.type === 'ack', tr.reason ?? '');
+  const L = [['nb1/01', 'sw1/10', 'patch-cat6-5.0-grau'], ['rt1/01', 'sw1/01'], ['srv1/01', 'sw1/02'], ['srv2/01', 'sw1/03'], ['rt1/02', 'pp1/24'],
+    ['rt2/01', 'sw2/01'], ['srv3/01', 'sw2/02'], ['pp2/24', 'rt2/02']];
+  for (const [a, b, c] of L) {
+    const r = await send({ action: 'link', from: a, to: b, cable: cable(c ?? 'patch-cat6-0.5-blau') });
+    if (r.type !== 'ack') check(`L13: Kabel ${a} -> ${b}`, false, `(${r.reason})`);
+  }
+  await send({ action: 'set_ip', device: 'nb1', ip: '192.168.1.10', mask: '255.255.255.0', gateway: '192.168.1.1' });
+  for (const [d, ip] of [['srv1', '192.168.1.80'], ['srv2', '192.168.1.81'], ['srv3', '192.168.2.81']]) {
+    await send({ action: 'set_ip', device: d, ip, mask: '255.255.255.0', gateway: ip.replace(/\d+$/, '1') });
+  }
+  await send({ action: 'server_web', device: 'srv2', enabled: true, file: { path: '/index.html', content: '<h1>Shop AG Zuerich</h1>' } });
+  await send({ action: 'server_web', device: 'srv3', enabled: true, file: { path: '/index.html', content: '<h1>Shop AG Bern</h1>' } });
+  const cfg = async (rt: string, lan: string, wan: string, route: string) => {
+    const r = await send({ action: 'console_open', device: rt, from: 'kvm1' });
+    const out: string[] = [];
+    for (const line of ['enable', 'configure terminal', 'interface eth0', `ip address ${lan} 255.255.255.0`, 'no shutdown', 'interface eth1', `ip address ${wan} 255.255.255.252`,
+      'no shutdown', 'exit', route, 'end', 'write memory']) out.push(...((await send({ action: 'console', session: r.session, line })).lines ?? []));
+    return out.filter((l) => /%|invalid/i.test(l));
+  };
+  const e = [...await cfg('rt1', '192.168.1.1', '10.0.0.1', 'ip route 192.168.2.0 255.255.255.0 10.0.0.2'),
+    ...await cfg('rt2', '192.168.2.1', '10.0.0.2', 'ip route 192.168.1.0 255.255.255.0 10.0.0.1')];
+  check('L13: Router ohne Fehler', !e.length, JSON.stringify(e));
+  await send({ action: 'server_lb', device: 'srv1', config: { port: 80, method: 'roundRobin', backends: [{ ip: '192.168.1.81' }, { ip: '192.168.2.81' }] } });
+  await send({ action: 'host_http', device: 'nb1', url: '192.168.1.81' });
+  await send({ action: 'host_ping', device: 'nb1', target: '10.0.0.2' });
+  const r3 = await send({ action: 'host_http', device: 'nb1', url: '192.168.2.81' });
+  check('L13: Seite aus Bern ueber den Trunk', r3.ok && /Bern/.test(r3.body ?? ''), r3.steps?.at(-1));
+  await send({ action: 'host_http', device: 'nb1', url: '192.168.1.80' });
+  check('L13: alle Ziele (Verteilung, Ausfall Zuerich)', done().every(Boolean), JSON.stringify(st().goals.map((g: any) => [g.id, g.done, g.reason ?? g.hint ?? ''])));
+}
+// --- L14 Physische Sicherheit (Plan v5 H) -------------------------------------------------------
+{
+  const { send, st, done } = await play('L14', false);
+  const tick = () => send({ action: 'betrieb_tick' });
+  const inc = () => st().incidents;
+  const open = (kind: string) => st().tickets.find((t: any) => t.kind === kind && t.solved === null);
+  await tick();
+  // BadUSB: einstecken ist falsch - neu aufsetzen loest das Ticket, zaehlt aber nicht fuer das Ziel
+  await send({ action: 'fault', kind: 'badusb', target: 'tisch' });
+  check('L14: Stick liegt auf dem Tisch, Ticket offen', inc().usb?.state === 'liegt' && !!open('badusb'));
+  await send({ action: 'usb_plug', device: 'nb1' });
+  const nbi = await send({ action: 'device_info', device: 'nb1' });
+  check('L14: Stick eingesteckt -> NB1 kompromittiert, Netzwerk weg', nbi.compromised === true && nbi.ip === '' && !!open('badusb'), JSON.stringify([nbi.compromised, nbi.ip]));
+  await send({ action: 'host_reset', device: 'nb1' });
+  check('L14: neu aufgesetzt -> Ticket geloest, Ziel «gemeldet» aber offen', !open('badusb') && !done()[0], JSON.stringify(st().tickets.at(-1)));
+  await send({ action: 'set_ip', device: 'nb1', ip: '192.168.1.10', mask: '255.255.255.0', gateway: '' });
+  await send({ action: 'fault', kind: 'badusb', target: 'tisch' });
+  await send({ action: 'usb_report' });
+  check('L14: zweiter Stick gemeldet -> Ziel 1', done()[0] && st().tickets.at(-1).how === 'gemeldet', JSON.stringify(st().tickets.at(-1)));
+  // Festplatte: RAID 1 degradiert, Hot-Swap mit Ersatz-Disk aus dem Shop
+  await send({ action: 'fault', kind: 'disk', target: 'srv2' });
+  check('L14: Disk defekt -> Einschub-LED gelb, Server laeuft', st().leds['srv2/led_bay01'] === 'act' && st().leds['srv2/led_bay02'] === 'on' && st().power.srv2 === 'on', JSON.stringify([st().leds['srv2/led_bay01'], st().leds['srv2/led_bay03']]));
+  check('L14: ohne Ersatz-Disk kein Tausch', (await send({ action: 'disk_replace', device: 'srv2', slot: 0 })).type === 'reject');
+  await send({ action: 'buy', item: 'disk-2tb', qty: 1 });
+  await send({ action: 'disk_replace', device: 'srv2', slot: 0 });
+  check('L14: Disk getauscht -> Ziel 2, LED gruen', done()[1] && st().leds['srv2/led_bay01'] === 'on');
+  // beide Disks defekt: Daten weg
+  await send({ action: 'fault', kind: 'disk', target: 'srv3' });
+  await send({ action: 'fault', kind: 'disk', target: 'srv3' });
+  const s3 = await send({ action: 'device_info', device: 'srv3' });
+  check('L14: zweite Disk auch defekt -> Webserver weg', s3.web === null && s3.disks.every((d: string) => d === 'defekt'), JSON.stringify([s3.web, s3.disks]));
+  await send({ action: 'buy', item: 'disk-2tb', qty: 2 });
+  await send({ action: 'disk_replace', device: 'srv3', slot: 0 });
+  await send({ action: 'disk_replace', device: 'srv3', slot: 1 });
+  await send({ action: 'server_web', device: 'srv3', enabled: true, file: { path: '/index.html', content: 'aus dem Backup' } });
+  // Brand: ohne Loescher nichts zu machen, mit CO2 rechtzeitig geloescht
+  await send({ action: 'fault', kind: 'fire', target: 'srv3' });
+  check('L14: Brand ohne Loescher', (await send({ action: 'extinguish', device: 'srv3' })).type === 'reject' && inc().fires.includes('srv3'));
+  await send({ action: 'buy', item: 'co2-loescher', qty: 1 });
+  await send({ action: 'extinguish', device: 'srv3' });
+  check('L14: geloescht -> Ziel 3, Loescher verbraucht', done()[2] && !(st().inventory['co2-loescher'] > 0) && st().tickets.at(-1).how === 'rechtzeitig gelöscht', JSON.stringify(st().tickets.at(-1)));
+  // zu spaet: Geraet ausgebrannt, laesst sich nicht mehr einschalten, Ausbau = Schrott
+  await send({ action: 'fault', kind: 'fire', target: 'srv1' });
+  await send({ action: 'fire_damage', device: 'srv1' });
+  check('L14: ausgebrannt -> aus, Ticket offen', st().power.srv1 === 'off' && inc().broken.includes('srv1') && !!open('fire'));
+  await send({ action: 'unlink', port: 'srv1/psu' });
+  const free = ['06', '07', '08'].map((n) => `pdu2/${n}`).find((q) => !st().links.some((l: any) => l.a === q || l.b === q));
+  await send({ action: 'link', from: 'srv1/psu', to: free, cable: cable('strom-c13-2.0') });
+  check('L14: abgebranntes Geraet bleibt aus', st().power.srv1 === 'off');
+  await send({ action: 'unlink', port: 'srv1/psu' });
+  await send({ action: 'unlink', port: 'srv1/01' });
+  const servers = st().inventory['server-1u'] ?? 0;
+  const u = await send({ action: 'uninstall', device: 'srv1' });
+  check('L14: Ausbau -> Schrott (nicht im Inventar), Ticket geloest', u.type === 'ack' && (st().inventory['server-1u'] ?? 0) === servers && !open('fire'), JSON.stringify([u.reason, st().tickets.at(-1)]));
+  check('L14: alle Ziele', done().every(Boolean), JSON.stringify(done()));
 }
 // Plan v4 F: der Server spielt das Protokoll nach (server-kern.js) und muss zum selben Urteil kommen
 for (const id of new Set(runs.map((r) => r.id))) {

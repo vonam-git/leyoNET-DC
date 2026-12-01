@@ -122,9 +122,15 @@ export class GameUI {
     const tabs = {
       Netzwerk: () => this._netTab(nb, info),
       Terminal: () => this._termTab(nb),
+      Browser: () => this._browserTab(nb),
       Konsole: () => this._consoleTab(nb),
+      Sicherheit: () => this._secTab(nb, info),
     };
-    const w = this._win(label, tabs, { icon: 'NB', sub: info.ip ? `Notebook · ${info.ip}` : 'Notebook · noch keine IP' });
+    // Plan v5 I/J: Helpdesk (Tickets), sobald es Tickets gibt oder das Level Betrieb hat; Monitoring nur im Betrieb
+    const st = this.state();
+    if (st?.betrieb || st?.tickets?.length) tabs.Helpdesk = () => this._opsTab('helpdesk');
+    if (st?.betrieb) tabs.Monitoring = () => this._opsTab('monitoring');
+    const w = this._win(label, tabs, { icon: 'NB', sub: (info.ip || info.lease?.ip) ? `Notebook · ${info.ip || info.lease.ip}${info.dhcp ? ' (DHCP)' : ''}` : 'Notebook · noch keine IP' });
     // Herunterfahren
     const off = el('button', { class: 'pwr-btn', title: 'Herunterfahren', onclick: async () => {
       await this.kern().send({ action: 'power', device: nb, on: false });
@@ -135,6 +141,80 @@ export class GameUI {
     w.win.querySelector('.ui-head .sp').after(off);
     this._show(w.win);
     w.select('Netzwerk');
+  }
+
+  // ---------- Server (Plan v5 D) ----------
+  /** Server im Rack: Netzwerk (IP/Maske/Gateway), Webserver (Seiten), Load Balancer (Verteilung auf Webserver) */
+  async openServer(srv) {
+    const label = srv.toUpperCase();
+    const info = await this.kern().send({ action: 'device_info', device: srv });
+    if (info.type === 'reject') return;
+    if (info.power === 'off') {
+      const w = this._win(label, { Server: () => el('div', { class: 'boot' }, el('div', {}, el('div', { class: 't' }, `${label} hat keinen Strom`),
+        el('div', { class: 's' }, 'Stromkabel von einer PDU-Steckdose (hinten im Rack) an das Netzteil PSU des Servers stecken.'))) }, { icon: 'SRV', sub: 'Server · aus' });
+      this._show(w.win);
+      w.select('Server');
+      return;
+    }
+    const tabs = {
+      Netzwerk: () => this._netTab(srv, info),
+      Webserver: () => this._webTab(srv, info),
+      'Load Balancer': () => this._lbTab(srv, info),
+      Speicher: () => this._diskTab(srv, info),
+      Sicherheit: () => this._secTab(srv, info),
+    };
+    const w = this._win(label, tabs, { icon: 'SRV', sub: `Server · NIC1 ${info.ip || 'noch keine IP'}` });
+    this._show(w.win);
+    w.select('Netzwerk');
+  }
+
+  _webTab(srv, info) {
+    const files = info.web?.files ?? [];
+    const on = el('input', { type: 'checkbox', ...(info.web ? { checked: '' } : {}) });
+    const page = files.find((f) => f.path === '/index.html') ?? files[0];
+    const path = el('input', { value: page?.path ?? '/index.html', spellcheck: 'false' });
+    const text = el('textarea', { class: 'web-src', spellcheck: 'false', rows: 7 });
+    text.value = page?.content ?? `<h1>Willkommen auf ${srv.toUpperCase()}</h1>\n<p>Diese Seite liefert der Webserver im Rack.</p>`;
+    const msg = el('div', { class: 'ui-msg' });
+    for (const i of [path, text]) i.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); });
+    const save = el('button', { class: 'btn', onclick: async () => {
+      const r = await this.kern().send({ action: 'server_web', device: srv, enabled: on.checked, file: on.checked ? { path: path.value, content: text.value } : null });
+      msg.className = `ui-msg ${r.type === 'ack' ? 'ok' : 'err'}`;
+      msg.textContent = r.type === 'ack' ? (on.checked ? `Gespeichert. Im Browser eines Notebooks: http://${info.ip || '<IP des Servers>'}${path.value.trim() === '/index.html' ? '/' : path.value.trim()}` : 'Webserver ausgeschaltet.') : r.reason;
+      info.web = on.checked ? { files: [{ path: path.value, content: text.value }] } : null;
+    } }, 'Speichern');
+    const field = (label, input) => el('label', { class: 'field' }, el('span', {}, label), input);
+    return el('div', { class: 'ui-form wide' },
+      el('div', { class: 'lead' }, 'Webserver (HTTP, Port 80). Die Seite schreibst du in HTML; Skripte laufen im Browser des Notebooks nicht.'),
+      el('label', { class: 'check' }, on, el('span', {}, 'Webserver eingeschaltet')),
+      ...(files.length > 1 ? [el('div', { class: 'lead' }, `Weitere Seiten: ${files.filter((f) => f !== page).map((f) => f.path).join(', ')}`)] : []),
+      field('Pfad', path), field('Inhalt (HTML)', text), el('div', {}, save), msg);
+  }
+
+  _lbTab(srv, info) {
+    const lb = info.lb;
+    const on = el('input', { type: 'checkbox', ...(lb ? { checked: '' } : {}) });
+    const port = el('input', { value: String(lb?.port ?? 80), inputmode: 'numeric' });
+    const method = el('select', {}, ...[['roundRobin', 'Round Robin – der Reihe nach'], ['leastConn', 'Least Connections – wer am wenigsten zu tun hat'],
+      ['sourceHash', 'Source Hash – gleicher Client, gleicher Server']].map(([v, t]) => el('option', { value: v, ...((lb?.method ?? 'roundRobin') === v ? { selected: '' } : {}) }, t)));
+    const backends = el('textarea', { rows: 5, spellcheck: 'false', placeholder: '192.168.1.81\n192.168.1.82' });
+    backends.value = (lb?.backends ?? []).map((b) => b.ip).join('\n');
+    const msg = el('div', { class: 'ui-msg' });
+    for (const i of [port, backends]) i.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); });
+    const save = el('button', { class: 'btn', onclick: async () => {
+      const config = on.checked ? { port: Number(port.value), method: method.value,
+        backends: backends.value.split(/[\s,;]+/).filter(Boolean).map((ip) => ({ ip })) } : null;
+      const r = await this.kern().send({ action: 'server_lb', device: srv, config });
+      msg.className = `ui-msg ${r.type === 'ack' ? 'ok' : 'err'}`;
+      msg.textContent = r.type === 'ack' ? (on.checked ? `Gespeichert. Anfragen an ${info.ip || 'diesen Server'}:${port.value} gehen jetzt an ${config.backends.length} Webserver.` : 'Load Balancer ausgeschaltet.') : r.reason;
+      info.lb = config;
+    } }, 'Speichern');
+    const field = (label, input) => el('label', { class: 'field' }, el('span', {}, label), input);
+    return el('div', { class: 'ui-form' },
+      el('div', { class: 'lead' }, 'Der Load Balancer nimmt Verbindungen an seiner eigenen Adresse an und verteilt sie auf mehrere Webserver (Backends). '
+        + 'Fällt einer aus, merkt er das am Health Check (alle 2 s) und schickt nichts mehr hin.'),
+      el('label', { class: 'check' }, on, el('span', {}, 'Load Balancer eingeschaltet')),
+      field('Port', port), field('Verfahren', method), field('Webserver (eine IP pro Zeile)', backends), el('div', {}, save), msg);
   }
 
   /** Notebook ist aus: Einschaltknopf, kurzer Start, dann der Desktop. */
@@ -166,20 +246,220 @@ export class GameUI {
     const mask = f('mask', info.mask || '255.255.255.0', '255.255.255.0');
     const gw = f('gw', info.gateway, '(leer = keins)');
     const msg = el('div', { class: 'ui-msg' });
+    // Plan v5 F: Notebooks koennen die Adresse per DHCP beziehen
+    const isNb = nb.startsWith('nb');
+    const dhcp = el('input', { type: 'checkbox', ...(info.dhcp ? { checked: '' } : {}) });
+    const leaseInfo = el('div', { class: 'lead' });
+    const sync = () => {
+      for (const i of [ip, mask, gw]) { i.disabled = dhcp.checked; i.closest('label')?.toggleAttribute('hidden', dhcp.checked); }
+      leaseInfo.textContent = !dhcp.checked ? '' : info.lease ? `Vom DHCP-Server: ${info.lease.ip} / ${info.lease.mask}, Gateway ${info.lease.gateway || '–'}`
+        : 'Noch keine Adresse vom DHCP-Server (Pool eingerichtet? Kabel gesteckt?)';
+    };
+    dhcp.addEventListener('change', sync);
     const apply = el('button', { class: 'btn', onclick: async () => {
-      const r = await this.kern().send({ action: 'set_ip', device: nb, ip: ip.value.trim(), mask: mask.value.trim(), gateway: gw.value.trim() });
+      const r = await this.kern().send(dhcp.checked ? { action: 'set_ip', device: nb, dhcp: true }
+        : { action: 'set_ip', device: nb, ip: ip.value.trim(), mask: mask.value.trim(), gateway: gw.value.trim() });
       msg.className = `ui-msg ${r.type === 'ack' ? 'ok' : 'err'}`;
       msg.textContent = r.type === 'ack' ? 'Gespeichert.' : r.reason;
-      info.ip = ip.value.trim(); info.mask = mask.value.trim(); info.gateway = gw.value.trim();
+      if (r.type !== 'ack') return;
+      info.dhcp = dhcp.checked;
+      if (dhcp.checked) {
+        const now = await this.kern().send({ action: 'device_info', device: nb });
+        info.lease = now.lease ?? null;
+        sync();
+      } else { info.ip = ip.value.trim(); info.mask = mask.value.trim(); info.gateway = gw.value.trim(); }
     } }, 'Übernehmen');
     for (const i of [ip, mask, gw]) {
       i.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); if (e.key === 'Enter') apply.click(); });
     }
     const field = (label, input) => el('label', { class: 'field' }, el('span', {}, label), input);
-    return el('div', { class: 'ui-form' },
-      el('div', { class: 'lead' }, 'Netzwerkadapter «Ethernet» · Internetprotokoll Version 4 (TCP/IPv4)'),
+    const form = el('div', { class: 'ui-form' },
+      el('div', { class: 'lead' }, `${nb.startsWith('srv') ? 'NIC1' : 'Netzwerkadapter «Ethernet»'} · Internetprotokoll Version 4 (TCP/IPv4)`),
+      ...(isNb ? [el('label', { class: 'check' }, dhcp, el('span', {}, 'IP-Adresse automatisch beziehen (DHCP)')), leaseInfo] : []),
       field('IPv4-Adresse', ip), field('Subnetzmaske', mask), field('Standardgateway', gw),
       el('div', {}, apply), msg);
+    sync();
+    return form;
+  }
+
+  /** Plan v5 H: RAID 1 des Servers - Disk 1 + 2 (Einschub 1 + 2 vorne), defekte im laufenden Betrieb tauschen (Hot-Swap) */
+  _diskTab(srv, info) {
+    const box = el('div', { class: 'ui-form wide' });
+    const render = () => {
+      const disks = info.disks ?? ['ok', 'ok'];
+      const have = this.state()?.inventory?.['disk-2tb'] ?? 0;
+      const msg = el('div', { class: 'ui-msg' });
+      const lost = !disks.includes('ok');
+      box.replaceChildren(
+        el('div', { class: 'lead' }, 'RAID 1 (Spiegel): Beide Festplatten enthalten dieselben Daten. Fällt eine aus, läuft der Server weiter – bis die zweite auch ausfällt. Die LEDs der Einschübe 1 und 2 vorne zeigen den Zustand (grün ok, gelb defekt).'),
+        el('div', { class: `raid ${lost ? 'lost' : disks.includes('defekt') ? 'degraded' : 'ok'}` },
+          el('b', {}, lost ? 'RAID ausgefallen – Daten verloren' : disks.includes('defekt') ? 'RAID degradiert – kein Schutz mehr' : 'RAID in Ordnung')),
+        ...disks.map((d, k) => el('div', { class: `disk-row ${d}` }, el('span', {}, `Einschub ${k + 1} · Festplatte 2 TB`), el('span', { class: 'st' }, d === 'ok' ? 'ok' : 'defekt'),
+          d === 'defekt' ? el('button', { class: 'btn', ...(have ? {} : { disabled: '' }), onclick: async () => {
+            const r = await this.kern().send({ action: 'disk_replace', device: srv, slot: k });
+            if (r.type === 'ack') { disks[k] = 'ok'; info.disks = disks; render(); return; }
+            msg.className = 'ui-msg err';
+            msg.textContent = r.reason;
+          } }, have ? 'Tauschen (Hot-Swap)' : 'Keine Ersatz-Disk – Shop (B)') : '')),
+        ...(lost ? [el('div', { class: 'lead' }, 'Nach dem Tausch beider Disks ist der Server leer: Webserver und Load Balancer neu einrichten. Darum gibt es Backups.')] : []),
+        msg);
+    };
+    render();
+    return box;
+  }
+
+  /** Plan v5 H: gefundener USB-Stick - einstecken (BadUSB) oder melden */
+  openUsb() {
+    const st = this.state() ?? {};
+    const nbs = (st.power ? Object.entries(st.power).filter(([id, p]) => id.startsWith('nb') && p === 'on').map(([id]) => id) : []);
+    const msg = el('div', { class: 'ui-msg' });
+    const act = async (intent, text) => {
+      const r = await this.kern().send(intent);
+      if (r.type !== 'ack') { msg.className = 'ui-msg err'; msg.textContent = r.reason; return; }
+      this.close();
+      toast(text, intent.action === 'usb_report' ? 'ok' : 'err', 6000);
+    };
+    const box = el('div', { class: 'ui-win done-box', style: 'height:auto' },
+      el('h2', {}, 'USB-Stick gefunden'),
+      el('p', {}, 'Schwarzer Stick, Etikett: «Lohnliste 2026 – vertraulich». Er lag einfach auf dem Tisch.'),
+      el('div', { class: 'actions' },
+        el('button', { class: 'btn', onclick: () => act({ action: 'usb_report' }, 'Gemeldet: Die IT-Sicherheit untersucht den Stick in einer abgeschotteten Umgebung. Gut gemacht!') }, 'Der IT-Sicherheit melden'),
+        ...nbs.map((nb) => el('button', { class: 'btn secondary', onclick: () => act({ action: 'usb_plug', device: nb }, `Der Stick tippt auf ${nb.toUpperCase()} in Sekunden Befehle …`) }, `In ${nb.toUpperCase()} einstecken`)),
+        el('button', { class: 'btn secondary', onclick: () => this.close() }, 'Liegen lassen')),
+      msg);
+    this._show(box);
+  }
+
+  /** Helpdesk (Tickets) und Monitoring (Kundendienste, Einnahmen) - zeichnet sich bei jeder Aenderung neu */
+  _opsTab(kind) {
+    const box = el('div', { class: 'ui-form wide ops' });
+    box.render = () => {
+      const st = this.state() ?? {};
+      const b = st.betrieb;
+      if (kind === 'helpdesk') {
+        const list = (st.tickets ?? []).slice().reverse();
+        const open = list.filter((t) => t.solved === null);
+        box.replaceChildren(
+          el('div', { class: 'lead' }, open.length ? `${open.length} offene${open.length > 1 ? '' : 's'} Ticket${open.length > 1 ? 's' : ''}. Ursache finden und beheben – das Ticket schliesst sich, sobald es wieder funktioniert. Schneller gelöst = mehr Prämie.`
+            : list.length ? 'Alles erledigt. Neue Tickets erscheinen hier.' : 'Noch keine Tickets.'),
+          ...list.map((t) => el('div', { class: `ticket ${t.solved === null ? 'open' : 'done'}` },
+            el('div', { class: 'th' }, el('b', {}, `${t.id} · ${t.name}`), el('span', {}, t.solved === null ? (b ? `offen seit ${Math.max(0, b.ticks - t.opened)} Takten` : 'offen') : `gelöst · +CHF ${t.bonus}`)),
+            el('p', {}, t.text))));
+        return;
+      }
+      if (!b) { box.replaceChildren(el('div', { class: 'lead' }, 'Kein Betrieb in diesem Level.')); return; }
+      const total = b.income - b.penalty + b.bonus;
+      box.replaceChildren(
+        el('div', { class: 'lead' }, `Kundendienste, geprüft alle ${b.takt_s} s vom Notebook aus. Läuft ein Dienst, gibt es Geld; fällt er länger als 2 Takte aus, kostet es die halbe Einnahme als SLA-Strafe.`),
+        el('table', { class: 'mon' }, el('thead', {}, el('tr', {}, ...['Dienst', 'Adresse', 'Status', 'CHF/Takt', 'Verfügbarkeit'].map((h) => el('th', {}, h)))),
+          el('tbody', {}, ...b.services.map((x) => el('tr', {},
+            el('td', {}, x.name), el('td', { class: 'mono' }, x.url.replace(/^http:\/\//, '')),
+            el('td', {}, el('span', { class: `pill ${x.up === null ? '' : x.up ? 'up' : 'down'}` }, x.up === null ? 'wartet' : x.up ? 'läuft' : `aus (${x.down})`)),
+            el('td', {}, String(x.chf)), el('td', {}, b.ticks ? `${Math.round((100 * x.upTicks) / b.ticks)} %` : '–'))))),
+        el('div', { class: 'mon-sum' }, ...[['Einnahmen', b.income], ['Prämien', b.bonus], ['SLA-Strafen', -b.penalty], ['Total', total]].map(([k, v]) =>
+          el('div', {}, el('small', {}, k), el('b', { class: v < 0 ? 'neg' : '' }, `CHF ${Math.round(v)}`)))),
+        el('div', { class: 'lead' }, `${b.ticks} Takte. Lernziel: Redundanz lohnt sich – die Shop AG läuft über den Load Balancer auf zwei Servern.`));
+    };
+    box.render();
+    this._ops = box;
+    return box;
+  }
+
+  /** Sicherheit (Plan v5 F): Abwehr ein-/ausschalten, Warnungen des Waechters, beim Syslog-Server die empfangenen Meldungen */
+  _secTab(dev, info) {
+    const isSrv = dev.startsWith('srv');
+    const p = info.protect ?? {};
+    const msg = el('div', { class: 'ui-msg' });
+    const box = (key, label, hint) => {
+      const c = el('input', { type: 'checkbox', ...(p[key] ? { checked: '' } : {}) });
+      c.addEventListener('change', async () => {
+        const r = await this.kern().send({ action: 'host_protect', device: dev, key, on: c.checked });
+        msg.className = `ui-msg ${r.type === 'ack' ? 'ok' : 'err'}`;
+        msg.textContent = r.type === 'ack' ? `${label}: ${c.checked ? 'ein' : 'aus'}` : r.reason;
+        if (r.type === 'ack') p[key] = c.checked; else c.checked = !c.checked;
+      });
+      return el('label', { class: 'check' }, c, el('span', {}, label, el('small', { class: 'hint' }, hint)));
+    };
+    const alerts = info.alerts ?? [];
+    const log = info.syslog ?? [];
+    return el('div', { class: 'ui-form wide' },
+      el('div', { class: 'lead' }, 'Abwehr auf diesem Rechner. Ob sie wirkt, zeigt ein Angriff (Level-Ziele oder die Lehrperson).'),
+      box('arpGuard', 'ARP-Wächter', 'merkt sich die MAC-Adresse des Gateways und weist gefälschte ARP-Angaben ab (Spoofing)'),
+      box('synCookies', 'SYN-Cookies', 'der Webserver merkt sich halb offene Verbindungen nicht mehr, ein SYN-Flood läuft ins Leere (DoS)'),
+      ...(isSrv ? [box('syslogServer', 'Syslog-Server', 'nimmt Meldungen von Switches und Routern an (UDP 514): Angriffe werden nachweisbar')] : []),
+      // Plan v5 H: nach BadUSB - Notebook neu aufsetzen (Hintertuer weg, Netzwerk danach neu einrichten)
+      ...(info.compromised ? [el('div', { class: 'raid lost' }, el('b', {}, 'Kompromittiert: Ein USB-Stick hat Befehle getippt (BadUSB).'),
+        el('button', { class: 'btn', onclick: async () => {
+          const r = await this.kern().send({ action: 'host_reset', device: dev });
+          msg.className = `ui-msg ${r.type === 'ack' ? 'ok' : 'err'}`;
+          msg.textContent = r.type === 'ack' ? 'Neu aufgesetzt. Jetzt im Reiter Netzwerk neu einrichten.' : r.reason;
+          if (r.type === 'ack') info.compromised = false;
+        } }, 'Neu aufsetzen'))] : []),
+      msg,
+      el('div', { class: 'lead' }, alerts.length ? 'Warnungen des Wächters:' : 'Keine Warnungen.'),
+      ...(alerts.length ? [el('ul', { class: 'sec-list' }, ...alerts.slice().reverse().map((a) => el('li', { class: 'err' }, a.text)))] : []),
+      ...(isSrv && p.syslogServer ? [el('div', { class: 'lead' }, log.length ? 'Empfangene Syslog-Meldungen:' : 'Noch keine Syslog-Meldungen (am Router/Switch: logging host <IP dieses Servers>).'),
+        ...(log.length ? [el('ul', { class: 'sec-list mono' }, ...log.slice().reverse().map((m) => el('li', {}, `${m.host} ${m.msgid}: ${m.text}`)))] : [])] : []));
+  }
+
+  /** Browser (Plan v5 C): Seite in der leyoNET-Simulation abrufen (DNS, TCP, HTTP) und anzeigen.
+   *  Die Seite laeuft ohne Skripte (iframe sandbox, gleicher Ursprung nur fuers Abfangen der Links),
+   *  eine CSP blockt alles von aussen - Bilder kommen als data:-URL aus der Simulation. */
+  _browserTab(nb) {
+    this._browser ??= new Map();
+    const mem = this._browser.get(nb) ?? { url: 'http://', back: [] };
+    this._browser.set(nb, mem);
+    const addr = el('input', { class: 'addr', value: mem.url, spellcheck: 'false', autocomplete: 'off', placeholder: 'Adresse, z.B. 192.168.1.80' });
+    const steps = el('ol', { class: 'br-steps', 'aria-live': 'polite' });
+    const page = el('div', { class: 'br-page' }, el('p', { class: 'br-empty' }, 'Adresse eingeben, z.B. 192.168.1.80 – darunter siehst du, was im Netz passiert (DNS, TCP, HTTP).'));
+    let view = 'page';
+    let last = null;
+    const viewBtn = el('button', { class: 'btn secondary', onclick: () => { view = view === 'page' ? 'source' : 'page'; viewBtn.textContent = view === 'page' ? 'Quelltext' : 'Seite'; render(); } }, 'Quelltext');
+    const backBtn = el('button', { class: 'btn secondary', title: 'Zurück', onclick: () => { const u = mem.back.pop(); if (u) load(u, false); } }, '←');
+    const render = () => {
+      const r = last;
+      if (!r) return;
+      backBtn.disabled = !mem.back.length;
+      steps.replaceChildren(...(r.steps ?? []).map((t, i, a) => el('li', { class: !r.ok && i === a.length - 1 ? 'err' : '' }, t)));
+      if (view === 'source') { page.replaceChildren(el('pre', { class: 'br-src' }, r.source || 'Noch keine Antwort erhalten.')); return; }
+      if (r.dataUrl) { page.replaceChildren(el('div', { class: 'br-img' }, el('img', { src: r.dataUrl, alt: r.url }))); return; }
+      if (r.status == null) { page.replaceChildren(el('div', { class: 'br-fail' }, el('b', {}, 'Seite nicht erreichbar'), el('span', {}, (r.steps ?? []).at(-1) ?? r.reason ?? ''))); return; }
+      const frame = el('iframe', { sandbox: 'allow-same-origin', title: `Seite ${r.url}` });
+      frame.srcdoc = '<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data:">'
+        + '<style>body{font:15px/1.5 system-ui,sans-serif;margin:16px;color:#111;background:#fff}</style>' + withImages(r);
+      frame.addEventListener('load', () => {
+        frame.contentDocument?.addEventListener('click', (e) => {
+          const a = e.target?.closest?.('a[href]');
+          if (!a) return;
+          e.preventDefault();
+          try { load(new URL(a.getAttribute('href'), r.url).href); } catch { /* ungueltiger Link */ }
+        });
+      });
+      page.replaceChildren(frame);
+    };
+    /** <img src="bild.png"> durch die von der Simulation nachgeladenen Bilder ersetzen (nicht geladene bleiben leer) */
+    const withImages = (r) => r.body.replace(/(<img\b[^>]*\bsrc\s*=\s*)(["'])([^"']+)\2/gi, (m, head, q, src) => {
+      if (/^data:/i.test(src)) return m;
+      let path = '';
+      try { path = new URL(src, r.url).pathname; } catch { return `${head}${q}${q}`; }
+      return `${head}${q}${r.images?.[path] ?? ''}${q}`;
+    });
+    const load = async (url, push = true) => {
+      url = url.trim();
+      if (!url || url === 'http://') return;
+      if (push && last?.url && last.url !== url) mem.back.push(last.url);
+      addr.value = url;
+      steps.replaceChildren(el('li', { class: 'muted' }, 'lädt …'));
+      const r = await this.kern().send({ action: 'host_http', device: nb, url });
+      if (r.type === 'reject') { last = { url, ok: false, status: null, steps: [r.reason] }; render(); return; }
+      last = r;
+      mem.url = addr.value = r.url ?? url;
+      render();
+    };
+    addr.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); if (e.key === 'Enter') load(addr.value); });
+    const go = el('button', { class: 'btn', onclick: () => load(addr.value) }, 'Laden');
+    if (mem.url && mem.url !== 'http://') setTimeout(() => load(mem.url, false), 0);
+    return el('div', { class: 'ui-browser' }, el('div', { class: 'br-bar' }, backBtn, addr, go, viewBtn), steps, page);
   }
 
   _termTab(nb) {
@@ -212,7 +492,7 @@ export class GameUI {
         const [cmd, ...args] = line.split(/\s+/);
         if (!cmd) return;
         if (cmd === 'help' || cmd === '?') {
-          t.print('Befehle: ipconfig | ping <adresse> | curl <url> | ssh <benutzer>@<adresse> | cls');
+          t.print('Befehle: ipconfig | ping <adresse> | curl <url> | ssh <benutzer>@<adresse> | cls', 'Webseiten ansehen: Reiter «Browser».');
         } else if (cmd === 'cls' || cmd === 'clear') {
           t.clear();
         } else if (cmd === 'ipconfig') {
@@ -313,7 +593,7 @@ export class GameUI {
   /** tab: 'Shop' (Taste B) oder 'Inventar' (Taste I) - beide Tabs im selben Fenster. */
   openShop(tab = 'Shop') {
     const w = this._win('Material', { Inventar: () => this._invTab(), Shop: () => this._shopTab() },
-      { icon: 'CHF', sub: 'Inventar: Artikel anklicken = in der Hand · Shop: kaufen' });
+      { icon: 'CHF', sub: 'Inventar: Artikel anklicken = in die Hand nehmen und weiterspielen · Shop: kaufen' });
     w.win.classList.add('shop'); // Hotbar bleibt darueber anklickbar
     this._show(w.win);
     w.select(tab);
@@ -327,7 +607,8 @@ export class GameUI {
       const st = this.state() ?? {};
       const sel = this.selected?.() ?? null;
       const have = (this.level().scenario.hardware_katalog ?? []).filter((c) => (st.inventory?.[c.item] ?? 0) > 0);
-      const pick = (item) => { this.onSelectItem?.(item); render(); };
+      // Auswahl gilt sofort: Fenster zu, zurueck ins Spiel (Artikel ist in der Hand)
+      const pick = (item) => { this.onSelectItem?.(item); this.close(); };
       const auto = el('div', { class: `card pick ${sel === null ? 'on' : ''}`, onclick: () => pick(null) },
         el('span', { class: 'stock' }, sel === null ? 'in der Hand' : 'Taste 1'),
         el('div', { class: 'art auto' }, 'AUTO'), el('div', { class: 'name' }, 'Automatisch'),
@@ -335,7 +616,7 @@ export class GameUI {
       const cards = have.map((c, i) => {
         const on = sel === c.item;
         const meta = c.typ === 'rack' ? 'auf einen Rack-Platz' : c.typ === 'geraet' ? `${c.he ?? 1} HE · ins Rack`
-        : c.typ === 'notebook' ? 'auf den Tisch' : c.typ === 'sfp' ? `${c.modul} · für SFP-Einschübe` : `${c.laenge} m · ${c.farbe_name}`;
+        : c.typ === 'notebook' ? 'auf den Tisch' : c.typ === 'sfp' ? `${c.modul} · für SFP-Einschübe` : c.typ === 'werkzeug' ? 'E auf ein brennendes Gerät' : c.typ === 'ersatzteil' ? 'Server → Speicher → tauschen' : `${c.laenge} m · ${c.farbe_name}`;
         return el('div', { class: `card pick ${on ? 'on' : ''}`, onclick: () => pick(c.item), title: 'Anklicken: in die Hand nehmen' },
           el('span', { class: 'stock' }, on ? 'in der Hand' : `${st.inventory[c.item]}×`),
           this._art(c), el('div', { class: 'name' }, c.name),
@@ -361,6 +642,8 @@ export class GameUI {
       geraet: `<svg width="130" height="44" viewBox="0 0 130 44"><rect x="4" y="12" width="122" height="20" rx="2" fill="#23272d"/><rect x="4" y="12" width="6" height="20" fill="#3a3f46"/><rect x="120" y="12" width="6" height="20" fill="#3a3f46"/>${Array.from({ length: 12 }, (_, k) => `<rect x="${22 + k * 7}" y="16" width="5" height="5" fill="#0b0c0e"/><rect x="${22 + k * 7}" y="24" width="5" height="5" fill="#0b0c0e"/>`).join('')}<rect x="108" y="18" width="6" height="3" rx="1" fill="${col}"/></svg>`,
       notebook: `<svg width="110" height="50" viewBox="0 0 110 50"><rect x="24" y="4" width="62" height="36" rx="3" fill="#3b4048"/><rect x="28" y="8" width="54" height="28" fill="#0f3b57"/><path d="M14 42 h82 l-6 6 h-70 z" fill="#4a4f58"/></svg>`,
       sfp: `<svg width="90" height="44" viewBox="0 0 90 44"><rect x="10" y="12" width="62" height="20" rx="2" fill="#b9c2cc"/><rect x="66" y="10" width="16" height="24" rx="3" fill="${col}"/><rect x="16" y="18" width="30" height="3" fill="#8b96a2"/></svg>`,
+      werkzeug: `<svg width="60" height="56" viewBox="0 0 60 56"><rect x="22" y="12" width="16" height="40" rx="6" fill="${col}"/><rect x="22" y="40" width="16" height="3" fill="#8d96a0"/><rect x="27" y="5" width="6" height="8" fill="#b9c2cc"/><rect x="18" y="3" width="18" height="3" rx="1" fill="#2b2e33"/><path d="M33 8 C 46 10, 48 24, 44 30" fill="none" stroke="#2b2e33" stroke-width="2.5"/><path d="M41 30 l8 14 h-10 z" fill="#2b2e33"/></svg>`,
+      ersatzteil: `<svg width="90" height="44" viewBox="0 0 90 44"><rect x="10" y="8" width="70" height="28" rx="3" fill="#8d96a0"/><rect x="14" y="12" width="44" height="20" rx="2" fill="#c9ced6"/><circle cx="68" cy="22" r="6" fill="#6b7480"/><rect x="62" y="30" width="14" height="3" fill="#2b2e33"/></svg>`,
     }[c.typ] ?? '';
     const art = el('div', { class: 'art' });
     art.innerHTML = svg;
@@ -370,7 +653,8 @@ export class GameUI {
   _shopTab() {
     const box = el('div');
     const FILTER = { Alle: () => true, Hardware: (c) => ['rack', 'geraet', 'notebook'].includes(c.typ), Kupfer: (c) => c.typ === 'patchkabel', Glasfaser: (c) => c.typ === 'glasfaser',
-      Module: (c) => c.typ === 'sfp', Konsole: (c) => c.typ === 'konsolkabel', Strom: (c) => c.typ === 'stromkabel' };
+      Module: (c) => c.typ === 'sfp', Konsole: (c) => c.typ === 'konsolkabel', Strom: (c) => c.typ === 'stromkabel',
+      Sicherheit: (c) => ['werkzeug', 'ersatzteil'].includes(c.typ) };
     let filter = 'Alle';
     const render = () => {
       const st = this.state() ?? {};
@@ -389,16 +673,18 @@ export class GameUI {
         if (!st.unlimited && (c.preis ?? 0) > (st.budget ?? 0)) btn.disabled = true;
         const meta = c.typ === 'rack' ? '42 HE · 2 PDUs · auf einen Rack-Platz'
           : c.typ === 'geraet' ? `${c.he ?? 1} HE · ins Rack` : c.typ === 'notebook' ? 'auf einen Platz am Tisch'
-          : c.typ === 'sfp' ? `${c.modul} · für SFP-Einschübe` : `${c.laenge} m · ${c.farbe_name}`
+          : c.typ === 'sfp' ? `${c.modul} · für SFP-Einschübe` : c.typ === 'werkzeug' ? 'CO₂ löscht ohne Rückstände – nie Wasser oder Pulver an Elektronik'
+          : c.typ === 'ersatzteil' ? 'Ersatz für eine defekte Disk im RAID (Server → Speicher)' : `${c.laenge} m · ${c.farbe_name}`
           + (c.klasse === 'console' ? ' · USB ↔ RJ45' : c.klasse === 'sfp' ? ' · LC-Duplex' : c.klasse === 'power' ? ' · PDU → Netzteil' : ' · RJ45');
         return el('div', { class: 'card' }, el('span', { class: `stock ${have ? '' : 'zero'}` }, `${have}× im Inventar`),
           this._art(c), el('div', { class: 'name' }, c.name), el('div', { class: 'meta' }, meta),
           el('div', { class: 'row' }, el('span', { class: 'price' }, `CHF ${c.preis.toFixed(2)}`), btn));
       });
+      // Filter, Budget und Meldung bleiben beim Scrollen oben stehen (.shop-top ist sticky)
       box.replaceChildren(
         el('div', { class: 'shop-top' }, ...filters,
-          el('div', { class: 'shop-budget' }, 'Budget', el('b', {}, st.unlimited ? '∞ unbeschränkt' : `CHF ${(st.budget ?? 0).toFixed(2)}`))),
-        el('div', { class: 'shop-grid' }, ...cards), msg);
+          el('div', { class: 'shop-budget' }, 'Budget', el('b', {}, st.unlimited ? '∞ unbeschränkt' : `CHF ${(st.budget ?? 0).toFixed(2)}`)), msg),
+        el('div', { class: 'shop-grid' }, ...cards));
     };
     render();
     this._renderShop = render;
@@ -410,6 +696,7 @@ export class GameUI {
     if (this.overlay?.querySelector('.card.pick')) this._renderInv?.();
     else if (this.overlay && this._renderShop && this.overlay.querySelector('.shop-grid')) this._renderShop();
     this._renderPlan?.();
+    if (this._ops?.isConnected) this._ops.render(); // Helpdesk / Monitoring live
     this.drawScreens();
   }
 
@@ -513,6 +800,47 @@ export class GameUI {
     render();
   }
 
+  // ---------- Team (Plan v6) ----------
+  /** t: { team, open(), join(code), leave(), list(), canList(), level() } aus main.js */
+  _teamTab(t) {
+    const box = el('div', { class: 'ui-doc team-tab' });
+    const msg = el('div', { class: 'ui-msg' });
+    const say = (text, ok = false) => { msg.className = `ui-msg ${ok ? 'ok' : 'err'}`; msg.textContent = text ?? ''; };
+    const render = async () => {
+      const tm = t.team;
+      if (tm.active) {
+        box.replaceChildren(el('h3', {}, 'Im Team'),
+          el('div', { class: 'team-code' }, el('small', {}, 'Team-Code für die anderen'), el('b', {}, tm.me.code)),
+          el('p', {}, `${t.level()?.title ?? tm.me.level} · bis zu 4 Personen. Alle bauen am selben Rechenzentrum; was du tust, sehen die anderen sofort.`),
+          el('ul', { class: 'team-list' }, ...tm.members.map((m) => el('li', {}, el('i', { style: `background:${['#1f6fd1', '#e0812a', '#2e9b46', '#b03ab8'][m.color % 4]}` }),
+            `${m.name}${m.me ? ' (du)' : ''}${m.host ? ' · führt Takt und Störungen' : ''}${m.online ? '' : ' · offline'}`))),
+          el('div', { class: 'row' }, el('button', { class: 'btn secondary', onclick: async () => { await t.leave(); render(); } }, 'Team verlassen')), msg);
+        return;
+      }
+      const code = el('input', { placeholder: 'Team-Code, z.B. K7MP2Q', maxlength: 8, autocomplete: 'off', spellcheck: 'false', style: 'text-transform:uppercase' });
+      code.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); if (e.key === 'Enter') joinBtn.click(); });
+      const joinBtn = el('button', { class: 'btn', onclick: async () => { say('Beitreten …', true); const e = await t.join(code.value.trim()); if (e) say(e); else this.close(); } }, 'Beitreten');
+      const lv = t.level();
+      const openBtn = el('button', { class: 'btn', onclick: async () => { const e = await t.open(); if (e) say(e); else render(); } }, 'Team öffnen');
+      if (!lv || lv.verbund) openBtn.disabled = true;
+      const listBox = el('div');
+      box.replaceChildren(el('h3', {}, 'Zusammen bauen'),
+        el('p', {}, 'Bis zu 4 Personen arbeiten im selben Rechenzentrum: Wer ein Team öffnet, bekommt einen Code; die anderen geben ihn ein. Die Ziele gelten für alle. In einer Klasse zählt das Level, aber ohne Bestzeit.'),
+        el('div', { class: 'row' }, openBtn, el('span', { class: 'muted' }, lv ? `mit dem aktuellen Level: ${lv.title}` : 'zuerst ein Level starten')),
+        el('h3', {}, 'Einem Team beitreten'), el('div', { class: 'row' }, code, joinBtn), listBox, msg);
+      if (t.canList()) {
+        try {
+          const list = await t.list();
+          listBox.replaceChildren(el('p', { class: 'muted' }, list.length ? 'Offene Teams in deiner Klasse:' : 'In deiner Klasse ist gerade kein Team offen.'),
+            ...list.map((x) => el('div', { class: 'row' }, el('span', {}, `${x.code} · ${x.level}${x.ready ? '+' : ''} · ${x.names.join(', ')}`),
+              el('button', { class: 'btn secondary', ...(x.full ? { disabled: '' } : {}), onclick: async () => { const e = await t.join(x.code); if (e) say(e); else this.close(); } }, x.full ? 'voll' : 'Beitreten'))));
+        } catch { /* ohne Server */ }
+      }
+    };
+    render();
+    return box;
+  }
+
   // ---------- Esc-Menue (Plan v4) ----------
   /** actions: { resume, levels, plan } */
   openMenu(actions = {}) {
@@ -538,7 +866,7 @@ export class GameUI {
         return el('div', { class: 'menu-grid' },
           btn('Weiterspielen', lv ? lv.title : 'zurück ins Rechenzentrum', () => { this.close(); actions.resume?.(); }, true),
           ...(vb ? [btn(`Verbundaufgabe ${'★'.repeat(vb.sterne)}`, this.settings.legacy(`${vb.titel} · Auftragsblatt (J)`), () => actions.openVerbund(), lv?.verbund !== true)] : []),
-          btn('Level wählen', 'Levels 1–7, freies Bauen, Demo-Rechenzentrum', () => actions.levels?.()),
+          btn('Level wählen', 'Levels 1–14, freies Bauen, Demo-Rechenzentrum', () => actions.levels?.()),
           ...(actions.restart && lv ? [btn('Level neu starten', 'alles zurück auf Anfang', () => { this.close(); actions.restart(); })] : []),
           btn('Spielstand speichern', actions.saveHint, () => actions.saves()),
           btn('Spielstand öffnen', 'vom Server oder aus einer Datei', () => actions.saves()),
@@ -546,6 +874,7 @@ export class GameUI {
           btn('Einstellungen', 'Tasten, Grafik, Anzeige', () => actions.settings()),
           btn('Hilfe', 'kurze Anleitungen', () => actions.help()),
           btn('Netzplan', 'Geräte und Verbindungen als Plan', () => actions.plan?.()),
+          ...(actions.team ? [btn('Team', actions.team.team.active ? `Team ${actions.team.team.me.code} · ${actions.team.team.members.length} von 4` : 'zu zweit bis zu viert im selben Rechenzentrum', () => w.select('Team'))] : []),
           btn('Klasse', actions.classroom?.joined ? `${actions.classroom.me.name} · ${actions.classroom.me.label}` : 'mit einem Klassencode beitreten', () => w.select('Klasse')),
           btn('Admin-Board', 'für Lehrpersonen: Klassen, Statistik, live zuschauen', () => w.select('Admin')),
           link('Unterstützen', 'patreon.com/leyonet – freiwillig, leyoNET bleibt kostenlos', LINKS.patreon));
@@ -567,6 +896,7 @@ export class GameUI {
           el('div', { class: 'row' }, ext('Lizenztexte', './lizenzen.txt')));
       },
       Klasse: () => this._classTab(actions.classroom),
+      ...(actions.team ? { Team: () => this._teamTab(actions.team) } : {}),
       Admin: () => el('div', { class: 'ui-doc' }, el('h3', {}, 'Admin-Board'),
         el('p', {}, actions.classroom?.server ? 'Für Lehrpersonen: Klassen eröffnen, Fortschritt und Zeiten sehen, live zuschauen, anhalten und freigeben. Anmeldung mit Passwort und Authenticator-App.'
           : 'Das Admin-Board braucht den leyoNET-DC-Server. Auf dieser Seite läuft er nicht.'),
@@ -737,14 +1067,17 @@ export class GameUI {
   }
 
   /** "Level geschafft"-Dialog */
-  showDone(level, next, run = null, verdict = null) {
+  showDone(level, next, run = null, verdict = null, bonus = null) {
     markWon(level.id);
     const box = el('div', { class: 'ui-win done-box', style: 'height:auto' },
       el('div', { class: 'check' }), el('h2', {}, 'Level geschafft!'), el('p', {}, level.title),
       run ? el('div', { class: 'time' }, el('b', {}, formatTime(run.ms)), el('span', {}, run.record ? (run.best === null ? 'erste Bestzeit!' : `neue Bestzeit! bisher ${formatTime(run.best)}`) : run.best === null ? 'aus einem Spielstand, ohne Bestzeit' : `Bestzeit ${formatTime(run.best)}`)) : '',
       ...(verdict ? [this._verdict(verdict)] : []),
+      // Plan v5 G: schnell fertig -> Bonus-Angriff auf das eben gebaute Rechenzentrum
+      ...(bonus ? [el('div', { class: 'bonus-attack' }, el('b', {}, `Bonus: Dein Rechenzentrum wird angegriffen – ${bonus.name} (STRIDE ${bonus.stride})`),
+        el('span', {}, `Das ging schnell! Bleib im Level und wehre den Angriff ab. Tipp: ${bonus.defense}.`))] : []),
       el('div', { class: 'actions' },
-        el('button', { class: 'btn secondary', onclick: () => this.close() }, 'Weiterspielen'),
+        el('button', { class: `btn ${bonus ? '' : 'secondary'}`, onclick: () => this.close() }, bonus ? 'Angriff abwehren' : 'Weiterspielen'),
         next ? el('button', { class: 'btn', onclick: () => this.chooseStart(next) }, `Weiter: ${next.title.replace(/^Level \d+ - /, '')}`)
           : el('button', { class: 'btn', onclick: () => this.openLevels() }, 'Level-Übersicht')));
     this._show(box);

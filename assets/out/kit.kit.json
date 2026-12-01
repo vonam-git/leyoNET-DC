@@ -281,6 +281,7 @@
    "type": "server_1u_d700",
    "he": 1,
    "ports": {
+    "01": "rj45",
     "psu": "power"
    },
    "leds": [
@@ -294,10 +295,10 @@
     "bay08",
     "fault",
     "health",
-    "nic1",
     "nic2",
     "nic3",
     "nic4",
+    "p01",
     "psu1",
     "psu2",
     "pwr"
@@ -468,6 +469,20 @@
    },
    "leds": [],
    "depth": 0.055
+  },
+  {
+   "node": "kit_usbstick",
+   "type": "device",
+   "he": 0,
+   "ports": {},
+   "leds": []
+  },
+  {
+   "node": "kit_co2",
+   "type": "device",
+   "he": 0,
+   "ports": {},
+   "leds": []
   }
  ]
 }

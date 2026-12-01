@@ -3,7 +3,7 @@
 // Jedes Level ist ein Szenario fuer den Kern (docs/SCENARIO_API.md Kap. 5): Katalog + Budget, Dosen
 // hinter dem Patchpanel, Ziele. Kern-IDs vergibt der Kern beim Einbau in Einbau-Reihenfolge je Rolle:
 // erster Switch = sw1, erstes Patchpanel = pp1, erstes Notebook = nb1, Router rt1, Firewall fw1,
-// Core-Switch cs1, KVM kvm1; jedes Rack bringt 2 PDUs mit (pdu1 = links, pdu2 = rechts im ersten Rack).
+// Core-Switch cs1, KVM kvm1, Server srv1; jedes Rack bringt 2 PDUs mit (pdu1 = links, pdu2 = rechts im ersten Rack).
 // Netzgeraete brauchen Strom: Stromkabel von einer PDU-Steckdose an das Netzteil (PSU).
 // `bauplan`: empfohlener Aufbau (Tests kaufen + bauen ihn; das Budget muss reichen).
 
@@ -22,6 +22,9 @@ const HARDWARE_KATALOG = [
   { item: 'blank-2u', name: 'Blindplatte 2 HE', kurz: 'Blind 2 HE', typ: 'geraet', vorlage: 'kit_blank_2u', he: 2, farbe: '#2b2e33', preis: 12 },
   { item: 'pdu-1u', name: 'Stromleiste 1 HE (8 × C13)', kurz: 'Stromleiste', typ: 'geraet', vorlage: 'kit_pdu_1u', he: 1, farbe: '#c0262d', preis: 90 },
   { item: 'trunk-cat6-24', name: 'Trunk-Kabel 24 × Cat 6 (Rack ↔ Rack, über die Gitterrinne)', kurz: 'Trunk', typ: 'trunk', klasse: 'trunk', farbe: '#1f4fa8', farbe_name: 'blau', preis: 180 },
+  // Plan v5 H: Werkzeug und Ersatzteile fuer physische Vorfaelle (kein Einbau, werden beim Benutzen verbraucht)
+  { item: 'co2-loescher', name: 'CO₂-Feuerlöscher 2 kg (für Elektrik)', kurz: 'CO₂-Löscher', typ: 'werkzeug', vorlage_prop: 'kit_co2', farbe: '#c8202a', preis: 120 },
+  { item: 'disk-2tb', name: 'Festplatte 2 TB (Hot-Swap, Server)', kurz: 'Disk 2 TB', typ: 'ersatzteil', farbe: '#8d96a0', preis: 140 },
   { item: 'notebook', name: 'Notebook (Admin/Client)', kurz: 'Notebook', typ: 'notebook', vorlage: 'kit_notebook', farbe: '#4a4f58', preis: 950 },
 ];
 
@@ -49,6 +52,7 @@ export const KATALOG = [...HARDWARE_KATALOG, ...KABEL_KATALOG];
 const RACK = { item: 'rack-42he', slot: 'slot_rack_8' };
 const at = (item, u) => ({ item, rack: 'rack_8', u });
 const nb = (k) => ({ item: 'notebook', slot: `slot_nb_${k}` });
+const at1 = (item, u) => ({ item, rack: 'rack_1', u }); // Plan v5 E: zweiter Standort im Rack A1 (gegenueber)
 
 /** Demo-RZ: 8 Racks voll ausgebaut (Netzwerk-Rack A1, 7 Server-Racks), Patchkabel Switch <-> Patchpanel. */
 function demo() {
@@ -97,6 +101,27 @@ const DOSEN = {
 };
 const BAU = 'Bauen: Artikel im Shop (B) kaufen, in die Hand nehmen (1–9 oder I), Platz bzw. Höheneinheit anvisieren, E/Klick. '
   + 'R baut wieder aus. Tipp: Rack-Platz B4 liegt am nächsten beim Tisch.';
+
+/** Plan v5 J/H: laufendes Rechenzentrum (Level 12 + 14): Aufbau, Kabel, Konfiguration */
+const BETRIEB_RZ = {
+  aufbau: [{ vorlage: 'kit_rack', slot: 'slot_rack_8' }, { vorlage: 'kit_switch', rack: 'rack_8', u: 41, strom: false },
+    ...[38, 37, 36].map((u) => ({ vorlage: 'kit_server', rack: 'rack_8', u, strom: false })), { vorlage: 'kit_kvm', rack: 'rack_8', u: 34, strom: false },
+    { vorlage: 'kit_notebook', slot: 'slot_nb_1' }],
+  kabel: [...['sw1', 'srv1', 'srv2', 'srv3', 'kvm1'].map((d, k) => ({ from: `${d}/psu`, to: `pdu2/0${k + 1}`, item: 'strom-c13-2.0' })),
+    ...['srv1', 'srv2', 'srv3'].map((d, k) => ({ from: `${d}/01`, to: `sw1/0${k + 1}`, item: 'patch-cat6-0.5-blau' })),
+    { from: 'nb1/01', to: 'sw1/10', item: 'patch-cat6-5.0-grau' }],
+  konfig: [
+    { action: 'power', device: 'nb1', on: true },
+    ...[['nb1', 10], ['srv1', 80], ['srv2', 81], ['srv3', 82]].map(([device, x]) => ({ action: 'set_ip', device, ip: `192.168.1.${x}`, mask: '255.255.255.0', gateway: '' })),
+    { action: 'server_web', device: 'srv2', enabled: true, file: { path: '/index.html', content: '<h1>Shop AG</h1><p>Ausgeliefert von SRV2</p>' } },
+    { action: 'server_web', device: 'srv3', enabled: true, file: { path: '/index.html', content: '<h1>Shop AG · Praxis Meier</h1><p>Ausgeliefert von SRV3</p>' } },
+    { action: 'server_lb', device: 'srv1', config: { port: 80, method: 'roundRobin', backends: [{ ip: '192.168.1.81' }, { ip: '192.168.1.82' }] } },
+  ],
+};
+const DIENSTE = [
+  { id: 'shop', name: 'Shop AG', from: 'nb1', url: 'http://192.168.1.80/', chf: 40 },
+  { id: 'praxis', name: 'Praxis Meier', from: 'nb1', url: 'http://192.168.1.82/', chf: 20 },
+];
 
 export const LEVELS = [
   {
@@ -224,6 +249,161 @@ export const LEVELS = [
         { id: 'g3', typ: 'core', text: 'NB1 erreicht NB2 über den Core-Switch (Routing zwischen VLANs)', requires: 'g2',
           check: { type: 'ping', from: 'nb1', to: 'nb2' } },
         { id: 'g4', typ: 'ssh_login', device: 'cs1', text: 'Per SSH am Core-Switch angemeldet' },
+      ],
+    },
+  },
+  {
+    id: 'L8', tags: ['Server', 'Webserver', 'Load Balancer', 'Ausfall'], title: 'Level 8 - Webserver mit Load Balancer',
+    text: 'Baue einen Switch und drei Server ins Rack (alle mit Strom), stelle ein Notebook auf. Alle im Netz 192.168.1.0/24, '
+      + 'Kabel von NIC1 (hinten am Server) an den Switch. E auf einen Server öffnet seine Verwaltung. SRV2 = 192.168.1.81 und '
+      + 'SRV3 = 192.168.1.82 sind Webserver (Reiter Webserver einschalten, Seite speichern). SRV1 = 192.168.1.80 wird der '
+      + 'Load Balancer: Reiter Load Balancer, Port 80, Webserver .81 und .82. NB1 = 192.168.1.10. Öffne die Seiten im Browser '
+      + 'von NB1 und lade die Seite des Load Balancers mehrmals: Wer antwortet? ' + BAU,
+    bauplan: { kaufen: { 'rack-42he': 1, 'switch-24': 1, 'server-1u': 3, notebook: 1, 'strom-c13-2.0': 4, 'patch-cat6-0.5-blau': 3, 'patch-cat6-5.0-grau': 1 },
+      einbau: [RACK, at('switch-24', 41), at('server-1u', 38), at('server-1u', 37), at('server-1u', 36), nb(1)] },
+    scenario: {
+      id: 'L8-loadbalancer', modus: 'katalog', budget: 12000, hardware_katalog: KATALOG, inventar: {},
+      ziele: [
+        { id: 'gs', typ: 'power', devices: ['sw1', 'srv1', 'srv2', 'srv3'], text: 'SW1, SRV1, SRV2 und SRV3 mit Strom versorgen (PDU → PSU)' },
+        { id: 'g1', typ: 'core', text: 'SRV2 liefert eine Webseite (im Browser von NB1: 192.168.1.81)', check: { type: 'http', from: 'nb1', url: 'http://192.168.1.81/' } },
+        { id: 'g2', typ: 'core', text: 'SRV3 liefert eine Webseite (im Browser von NB1: 192.168.1.82)', check: { type: 'http', from: 'nb1', url: 'http://192.168.1.82/' } },
+        { id: 'g3', typ: 'core', text: 'Die Seite ist über den Load Balancer SRV1 erreichbar (192.168.1.80)', requires: 'g1',
+          check: { type: 'http', from: 'nb1', url: 'http://192.168.1.80/' } },
+        { id: 'g4', typ: 'core', text: 'SRV1 verteilt die Anfragen auf beide Webserver', requires: 'g3', check: { type: 'balanced', from: 'nb1', to: 'srv1', min: 2 } },
+        { id: 'g5', typ: 'core', text: 'Ausfallsicher: Fällt SRV2 aus (Kabel weg), bleibt die Seite über SRV1 erreichbar', requires: 'g4',
+          check: { type: 'failover', from: 'nb1', to: 'srv1', a: 'srv2', b: 'sw1', url: 'http://192.168.1.80/' } },
+      ],
+    },
+  },
+  {
+    id: 'L9', tags: ['VRRP', 'Redundanz', 'Gateway', 'Ausfall'], title: 'Level 9 - Zwei Router, ein Gateway (VRRP)',
+    text: 'Ein Gateway darf nicht ausfallen. Baue zwei Switches, zwei Router, einen Server und eine KVM ins Rack (alle mit Strom), '
+      + 'stelle ein Notebook auf. LAN 192.168.1.0/24 an SW1: NB1 (.10, Gateway .1), RT1 eth0 (.2), RT2 eth0 (.3). Servernetz '
+      + '192.168.2.0/24 an SW2: SRV1 (.80, Gateway .1, Webserver ein), RT1 eth1 (.2), RT2 eth1 (.3). Beide Router teilen sich je Netz '
+      + 'die Adresse .1: interface eth0 / vrrp 1 ip 192.168.1.1, interface eth1 / vrrp 2 ip 192.168.2.1. RT1 soll Master sein '
+      + '(vrrp 1 priority 110, vrrp 2 priority 110) und abgeben, wenn sein anderes Bein ausfällt: auf eth0 vrrp 1 track eth1 decrement 20, '
+      + 'auf eth1 vrrp 2 track eth0 decrement 20. Mit show vrrp brief prüfen. ' + BAU,
+    bauplan: { kaufen: { 'rack-42he': 1, 'switch-24': 2, 'router-4': 2, 'server-1u': 1, 'kvm-1u': 1, notebook: 1, 'strom-c13-2.0': 6,
+      'patch-cat6-0.5-blau': 5, 'patch-cat6-5.0-grau': 1 },
+    einbau: [RACK, at('switch-24', 41), at('switch-24', 40), at('router-4', 38), at('router-4', 37), at('server-1u', 35), at('kvm-1u', 33), nb(1)] },
+    scenario: {
+      id: 'L9-vrrp', modus: 'katalog', budget: 10500, hardware_katalog: KATALOG, inventar: {},
+      ziele: [
+        { id: 'gs', typ: 'power', devices: ['sw1', 'sw2', 'rt1', 'rt2', 'srv1', 'kvm1'], text: 'Switches, Router, Server und KVM mit Strom versorgen' },
+        { id: 'g1', typ: 'core', text: 'SRV1 liefert seine Webseite an NB1 (im Browser: 192.168.2.80)', check: { type: 'http', from: 'nb1', url: 'http://192.168.2.80/' } },
+        { id: 'g2', typ: 'core', text: 'RT1 ist VRRP-Master für das Gateway 192.168.1.1', check: { type: 'vrrp', device: 'rt1', ip: '192.168.1.1', state: 'master' } },
+        { id: 'g3', typ: 'core', text: 'RT2 steht als Backup bereit (192.168.1.1)', check: { type: 'vrrp', device: 'rt2', ip: '192.168.1.1', state: 'backup' } },
+        { id: 'g4', typ: 'core', text: 'Ausfallsicher: Fällt RT1 im LAN aus (Kabel weg), lädt NB1 die Seite weiter', requires: 'g3',
+          check: { type: 'failover', from: 'nb1', to: 'srv1', a: 'rt1', b: 'sw1', url: 'http://192.168.2.80/' } },
+      ],
+    },
+  },
+  {
+    id: 'L10', tags: ['Sicherheit', 'STRIDE', 'DoS', 'SSH', 'Syslog'], title: 'Level 10 - Webserver härten (STRIDE: D, E, R)',
+    text: 'Ein Webserver im Netz wird angegriffen – im Ziel startet ein virtueller Angreifer im LAN und probiert es. Baue Switch, Router, '
+      + 'Server und KVM ins Rack (alle mit Strom), stelle ein Notebook auf. LAN 192.168.1.0/24: RT1 eth0 = .1, SRV1 = .80 (Gateway .1, '
+      + 'Webserver ein), NB1 = .10 (Gateway .1). Denial of Service: Ein SYN-Flood legt den Webserver lahm – im Server-Fenster unter '
+      + 'Sicherheit die SYN-Cookies einschalten. Elevation of Privilege: Der Angreifer rät SSH-Passwörter (admin, cisco, 1234 …) – '
+      + 'am Router username admin password <langes Passwort>, ip ssh, dann von NB1 ssh admin@192.168.1.1. Repudiation: Angriffe '
+      + 'nachweisen – auf SRV1 den Syslog-Server einschalten, am Router logging host 192.168.1.80. ' + BAU,
+    bauplan: { kaufen: { 'rack-42he': 1, 'switch-24': 1, 'router-4': 1, 'server-1u': 1, 'kvm-1u': 1, notebook: 1, 'strom-c13-2.0': 4,
+      'patch-cat6-0.5-blau': 2, 'patch-cat6-5.0-grau': 1 },
+    einbau: [RACK, at('switch-24', 41), at('router-4', 39), at('server-1u', 37), at('kvm-1u', 35), nb(1)] },
+    scenario: {
+      id: 'L10-haerten', modus: 'katalog', budget: 7500, hardware_katalog: KATALOG, inventar: {},
+      ziele: [
+        { id: 'gs', typ: 'power', devices: ['sw1', 'rt1', 'srv1', 'kvm1'], text: 'Switch, Router, Server und KVM mit Strom versorgen' },
+        { id: 'g1', typ: 'core', text: 'SRV1 liefert seine Webseite an NB1 (im Browser: 192.168.1.80)', check: { type: 'http', from: 'nb1', url: 'http://192.168.1.80/' } },
+        { id: 'g2', typ: 'core', text: 'D – Denial of Service: Die Seite bleibt beim SYN-Flood erreichbar', requires: 'g1', check: { type: 'resist', attack: 'synFlood' } },
+        { id: 'g3', typ: 'ssh_login', device: 'rt1', text: 'Per SSH am Router angemeldet (von NB1)' },
+        { id: 'g4', typ: 'core', text: 'E – Elevation of Privilege: Der Angreifer errät das SSH-Passwort nicht', requires: 'g3', check: { type: 'resist', attack: 'sshGuess' } },
+        { id: 'g5', typ: 'core', text: 'R – Repudiation: Die Login-Versuche landen beim Syslog-Server SRV1', requires: 'g4', check: { type: 'logged', attack: 'sshGuess' } },
+      ],
+    },
+  },
+  {
+    id: 'L11', tags: ['Sicherheit', 'STRIDE', 'DHCP', 'ARP', 'Snooping'], title: 'Level 11 - Angriff im LAN (STRIDE: S, T)',
+    text: 'Ein Angreifer steckt sein Gerät im LAN ein. Baue Switch, Router, Server und KVM ins Rack (alle mit Strom), stelle ein Notebook auf. '
+      + 'RT1 eth0 = 192.168.1.1/24 und DHCP-Server: ip dhcp excluded-address 192.168.1.1 192.168.1.99, ip dhcp pool LAN, network '
+      + '192.168.1.0 255.255.255.0, default-router 192.168.1.1. SRV1 = 192.168.1.80 (Gateway .1, Webserver ein). NB1 bezieht die Adresse '
+      + 'per DHCP (Notebook, Reiter Netzwerk). Tampering: Der Angreifer braucht mit erfundenen MAC-Adressen den Adressvorrat auf und verteilt '
+      + 'sich dann selbst als Gateway – am Switch ip dhcp snooping, nur der Port zum Router ist vertrauenswürdig (interface port<n> / '
+      + 'ip dhcp snooping trust), und auf allen anderen Ports nur eine MAC-Adresse (interface range port2-24 / switchport '
+      + 'port-security). Spoofing: Der Angreifer '
+      + 'gibt sich per ARP als Gateway aus – auf NB1 unter Sicherheit den ARP-Wächter einschalten. ' + BAU,
+    bauplan: { kaufen: { 'rack-42he': 1, 'switch-24': 1, 'router-4': 1, 'server-1u': 1, 'kvm-1u': 1, notebook: 1, 'strom-c13-2.0': 4,
+      'patch-cat6-0.5-blau': 2, 'patch-cat6-5.0-grau': 1 },
+    einbau: [RACK, at('switch-24', 41), at('router-4', 39), at('server-1u', 37), at('kvm-1u', 35), nb(1)] },
+    scenario: {
+      id: 'L11-lan-angriff', modus: 'katalog', budget: 7500, hardware_katalog: KATALOG, inventar: {},
+      ziele: [
+        { id: 'gs', typ: 'power', devices: ['sw1', 'rt1', 'srv1', 'kvm1'], text: 'Switch, Router, Server und KVM mit Strom versorgen' },
+        { id: 'g1', typ: 'core', text: 'NB1 bezieht seine Adresse per DHCP vom Router', check: { type: 'dhcpLease', device: 'nb1' } },
+        { id: 'g2', typ: 'core', text: 'NB1 öffnet die Seite von SRV1 (im Browser: 192.168.1.80)', requires: 'g1', check: { type: 'http', from: 'nb1', url: 'http://192.168.1.80/' } },
+        { id: 'g3', typ: 'core', text: 'T – Tampering: Ein falscher DHCP-Server kommt nicht durch', requires: 'g2', check: { type: 'resist', attack: 'dhcpRogue' } },
+        { id: 'g4', typ: 'core', text: 'S – Spoofing: Gefälschte ARP-Angaben lenken NB1 nicht um', requires: 'g2', check: { type: 'resist', attack: 'arpSpoof' } },
+      ],
+    },
+  },
+  {
+    id: 'L12', tags: ['Betrieb', 'Tickets', 'Monitoring', 'Geld'], title: 'Level 12 - Betrieb: das Rechenzentrum am Laufen halten',
+    text: 'Du übernimmst ein laufendes Rechenzentrum: SRV1 verteilt die Webseite der Shop AG (192.168.1.80) auf SRV2 und SRV3, '
+      + 'SRV3 hostet zusätzlich die Seite der Praxis Meier (192.168.1.82). Jeder Dienst, der läuft, bringt alle 15 Sekunden Geld; '
+      + 'fällt er länger aus, kostet es eine SLA-Strafe. Immer wieder geht etwas kaputt – das kommt als Ticket ins Helpdesk '
+      + '(Notebook NB1, Reiter Helpdesk). Ursache finden, beheben: Das Ticket schliesst sich selbst, schneller gibt mehr Prämie. '
+      + 'Ersatzkabel kaufst du im Shop (B), die Switch-Konsole erreichst du über die KVM. Der Reiter Monitoring zeigt, welche Dienste laufen.',
+    scenario: {
+      id: 'L12-betrieb', modus: 'katalog', budget: 300, hardware_katalog: KATALOG, inventar: {},
+      ...BETRIEB_RZ,
+      betrieb: { takt_s: 15, stoerung_alle: 4, max_offen: 2, arten: ['cable', 'power', 'shutdown', 'webOff'], dienste: DIENSTE },
+      ziele: [
+        { id: 'g1', typ: 'tickets', min: 3, text: '3 Störungstickets gelöst' },
+        { id: 'g2', typ: 'verdient', min: 1500, text: 'CHF 1\'500 im Betrieb verdient (Einnahmen + Prämien − SLA-Strafen)' },
+      ],
+    },
+  },
+  {
+    id: 'L13', tags: ['Standorte', 'WAN', 'Routing', 'Load Balancer', 'Trunk'], title: 'Level 13 - Zwei Standorte, ein Webauftritt',
+    text: 'Die Shop AG will nicht von einem Standort abhängen. Standort Zürich = Rack B4 (beim Tisch), Standort Bern = Rack A1 (gegenüber). '
+      + 'Je Standort: Patchpanel U42, Switch U41, Router U39, Server ab U37 (alles mit Strom); die KVM steht in Zürich und erreicht beide Router. '
+      + 'Zürich 192.168.1.0/24: RT1 eth0 .1, SRV1 .80 (Load Balancer), SRV2 .81 (Webserver), NB1 .10 – Gateway jeweils .1. '
+      + 'Bern 192.168.2.0/24: RT2 eth0 .1, SRV3 .81 (Webserver, Gateway .1). Standortverbindung: Trunk-Kabel PP1 ↔ PP2 über die Gitterrinne '
+      + '(Trunk in der Hand, E auf ein Patchpanel, dann auf das andere), RT1 eth1 an PP1 Port 24, RT2 eth1 an PP2 Port 24, Transfernetz '
+      + '10.0.0.1/30 und 10.0.0.2/30. Routen: auf RT1 ip route 192.168.2.0 255.255.255.0 10.0.0.2, auf RT2 ip route 192.168.1.0 255.255.255.0 10.0.0.1. '
+      + 'Der Load Balancer SRV1 verteilt auf 192.168.1.81 und 192.168.2.81 – fällt Zürich aus, liefert Bern. ' + BAU,
+    bauplan: { kaufen: { 'rack-42he': 2, 'patchpanel-24': 2, 'trunk-cat6-24': 1, 'switch-24': 2, 'router-4': 2, 'server-1u': 3, 'kvm-1u': 1, notebook: 1,
+      'strom-c13-2.0': 8, 'patch-cat6-0.5-blau': 7, 'patch-cat6-5.0-grau': 1 },
+    einbau: [RACK, at('patchpanel-24', 42), at('switch-24', 41), at('router-4', 39), at('server-1u', 37), at('server-1u', 36), at('kvm-1u', 34),
+      { item: 'rack-42he', slot: 'slot_rack_1' }, at1('patchpanel-24', 42), at1('switch-24', 41), at1('router-4', 39), at1('server-1u', 37), nb(1)] },
+    scenario: {
+      id: 'L13-standorte', modus: 'katalog', budget: 15500, hardware_katalog: KATALOG, inventar: {},
+      ziele: [
+        { id: 'gs', typ: 'power', devices: ['sw1', 'sw2', 'rt1', 'rt2', 'srv1', 'srv2', 'srv3', 'kvm1'], text: 'Beide Standorte mit Strom versorgen (Switches, Router, Server, KVM)' },
+        { id: 'g1', typ: 'core', text: 'Zürich: SRV2 liefert seine Webseite an NB1 (192.168.1.81)', check: { type: 'http', from: 'nb1', url: 'http://192.168.1.81/' } },
+        { id: 'g2', typ: 'core', text: 'Standortverbindung: NB1 erreicht RT2 in Bern über den Trunk (ping 10.0.0.2)', check: { type: 'ping', from: 'nb1', to: '10.0.0.2' } },
+        { id: 'g3', typ: 'core', text: 'Bern: SRV3 liefert seine Webseite nach Zürich (192.168.2.81)', requires: 'g2', check: { type: 'http', from: 'nb1', url: 'http://192.168.2.81/' } },
+        { id: 'g4', typ: 'core', text: 'Der Load Balancer SRV1 verteilt auf beide Standorte', requires: 'g3', check: { type: 'balanced', from: 'nb1', to: 'srv1', min: 2 } },
+        { id: 'g5', typ: 'core', text: 'Ausfallsicher: Fällt SRV2 in Zürich aus, liefert Bern die Seite (192.168.1.80)', requires: 'g4',
+          check: { type: 'failover', from: 'nb1', to: 'srv1', a: 'srv2', b: 'sw1', url: 'http://192.168.1.80/' } },
+      ],
+    },
+  },
+  {
+    id: 'L14', tags: ['Physische Sicherheit', 'BadUSB', 'Brand', 'RAID'], title: 'Level 14 - Physische Sicherheit: Stick, Festplatte, Feuer',
+    text: 'Wieder das laufende Rechenzentrum der Shop AG und der Praxis Meier – diesmal geht es nicht ums Netz. Bald liegt ein fremder '
+      + 'USB-Stick auf dem Tisch: E zum Untersuchen. Ein Server meldet eine defekte Festplatte (RAID 1, Reiter Speicher am Server): '
+      + 'Ersatz-Disk im Shop kaufen und im laufenden Betrieb tauschen. Und wenn der Brandalarm losgeht, bleiben 30 Sekunden: '
+      + 'CO₂-Löscher (Shop, Kategorie Sicherheit) und E auf das brennende Gerät. Wasser und Pulver zerstören Elektronik, CO₂ nicht. '
+      + 'Tipp: Den Löscher kaufst du am besten, bevor es brennt.',
+    scenario: {
+      id: 'L14-physisch', modus: 'katalog', budget: 600, hardware_katalog: KATALOG, inventar: {},
+      ...BETRIEB_RZ,
+      betrieb: { takt_s: 15, stoerung_alle: 0, dienste: DIENSTE, nochmal: ['badusb'],
+        vorfaelle: [{ tick: 1, kind: 'badusb' }, { tick: 3, kind: 'disk', target: 'srv2' }, { tick: 7, kind: 'fire', target: 'srv3' }] },
+      ziele: [
+        { id: 'g1', typ: 'tickets', kind: 'badusb', how: 'gemeldet', min: 1, text: 'Den gefundenen USB-Stick gemeldet statt eingesteckt' },
+        { id: 'g2', typ: 'tickets', kind: 'disk', min: 1, text: 'Die defekte Festplatte im laufenden Betrieb getauscht (RAID wieder gespiegelt)' },
+        { id: 'g3', typ: 'tickets', kind: 'fire', min: 1, text: 'Den Brand gelöscht und den Schaden behoben' },
       ],
     },
   },

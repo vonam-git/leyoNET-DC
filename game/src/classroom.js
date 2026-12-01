@@ -1,7 +1,7 @@
 // Klasse (Plan v4 F): Beitritt mit Klassencode, Lebenszeichen, Ergebnisse. Ohne Server (oder ohne Beitritt) bleibt alles lokal.
 // Das Spiel sendet Absichten, nie Ergebnisse: «geschafft» geht mit dem Protokoll an den Server, der es nachspielt (server/app.cjs).
 const KEY = 'leyonet-dc.klasse';
-const READ_ONLY = new Set(['device_info', 'console_complete', 'host_ping', 'host_http', 'hello']); // wie server-kern.js
+const READ_ONLY = new Set(['device_info', 'console_complete', 'hello']); // wie server-kern.js
 const BEAT_MS = 15_000;
 const OBSERVE_MS = 3_000;
 const MAX_LOG = 4000;
@@ -128,12 +128,12 @@ export class Classroom {
     };
   }
 
-  async startRun(level, ready) {
+  async startRun(level, ready, team = false) {
     this.run = null;
     if (!this.me) return null;
     const token = (this._runToken = {});
     try {
-      const r = await this._call('POST', 'run', { level, ready });
+      const r = await this._call('POST', 'run', { level, ready, ...(team ? { team: true } : {}) });
       if (token === this._runToken) this.run = r.run;
       return null;
     } catch (e) { return errorText(e.message); }

@@ -9,7 +9,7 @@
     "build": "vite build",
     "build:server": "esbuild src/server-kern.js --bundle --platform=node --format=cjs --target=node22 --loader:.json=json --outfile=../server/kern.cjs --log-level=warning",
     "preview": "vite preview",
-    "check": "node scripts/check-version.mjs && node scripts/check-character.mjs && node scripts/check-room.mjs && node scripts/check-cables.mjs && node scripts/check-kern.mjs && tsx scripts/check-core.ts && tsx scripts/check-embedded.ts && tsx scripts/check-levels.ts && tsx scripts/check-install.ts && tsx scripts/check-plan.ts && tsx scripts/check-desk.ts && tsx scripts/check-verbund.ts && tsx scripts/check-save.ts"
+    "check": "node scripts/check-version.mjs && node scripts/check-character.mjs && node scripts/check-room.mjs && node scripts/check-cables.mjs && node scripts/check-kern.mjs && tsx scripts/check-core.ts && tsx scripts/check-embedded.ts && tsx scripts/check-levels.ts && tsx scripts/check-install.ts && tsx scripts/check-plan.ts && tsx scripts/check-desk.ts && tsx scripts/check-verbund.ts && tsx scripts/check-save.ts && tsx scripts/check-team.ts"
   },
   "license": "AGPL-3.0-or-later",
   "dependencies": {

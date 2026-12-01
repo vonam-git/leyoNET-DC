@@ -140,6 +140,23 @@ export class Placement {
     return root;
   }
 
+  /** Plan v5 H: freie Kopie einer Bausatz-Vorlage (USB-Stick, CO2-Loescher) - nicht gebuendelt, das Spiel stellt sie selbst auf */
+  propClone(tplNode, name) {
+    const c = this._clone(tplNode, name);
+    c.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
+    return c;
+  }
+
+  /** Plan v5 H: Weltpunkt vor der Front eines eingebauten Geraets (Rauch beim Brand), sonst null */
+  devicePoint(node) {
+    const p = this.placed?.find((q) => q.node === node && q.rack);
+    const rack = p && this.racks.get(p.rack);
+    if (!rack) return null;
+    const { mount_gltf: mount, u: U } = this._spec(p.rack);
+    rack.updateMatrixWorld(true);
+    return rack.localToWorld(new THREE.Vector3(mount[0], mount[1] + (p.u - 0.5 + ((p.he ?? 1) - 1) / 2) * U, mount[2] + 0.06));
+  }
+
   /** Kollisionsrechtecke (XZ) der aufgestellten Racks */
   rackColliders() {
     return this._rackRects ?? [];

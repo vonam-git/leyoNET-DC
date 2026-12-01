@@ -2,6 +2,29 @@
 
 Alle Versionen von leyoNET DC. Copyright © 2026 Mark v. A., AGPL-3.0-or-later.
 
+## Unveröffentlicht
+
+- Team: bis zu 4 Personen bauen im selben Rechenzentrum (Esc → Team). Team öffnen gibt einen Code, die anderen treten bei (in einer Klasse auch aus einer Liste); die anderen erscheinen als Figur mit Namen, alles Gebaute sehen alle sofort. Geschafft zählt für das ganze Team, ohne Bestzeit. Die Lehrperson kann Teams pro Klasse ausschalten
+- Springen: Leertaste (auf dem Controller rechten Stick drücken), etwa 45 cm hoch; die Taste lässt sich in den Einstellungen ändern
+- Level 14 «Physische Sicherheit»: fremder USB-Stick auf dem Tisch (melden statt einstecken – sonst tippt er als BadUSB Befehle, Notebook neu aufsetzen), defekte Festplatte im RAID 1 (Server → Speicher, Hot-Swap; fallen beide aus, sind die Daten weg), Brand mit Rauch und Alarm (30 s, CO₂-Löscher, sonst ist das Gerät Schrott). Neu im Shop: CO₂-Löscher und Ersatz-Festplatte; neue 3D-Teile USB-Stick und CO₂-Löscher. Die Lehrperson kann diese Vorfälle auch schicken
+- Level 13 «Zwei Standorte, ein Webauftritt»: Zürich (Rack B4) und Bern (Rack A1), verbunden per Trunk über die Gitterrinne und statische Routen; der Load Balancer verteilt auf beide Standorte, fällt Zürich aus, liefert Bern
+- Störungen als Tickets: Kabel defekt, Stromkabel heraus, Switch-Port abgeschaltet, Webdienst gestoppt. Ticket oben links und im Reiter «Helpdesk» am Notebook, es schliesst sich, sobald der Fehler behoben ist (Prämie). Defekte Kabel landen nicht mehr im Inventar. Die Lehrperson kann Störungen an eine Person oder alle schicken
+- Level 12 «Betrieb»: ein laufendes Rechenzentrum übernehmen. Kundendienste bringen alle 15 s Geld, Ausfälle kosten SLA-Strafen, Störungen kommen von selbst; Reiter «Monitoring» mit Verfügbarkeit und Einnahmen. Der Server prüft, dass die Betriebstakte nicht schneller als die Uhr kamen
+- Sicherheit: Reiter «Sicherheit» an Notebook und Server (ARP-Wächter, SYN-Cookies, Syslog-Server, Warnungen, empfangene Meldungen); Notebooks auch per DHCP
+- Level 10 «Webserver härten» (STRIDE D, E, R: SYN-Flood, SSH-Passwort raten, Nachweis per Syslog) und Level 11 «Angriff im LAN» (S, T: ARP-Spoofing, falscher DHCP-Server)
+- Live-Angriffe: Die Lehrperson schickt im Admin-Board einen Angriff an eine Person oder alle; wer ein Level in unter 10 Minuten schafft, bekommt einen Bonus-Angriff. Oben links steht, ob er wirkt und was hilft; das Board zeigt «wirkt» / «abgewehrt». Pro Klasse: automatisch, nur Lehrperson oder aus
+- Server-Tests: Level 1 im Test pingt jetzt (Ping-Ziele zählen erst nach einem echten Ping)
+- Shop: Filter, Budget und Meldung bleiben beim Scrollen oben sichtbar
+- Inventar: Artikel anklicken nimmt ihn in die Hand und schliesst das Fenster direkt
+- Server im Rack: Netzwerkanschluss NIC1, Verwaltung mit E (IP, Webserver, Load Balancer)
+- Level 8 «Webserver mit Load Balancer» und Level 9 «Zwei Router, ein Gateway (VRRP)», je mit Ausfalltest
+- Webseiten-Ziele zählen erst, wenn die Seite im Browser des Notebooks geöffnet wurde (wie beim Ping)
+- Herkunfts-Bot: Adressen im simulierten Netz (privat, Dokumentation) brauchen keinen Registereintrag
+- Notebook: neuer Reiter «Browser» – Webseiten von Servern im simulierten Netz öffnen, mit Ablauf (DNS, TCP, HTTP), Quelltext, Links und Zurück; curl zeigt jetzt den Seiteninhalt
+- Controller (Xbox, PlayStation, Gamepad-API): gehen, umsehen, benutzen, Hotbar, Shop/Inventar/Netzplan/Menü, Fenster mit Steuerkreuz bedienen; Hilfe-Reiter «Controller»
+- leyoNET-Kern auf v1.12.0 (Sicherheits-Szenarien, Redundanz und Lastverteilung als Grundlage für neue Levels)
+- Ping-Ziele von Notebooks zählen erst, wenn der Ping auch ausgeführt wurde; vorher steht das Ziel auf «bereit» mit Hinweis
+
 ## 1.1.0 – 2026-11-24
 
 - Admin-Board: Statistik mit Spielern (jetzt, insgesamt, online, aktiv), Spielstarts, Levels, Verbundaufgaben, Klassen und Verlauf über 30 Tage; nur Zahlen

@@ -10,13 +10,13 @@ export const WILLKOMMEN = {
   schritte: ['Level wählen. Level 1 braucht nur zwei Notebooks und ein Kabel.', 'In den Raum klicken: Die Maus schaut jetzt um dich herum, mit {forward} {left} {back} {right} gehst du.',
     'Mit {shop} einkaufen, mit {use} oder Linksklick einbauen und einstecken.', 'Links oben stehen die Ziele. Esc öffnet jederzeit das Menü mit Speichern, Einstellungen und Hilfe.'],
   hinweis: 'Unten im Bild zeigt eine Leiste die wichtigsten Tasten. Sie lässt sich mit {hints} aus- und wieder einblenden. Was {use} gerade tun würde, steht immer beim Fadenkreuz.',
-  touch: 'Auf dem Tablet: links mit dem Daumen gehen, rechts wischen zum Umsehen, antippen zum Benutzen.',
+  touch: 'Auf dem Tablet: links mit dem Daumen gehen, rechts wischen zum Umsehen, antippen zum Benutzen. Ein Controller (Xbox, PlayStation) geht auch: siehe Hilfe → Controller.',
 };
 
 export const HILFE = {
   Start: [
     H('Worum geht es?'), P('Jedes Level gibt dir einen Raum, ein Budget und Ziele. Wenn alle Ziele abgehakt sind, ist das Level geschafft. Wie du dorthin kommst, ist dir überlassen.'),
-    H('Bewegen'), P('{forward} {left} {back} {right} gehen, {run} rennen, {crouch} ducken. Rechte Maustaste halten: zoomen. Esc gibt die Maus frei und öffnet das Menü.'),
+    H('Bewegen'), P('{forward} {left} {back} {right} gehen, {run} rennen, {jump} springen, {crouch} ducken. Rechte Maustaste halten: zoomen. Esc gibt die Maus frei und öffnet das Menü.'),
     H('Selbst oder fertig aufgebaut?'), P('«Selbst aufbauen» beginnt im leeren Raum. Bei «Fertig aufgebaut» stehen die Geräte schon, du verkabelst und konfigurierst.'),
   ],
   Bauen: [
@@ -28,10 +28,21 @@ export const HILFE = {
     H('Glasfaser'), P('Zuerst auf beiden Seiten das gleiche SFP-Modul einsetzen, dann das Glasfaserkabel stecken.'),
   ],
   Konfigurieren: [
-    H('Notebook'), P('{use} auf den Bildschirm. «Netzwerk» setzt IP-Adresse, Maske und Gateway, «Terminal» kennt ping, ssh und curl.'),
+    H('Notebook'), P('{use} auf den Bildschirm. «Netzwerk» setzt IP-Adresse, Maske und Gateway (oder DHCP), «Terminal» kennt ping, ssh und curl. «Browser» öffnet Webseiten von Servern im Netz und zeigt Schritt für Schritt, was dabei passiert (DNS, TCP, HTTP).'),
     H('Konsole'), P('Konsolkabel vom Notebook (USB) zum CON-Port stecken, dann am Notebook den Reiter «Konsole» öffnen. Eine KVM im Rack geht auch ohne Konsolkabel.'),
+    H('Server'), P('{use} auf einen Server im Rack öffnet seine Verwaltung: «Netzwerk» (IP für NIC1 hinten), «Webserver» (Seite in HTML schreiben) und «Load Balancer» (verteilt Anfragen auf mehrere Webserver). Netzwerkkabel an NIC1, Strom an PSU.'),
+    H('Helpdesk und Betrieb'), P('Geht im Rechenzentrum etwas kaputt (Kabel defekt, Stromkabel heraus, Port abgeschaltet, Webdienst gestoppt), kommt ein Ticket: oben links und im Reiter «Helpdesk» am Notebook. Das Ticket schliesst sich, sobald der Fehler behoben ist; ein defektes Kabel ziehst du ab und ersetzt es mit einem neuen. Im Level 12 laufen Kundendienste: Jeder laufende Dienst bringt Geld, Ausfälle kosten SLA-Strafen – der Reiter «Monitoring» zeigt, was läuft.'),
+    H('Team'), P('Esc → Team: bis zu 4 Personen bauen im selben Rechenzentrum. «Team öffnen» nimmt das laufende Level mit und zeigt einen Code; die anderen geben ihn unter «Beitreten» ein (in einer Klasse steht das Team auch in einer Liste). Die anderen siehst du als Figur mit Namen. Was jemand baut, sehen alle sofort; wer zuerst einen Port belegt, hat ihn.'),
+    H('Physische Vorfälle'), P('Ein fremder USB-Stick wird gemeldet, nie eingesteckt: Er kann sich als Tastatur ausgeben und Befehle tippen (BadUSB). Server haben zwei gespiegelte Festplatten (RAID 1, Reiter «Speicher»): Fällt eine aus, im laufenden Betrieb tauschen, bevor die zweite auch ausfällt. Bei Brandalarm bleiben 30 Sekunden: CO₂-Löscher im Inventar, {use} auf das brennende Gerät – Wasser und Pulver zerstören Elektronik.'),
+    H('Sicherheit'), P('Notebook und Server haben den Reiter «Sicherheit»: ARP-Wächter, SYN-Cookies und (Server) Syslog-Server. Dort stehen auch die Warnungen des Wächters. Ab Level 10 greift ein virtueller Angreifer an, je ein Angriff pro STRIDE-Kategorie. Bist du schnell fertig, folgt ein Bonus-Angriff auf dein Rechenzentrum; in einer Klasse kann auch die Lehrperson angreifen. Oben links steht dann, ob er wirkt und was hilft.'),
     H('Befehlszeile'), P('enable, dann configure terminal. Mit ? siehst du, was möglich ist, Tab ergänzt angefangene Wörter. Mit write speicherst du die Konfiguration im Gerät.'),
     H('Es geht nicht?'), P('Von unten nach oben prüfen: Hat das Gerät Strom? Leuchtet die LED am Port? Stimmen IP-Adresse und Maske? Stimmen VLAN und Gateway? Der Netzplan ({plan}) zeigt alle Verbindungen.'),
+  ],
+  Controller: [
+    H('Im Raum'), P('Linker Stick gehen, rechter Stick umsehen, linker Stick drücken ducken, rechter Stick drücken springen. A oder rechter Trigger benutzen, B abbrechen, X ausbauen, Y Inventar. '
+      + 'LB/RB oder Steuerkreuz links/rechts wechseln den Artikel in der Hand. Linker Trigger halten: zoomen. Steuerkreuz hoch Shop, runter Karte, Ansicht-Taste Netzplan, Menü-Taste Menü.'),
+    H('In Fenstern'), P('Steuerkreuz oder linker Stick wählt einen Knopf, A drückt ihn, B schliesst das Fenster. LB/RB wechselt den Reiter, rechter Stick scrollt. '
+      + 'IP-Adressen und Befehle tippst du weiterhin mit der Tastatur.'),
   ],
   Spielstand: [
     H('Speichern'), P('Im Menü (Esc) «Spielstand speichern». Mit Klasse liegt er auf dem Server, bis zu fünf Stück. Ohne Klasse, ohne Server oder wenn er zu gross ist (über 128 KB), wird er als Datei heruntergeladen.'),
@@ -49,5 +60,5 @@ export const HILFE = {
 export const FREI = {
   titel: 'Freies Bauen',
   text: 'Freies Bauen mit unbegrenztem Budget gibt es auch: kein Ziel, kein Limit, dein eigenes Rechenzentrum. Dafür braucht es einen Zugangscode.',
-  woher: 'Wer leyoNET auf Patreon unterstützt, kann dort nach dem Code fragen. Die Levels 1–7 und die Verbundaufgaben bleiben für alle kostenlos.',
+  woher: 'Wer leyoNET auf Patreon unterstützt, kann dort nach dem Code fragen. Die Levels 1–14 und die Verbundaufgaben bleiben für alle kostenlos.',
 };

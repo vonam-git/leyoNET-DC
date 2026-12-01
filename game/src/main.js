@@ -21,7 +21,7 @@ import { HARDWARE, KIT_ENV, Placement } from './placement.js';
 import { addPortLabels } from './labels.js';
 import * as leyonet from '@leyonet/core'; // Simulationskern (vendor/leyonet, AGPL-3.0-or-later)
 import { RoomManifest, reduceState } from './kern.js';
-import { EmbeddedKern } from './embedded-kern.js'; // leyoNET-Simulationskern (vendor/leyonet)
+import { ATTACKS, EmbeddedKern, FAULTS } from './embedded-kern.js'; // leyoNET-Simulationskern (vendor/leyonet)
 import { verbundLevel } from './verbund.js';
 import { LEVELS, levelById, readyScenario } from './levels.js';
 import { GameUI, toast } from './ui.js';
@@ -29,6 +29,10 @@ import { drawPlan, drawRoomMap, drawWall, fitView, planModel, roomMapScale, THEM
 import { SpeedTimer } from './timer.js';
 import { Classroom, errorText } from './classroom.js';
 import { initTouch } from './touch.js';
+import { initGamepad } from './gamepad.js';
+import { Incidents } from './incidents.js';
+import { Team, teamError } from './team.js';
+import { Avatars, TEAM_COLORS } from './avatars.js';
 import { VERSION } from './info.js';
 import { ACTIONS, normCode, pixelRatio, QUALITY, Settings } from './settings.js';
 import { buildSave, checkSave, compareMark, MAX_FILE, parseSave, saveName, saveSize, sizeText } from './saves.js';
@@ -146,6 +150,7 @@ addEventListener('keydown', (e) => {
   keys.add(normCode(e.code));
   if (e.code === 'KeyV' && CHARACTER) togglePerspective();
   if (act === 'crouch') toggleCrouch();
+  if (act === 'jump') jump();
   if (CHARACTER && e.code === 'Digit1') triggerAction('push');
   if (CHARACTER && e.code === 'Digit2') triggerAction('pickup');
   if (CHARACTER && e.code === 'Digit3') triggerAction('grab');
@@ -254,10 +259,39 @@ function openMenu() {
     restart: currentLevel ? () => (currentLevel.verbund ? openVerbund(true) : startSession(currentLevel.id, currentReady)) : null,
     verbund: () => verbundInfo(),
     openVerbund: () => openVerbund(),
+    team: { team, open: openTeam, join: joinTeam, leave: leaveTeam, list: () => team.list(), canList: () => classroom.joined, level: () => currentLevel },
   }));
 }
 document.getElementById('source')?.prepend(`v${VERSION} · `);
 // Touch (Plan v4 J)
+// Controller (Plan v5 B): pollt pro Frame, gleiche Aktionen wie Tastatur/Touch
+const gamepad = initGamepad({
+  look: (dyaw, dpitch) => {
+    const f = camera.fov / FOV;
+    yaw += dyaw * f;
+    pitch = THREE.MathUtils.clamp(pitch + dpitch * f, -1.3, firstPerson ? 1.3 : 0.6);
+  },
+  use: () => { if (ui && !ui.open && !classroom.blocked) useTarget(); },
+  cancel: () => cancelCable(),
+  remove: () => removeSfp(),
+  zoom: (on) => { zoomHeld = on; },
+  crouch: () => toggleCrouch(),
+  jump: () => jump(),
+  menu: () => ui && openMenu(),
+  shop: () => ui && WINDOW_ACTIONS.shop(),
+  inventory: () => ui && WINDOW_ACTIONS.inventory(),
+  plan: () => ui && WINDOW_ACTIONS.plan(),
+  map: () => ui && WINDOW_ACTIONS.map(),
+  hotbar: (step) => {
+    if (!ui || !hotbarItems.length) return;
+    const k = hotbarItems.indexOf(room.cables.selected ?? null);
+    selectSlot((k + step + hotbarItems.length) % hotbarItems.length);
+  },
+  uiOpen: () => !!ui?.open || !!classroom.blocked,
+  uiRoot: () => ui?.overlay ?? null,
+  uiClose: () => ui?.close(),
+});
+
 const touch = initTouch(renderer.domElement, {
   look: (dx, dy) => {
     const sens = MOUSE_SENS * 1.9 * (camera.fov / FOV);
@@ -269,6 +303,7 @@ const touch = initTouch(renderer.domElement, {
   remove: () => removeSfp(),
   zoom: (on) => { zoomHeld = on; },
   crouch: () => toggleCrouch(),
+  jump: () => jump(),
   menu: () => ui && openMenu(),
   shop: () => ui && WINDOW_ACTIONS.shop(),
   inventory: () => ui && WINDOW_ACTIONS.inventory(),
@@ -386,7 +421,8 @@ const timer = new SpeedTimer(document.getElementById('timer'));
 // ---------- Klasse (Plan v4 F) ----------
 const lockEl = document.getElementById('classlock');
 const classroom = new Classroom({
-  getState: () => ({ level: currentLevel?.id ?? null, goals: room?.kernState?.goals ?? [], kern: room?.kernState }),
+  getState: () => ({ level: currentLevel?.id ?? null, goals: room?.kernState?.goals ?? [], kern: room?.kernState,
+    attack: liveAttack ? { kind: liveAttack.kind, effect: attackStatus?.effect ?? 'noTarget', auto: liveAttack.auto } : null }),
   onChange: () => {
     const text = classroom.blocked;
     if (text && lockEl.hidden) { keys.clear(); touch.reset(); zoomHeld = false; if (document.pointerLockElement) document.exitPointerLock(); }
@@ -395,9 +431,50 @@ const classroom = new Classroom({
     document.getElementById('observed').hidden = !classroom.observed;
     const t = classroom.joined ? classroom.info.settings?.timer : 'frei';
     timer.setForce(t === 'ein' ? true : t === 'aus' ? false : null);
+    teacherAttack();
+    teacherFault();
     verbundChanged();
   },
 });
+
+// ---------- Team (Plan v6): bis 4 Personen im selben Rechenzentrum ----------
+const avatars = new Avatars(scene);
+let teamDetach = null;
+const team = new Team({
+  token: () => classroom.me?.token ?? null,
+  onChange: () => { avatars.update(team.members); if (room?.kernState && currentLevel) renderGoals(room.kernState); },
+  onPose: () => (player ? { x: +player.position.x.toFixed(3), y: +hop.y.toFixed(3), z: +player.position.z.toFixed(3), yaw: +yaw.toFixed(3), pitch: +pitch.toFixed(3), crouch: crouched } : null),
+});
+team.onLost = () => { teamDetach?.(); teamDetach = null; avatars.clear(); flash('Die Team-Verbindung ist weg – du spielst allein weiter.', 5000, 'err'); };
+function teamHtml() {
+  if (!team.active) return '';
+  const dots = team.members.map((m) => `<span class="tm ${m.online ? '' : 'off'}" style="--c:${TEAM_COLORS[m.color % 4]}" title="${esc(m.name)}${m.host ? ' (führt)' : ''}">${esc(m.name)}${m.me ? ' (du)' : ''}</span>`).join('');
+  return `<div class="hud-team"><b>Team ${esc(team.me.code)}</b>${dots}</div>`;
+}
+/** Team fuer das laufende Level oeffnen: der bisherige Stand geht mit */
+async function openTeam() {
+  if (!currentLevel || currentLevel.verbund) return 'Teams gibt es in den Levels, nicht in Verbundaufgaben.';
+  try { await team.open(currentLevel.id, currentReady, [...classroom.log]); } catch (e) { return teamError(e.message); }
+  teamDetach = team.attach(room.kern);
+  if (classroom.joined && currentLevel.scenario.ziele?.length) classroom.startRun(currentLevel.id, currentReady, true);
+  return null;
+}
+/** Mit Code beitreten: Level des Teams starten und das Protokoll nachspielen */
+async function joinTeam(code) {
+  if (team.active) await leaveTeam();
+  let r;
+  try { r = await team.join(code); } catch (e) { return teamError(e.message); }
+  const lv = levelById(r.level);
+  if (!lv || lv.id !== r.level) { await team.leave(); return 'Dieses Level kennt dein Spiel nicht (andere Version?).'; }
+  await startSession(r.level, r.ready, null, null, { team: r.log.map((e) => e.intent) });
+  return null;
+}
+async function leaveTeam() {
+  teamDetach?.();
+  teamDetach = null;
+  avatars.clear();
+  await team.leave();
+}
 
 // ---------- Minikarte + Wandbildschirm (Plan v4 C + I) ----------
 const mapEl = document.getElementById('minimap');
@@ -511,6 +588,10 @@ async function loadRoom() {
   log(`[room] ${room.colliders.length} Kollider, Lightmaps ${room.stats.lightmapped} Materialien,`,
     `${roomManifest.slots?.length ?? 0} Slots`, JSON.stringify(room.static.stats));
   room.placement = new Placement({ scene, kitScene: kitGltf.scene, kit: kitJson, slots: roomManifest.slots ?? [], trays: roomManifest.trays ?? null });
+  // Plan v5 H: physische Vorfaelle im Raum (Stick, Loescher, Brand)
+  room.incidents = new Incidents({ scene, placement: room.placement, nodeOf: (id) => room.cables?.manifest?.byId.get(id)?.node,
+    tableSlot: (roomManifest.slots ?? []).find((x) => x.node === 'slot_nb_1') ?? { pos: [5.5, 0.74, -4.67] },
+    send: (i) => room.kern.send(i), flash });
   room.cables = new CableManager({ scene, batch: room.static, getHand, hulls: [], supports: room.supports });
   ui = new GameUI({
     kern: () => room.kern, state: () => room.kernState, level: () => currentLevel, levels: LEVELS,
@@ -619,7 +700,8 @@ function renderGoals(st) {
   // Verbund: viele Ziele -> nur die naechsten offenen
   const shown = currentLevel.verbund ? [...goals.filter((g) => !g.done).slice(0, 6)] : goals;
   const rest = currentLevel.verbund ? goals.filter((g) => !g.done).length - shown.length : 0;
-  const rows = shown.map((g) => `<div class="goal ${g.done ? 'done' : ''}"><span class="tick"></span><span>${esc(g.text)}</span></div>`).join('');
+  const rows = shown.map((g) => `<div class="goal ${g.done ? 'done' : g.ready ? 'ready' : ''}"><span class="tick"></span><span>${esc(g.text)}`
+    + `${g.ready && g.hint ? `<small>${esc(g.hint)}</small>` : ''}${g.progress && !g.done ? `<small>${esc(g.progress)}</small>` : ''}</span></div>`).join('');
   let chips = '';
   if (st.modus === 'katalog') {
     const have = currentLevel.scenario.hardware_katalog.filter((c) => (st.inventory?.[c.item] ?? 0) > 0)
@@ -627,7 +709,8 @@ function renderGoals(st) {
     chips = `<div class="hud-chips"><span class="chip">Budget <b>${st.unlimited ? '∞' : `CHF ${(st.budget ?? 0).toFixed(2)}`}</b></span>${have.join('')
       || `<span class="chip">Inventar leer – <kbd>${esc(settings.key('shop'))}</kbd> Shop</span>`}</div>`;
   }
-  goalsEl.innerHTML = `<div class="hud-level"><div class="hud-badge">${num}</div><div><div class="hud-title">${esc(title)}</div>`
+  noteTickets(st);
+  goalsEl.innerHTML = teamHtml() + attackHtml() + opsHtml(st) + `<div class="hud-level"><div class="hud-badge">${num}</div><div><div class="hud-title">${esc(title)}</div>`
     + `<div class="hud-sub">${done} von ${goals.length} Zielen · ${currentLevel.verbund ? `<kbd>${esc(settings.key('verbund'))}</kbd> Auftrag` : `<kbd>${esc(settings.key('levels'))}</kbd> Level`}</div></div></div>`
     + `<div class="hud-progress"><i style="width:${goals.length ? (100 * done) / goals.length : 0}%"></i></div>${rows}${rest > 0 ? `<div class="hud-sub">… und ${rest} weitere</div>` : ''}${chips}`;
   // alle Ziele erfuellt -> einmal pro Sitzung feiern
@@ -637,8 +720,146 @@ function renderGoals(st) {
     const run = timer.stop();
     const verdict = classroom.joined ? classroom.finish() : null; // Server spielt das Protokoll nach
     const k = LEVELS.indexOf(currentLevel);
-    setTimeout(() => openUi(() => ui.showDone(currentLevel, LEVELS[k + 1], timer.enabled ? run : null, verdict)), 600);
+    const bonus = autoAttack(run); // Plan v5 G: schnell fertig -> das Rechenzentrum wird angegriffen
+    setTimeout(() => openUi(() => ui.showDone(currentLevel, LEVELS[k + 1], timer.enabled ? run : null, verdict, bonus)), 600);
   }
+}
+
+// ---------- Angriffe (Plan v5 F/G) ----------
+// Live-Angriff auf das eigene Rechenzentrum: von der Lehrperson (Klasse) oder automatisch nach schnellem Abschluss.
+// Er laeuft nur in der Simulation des Spiels (Browser, Waechter-Warnungen) und zaehlt nicht fuer die Ziele.
+const FAST_MS = 10 * 60_000;
+let liveAttack = null; // { kind, auto, id }
+let attackStatus = null; // EmbeddedKern.attackStatus()
+let attackTimer = null;
+let teacherAttackId = null;
+let blockedAt = 0;
+
+function setLiveAttack(kind, { auto = false, id = null } = {}) {
+  liveAttack = kind ? { kind, auto, id } : null;
+  attackStatus = null;
+  blockedAt = 0;
+  room?.kern?.setAttack?.(kind);
+  refreshAttack();
+}
+/** Wirkt der Angriff (noch)? Nach jeder Aenderung am Netz, gebuendelt (jede Pruefung rechnet eigene Simulationen) */
+function refreshAttack() {
+  clearTimeout(attackTimer);
+  attackTimer = setTimeout(() => {
+    const before = attackStatus?.effect;
+    attackStatus = liveAttack ? room?.kern?.attackStatus?.() ?? null : null;
+    if (liveAttack && attackStatus?.effect === 'blocked' && before === 'effective') {
+      flash(`Angriff abgewehrt: ${attackStatus.name}`, 5000, 'ok');
+      blockedAt = performance.now();
+      if (liveAttack.auto) setTimeout(() => { if (liveAttack?.auto && attackStatus?.effect === 'blocked') setLiveAttack(null); }, 8000);
+    }
+    if (room?.kernState && currentLevel) renderGoals(room.kernState);
+  }, 500);
+}
+function attackHtml() {
+  if (!liveAttack) return '';
+  const a = attackStatus ?? { ...ATTACKS[liveAttack.kind], effect: null };
+  const by = liveAttack.auto ? 'Bonus-Angriff' : 'Angriff der Lehrperson';
+  const state = a.effect === 'effective' ? 'wirkt!' : a.effect === 'blocked' ? 'abgewehrt' : a.effect === 'noTarget' ? 'findet kein Ziel' : 'wird geprüft …';
+  return `<div class="hud-attack ${a.effect ?? ''}"><b>${esc(by)}: ${esc(a.name)} <span class="stride">${esc(a.stride)}</span> – ${state}</b>`
+    + `${a.effect === 'effective' ? `<small>Abwehr: ${esc(a.defense)}</small>` : ''}</div>`;
+}
+/** Klasse: Angriff vom Server (neue id = neuer Angriff, null = beendet) */
+function teacherAttack() {
+  const a = classroom.joined ? classroom.info.attack ?? null : null;
+  if ((a?.id ?? null) === teacherAttackId) return;
+  teacherAttackId = a?.id ?? null;
+  if (a && ATTACKS[a.kind]) {
+    setLiveAttack(a.kind, { id: a.id });
+    flash(`Achtung: Die Lehrperson greift dein Rechenzentrum an – ${ATTACKS[a.kind].name}`, 6000, 'err');
+  } else if (liveAttack && !liveAttack.auto) {
+    setLiveAttack(null);
+    flash('Die Lehrperson hat den Angriff beendet.', 3000);
+  }
+}
+/** Schnell fertig (unter 10 Minuten) und Klasse erlaubt es: ein Angriff, der in diesem Netz wirkt -> { kind, name } */
+function autoAttack(run) {
+  const mode = classroom.joined ? classroom.info.settings?.angriffe ?? 'auto' : 'auto';
+  if (mode !== 'auto' || liveAttack || currentLevel.sandbox || !run || run.ms > FAST_MS) return null;
+  const kind = room.kern.effectiveAttack?.();
+  if (!kind) return null;
+  setLiveAttack(kind, { auto: true });
+  return { kind, ...ATTACKS[kind] };
+}
+
+// ---------- Stoerungen als Tickets (Plan v5 I) + Betrieb (J) ----------
+// Tickets kommen vom Betrieb (Level mit scenario.betrieb) oder von der Lehrperson. Die Stoerung ist eine Absicht im Protokoll
+// (der Server spielt sie nach), das Spiel waehlt nur, welche. Einnahmen: Absicht betrieb_tick im Takt, der Kern rechnet.
+let seenTickets = new Map(); // id -> geloest?
+let teacherFaultId; // undefined = noch kein Stand vom Server
+let opsTimer = null;
+
+function noteTickets(st) {
+  for (const t of st.tickets ?? []) {
+    const was = seenTickets.get(t.id);
+    if (was === undefined && t.solved === null) flash(`Neues Ticket ${t.id}: ${t.text} (Helpdesk am Notebook)`, 7000, 'err');
+    if (was === false && t.solved !== null) flash(`Ticket ${t.id} gelöst – Prämie CHF ${t.bonus}`, 4000, 'ok');
+    seenTickets.set(t.id, t.solved !== null);
+  }
+}
+function opsHtml(st) {
+  const open = (st.tickets ?? []).filter((t) => t.solved === null).length;
+  const b = st.betrieb;
+  if (!b && !open) return '';
+  const svc = b ? b.services.map((x) => `<span class="ops-svc ${x.up === null ? '' : x.up ? 'up' : 'down'}">${esc(x.name)}</span>`).join('') : '';
+  const rate = b ? b.services.reduce((n, x) => n + (x.up ? x.chf : x.down > 2 ? -Math.round(x.chf / 2) : 0), 0) : 0;
+  return `<div class="hud-ops">${svc}${b && b.ticks ? `<span class="ops-rate ${rate < 0 ? 'neg' : ''}">${rate >= 0 ? '+' : '−'}CHF ${Math.abs(rate)} / ${b.takt_s} s</span>` : ''}`
+    + `${open ? `<span class="ops-tickets">${open} Ticket${open > 1 ? 's' : ''} offen</span>` : ''}</div>`;
+}
+/** Eine Stoerung im aktuellen Aufbau ausloesen (kind 'any' = zufaellig) */
+async function raiseFault(kind = 'any', { auto = false, target = null } = {}) {
+  let all = room.kern?.faultCandidates?.() ?? [];
+  const cfg = currentLevel?.scenario?.betrieb;
+  if (auto && cfg?.arten) all = all.filter((c) => cfg.arten.includes(c.kind));
+  if (target) { const t = all.filter((c) => c.kind === kind && c.target === target); if (t.length) all = t; }
+  // automatisch im Betrieb: nie das Notebook, von dem aus gemessen wird (sonst waeren alle Dienste scheinbar aus)
+  const probes = new Set((currentLevel?.scenario?.betrieb?.dienste ?? []).map((d) => d.from));
+  if (auto) all = all.filter((c) => !c.about.some((d) => probes.has(d)));
+  let list = kind === 'any' ? all : all.filter((c) => c.kind === kind);
+  if (!list.length) list = all;
+  if (!list.length) return false;
+  const c = list[Math.floor(Math.random() * list.length)];
+  const r = await room.kern.send({ action: 'fault', kind: c.kind, target: c.target });
+  return r.type === 'ack';
+}
+function teacherFault() {
+  const f = classroom.joined ? classroom.info.fault ?? null : null;
+  const id = f?.id ?? null;
+  if (teacherFaultId === undefined || id === teacherFaultId) { teacherFaultId = id; return; } // erster Stand: alte Stoerung nicht nochmals
+  teacherFaultId = id;
+  if (!f) return;
+  if (!room?.kernState || currentLevel?.verbund) { flash('Die Lehrperson hat eine Störung geschickt – starte ein Level, dann kommt die nächste.', 4000); return; }
+  raiseFault(f.kind).then((ok) => { if (!ok) flash('Die Lehrperson hat eine Störung geschickt – in deinem Aufbau gibt es dafür noch nichts.', 4000); });
+}
+/** Betrieb: jede Sekunde pruefen; im Takt Einnahmen verbuchen, alle paar Takte eine Stoerung (hoechstens max_offen offen) */
+function startOps() {
+  clearInterval(opsTimer);
+  const cfg = currentLevel?.scenario?.betrieb;
+  if (!cfg) return;
+  let acc = 0;
+  opsTimer = setInterval(async () => {
+    if (document.hidden || classroom.blocked || room.celebrated || !room.kernState) return;
+    if (team.active && !team.host) return; // im Team fuehrt eine Person Takt und Stoerungen
+    if (++acc < cfg.takt_s) return;
+    acc = 0;
+    await room.kern.send({ action: 'betrieb_tick' });
+    const st = room.kernState;
+    const open = (st.tickets ?? []).filter((t) => t.solved === null).length;
+    const n = st.betrieb.ticks;
+    // Plan v5 H: geplante Vorfaelle (Level 14) und Wiederholung, solange das Ziel dieser Art noch offen ist
+    for (const v of cfg.vorfaelle ?? []) if (v.tick === n) await raiseFault(v.kind, { target: v.target ?? null });
+    for (const kind of cfg.nochmal ?? []) {
+      const goal = st.goals.find((g) => currentLevel.scenario.ziele.find((z) => z.id === g.id)?.kind === kind);
+      const busy = (st.tickets ?? []).some((t) => t.kind === kind && t.solved === null);
+      if (goal && !goal.done && !busy && n > Math.max(...(cfg.vorfaelle ?? []).map((v) => v.tick)) && n % 4 === 0) await raiseFault(kind);
+    }
+    if (cfg.stoerung_alle && n >= 2 && n % cfg.stoerung_alle === 0 && open < (cfg.max_offen ?? 2)) raiseFault('any', { auto: true });
+  }, 1000);
 }
 
 const levelKey = (id, ready) => `${id}${ready ? '+' : ''}`; // Bestzeiten getrennt: L2 = selbst aufgebaut, L2+ = fertig aufgebaut
@@ -686,14 +907,22 @@ function openVerbund(askAgain = false) {
 
 /** Sitzung mit dem Kern: hello -> Manifest pruefen (E1) -> Zustand + Deltas rendern (E3). */
 // verbund: { intents, partner } vom Server; load: { save, run } Spielstand (run = Lauf des Servers oder null)
-async function startSession(levelId, ready = false, verbund = null, load = null) {
-  const intents = verbund?.intents ?? load?.save.intents ?? [];
+async function startSession(levelId, ready = false, verbund = null, load = null, opts = {}) {
+  // Plan v6: anderes Level als das Team -> Team verlassen; Beitritt bringt das Protokoll des Teams mit
+  if (!opts.team && team.active) await leaveTeam();
+  teamDetach?.();
+  teamDetach = null;
+  const intents = opts.team ?? verbund?.intents ?? load?.save.intents ?? [];
   room.kern?.stopGoals?.();
   if (!verbund) classroom.leaveVerbund();
   currentLevel = verbund ? levelId : levelById(levelId);
   currentReady = !!ready;
   const scenario = ready ? readyScenario(currentLevel) : currentLevel.scenario; // Plan v4 E
   room.kern = new EmbeddedKern({ manifest: roomManifest, scenario, kit: kitJson });
+  seenTickets = new Map();
+  clearInterval(opsTimer);
+  if (liveAttack?.auto) setLiveAttack(null); // Bonus-Angriff gilt nur im geschafften Level, der der Lehrperson laeuft weiter
+  else if (liveAttack) room.kern.setAttack(liveAttack.kind);
   if (verbund) { room.kern.partner = verbund.partner ?? null; room.kern.deferGoals(); }
   classroom.setRun(load?.run ?? null); // der Lauf des verlassenen Levels gilt nicht mehr
   classroom.record(room.kern, intents);
@@ -701,6 +930,7 @@ async function startSession(levelId, ready = false, verbund = null, load = null)
   room.kernState = null;
   room.celebrated = false;
   timer.reset();
+  room.incidents?.reset();
   room.cables.reset(); // Kabel/Vorschau des vorigen Levels weg, neuer Kern-Zustand ab rev 0
   room.interact?.mark(null);
   const early = []; // Nachrichten vor Abschluss von hello puffern (Manifest noch nicht gesetzt)
@@ -725,6 +955,8 @@ async function startSession(levelId, ready = false, verbund = null, load = null)
       room.placement.drawTrunks(next.trunks, (id) => room.cables.manifest?.byId.get(id)?.node);
     }
     updatePlan(next);
+    room.incidents?.sync(next);
+    if (liveAttack) refreshAttack();
     renderGoals(next);
     renderHotbar(next);
     ui.refresh();
@@ -740,10 +972,17 @@ async function startSession(levelId, ready = false, verbund = null, load = null)
   room.cables.setSession({ manifest, modus: res.modus, catalog: res.catalog });
   for (const m of early.splice(0)) handle(m);
   if (intents.length) handle(room.kern.state());
+  if (opts.team) { // ab jetzt geht jede Aenderung ueber den Team-Server
+    teamDetach = team.attach(room.kern);
+    const g = room.kern.goals();
+    room.celebrated = g.length > 0 && g.every((x) => x.done);
+  }
   const missing = room.cables.manifest.validate(room.batch.ports.userData.names);
   if (missing.length) console.error('[kern] Manifest passt nicht zu den Geraeten, fehlende Port-Nodes:', missing);
   flash(currentLevel.title, 3000);
-  if (currentLevel.scenario.ziele?.length && classroom.joined && !verbund && !load) classroom.startRun(currentLevel.id, !!ready).then((e) => e && flash(e, 5000, 'err'));
+  for (const t of room.kernState?.tickets ?? []) seenTickets.set(t.id, t.solved !== null); // aus dem Spielstand: nicht neu melden
+  startOps();
+  if (currentLevel.scenario.ziele?.length && classroom.joined && !verbund && !load) classroom.startRun(currentLevel.id, !!ready, !!opts.team).then((e) => e && flash(e, 5000, 'err'));
   if (currentLevel.scenario.ziele?.length && !verbund) timer.start(levelKey(currentLevel.id, ready), load ? { ms: load.save.ms, counts: false } : {});
   log(`[kern] hello ok (${currentLevel.id}): ${res.manifest.devices.length} Geraete, Modus ${res.modus}, `
     + `${missing.length ? `${missing.length} FEHLENDE Nodes` : 'Manifest ok'}`);
@@ -773,11 +1012,20 @@ function useTarget() {
   }
   const hand = room.cables.catalog.find((c) => c.item === room.cables.selected);
   if (hand?.typ === 'trunk') { useTrunk(hand); return; }
+  // Plan v5 H: Brand loeschen, gefundenen Stick untersuchen
+  const fire = fireHover();
+  if (fire) {
+    room.kern.send({ action: 'extinguish', device: fire }).then((r) => flash(r.type === 'ack' ? `Gelöscht: ${fire.toUpperCase()} ist gerettet. Der Löscher ist leer.` : r.reason, 4000, r.type === 'ack' ? 'ok' : 'err'));
+    return;
+  }
+  if (stickHover()) { openUi(() => ui.openUsb()); return; }
   if (room.interact.hover) { usePort(); return; }
   if (outletHover()) { openUi(() => ui.openDeskOutlet(outletHover())); return; }
   if (!seated && chairHover()) { sitDown(); return; }
   if (switchHover()) { setLights(!lightsOn); return; }
   if (wallHover()) { openUi(() => ui.openPlan()); return; }
+  const srv = serverHover();
+  if (srv) { openUi(() => ui.openServer(srv)); return; }
   const node = room.interact.screenHover;
   const id = node && room.cables.manifest?.byNode.get(node)?.id;
   if (id?.startsWith('kvm')) {
@@ -833,6 +1081,29 @@ function uninstallTarget() {
   if (!h || h.distance > 2.2) return null;
   const e = room.placement.entryOf(h.name);
   return e?.fixed ? null : e;
+}
+
+/** Plan v5 H: anvisiertes Geraet im Rack (Gehaeuse) -> Kern-ID, sonst null */
+function deviceHover() {
+  const h = room?.interact?.lastHit;
+  if (!h || h.distance > 2.4 || room.interact.hover) return null;
+  const e = room.placement.entryOf(h.name);
+  return (e && room.cables.manifest?.byNode.get(e.node)?.id) ?? null;
+}
+const fireHover = () => { const id = deviceHover(); return id && room.incidents?.burning(id) ? id : null; };
+function stickHover() {
+  if (!room?.incidents?.stick) return false;
+  ray.setFromCamera(new THREE.Vector2(0, 0), camera);
+  return room.incidents.stickHit(ray);
+}
+
+/** Plan v5 D: anvisierter Server im Rack (Gehaeuse, nicht ein Port) -> Kern-ID 'srv1', sonst null */
+function serverHover() {
+  const h = room?.interact?.lastHit;
+  if (!h || h.distance > 2.2 || room.interact.hover) return null;
+  const e = room.placement.entryOf(h.name);
+  const id = e && room.cables.manifest?.byNode.get(e.node)?.id;
+  return id?.startsWith('srv') && room.kern?.coreId?.has(id) ? id : null;
 }
 
 /** Tischdose vor dem Fadenkreuz (Gehaeuse oder Port) -> Kern-ID, sonst null */
@@ -896,7 +1167,22 @@ function standUp() {
   player.position.addScaledVector(new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), 0.55);
 }
 function eyeHeight() {
-  return seated ? HEAD_H_SIT : crouched ? HEAD_H_CROUCH : HEAD_H;
+  return (seated ? HEAD_H_SIT : crouched ? HEAD_H_CROUCH : HEAD_H) + hop.y;
+}
+
+// Springen (Leertaste, Controller R3): einfacher Sprung mit Schwerkraft, etwa 45 cm hoch
+const hop = { y: 0, vy: 0 };
+const JUMP_V = 3.0; // m/s -> h = v^2 / 2g = 0.46 m
+function jump() {
+  if (seated || crouched || hop.y > 0 || anim?.busy) return;
+  hop.vy = JUMP_V;
+}
+function updateHop(dt) {
+  if (!hop.y && !hop.vy) return;
+  hop.vy -= 9.81 * dt;
+  hop.y += hop.vy * dt;
+  if (hop.y <= 0) { hop.y = 0; hop.vy = 0; }
+  if (player) player.position.y = hop.y;
 }
 
 function cancelCable() {
@@ -978,6 +1264,9 @@ function updatePrompt() {
       : wallHover() ? 'Wandbildschirm — E: Netzplan öffnen'
       : outletHover() ? 'Tischdose — E: auf ein Patchpanel auflegen'
       : chairHover() ? 'Bürostuhl — E: hinsetzen'
+      : fireHover() ? `Brand an ${fireHover().toUpperCase()} — E: mit dem CO₂-Löscher löschen`
+      : stickHover() ? 'USB-Stick, gefunden — E: untersuchen'
+      : serverHover() ? `Server ${serverHover().toUpperCase()} — E: verwalten (IP, Webserver, Load Balancer, Speicher) · R: ausbauen`
       : uninstallTarget() ? `${niceDevice(uninstallTarget().node)} — R: ausbauen` : '');
     return;
   }
@@ -1058,7 +1347,7 @@ function updatePlayer(dt) {
   if (down('back')) move.sub(forward);
   if (down('right')) move.add(right);
   if (down('left')) move.sub(right);
-  const tm = touch.move;
+  const tm = gamepad.move.x || gamepad.move.y ? gamepad.move : touch.move;
   if (tm.x || tm.y) move.addScaledVector(forward, tm.y).addScaledVector(right, tm.x);
   // Plan v4: sitzend mit A/D am Pult entlangrollen, W/S = aufstehen
   if (seated && (down('forward') || down('back') || Math.abs(tm.y) > 0.7)) standUp();
@@ -1169,7 +1458,11 @@ function trackFps() {
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.1);
+  gamepad.poll(dt);
+  room?.incidents?.tick(dt);
+  avatars.tick(dt);
   updatePlayer(dt);
+  updateHop(dt);
   updateCamera(dt);
   updatePrompt();
   moveMapArrow();
