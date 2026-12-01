@@ -1,4 +1,4 @@
-# leyoNET-Sync-Bot: holt taeglich (und auf Knopfdruck) den neuesten leyoNET-Kern (develop) ins Spiel,
+# leyoNET-Sync-Bot: holt taeglich (und auf Knopfdruck) den neuesten leyoNET-Kern (main = Releases) ins Spiel,
 # prueft ihn und oeffnet einen PR auf develop. Logik: scripts/leyonet-sync.sh
 # Voraussetzung (Repo-Einstellung): Settings -> Actions -> General -> "Allow GitHub Actions to create
 # and approve pull requests" einschalten.
