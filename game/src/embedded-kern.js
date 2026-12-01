@@ -43,9 +43,23 @@ const val = (r) => {
   return r.value;
 };
 
+/** Geraete mit Netzteil, die erst mit Stromkabel laufen (Anschluesse im Kern sonst shutdown) */
+const NET_POWER = /^(sw|cs|rt|fw|srv)/;
 /** Ping-Ziel, das der Spieler selbst ausfuehren kann (vom Notebook aus), nicht noPing und nicht von festen PCs */
 const needsPing = (c) => c?.type === 'ping' && /^nb\d+$/i.test(String(c.from ?? ''));
 const pingKey = (from, to) => `${String(from).toLowerCase()}>${String(to).toLowerCase()}`;
+/** Webseiten-Ziel vom Notebook: zaehlt erst, wenn die Seite im Browser (oder mit curl) wirklich geoeffnet wurde */
+const needsBrowse = (c) => c?.type === 'http' && /^nb\d+$/i.test(String(c.from ?? ''));
+/** http://192.168.1.80:80/index.html -> http://192.168.1.80/ (gleiche Seite, gleicher Schluessel) */
+function urlKey(from, url) {
+  let u = String(url ?? '').trim();
+  if (!/^[a-z]+:\/\//i.test(u)) u = `http://${u}`;
+  try {
+    const x = new URL(u);
+    const path = x.pathname === '/index.html' ? '/' : x.pathname;
+    return `${String(from).toLowerCase()}>${x.protocol}//${x.hostname.toLowerCase()}${x.port && x.port !== '80' ? `:${x.port}` : ''}${path}`;
+  } catch { return `${String(from).toLowerCase()}>${u.toLowerCase()}`; }
+}
 
 /** Ablauf des Seitenabrufs (leyoNET HttpClient-Schritte) auf Deutsch - wie leyoNET de.json «console.browser.*» */
 const BROWSER_TEXT = {
@@ -107,7 +121,7 @@ export class EmbeddedKern extends LocalKern {
     for (const d of this.manifest.json.devices) this._coreAdd(d);
     const noPower = new Set(scenario?.ohne_strom ?? []);
     for (const id of this.coreId.keys()) {
-      if (!/^(sw|cs|rt|fw)/.test(id)) continue;
+      if (!NET_POWER.test(id)) continue;
       if (noPower.has(id)) this._setPower(id, false, true);
       else { this.hardwired.add(id); this.powered.add(id); }
     }
@@ -138,8 +152,11 @@ export class EmbeddedKern extends LocalKern {
       r = val(core.addDevice(this.t, 'router', d.id, pos(), { ports: 4 }));     // eth0..eth3
     } else if (d.id.startsWith('fw')) {
       r = val(core.addDevice(this.t, 'firewall', d.id, pos(), { ports: 4 }));   // WAN LAN DMZ OPT1
+    } else if (d.id.startsWith('srv') && d.ports?.['01']) {
+      // Plan v5 D: Server = leyoNET 'server' (eine Schnittstelle = NIC1): IP, Webserver, Load Balancer
+      r = val(core.addDevice(this.t, 'server', d.id, pos()));
     }
-    if (!r) return; // Patchpanels passiv, Server/PDU (noch) ohne Netz
+    if (!r) return; // Patchpanels passiv, PDU ohne Netz (alte Server-Vorlage ohne NIC-Port ebenso)
     this.t = r.topology;
     this.coreId.set(d.id, r.id);
   }
@@ -149,8 +166,8 @@ export class EmbeddedKern extends LocalKern {
     for (const d of rows) {
       this._coreAdd(d);
       this._restore(d);
-      if (/^(kvm|srv)/.test(d.id)) { if (powered) { this.hardwired.add(d.id); this.powered.add(d.id); } continue; }
-      if (!/^(sw|cs|rt|fw)/.test(d.id) || !this.coreId.has(d.id)) continue;
+      if (/^(kvm|srv)/.test(d.id) && !this.coreId.has(d.id)) { if (powered) { this.hardwired.add(d.id); this.powered.add(d.id); } continue; }
+      if (!NET_POWER.test(d.id) || !this.coreId.has(d.id)) continue;
       if (powered) { this.hardwired.add(d.id); this.powered.add(d.id); } else this._setPower(d.id, false, true);
     }
   }
@@ -476,6 +493,9 @@ export class EmbeddedKern extends LocalKern {
       if (r.passed && needsPing(g.check) && !this.pings.has(pingKey(g.check.from, g.check.to))) {
         return { id: g.id, text: g.text, done: false, ready: true, hint: `Netz bereit – jetzt im Terminal von ${g.check.from.toUpperCase()} pingen: ping ${g.check.to}` };
       }
+      if (r.passed && needsBrowse(g.check) && !this.pings.has(urlKey(g.check.from, g.check.url))) {
+        return { id: g.id, text: g.text, done: false, ready: true, hint: `Seite bereit – jetzt im Browser von ${g.check.from.toUpperCase()} öffnen: ${g.check.url.replace(/^http:\/\//, '')}` };
+      }
       return { id: g.id, text: g.text, done: r.passed, reason: r.reason?.code };
     });
   }
@@ -649,12 +669,39 @@ export class EmbeddedKern extends LocalKern {
       const d = this._dev(intent.device);
       if (!d) return reject('unknown_port', 'unbekanntes Geraet');
       const i = d.interfaces[0] ?? {};
+      const srv = d.type === 'server' ? { web: d.webServer ? { files: d.webServer.files.map((f) => ({ ...f })) } : null, lb: d.loadBalancer ?? null } : {};
       return { type: 'ack', seq, rev: this.rev, ip: i.ip ?? '', mask: i.mask ?? '', gateway: d.gateway ?? '',
-        console: this.consoleOf(intent.device), power: d.type !== 'notebook' || this.powered.has(intent.device) ? 'on' : 'off' };
+        console: this.consoleOf(intent.device), power: !['notebook', 'server'].includes(d.type) || this.powered.has(intent.device) ? 'on' : 'off', ...srv };
+    }
+    if (intent.action === 'server_web' || intent.action === 'server_lb') {
+      // Plan v5 D: Webserver (ein/aus, Seite speichern) und Load Balancer (Port, Verfahren, Backends) am Server
+      const d = this._dev(intent.device);
+      if (!d || d.type !== 'server') return reject('rule', 'nur fuer Server');
+      if (!this.powered.has(intent.device)) return reject('rule', `${intent.device.toUpperCase()} hat keinen Strom – Stromkabel von der PDU an das Netzteil (PSU)`);
+      const before = this._leds();
+      let r;
+      if (intent.action === 'server_web') {
+        r = core.setWebServerEnabled(this.t, d.id, !!intent.enabled);
+        if (r.ok && intent.enabled && intent.file) {
+          const path = String(intent.file.path ?? '/index.html').trim().slice(0, 80);
+          const full = path.startsWith('/') ? path : `/${path}`;
+          const exists = core.getDevice(r.value, d.id)?.webServer?.files.some((f) => f.path === full);
+          r = core.saveWebFile(r.value, d.id, { path: full, content: String(intent.file.content ?? '').slice(0, 20_000) }, exists ? full : undefined);
+        }
+      } else {
+        const c = intent.config;
+        r = core.setLoadBalancer(this.t, d.id, c ? { port: Number(c.port ?? 80), method: c.method ?? 'roundRobin',
+          backends: (c.backends ?? []).slice(0, 8).map((b) => ({ ip: String(b.ip ?? '') })) } : null);
+      }
+      if (!r.ok) return reject('rule', `ungueltige Eingabe (${r.error.code}${r.error.field ? `: ${r.error.field}` : ''})`);
+      this.t = r.value;
+      this._delta(before, [], []);
+      return { type: 'ack', seq, rev: this.rev };
     }
     if (intent.action === 'set_ip') {
       const d = this._dev(intent.device);
-      if (!d || d.type !== 'notebook') return reject('rule', 'nur fuer Notebooks');
+      if (!d || !['notebook', 'server'].includes(d.type)) return reject('rule', 'nur fuer Notebooks und Server');
+      if (d.type === 'server' && !this.powered.has(intent.device)) return reject('rule', `${intent.device.toUpperCase()} hat keinen Strom`);
       const before = this._leds();
       // leyoNET configureHost: IP, Maske, Gateway in einem Schritt (atomar, eigene Pruefung);
       // leeres Gateway = keins. (setDefaultGateway ist die Default-Route fuer Router, nicht fuer Hosts.)
@@ -682,7 +729,11 @@ export class EmbeddedKern extends LocalKern {
       if (!d) return reject('unknown_port', 'unbekanntes Geraet');
       const raw = String(intent.url ?? '').trim().slice(0, 200);
       const url = /^[a-z]+:\/\//i.test(raw) ? raw : `http://${raw}`;
-      if (this.quiet) return { type: 'ack', seq, rev: this.rev, ok: false, lines: [] }; // Nachspielen: aendert nichts
+      if (this.quiet) { // Nachspielen auf dem Server: nur merken, ob die Seite da war (fuer Webseiten-Ziele)
+        const r = core.evaluateGoal(this._simT(), { id: 'http', text: '', check: { type: 'http', from: this.scenario?.verbund ? intent.device : d.name, url } });
+        if (r.passed) this.pings.add(urlKey(intent.device, url));
+        return { type: 'ack', seq, rev: this.rev, ok: r.passed, lines: [] };
+      }
       const sim = this._liveSim();
       const id = this.scenario?.verbund ? this._simT().devices.find((x) => x.name === intent.device)?.id : d.id;
       if (!id) return reject('unknown_port', 'unbekanntes Geraet');
@@ -691,6 +742,11 @@ export class EmbeddedKern extends LocalKern {
       const b = sim.getDeviceState(id).browser;
       const res = b?.response;
       const ok = b?.status === 'done' && res?.status === 200;
+      if (ok && !this.pings.has(urlKey(intent.device, b.url))) { // Webseiten-Ziele neu bewerten
+        const before = this._leds();
+        this.pings.add(urlKey(intent.device, b.url));
+        this._delta(before, [], []);
+      }
       const steps = (b?.steps ?? []).map((st) => browserLine(st.code, st.params)).filter(Boolean);
       const body = res && !res.dataUrl ? String(res.body ?? '').slice(0, 200_000) : '';
       const lines = ok ? [`HTTP/1.1 ${res.status} ${res.reason ?? 'OK'}`, '', ...body.split('\n').slice(0, 60)]

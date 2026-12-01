@@ -807,6 +807,8 @@ function useTarget() {
   if (!seated && chairHover()) { sitDown(); return; }
   if (switchHover()) { setLights(!lightsOn); return; }
   if (wallHover()) { openUi(() => ui.openPlan()); return; }
+  const srv = serverHover();
+  if (srv) { openUi(() => ui.openServer(srv)); return; }
   const node = room.interact.screenHover;
   const id = node && room.cables.manifest?.byNode.get(node)?.id;
   if (id?.startsWith('kvm')) {
@@ -862,6 +864,15 @@ function uninstallTarget() {
   if (!h || h.distance > 2.2) return null;
   const e = room.placement.entryOf(h.name);
   return e?.fixed ? null : e;
+}
+
+/** Plan v5 D: anvisierter Server im Rack (Gehaeuse, nicht ein Port) -> Kern-ID 'srv1', sonst null */
+function serverHover() {
+  const h = room?.interact?.lastHit;
+  if (!h || h.distance > 2.2 || room.interact.hover) return null;
+  const e = room.placement.entryOf(h.name);
+  const id = e && room.cables.manifest?.byNode.get(e.node)?.id;
+  return id?.startsWith('srv') && room.kern?.coreId?.has(id) ? id : null;
 }
 
 /** Tischdose vor dem Fadenkreuz (Gehaeuse oder Port) -> Kern-ID, sonst null */
@@ -1007,6 +1018,7 @@ function updatePrompt() {
       : wallHover() ? 'Wandbildschirm — E: Netzplan öffnen'
       : outletHover() ? 'Tischdose — E: auf ein Patchpanel auflegen'
       : chairHover() ? 'Bürostuhl — E: hinsetzen'
+      : serverHover() ? `Server ${serverHover().toUpperCase()} — E: verwalten (IP, Webserver, Load Balancer) · R: ausbauen`
       : uninstallTarget() ? `${niceDevice(uninstallTarget().node)} — R: ausbauen` : '');
     return;
   }

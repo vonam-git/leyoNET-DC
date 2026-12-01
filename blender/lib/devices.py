@@ -247,7 +247,8 @@ def _low_ears(lb, he, inner_x, mat="device_dark", y0=-0.0025):
 
 def build_server_1u(name="server_1u", depth=0.70, seed=0, collection=None):
     """Generic 1U server: 8x 2.5" bays (4x2), control panel, vents, rear PSUs/NICs.
-    LEDs: _led_pwr, _led_health, _led_fault, _led_bay01..08, _led_psu1/2, _led_nic1..4."""
+    LEDs: _led_pwr, _led_health, _led_fault, _led_bay01..08, _led_psu1/2, _led_p01 (NIC1, Link), _led_nic2..4.
+    Ports: _port_psu (Strom), _port_01 (NIC1, RJ45 hinten)."""
     rnd = random.Random(seed)
     mb = MeshBuilder(f"server_1u__high")
     z0, z1 = panel_z(1)
@@ -304,7 +305,13 @@ def build_server_1u(name="server_1u", depth=0.70, seed=0, collection=None):
         cx = -0.0900 + k * 0.0150
         mb.rear(cx - 0.0065, cx + 0.0065, 0.0060, 0.0180, yr, 0.0004, "steel_zinc")
         mb.rear(cx - 0.0055, cx + 0.0055, 0.0075, 0.0155, yr + 0.0004, 0.0002, "port_black")
-        mb.led(f"nic{k + 1}", cx - 0.0055, cx - 0.0035, 0.0160, 0.0175, yr + 0.0006, "led_green", facing=1)
+        if k == 0:
+            # Plan v5 D: NIC1 = Netzwerkanschluss im Spiel (leyoNET-Server hat genau eine Schnittstelle),
+            # Link-LED p01 wie bei Router/Switch; NIC2-4 nur Geometrie, LED aus
+            mb.port("01", "rj45", cx - 0.0055, cx + 0.0055, 0.0075, 0.0155, yr + 0.0008, facing=1, label="NIC1")
+            mb.led("p01", cx - 0.0055, cx - 0.0035, 0.0160, 0.0175, yr + 0.0006, "led_green", facing=1)
+        else:
+            mb.led(f"nic{k + 1}", cx - 0.0055, cx - 0.0035, 0.0160, 0.0175, yr + 0.0006, "led_off", facing=1)
     for k in range(2):                # 2x SFP+
         cx = -0.0150 + k * 0.0170
         mb.rear(cx - 0.0070, cx + 0.0070, 0.0060, 0.0160, yr, 0.0006, "steel_zinc")

@@ -138,6 +138,78 @@ export class GameUI {
     w.select('Netzwerk');
   }
 
+  // ---------- Server (Plan v5 D) ----------
+  /** Server im Rack: Netzwerk (IP/Maske/Gateway), Webserver (Seiten), Load Balancer (Verteilung auf Webserver) */
+  async openServer(srv) {
+    const label = srv.toUpperCase();
+    const info = await this.kern().send({ action: 'device_info', device: srv });
+    if (info.type === 'reject') return;
+    if (info.power === 'off') {
+      const w = this._win(label, { Server: () => el('div', { class: 'boot' }, el('div', {}, el('div', { class: 't' }, `${label} hat keinen Strom`),
+        el('div', { class: 's' }, 'Stromkabel von einer PDU-Steckdose (hinten im Rack) an das Netzteil PSU des Servers stecken.'))) }, { icon: 'SRV', sub: 'Server · aus' });
+      this._show(w.win);
+      w.select('Server');
+      return;
+    }
+    const tabs = {
+      Netzwerk: () => this._netTab(srv, info),
+      Webserver: () => this._webTab(srv, info),
+      'Load Balancer': () => this._lbTab(srv, info),
+    };
+    const w = this._win(label, tabs, { icon: 'SRV', sub: `Server · NIC1 ${info.ip || 'noch keine IP'}` });
+    this._show(w.win);
+    w.select('Netzwerk');
+  }
+
+  _webTab(srv, info) {
+    const files = info.web?.files ?? [];
+    const on = el('input', { type: 'checkbox', ...(info.web ? { checked: '' } : {}) });
+    const page = files.find((f) => f.path === '/index.html') ?? files[0];
+    const path = el('input', { value: page?.path ?? '/index.html', spellcheck: 'false' });
+    const text = el('textarea', { class: 'web-src', spellcheck: 'false', rows: 7 });
+    text.value = page?.content ?? `<h1>Willkommen auf ${srv.toUpperCase()}</h1>\n<p>Diese Seite liefert der Webserver im Rack.</p>`;
+    const msg = el('div', { class: 'ui-msg' });
+    for (const i of [path, text]) i.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); });
+    const save = el('button', { class: 'btn', onclick: async () => {
+      const r = await this.kern().send({ action: 'server_web', device: srv, enabled: on.checked, file: on.checked ? { path: path.value, content: text.value } : null });
+      msg.className = `ui-msg ${r.type === 'ack' ? 'ok' : 'err'}`;
+      msg.textContent = r.type === 'ack' ? (on.checked ? `Gespeichert. Im Browser eines Notebooks: http://${info.ip || '<IP des Servers>'}${path.value.trim() === '/index.html' ? '/' : path.value.trim()}` : 'Webserver ausgeschaltet.') : r.reason;
+      info.web = on.checked ? { files: [{ path: path.value, content: text.value }] } : null;
+    } }, 'Speichern');
+    const field = (label, input) => el('label', { class: 'field' }, el('span', {}, label), input);
+    return el('div', { class: 'ui-form wide' },
+      el('div', { class: 'lead' }, 'Webserver (HTTP, Port 80). Die Seite schreibst du in HTML; Skripte laufen im Browser des Notebooks nicht.'),
+      el('label', { class: 'check' }, on, el('span', {}, 'Webserver eingeschaltet')),
+      ...(files.length > 1 ? [el('div', { class: 'lead' }, `Weitere Seiten: ${files.filter((f) => f !== page).map((f) => f.path).join(', ')}`)] : []),
+      field('Pfad', path), field('Inhalt (HTML)', text), el('div', {}, save), msg);
+  }
+
+  _lbTab(srv, info) {
+    const lb = info.lb;
+    const on = el('input', { type: 'checkbox', ...(lb ? { checked: '' } : {}) });
+    const port = el('input', { value: String(lb?.port ?? 80), inputmode: 'numeric' });
+    const method = el('select', {}, ...[['roundRobin', 'Round Robin – der Reihe nach'], ['leastConn', 'Least Connections – wer am wenigsten zu tun hat'],
+      ['sourceHash', 'Source Hash – gleicher Client, gleicher Server']].map(([v, t]) => el('option', { value: v, ...((lb?.method ?? 'roundRobin') === v ? { selected: '' } : {}) }, t)));
+    const backends = el('textarea', { rows: 5, spellcheck: 'false', placeholder: '192.168.1.81\n192.168.1.82' });
+    backends.value = (lb?.backends ?? []).map((b) => b.ip).join('\n');
+    const msg = el('div', { class: 'ui-msg' });
+    for (const i of [port, backends]) i.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); });
+    const save = el('button', { class: 'btn', onclick: async () => {
+      const config = on.checked ? { port: Number(port.value), method: method.value,
+        backends: backends.value.split(/[\s,;]+/).filter(Boolean).map((ip) => ({ ip })) } : null;
+      const r = await this.kern().send({ action: 'server_lb', device: srv, config });
+      msg.className = `ui-msg ${r.type === 'ack' ? 'ok' : 'err'}`;
+      msg.textContent = r.type === 'ack' ? (on.checked ? `Gespeichert. Anfragen an ${info.ip || 'diesen Server'}:${port.value} gehen jetzt an ${config.backends.length} Webserver.` : 'Load Balancer ausgeschaltet.') : r.reason;
+      info.lb = config;
+    } }, 'Speichern');
+    const field = (label, input) => el('label', { class: 'field' }, el('span', {}, label), input);
+    return el('div', { class: 'ui-form' },
+      el('div', { class: 'lead' }, 'Der Load Balancer nimmt Verbindungen an seiner eigenen Adresse an und verteilt sie auf mehrere Webserver (Backends). '
+        + 'Fällt einer aus, merkt er das am Health Check (alle 2 s) und schickt nichts mehr hin.'),
+      el('label', { class: 'check' }, on, el('span', {}, 'Load Balancer eingeschaltet')),
+      field('Port', port), field('Verfahren', method), field('Webserver (eine IP pro Zeile)', backends), el('div', {}, save), msg);
+  }
+
   /** Notebook ist aus: Einschaltknopf, kurzer Start, dann der Desktop. */
   _bootScreen(nb, label) {
     const box = el('div', { class: 'boot' });
@@ -178,7 +250,7 @@ export class GameUI {
     }
     const field = (label, input) => el('label', { class: 'field' }, el('span', {}, label), input);
     return el('div', { class: 'ui-form' },
-      el('div', { class: 'lead' }, 'Netzwerkadapter «Ethernet» · Internetprotokoll Version 4 (TCP/IPv4)'),
+      el('div', { class: 'lead' }, `${nb.startsWith('srv') ? 'NIC1' : 'Netzwerkadapter «Ethernet»'} · Internetprotokoll Version 4 (TCP/IPv4)`),
       field('IPv4-Adresse', ip), field('Subnetzmaske', mask), field('Standardgateway', gw),
       el('div', {}, apply), msg);
   }
@@ -601,7 +673,7 @@ export class GameUI {
         return el('div', { class: 'menu-grid' },
           btn('Weiterspielen', lv ? lv.title : 'zurück ins Rechenzentrum', () => { this.close(); actions.resume?.(); }, true),
           ...(vb ? [btn(`Verbundaufgabe ${'★'.repeat(vb.sterne)}`, this.settings.legacy(`${vb.titel} · Auftragsblatt (J)`), () => actions.openVerbund(), lv?.verbund !== true)] : []),
-          btn('Level wählen', 'Levels 1–7, freies Bauen, Demo-Rechenzentrum', () => actions.levels?.()),
+          btn('Level wählen', 'Levels 1–9, freies Bauen, Demo-Rechenzentrum', () => actions.levels?.()),
           ...(actions.restart && lv ? [btn('Level neu starten', 'alles zurück auf Anfang', () => { this.close(); actions.restart(); })] : []),
           btn('Spielstand speichern', actions.saveHint, () => actions.saves()),
           btn('Spielstand öffnen', 'vom Server oder aus einer Datei', () => actions.saves()),

@@ -39,7 +39,7 @@ async function play(id: string, powerOn = true) {
     for (const d of st.devices.filter((x: any) => x.id.startsWith('nb'))) await send({ action: 'power', device: d.id, on: true });
     // Netzgeraete: Stromkabel von der rechten 0U-PDU (pdu2) an das Netzteil
     let n = 1;
-    for (const d of st.devices.filter((x: any) => /^(sw|cs|rt|fw|kvm)/.test(x.id))) {
+    for (const d of st.devices.filter((x: any) => /^(sw|cs|rt|fw|kvm|srv)/.test(x.id))) {
       const r = await send({ action: 'link', from: `${d.id}/psu`, to: `pdu2/${String(n++).padStart(2, '0')}`, cable: cable('strom-c13-2.0') });
       if (r.type !== 'ack') check(`${id}: Strom ${d.id}`, false, `(${r.reason})`);
     }
@@ -266,6 +266,67 @@ const cable = (id: string) => ({ item: id, length: item(id).laenge, color: item(
   for (const line of ['configure terminal', 'username admin password Geheim123', 'ip ssh', 'end']) await send({ action: 'console', session: sid, line });
   r = await send({ action: 'ssh', from: 'nb1', target: '192.168.10.1', user: 'admin', password: 'Geheim123' });
   check('L7: ssh admin@192.168.10.1 auf den L3-Switch -> alle Ziele', r.type === 'ack' && done().every(Boolean), `(${r.prompt ?? r.reason}) ${JSON.stringify(done())}`);
+}
+// --- L8 Webserver + Load Balancer (Plan v5 D) ------------------------------------------------------
+{
+  const { send, done, power } = await play('L8');
+  check('L8: Strom fuer Switch und drei Server', power() === true);
+  for (const [d, p] of [['srv1', '01'], ['srv2', '02'], ['srv3', '03']]) {
+    const r = await send({ action: 'link', from: `${d}/01`, to: `sw1/${p}`, cable: cable('patch-cat6-0.5-blau') });
+    if (r.type !== 'ack') check(`L8: ${d} NIC1 an den Switch`, false, `(${r.reason})`);
+  }
+  await send({ action: 'link', from: 'nb1/01', to: 'sw1/10', cable: cable('patch-cat6-5.0-grau') });
+  await send({ action: 'set_ip', device: 'nb1', ip: '192.168.1.10', mask: '255.255.255.0' });
+  for (const [d, ip] of [['srv1', '80'], ['srv2', '81'], ['srv3', '82']]) {
+    const r = await send({ action: 'set_ip', device: d, ip: `192.168.1.${ip}`, mask: '255.255.255.0' });
+    if (r.type !== 'ack') check(`L8: IP ${d}`, false, `(${r.reason})`);
+  }
+  let r = await send({ action: 'server_web', device: 'nb1', enabled: true });
+  check('L8: Webserver nur auf Servern', r.type === 'reject', `(${r.reason})`);
+  for (const d of ['srv2', 'srv3']) await send({ action: 'server_web', device: d, enabled: true, file: { path: '/index.html', content: `<h1>Hallo von ${d}</h1>` } });
+  r = await send({ action: 'device_info', device: 'srv2' });
+  check('L8: device_info zeigt die Seite', r.web?.files?.[0]?.content === '<h1>Hallo von srv2</h1>', JSON.stringify(r.web));
+  check('L8: Webserver laufen, aber noch nicht im Browser geoeffnet -> nur bereit', !done()[0] && !done()[1], JSON.stringify(done()));
+  r = await send({ action: 'host_http', device: 'nb1', url: '192.168.1.81' });
+  check('L8: Browser NB1 -> SRV2', r.ok && /Hallo von srv2/.test(r.body), r.steps?.at(-1));
+  await send({ action: 'host_http', device: 'nb1', url: 'http://192.168.1.82/index.html' });
+  check('L8: beide Webserver geoeffnet -> Ziele 1+2', done()[0] && done()[1] && !done()[2], JSON.stringify(done()));
+  r = await send({ action: 'server_lb', device: 'srv1', config: { port: 80, method: 'roundRobin', backends: [{ ip: '192.168.1.81' }, { ip: '192.168.1.82' }] } });
+  check('L8: Load Balancer eingerichtet', r.type === 'ack', r.reason ?? '');
+  const seen = new Set<string>();
+  for (let i = 0; i < 4; i++) { r = await send({ action: 'host_http', device: 'nb1', url: '192.168.1.80' }); seen.add(r.body.match(/srv\d/)?.[0] ?? '-'); }
+  check('L8: Load Balancer antwortet abwechselnd von SRV2 und SRV3', seen.has('srv2') && seen.has('srv3'), [...seen].join(' '));
+  check('L8: alle Ziele (LB, Verteilung, Ausfall)', done().every(Boolean), JSON.stringify(done()));
+  r = await send({ action: 'server_lb', device: 'srv1', config: { port: 80, method: 'roundRobin', backends: [{ ip: 'abc' }] } });
+  check('L8: ungueltige Backend-IP -> reject', r.type === 'reject', `(${r.reason})`);
+}
+// --- L9 VRRP (Plan v5 D) ------------------------------------------------------------------------
+{
+  const { send, done, power } = await play('L9');
+  check('L9: Strom fuer alles', power() === true);
+  const L = [['nb1/01', 'sw1/10', 'patch-cat6-5.0-grau'], ['rt1/01', 'sw1/01'], ['rt2/01', 'sw1/02'], ['rt1/02', 'sw2/01'], ['rt2/02', 'sw2/02'], ['srv1/01', 'sw2/10']];
+  for (const [a, b, c] of L) {
+    const r = await send({ action: 'link', from: a, to: b, cable: cable(c ?? 'patch-cat6-0.5-blau') });
+    if (r.type !== 'ack') check(`L9: Kabel ${a} -> ${b}`, false, `(${r.reason})`);
+  }
+  await send({ action: 'set_ip', device: 'nb1', ip: '192.168.1.10', mask: '255.255.255.0', gateway: '192.168.1.1' });
+  await send({ action: 'set_ip', device: 'srv1', ip: '192.168.2.80', mask: '255.255.255.0', gateway: '192.168.2.1' });
+  await send({ action: 'server_web', device: 'srv1', enabled: true, file: { path: '/index.html', content: '<h1>Shop</h1>' } });
+  const cfg = async (rt: string, x: string, extra: string[]) => {
+    const r = await send({ action: 'console_open', device: rt, from: 'kvm1' });
+    const out: string[] = [];
+    for (const line of ['enable', 'configure terminal', 'interface eth0', `ip address 192.168.1.${x} 255.255.255.0`, 'vrrp 1 ip 192.168.1.1',
+      ...extra.filter((l) => l.startsWith('vrrp 1')), 'interface eth1', `ip address 192.168.2.${x} 255.255.255.0`, 'vrrp 2 ip 192.168.2.1',
+      ...extra.filter((l) => l.startsWith('vrrp 2')), 'end', 'write memory']) out.push(...((await send({ action: 'console', session: r.session, line })).lines ?? []));
+    return out.filter((l) => /%|invalid/i.test(l));
+  };
+  const e1 = await cfg('rt1', '2', ['vrrp 1 priority 110', 'vrrp 1 track eth1 decrement 20', 'vrrp 2 priority 110', 'vrrp 2 track eth0 decrement 20']);
+  const e2 = await cfg('rt2', '3', []);
+  check('L9: VRRP auf beiden Routern ohne Fehler', !e1.length && !e2.length, JSON.stringify([...e1, ...e2]));
+  check('L9: Seite ueber das virtuelle Gateway bereit, noch nicht geoeffnet', !done()[0], JSON.stringify(done()));
+  const r = await send({ action: 'host_http', device: 'nb1', url: '192.168.2.80' });
+  check('L9: Browser NB1 -> SRV1 ueber VRRP-Gateway', r.ok, r.steps?.at(-1));
+  check('L9: alle Ziele (Master, Backup, Ausfall)', done().every(Boolean), JSON.stringify(done()) + JSON.stringify(r.type === 'ack' ? '' : r));
 }
 // Plan v4 F: der Server spielt das Protokoll nach (server-kern.js) und muss zum selben Urteil kommen
 for (const id of new Set(runs.map((r) => r.id))) {

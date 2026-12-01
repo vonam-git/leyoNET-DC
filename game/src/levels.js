@@ -3,7 +3,7 @@
 // Jedes Level ist ein Szenario fuer den Kern (docs/SCENARIO_API.md Kap. 5): Katalog + Budget, Dosen
 // hinter dem Patchpanel, Ziele. Kern-IDs vergibt der Kern beim Einbau in Einbau-Reihenfolge je Rolle:
 // erster Switch = sw1, erstes Patchpanel = pp1, erstes Notebook = nb1, Router rt1, Firewall fw1,
-// Core-Switch cs1, KVM kvm1; jedes Rack bringt 2 PDUs mit (pdu1 = links, pdu2 = rechts im ersten Rack).
+// Core-Switch cs1, KVM kvm1, Server srv1; jedes Rack bringt 2 PDUs mit (pdu1 = links, pdu2 = rechts im ersten Rack).
 // Netzgeraete brauchen Strom: Stromkabel von einer PDU-Steckdose an das Netzteil (PSU).
 // `bauplan`: empfohlener Aufbau (Tests kaufen + bauen ihn; das Budget muss reichen).
 
@@ -224,6 +224,52 @@ export const LEVELS = [
         { id: 'g3', typ: 'core', text: 'NB1 erreicht NB2 über den Core-Switch (Routing zwischen VLANs)', requires: 'g2',
           check: { type: 'ping', from: 'nb1', to: 'nb2' } },
         { id: 'g4', typ: 'ssh_login', device: 'cs1', text: 'Per SSH am Core-Switch angemeldet' },
+      ],
+    },
+  },
+  {
+    id: 'L8', tags: ['Server', 'Webserver', 'Load Balancer', 'Ausfall'], title: 'Level 8 - Webserver mit Load Balancer',
+    text: 'Baue einen Switch und drei Server ins Rack (alle mit Strom), stelle ein Notebook auf. Alle im Netz 192.168.1.0/24, '
+      + 'Kabel von NIC1 (hinten am Server) an den Switch. E auf einen Server öffnet seine Verwaltung. SRV2 = 192.168.1.81 und '
+      + 'SRV3 = 192.168.1.82 sind Webserver (Reiter Webserver einschalten, Seite speichern). SRV1 = 192.168.1.80 wird der '
+      + 'Load Balancer: Reiter Load Balancer, Port 80, Webserver .81 und .82. NB1 = 192.168.1.10. Öffne die Seiten im Browser '
+      + 'von NB1 und lade die Seite des Load Balancers mehrmals: Wer antwortet? ' + BAU,
+    bauplan: { kaufen: { 'rack-42he': 1, 'switch-24': 1, 'server-1u': 3, notebook: 1, 'strom-c13-2.0': 4, 'patch-cat6-0.5-blau': 3, 'patch-cat6-5.0-grau': 1 },
+      einbau: [RACK, at('switch-24', 41), at('server-1u', 38), at('server-1u', 37), at('server-1u', 36), nb(1)] },
+    scenario: {
+      id: 'L8-loadbalancer', modus: 'katalog', budget: 12000, hardware_katalog: KATALOG, inventar: {},
+      ziele: [
+        { id: 'gs', typ: 'power', devices: ['sw1', 'srv1', 'srv2', 'srv3'], text: 'SW1, SRV1, SRV2 und SRV3 mit Strom versorgen (PDU → PSU)' },
+        { id: 'g1', typ: 'core', text: 'SRV2 liefert eine Webseite (im Browser von NB1: 192.168.1.81)', check: { type: 'http', from: 'nb1', url: 'http://192.168.1.81/' } },
+        { id: 'g2', typ: 'core', text: 'SRV3 liefert eine Webseite (im Browser von NB1: 192.168.1.82)', check: { type: 'http', from: 'nb1', url: 'http://192.168.1.82/' } },
+        { id: 'g3', typ: 'core', text: 'Die Seite ist über den Load Balancer SRV1 erreichbar (192.168.1.80)', requires: 'g1',
+          check: { type: 'http', from: 'nb1', url: 'http://192.168.1.80/' } },
+        { id: 'g4', typ: 'core', text: 'SRV1 verteilt die Anfragen auf beide Webserver', requires: 'g3', check: { type: 'balanced', from: 'nb1', to: 'srv1', min: 2 } },
+        { id: 'g5', typ: 'core', text: 'Ausfallsicher: Fällt SRV2 aus (Kabel weg), bleibt die Seite über SRV1 erreichbar', requires: 'g4',
+          check: { type: 'failover', from: 'nb1', to: 'srv1', a: 'srv2', b: 'sw1', url: 'http://192.168.1.80/' } },
+      ],
+    },
+  },
+  {
+    id: 'L9', tags: ['VRRP', 'Redundanz', 'Gateway', 'Ausfall'], title: 'Level 9 - Zwei Router, ein Gateway (VRRP)',
+    text: 'Ein Gateway darf nicht ausfallen. Baue zwei Switches, zwei Router, einen Server und eine KVM ins Rack (alle mit Strom), '
+      + 'stelle ein Notebook auf. LAN 192.168.1.0/24 an SW1: NB1 (.10, Gateway .1), RT1 eth0 (.2), RT2 eth0 (.3). Servernetz '
+      + '192.168.2.0/24 an SW2: SRV1 (.80, Gateway .1, Webserver ein), RT1 eth1 (.2), RT2 eth1 (.3). Beide Router teilen sich je Netz '
+      + 'die Adresse .1: interface eth0 / vrrp 1 ip 192.168.1.1, interface eth1 / vrrp 2 ip 192.168.2.1. RT1 soll Master sein '
+      + '(vrrp 1 priority 110, vrrp 2 priority 110) und abgeben, wenn sein anderes Bein ausfällt: auf eth0 vrrp 1 track eth1 decrement 20, '
+      + 'auf eth1 vrrp 2 track eth0 decrement 20. Mit show vrrp brief prüfen. ' + BAU,
+    bauplan: { kaufen: { 'rack-42he': 1, 'switch-24': 2, 'router-4': 2, 'server-1u': 1, 'kvm-1u': 1, notebook: 1, 'strom-c13-2.0': 6,
+      'patch-cat6-0.5-blau': 5, 'patch-cat6-5.0-grau': 1 },
+    einbau: [RACK, at('switch-24', 41), at('switch-24', 40), at('router-4', 38), at('router-4', 37), at('server-1u', 35), at('kvm-1u', 33), nb(1)] },
+    scenario: {
+      id: 'L9-vrrp', modus: 'katalog', budget: 10500, hardware_katalog: KATALOG, inventar: {},
+      ziele: [
+        { id: 'gs', typ: 'power', devices: ['sw1', 'sw2', 'rt1', 'rt2', 'srv1', 'kvm1'], text: 'Switches, Router, Server und KVM mit Strom versorgen' },
+        { id: 'g1', typ: 'core', text: 'SRV1 liefert seine Webseite an NB1 (im Browser: 192.168.2.80)', check: { type: 'http', from: 'nb1', url: 'http://192.168.2.80/' } },
+        { id: 'g2', typ: 'core', text: 'RT1 ist VRRP-Master für das Gateway 192.168.1.1', check: { type: 'vrrp', device: 'rt1', ip: '192.168.1.1', state: 'master' } },
+        { id: 'g3', typ: 'core', text: 'RT2 steht als Backup bereit (192.168.1.1)', check: { type: 'vrrp', device: 'rt2', ip: '192.168.1.1', state: 'backup' } },
+        { id: 'g4', typ: 'core', text: 'Ausfallsicher: Fällt RT1 im LAN aus (Kabel weg), lädt NB1 die Seite weiter', requires: 'g3',
+          check: { type: 'failover', from: 'nb1', to: 'srv1', a: 'rt1', b: 'sw1', url: 'http://192.168.2.80/' } },
       ],
     },
   },

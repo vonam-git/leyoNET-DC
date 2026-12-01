@@ -357,3 +357,12 @@ body:has(.ui-overlay):not(:has(.ui-win.shop)) #hotbar { z-index: 5; }
 .br-src { margin: 0; padding: 12px; overflow: auto; flex: 1; font: 12px/1.45 var(--mono); white-space: pre-wrap; color: #111; }
 .br-img { margin: auto; padding: 12px; } .br-img img { max-width: 100%; }
 .br-fail { margin: auto; display: grid; gap: 6px; text-align: center; color: #333; padding: 20px; max-width: 460px; } .br-fail b { font-size: 18px; }
+
+/* Server-Fenster (Plan v5 D) */
+.ui-form.wide { max-width: none; }
+.ui-form label.check { display: flex; gap: 10px; align-items: center; font-weight: 600; font-size: 14px; }
+.ui-form label.check input { width: 18px; height: 18px; accent-color: var(--ink); }
+.field textarea, .field select { padding: 10px 12px; color: var(--text); background: var(--paper); border: 1px solid var(--graphite); border-radius: 8px; font: 13px/1.45 var(--mono); }
+.field select { font-family: inherit; font-size: 14px; height: 40px; padding: 0 10px; }
+.field textarea:focus, .field select:focus { outline: none; border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+.web-src { min-height: 150px; resize: vertical; }
