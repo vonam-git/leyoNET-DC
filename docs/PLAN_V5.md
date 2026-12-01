@@ -32,14 +32,14 @@ Das Rechenzentrum betreibt Dienste für Kunden (Webseiten aus Block E). Statt nu
 
 Lernziel: Verfügbarkeit hat einen Preis; Redundanz (VRRP, Load Balancer, RAID) lohnt sich messbar.
 
-## Offene Entscheidungen (User)
+## Entscheidungen (User, 2026-12-01)
 
-- D1 Mehrere Standorte: im selben Raum (Racks als Standorte, WAN über Provider-Router) oder je Standort ein
-  eigener Raum (neuer Blender-Build pro Raum, Ladezeit) oder über den Klassen-Verbund?
-- D2 Angriffe bei schnellen Lernenden: automatisch (Spiel schickt nach Levelabschluss unter Zielzeit einen Angriff)
-  oder nur durch die Lehrperson im Dashboard?
-- D3 Geld-Modell wie oben (Uptime + Tickets) übernehmen?
-- D4 Reihenfolge: zuerst A+B+C (Grundlage) und dann F+G (Sicherheit, weil der Core das schon kann)?
+- D1 Mehrere Standorte: je nach Aufgabe im selben Raum (Racks als Standorte, WAN über Provider-Router)
+  oder über den Klassen-Verbund (jeder Spieler ein Standort).
+- D2 Angriffe bei schnellen Lernenden: beides – Lehrperson schickt im Dashboard, das Spiel schickt automatisch
+  nach schnellem Levelabschluss. Die Lehrperson kann den Automatismus pro Klasse ab- oder umschalten.
+- D3 Geld-Modell: Uptime der Kundendienste + Prämien für gelöste Störungstickets (Helpdesk + Monitoring).
+- D4 Start: A (Core-Update) + B (Controller), dann weiter nach Tabelle.
 
 ## Regeln, die betroffen sind
 
