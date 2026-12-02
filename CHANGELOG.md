@@ -2,7 +2,9 @@
 
 Alle Versionen von leyoNET DC. Copyright © 2026 Mark v. A., AGPL-3.0-or-later.
 
-## Unveröffentlicht
+## 1.4.0 – 2026-12-02
+
+Neue Funktionen; alte Spielstände und Ergebnisse bleiben gültig.
 
 ### Neu
 
