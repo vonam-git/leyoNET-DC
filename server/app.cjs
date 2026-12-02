@@ -347,7 +347,7 @@ function createApp(opts = {}) {
   const classOpen = (c) => c.settings.open && Date.parse(c.until) + DAY > now();
   // Plan v5 G: Angriffe - «auto» (Spiel greift nach schnellem Abschluss an, Lehrperson kann schicken), «lehrperson» (nur sie), «aus»
   const angriffeOf = (c) => c.settings.angriffe ?? 'auto';
-  const publicClass = (c) => ({ label: c.label, until: c.until, settings: { timer: c.settings.timer, levels: c.settings.levels, leaderboard: c.settings.leaderboard, angriffe: angriffeOf(c), teams: c.settings.teams !== false } });
+  const publicClass = (c) => ({ label: c.label, until: c.until, settings: { timer: c.settings.timer, levels: c.settings.levels, leaderboard: c.settings.leaderboard, angriffe: angriffeOf(c), teams: c.settings.teams !== false, stolperfalle: c.settings.stolperfalle ?? 'frei' } });
   const stateFor = (c, p, l) => ({ locked: !!p.locked, paused: !!c.settings.paused, closed: !classOpen(c) || !!l.closed, observe: l.observe > now(), settings: publicClass(c).settings, verbund: vbFor(c, p, l),
     attack: angriffeOf(c) !== 'aus' && l.attack ? l.attack : null, fault: l.fault ?? null });
   function leaderboard(c) {
@@ -936,6 +936,7 @@ function createApp(opts = {}) {
     const s = { ...c.settings };
     for (const k of ['open', 'paused', 'leaderboard', 'teams']) if (b[k] !== undefined) s[k] = bool(b[k], k);
     if (b.timer !== undefined) s.timer = str(b.timer, /^(frei|ein|aus)$/, 'timer');
+    if (b.stolperfalle !== undefined) s.stolperfalle = str(b.stolperfalle, /^(frei|ein|aus)$/, 'stolperfalle');
     if (b.angriffe !== undefined) s.angriffe = str(b.angriffe, /^(auto|lehrperson|aus)$/, 'angriffe');
     if (b.levels !== undefined) {
       if (b.levels !== null && (!Array.isArray(b.levels) || b.levels.length > 40)) throw err(400, 'invalid:levels');

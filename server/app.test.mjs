@@ -180,6 +180,10 @@ test('Klassensteuerung: Zwischenstopp, Sperren, Levels, Schluss', async () => {
   await post(`/api/admin/classes/${id}/preset`, { preset: 'start' }, ctx.lp1);
   await post(`/api/admin/classes/${id}/settings`, { levels: ['L1', 'L2'], timer: 'ein', leaderboard: true }, ctx.lp1);
   assert.equal((await post('/api/run', { level: 'L3', ready: false }, ctx.p.token)).json.error, 'levelLocked');
+  assert.equal((await get('/api/me', ctx.p.token)).json.settings.stolperfalle, 'frei', 'Plan v7: Stolperfallen ohne Vorgabe frei');
+  await post(`/api/admin/classes/${id}/settings`, { stolperfalle: 'aus' }, ctx.lp1);
+  assert.equal((await get('/api/me', ctx.p.token)).json.settings.stolperfalle, 'aus');
+  assert.equal((await post(`/api/admin/classes/${id}/settings`, { stolperfalle: 'vielleicht' }, ctx.lp1)).status, 400);
   assert.equal((await get('/api/me', ctx.p.token)).json.leaderboard['L1+'][0].name, ctx.p.name);
   await post(`/api/admin/classes/${id}/players/${pid}`, { action: 'lock' }, ctx.lp1);
   assert.equal((await post('/api/beat', {}, ctx.p.token)).json.locked, true);

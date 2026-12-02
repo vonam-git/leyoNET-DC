@@ -87,6 +87,7 @@ export function reduceState(prev, msg) {
     sfp: msg.sfp ?? prev.sfp,
     power: msg.power ?? prev.power,
     trunks: msg.trunks ?? prev.trunks,
+    trips: msg.trips ?? prev.trips,
     plan: msg.plan ?? prev.plan,
     attack: msg.attack !== undefined ? msg.attack : prev.attack,
     tickets: msg.tickets ?? prev.tickets,

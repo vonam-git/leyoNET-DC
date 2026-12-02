@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { describePort } from './interact.js';
-import { Rope } from './rope.js';
+import { Rope, CableField } from './rope.js';
 
 // Kabelziehen (KONZEPT Kap. 4): E auf Port A -> Vorschau folgt der Hand -> E auf Port B.
 // "Gequantelt": Laenge rastet auf Standard-Patchkabel ein, der Durchhang wird so bestimmt,
@@ -21,9 +21,12 @@ const COLORS = [0x1f5fd1, 0xe0b21a, 0x8a8f96, 0xd23a2a, 0x2e9b46];
 // Ausweichen: Woelbung nach vorn (vor die Rackfront) schrittweise erhoehen, Durchhang je
 // Schritt neu loesen (Laenge bleibt Standard); reicht das nicht -> naechste Standardlaenge.
 const CLEARANCE = RADIUS + 0.002;
+export const ROPE_TOUCH = RADIUS; // Sicherheitsnetz Seil: Kabeloberflaeche beruehrt, dringt nicht ein
+const FLOOR_Y = 0.0;
+// Boden als Huelle nur fuer die Startform des Seils (analytische Kurven duerfen hindurch, _supported legt sie auf)
+const FLOOR_HULL = { name: 'boden', box: new THREE.Box3(new THREE.Vector3(-1e3, FLOOR_Y - 10, -1e3), new THREE.Vector3(1e3, FLOOR_Y, 1e3)) };
 const END_SKIP = 0.05; // m Bogenlaenge an jedem Ende ohne Pruefung (Stecker sitzt am Geraet)
 const OUT_STEPS = Array.from({ length: 16 }, (_, k) => k * 0.02); // 0 .. 0.30 m zusaetzlich
-const FLOOR_Y = 0.0;
 // Kabelbinder (Regel 5): alle ~30 cm, nicht naeher als 8 cm an einem Stecker
 const TIE_PITCH = 0.3;
 const TIE_END = 0.08;
@@ -55,8 +58,60 @@ function solveSag(pA, nA, pB, nB, length, extraOut) {
   return lo;
 }
 
+// Plan v7 Ebene 2: Rack-Gehaeuse als HOHLER Koerper (Front und Rueckseite offen). Masse aus
+// blender/lib/devices.py build_rack_42he, glTF-Koordinaten des Racks: Ursprung Boden/Frontmitte,
+// x quer (+-0.3), y hoch, z nach hinten negativ (0 .. -1). Duenne Bleche als mind. 2 cm dicke
+// Platte nach innen (Seilpunkte liegen bis ~6 cm auseinander). Seitenwand innen erst ab 0.28:
+// die 0U-PDU sitzt bei x = 0.273 (Stecker bleiben frei).
+const RACK_W = 0.3, RACK_D = 1.0, RACK_H = 2.0;
+// Teile ueberlappen sich nicht (Wand ueber dem Sockel und unter dem Dach, Pfosten nur bis zur Wand):
+// an ueberlappenden Ecken schiebt das Seil Punkte abwechselnd durch zwei Flaechen hinaus und kommt nie zur Ruhe.
+const RACK_PARTS = [
+  // [name, x0, x1, y0, y1, z0, z1]
+  ['wand_L', -RACK_W - 0.0015, -0.28, 0.085, 1.96, -RACK_D, 0],
+  ['wand_R', 0.28, RACK_W + 0.0015, 0.085, 1.96, -RACK_D, 0],
+  ['pfosten_VL', -0.28, -0.26, 0.085, 1.96, -0.04, 0],
+  ['pfosten_VR', 0.26, 0.28, 0.085, 1.96, -0.04, 0],
+  ['pfosten_HL', -0.28, -0.26, 0.085, 1.96, -RACK_D, -RACK_D + 0.04],
+  ['pfosten_HR', 0.26, 0.28, 0.085, 1.96, -RACK_D, -RACK_D + 0.04],
+  ['sockel', -RACK_W - 0.0015, RACK_W + 0.0015, 0.0, 0.085, -RACK_D, 0],
+  // Dach mit Kabeleinfuehrung (Buerstenleiste x +-0.17, z -0.86 .. -0.70) als Loch: 4 Platten
+  ['dach_vorn', -RACK_W - 0.0015, RACK_W + 0.0015, 1.96, RACK_H + 0.0015, -0.70, 0],
+  ['dach_hinten', -RACK_W - 0.0015, RACK_W + 0.0015, 1.96, RACK_H + 0.0015, -RACK_D, -0.86],
+  ['dach_L', -RACK_W - 0.0015, -0.17, 1.96, RACK_H + 0.0015, -0.86, -0.70],
+  ['dach_R', 0.17, RACK_W + 0.0015, 1.96, RACK_H + 0.0015, -0.86, -0.70],
+];
+
+/**
+ * Kollider der Rack-Gehaeuse. frames: [{ name, matrix }] (Weltmatrix des Racks, Ursprung wie oben).
+ * Rueckgabe wie deviceHulls ({ name, box = Welt-AABB fuer Broadphase }) plus local/inv/mat (OBB).
+ */
+export function rackWalls(frames) {
+  const out = [];
+  for (const { name, matrix } of frames) {
+    const mat = matrix.clone();
+    const inv = mat.clone().invert();
+    for (const [part, x0, x1, y0, y1, z0, z1] of RACK_PARTS) {
+      const local = new THREE.Box3(new THREE.Vector3(x0, y0, z0), new THREE.Vector3(x1, y1, z1));
+      out.push({ name: `${name}_${part}`, local, inv, mat, box: local.clone().applyMatrix4(mat) });
+    }
+  }
+  return out;
+}
+
+const _lp = new THREE.Vector3();
+/** Punkt in Huelle (AABB oder OBB mit local/inv), um c erweitert? */
+export function inCollider(p, h, c) {
+  let q = p, b = h.box;
+  if (h.inv) {
+    q = _lp.copy(p).applyMatrix4(h.inv);
+    b = h.local;
+  }
+  return q.x > b.min.x - c && q.x < b.max.x + c && q.y > b.min.y - c && q.y < b.max.y + c && q.z > b.min.z - c && q.z < b.max.z + c;
+}
+
 /** Erster Kollisionspunkt der Kurve mit Huellen/Boden oder null. */
-export function cableCollision(curve, hulls) {
+export function cableCollision(curve, hulls, clearance = CLEARANCE) {
   const len = curve.getLength();
   const n = Math.max(8, Math.ceil(len / 0.01));
   const pts = curve.getSpacedPoints(n);
@@ -66,11 +121,7 @@ export function cableCollision(curve, hulls) {
     const p = pts[i];
     // Boden ist KEIN Hindernis: ueberschuessiges Kabel liegt auf (siehe CableManager._supported)
     for (const h of hulls) {
-      const b = h.box;
-      if (p.x > b.min.x - CLEARANCE && p.x < b.max.x + CLEARANCE && p.y > b.min.y - CLEARANCE
-        && p.y < b.max.y + CLEARANCE && p.z > b.min.z - CLEARANCE && p.z < b.max.z + CLEARANCE) {
-        return { point: p, hull: h.name };
-      }
+      if (inCollider(p, h, clearance)) return { point: p, hull: h.name };
     }
   }
   return null;
@@ -102,6 +153,35 @@ export function routeCable(pA, nA, pB, nB, hulls = [], lengths = LENGTHS) {
   return { blocked: true, reason: `kein freier Weg (${lastHit?.hull ?? '?'} im Weg)` };
 }
 
+/**
+ * Plan v7 Ebene 3: freie Startform fuer das Seil (rope.js waechst daraus auf `length`). Das Seil darf nie in
+ * oder unter einem Hindernis starten - sonst liegt es danach auf beiden Seiten einer Wand/Tischplatte.
+ * 1. kuerzester freier analytischer Weg ueber dem Boden; 2. Bogen: gerader Auslauf, hoch, hinueber, hinunter
+ * (Stecker auf dem Tisch -> ueber die Kante). Rueckgabe Kurve oder null.
+ */
+export function ropeStart(pA, nA, pB, nB, length, obstacles) {
+  const solid = [...obstacles, FLOOR_HULL];
+  const r = routeCable(pA, nA, pB, nB, solid, [...LENGTHS.filter((l) => l < length), length]);
+  if (!r.blocked) return r.curve;
+  const a2 = pA.clone().addScaledVector(nA, STRAIGHT), b2 = pB.clone().addScaledVector(nB, STRAIGHT);
+  // erst weiter vom Port weg (aus dem Rack-Rahmen heraus), dann hoch - sonst geht der Bogen durch die Seitenwand
+  for (const out of [0, 0.15, 0.3]) {
+    // +3 cm: die Kurve steigt nach dem Auslauf leicht an, statt auf einer Tischplatte durchzuhaengen
+    const lift = out ? 0.03 : 0;
+    const a3 = pA.clone().addScaledVector(nA, STRAIGHT + out).setY(pA.y + nA.y * (STRAIGHT + out) + lift);
+    const b3 = pB.clone().addScaledVector(nB, STRAIGHT + out).setY(pB.y + nB.y * (STRAIGHT + out) + lift);
+    for (const h of [0.05, 0.1, 0.2, 0.4]) {
+      const y = Math.max(a3.y, b3.y) + h;
+      const pts = [pA, pA.clone().addScaledVector(nA, STRAIGHT * 0.5), a2, ...(out ? [a3] : []), new THREE.Vector3(a3.x, y, a3.z),
+        new THREE.Vector3(b3.x, y, b3.z), ...(out ? [b3] : []), b2, pB.clone().addScaledVector(nB, STRAIGHT * 0.5), pB];
+      const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
+      // Kabelradius genuegt: den Abstand stellt das Seil selbst her (Notebook-Port liegt nur 9 mm ueber der Platte)
+      if (curve.getLength() <= length && !cableCollision(curve, solid, ROPE_TOUCH)) return curve;
+    }
+  }
+  return null;
+}
+
 /** Kabelbinder-Positionen (Punkt + Tangente) alle TIE_PITCH entlang der Kurve. */
 export function tiePositions(curve) {
   const len = curve.getLength();
@@ -110,6 +190,99 @@ export function tiePositions(curve) {
     if (s < TIE_END) continue;
     const u = s / len;
     out.push({ point: curve.getPointAt(u), tangent: curve.getTangentAt(u) });
+  }
+  return out;
+}
+
+/**
+ * Einzelteile eines zusammengefassten Meshes als Boxen (Welt): Zusammenhangskomponenten ueber die Dreiecke,
+ * Ecken an gleicher Position gelten als verbunden (Kanten mit getrennten Normalen/UVs). Ein Tischgestell
+ * aus Beinen und Zargen wird so zu Bein-Boxen statt einer Box um den ganzen Tisch.
+ */
+export function componentBoxes(mesh) {
+  const g = mesh.geometry, pos = g.attributes.position, n = pos.count;
+  const parent = Int32Array.from({ length: n }, (_, i) => i);
+  const find = (i) => { while (parent[i] !== i) i = parent[i] = parent[parent[i]]; return i; };
+  const join = (a, b) => { a = find(a); b = find(b); if (a !== b) parent[b] = a; };
+  const byKey = new Map();
+  for (let i = 0; i < n; i++) {
+    const k = `${Math.round(pos.getX(i) * 1e4)},${Math.round(pos.getY(i) * 1e4)},${Math.round(pos.getZ(i) * 1e4)}`;
+    if (byKey.has(k)) join(byKey.get(k), i); else byKey.set(k, i);
+  }
+  const idx = g.index;
+  if (idx) for (let t = 0; t < idx.count; t += 3) { join(idx.getX(t), idx.getX(t + 1)); join(idx.getX(t), idx.getX(t + 2)); }
+  else for (let t = 0; t < n; t += 3) { join(t, t + 1); join(t, t + 2); }
+  mesh.updateWorldMatrix(true, false);
+  const boxes = new Map(), v = new THREE.Vector3();
+  for (let i = 0; i < n; i++) {
+    const r = find(i);
+    if (!boxes.has(r)) boxes.set(r, new THREE.Box3());
+    boxes.get(r).expandByPoint(v.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld));
+  }
+  return [...boxes.values()];
+}
+
+const SHELL_T = 0.2; // m Wand-/Glas-Platte ausserhalb der Bodenflaeche (duenne Hindernisse sind mind. 2 cm)
+const ROOM_PROPS = ['service_pole', 'fire_extinguisher', 'wall_display']; // in Kabelreichweite, feste Lage
+
+/**
+ * Plan v7 Ebene 1: feste Raum-Hindernisse fuers Seil (vor dem Buendeln, Original-Meshes). Waende + Glasfront
+ * aus der Bodenflaeche, Tischgestelle in Einzelteilen, Alltagsobjekte in Reichweite. Nicht dabei: Gitterrinnen
+ * und Abgangskaesten (ab 2.29 m, Patchkabel haengen tiefer), Bodendurchfuehrungen (unter dem Rack-Sockel,
+ * nur Trunks), Stuhl (rollt). Rueckgabe [{ name, box }].
+ */
+export function roomObstacles(root) {
+  root.updateMatrixWorld(true);
+  const out = [];
+  const floor = root.getObjectByName('floor_tiles');
+  if (floor) {
+    const f = new THREE.Box3().setFromObject(floor);
+    const ceil = root.getObjectByName('ceiling');
+    const top = ceil ? new THREE.Box3().setFromObject(ceil).max.y : 3;
+    const T = SHELL_T, y0 = f.max.y - T;
+    const slab = (name, x0, x1, z0, z1) => out.push({ name, box: new THREE.Box3(new THREE.Vector3(x0, y0, z0), new THREE.Vector3(x1, top, z1)) });
+    slab('wand_links', f.min.x - T, f.min.x, f.min.z - T, f.max.z + T);
+    slab('wand_rechts', f.max.x, f.max.x + T, f.min.z - T, f.max.z + T);
+    slab('wand_tuer', f.min.x - T, f.max.x + T, f.max.z, f.max.z + T);
+    slab('glasfront', f.min.x - T, f.max.x + T, f.min.z - T, f.min.z);
+  }
+  root.traverse((o) => {
+    if (!/^desk_\d+_frame$/.test(o.name)) return;
+    o.traverse((m) => { if (m.isMesh) for (const [k, box] of componentBoxes(m).entries()) out.push({ name: `${o.name}_${k}`, box }); });
+  });
+  for (const name of ROOM_PROPS) {
+    const o = root.getObjectByName(name);
+    if (o) out.push({ name, box: new THREE.Box3().setFromObject(o) });
+  }
+  return out;
+}
+
+/**
+ * Plan v7 Stolperfalle: Kabel, die im Gehbereich auf dem Boden liegen. Gehbereich = Bodenflaeche ohne
+ * Wandstreifen (WALL_EDGE), ohne Rack-Grundrisse und ohne den Bereich unter/vor dem Tisch (keepOut, XZ-Rechtecke
+ * { x0, x1, z0, z1 }). "Liegt" = Kabelachse tiefer als TRIP_Y. Stolperfalle ab TRIP_MIN Laenge am Stueck.
+ * zones: { bounds: Box3 (Boden), keepOut: [...] }. Rueckgabe [{ cable, point, length }] (point = Mitte des Stuecks).
+ * Nur Anzeige/Hinweis, keine Spielregel im Kern -> im Team darf es je Rechner minimal abweichen.
+ */
+export const TRIP_Y = 0.02;
+export const TRIP_MIN = 0.05;
+const WALL_EDGE = 0.15;
+export function tripHazards(cables, { bounds, keepOut = [] }) {
+  const out = [];
+  const inside = (p) => p.x > bounds.min.x + WALL_EDGE && p.x < bounds.max.x - WALL_EDGE && p.z > bounds.min.z + WALL_EDGE && p.z < bounds.max.z - WALL_EDGE
+    && !keepOut.some((r) => p.x > r.x0 && p.x < r.x1 && p.z > r.z0 && p.z < r.z1);
+  for (const c of cables) {
+    const L = c.curve.getLength();
+    const n = Math.max(8, Math.ceil(L / 0.01));
+    const pts = c.curve.getSpacedPoints(n);
+    let run = [], best = null;
+    const flush = () => {
+      if (run.length && (run.length - 1) * (L / n) >= TRIP_MIN && (!best || run.length > best.length)) best = run;
+      run = [];
+    };
+    for (const p of pts) { if (p.y < bounds.max.y + TRIP_Y && inside(p)) run.push(p); else flush(); }
+    flush();
+    if (best) out.push({ cable: c, point: best[best.length >> 1].clone(), length: +((best.length - 1) * (L / n)).toFixed(2) });
   }
   return out;
 }
@@ -134,13 +307,16 @@ export function deviceHulls(root) {
 }
 
 export class CableManager {
-  constructor({ scene, batch, getHand, hulls = [], supports = [], physics = false }) {
+  constructor({ scene, batch, getHand, hulls = [], supports = [], physics = false, fixed = [] }) {
     // Spike 1 (?physik=1): Kabel haengen per Verlet-Seil (rope.js) statt analytischer Kurve
     this.physics = physics;
-    this._ropes = new Map(); // "A|B|Laenge|Woelbung" -> ausgehaengte Kurve (einmal pro Kabel)
+    this.fixed = fixed; // Plan v7 Ebene 1: Raum-Hindernisse (roomObstacles), nur Kabelphysik
+    this._ropes = new Map(); // "A|B|Laenge|Woelbung" -> { sig, curve } (ausgehaengt, einmal pro Kabel + Nachbarn)
+    this._ver = new Map(); // Ebene 4: Version je Kabel-Schluessel (neu ausgehaengt -> darauf liegende neu)
     this._live = null; // Vorschau-Seil { rope, key }
     this._t = 0;
     this.supports = supports; // Box3 der Tischplatten
+    this.walls = [];
     this.rev = -1; // zuletzt angewendeter Kern-Zustand
     this.manifest = null; // RoomManifest (E1), gesetzt nach hello
     this.modus = 'sandbox'; // E2
@@ -306,27 +482,52 @@ export class CableManager {
   applyState(st) {
     if (st.rev <= this.rev) return false;
     this.rev = st.rev;
+    this._last = st; // fuer setPhysics (neu ablegen ohne neuen Kern-Zustand)
     this.sfp = { ...(st.sfp ?? {}) };
     const names = this.batch.ports.userData.names;
     this.cables = [];
     this.byPort.clear();
     this.inventory = { ...(st.inventory ?? {}) };
+    // Plan v7 Ebene 4: Kabel in Kern-Reihenfolge ablegen, jedes auf die schon liegenden (nur Physik)
+    const field = this.physics ? new CableField() : null;
+    const placed = [];
     for (const l of st.links) {
       const ia = names.indexOf(this.manifest.portNode(l.a));
       const ib = names.indexOf(this.manifest.portNode(l.b));
       if (ia < 0 || ib < 0) continue;
       const a = this.port(ia);
       const b = this.port(ib);
-      let r = this.route(a, b);
+      // Form mit der Laenge des gesteckten Kabels (Kern): ein 2-m-Kabel haengt tiefer als ein 1-m-Kabel zwischen
+      // denselben Ports. Ist sie nicht frei verlegbar, die naechste freie Standardlaenge darueber - NIE abhaengig
+      // vom Inventar (route()): nach dem Abziehen lag sonst nur ein 2-m-Kabel im Inventar, und 0.25-m-Kabel
+      // wurden als 2 m gezeichnet.
+      let r = null;
+      if (l.length) {
+        const key = `${a.name}|${b.name}|>=${l.length}`;
+        if (!this._routes.has(key)) {
+          this._routes.set(key, routeCable(a.pos, a.normal, b.pos, b.normal, this.hulls, [l.length, ...LENGTHS.filter((x) => x > l.length)]));
+        }
+        r = this._routes.get(key);
+      }
+      if (!r || r.blocked) r = this.route(a, b);
       if (r.blocked) r = routeCable(a.pos, a.normal, b.pos, b.normal); // Kern hat entschieden
       if (r.blocked) continue;
       const cable = { id: l.id, a: a.name, b: b.name, length: l.length ?? r.length,
-        color: l.color ? parseInt(l.color.slice(1), 16) : COLORS[0], curve: this._hang(a, b, r), out: +(r.out ?? 0).toFixed(2),
+        color: l.color ? parseInt(l.color.slice(1), 16) : COLORS[0], curve: this._hang(a, b, r, l.length, field, placed), out: +(r.out ?? 0).toFixed(2),
         sag: +r.sag.toFixed(3) };
+      if (field) {
+        // 2-cm-Sehnen liegen in engen Schlaufen (Radius ~5 cm) bis 1 mm innerhalb der Kurve -> Radius + 1 mm
+        const pts = cable.curve.getSpacedPoints(Math.max(4, Math.ceil(cable.curve.getLength() / 0.02)));
+        field.add(pts, RADIUS + 0.001);
+        const key = this._ropeKey(a, b, r, l.length ?? r.length);
+        placed.push({ key, ver: this._ver.get(key) ?? 0, box: new THREE.Box3().setFromPoints(pts).expandByScalar(RADIUS) });
+      }
       this.cables.push(cable);
       this.byPort.set(a.name, cable);
       this.byPort.set(b.name, cable);
     }
+    this._field = field; // Vorschau-Seil legt sich auch auf die liegenden Kabel
+    this.trips = this.tripZones ? tripHazards(this.cables, this.tripZones) : [];
     for (const [ref, state] of Object.entries(st.leds ?? {})) this.batch.setLed(this.manifest.ledNode(ref), state);
     this._rebuildSfp();
     this._rebuild();
@@ -376,9 +577,10 @@ export class CableManager {
   }
 
   /** Plan v3: neue Geraete-Gruppe (Ein-/Ausbau) - Ports/LEDs/Huellen neu, Zustand wird neu angewendet. */
-  rebind(batch, hulls) {
+  rebind(batch, hulls, walls = []) {
     this.batch = batch;
     this.hulls = hulls;
+    this.walls = walls; // Plan v7 Ebene 2: Rack-Gehaeuse (nur Kabelphysik; analytische Route wie bisher)
     this._routes.clear();
     this._ropes.clear();
     this.rev = -1;
@@ -438,22 +640,58 @@ export class CableManager {
 
   /** Hindernisse fuers Seil: Geraete-Huellen + Tischplatten (Boden macht das Seil selbst). */
   _obstacles() {
-    return [...this.hulls.map((h) => h.box), ...this.supports];
+    return [...this.hulls.map((h) => h.box), ...this.walls, ...this.fixed.map((h) => h.box), ...this.supports];
   }
 
-  /** Verlegtes Kabel: analytisch (Standard) oder physikalisch ausgehaengt (?physik=1, gecacht). */
-  _hang(a, b, r) {
+  /** Plan v7: Kabelphysik ein/aus (Einstellung) - alle Kabel sofort neu ablegen. */
+  setPhysics(on) {
+    if (on === this.physics) return;
+    this.physics = on;
+    this._ropes.clear();
+    this._live = null;
+    if (this._last) { this.rev = -1; this.applyState(this._last); }
+  }
+
+  _ropeKey(a, b, r, length) {
+    return `${a.name}|${b.name}|${length}|${r.out ?? 0}`;
+  }
+
+  /**
+   * Verlegtes Kabel: analytisch (Standard) oder physikalisch ausgehaengt (?physik=1, gecacht).
+   * Ebene 4: field = CableField der schon liegenden Kabel, placed = [{ key, ver, box }] in Reihenfolge. Der Cache
+   * gilt, solange dieselben frueheren Kabel in Reichweite liegen (gleiche Version); wird eines entfernt oder neu
+   * abgelegt, haengt sich dieses Kabel neu aus (und damit auch die, die darauf liegen).
+   */
+  _hang(a, b, r, length = r.length, field = null, placed = []) {
     if (!this.physics) return this._supported(r.curve);
-    const key = `${a.name}|${b.name}|${r.length}|${r.out ?? 0}`;
-    if (!this._ropes.has(key)) {
-      const rope = new Rope(r.curve, r.length, { pinA: { pos: a.pos, normal: a.normal },
-        pinB: { pos: b.pos, normal: b.normal }, straight: STRAIGHT, obstacles: this._obstacles(), floorY: FLOOR_Y });
+    const key = this._ropeKey(a, b, r, length);
+    // Broadphase: das Kabel kommt nie weiter als length/2 von einem Ende weg
+    const reach = new THREE.Box3().setFromPoints([a.pos, b.pos]).expandByScalar(length / 2 + 0.05);
+    const sig = placed.filter((x) => x.box.intersectsBox(reach)).map((x) => `${x.key}@${x.ver}`).join(';');
+    if (this._ropes.get(key)?.sig !== sig) {
+      const near = (list) => list.filter((h) => h.box.intersectsBox(reach));
+      const hulls = near(this.hulls);
+      const solid = [...hulls, ...near(this.walls), ...near(this.fixed)];
+      // Laenge = gekauftes Kabel (Kern), nicht die kuerzeste passende Route: ein 2-m-Kabel haengt tiefer.
+      // Ebene 3: freie Startform (ropeStart), das Seil waechst daraus auf seine Laenge und legt sich von oben
+      // ueber Hindernisse. Rueckfaelle unten nur, wenn keine freie Startform existiert.
+      const tables = this.supports.filter((t) => t.intersectsBox(reach)).map((box) => ({ name: 'tisch', box }));
+      const free = ropeStart(a.pos, a.normal, b.pos, b.normal, length, [...solid, ...tables]);
+      let start = free ? { curve: free } : routeCable(a.pos, a.normal, b.pos, b.normal, solid, [length]);
+      if (start.blocked) start = routeCable(a.pos, a.normal, b.pos, b.normal, hulls, [length]);
+      if (start.blocked) start = length === r.length ? r : routeCable(a.pos, a.normal, b.pos, b.normal, [], [length]);
+      if (start.blocked) return this._supported(r.curve);
+      const rope = new Rope(start.curve, length, { pinA: { pos: a.pos, normal: a.normal },
+        pinB: { pos: b.pos, normal: b.normal }, straight: STRAIGHT, obstacles: this._obstacles(), floorY: FLOOR_Y,
+        cables: field, radius: RADIUS });
       rope.settle();
       const curve = rope.curve();
-      // Sicherheitsnetz: schneidet die Seil-Kurve doch eine Huelle (Ecke), bleibt die analytische Route
-      this._ropes.set(key, cableCollision(curve, this.hulls) ? this._supported(r.curve) : curve);
+      // Sicherheitsnetz: dringt das Kabel doch in eine Huelle ein (Ecke), bleibt die analytische Route.
+      // Abstand = Kabelradius: Kurve durch die Seilpunkte darf an Kanten den Spielraum anschneiden, nicht die Huelle
+      this._ropes.set(key, { sig, curve: cableCollision(curve, [...solid, ...tables], ROPE_TOUCH) ? this._supported(r.curve) : curve });
+      this._ver.set(key, (this._ver.get(key) ?? 0) + 1);
     }
-    return this._ropes.get(key);
+    return this._ropes.get(key).curve;
   }
 
   /** Vorschau-Seil: Ende folgt Hand bzw. Ziel-Port, schwingt nach (Echtzeit, max. 6 Teilschritte/Frame). */
@@ -465,7 +703,8 @@ export class CableManager {
     if (!this._live || this._live.key !== key) {
       // neue Standardlaenge -> Seil neu aus der analytischen Form starten
       this._live = { key, rope: new Rope(r.curve, r.length, { pinA: { pos: a.pos, normal: a.normal },
-        pinB: { pos: pB, normal: nB }, straight: STRAIGHT, obstacles: this._obstacles(), floorY: FLOOR_Y }) };
+        pinB: { pos: pB, normal: nB }, straight: STRAIGHT, obstacles: this._obstacles(), floorY: FLOOR_Y,
+        cables: this._field ?? null, radius: RADIUS }) };
     } else {
       this._live.rope.setPins({ pos: a.pos, normal: a.normal }, { pos: pB, normal: nB });
     }
@@ -489,16 +728,25 @@ export class CableManager {
   }
 
   _rebuild() {
+    // Geometrie pro Kabel zwischengespeichert (an der Kurve): ein neues Kabel baut nur seine eigene Roehre,
+    // nicht alle 80 neu (Demo-RZ: 430 ms -> nur noch das Zusammenfuegen)
+    this._geo ??= new WeakMap();
     const parts = [];
     for (const c of this.cables) {
-      const a = this.port(this.batch.ports.userData.names.indexOf(c.a));
-      const b = this.port(this.batch.ports.userData.names.indexOf(c.b));
-      parts.push(this._colored(this._tube(c.curve), c.color));
-      parts.push(this._colored(this._plug(a), 0xd8dde3), this._colored(this._plug(b), 0xd8dde3));
-      for (const t of this._ties(c.curve)) parts.push(this._colored(t, 0x161616)); // Klett-Kabelbinder
+      const key = `${c.a}|${c.b}|${c.color}`;
+      let g = this._geo.get(c.curve);
+      if (g?.key !== key) {
+        const a = this.port(this.batch.ports.userData.names.indexOf(c.a));
+        const b = this.port(this.batch.ports.userData.names.indexOf(c.b));
+        const own = [this._colored(this._tube(c.curve), c.color), this._colored(this._plug(a), 0xd8dde3), this._colored(this._plug(b), 0xd8dde3),
+          ...this._ties(c.curve).map((t) => this._colored(t, 0x161616))]; // Klett-Kabelbinder
+        g = { key, geo: mergeGeometries(own.map((x) => x.toNonIndexed()), false) };
+        this._geo.set(c.curve, g);
+      }
+      parts.push(g.geo);
     }
     this.mesh.geometry.dispose();
-    this.mesh.geometry = parts.length ? mergeGeometries(parts.map((g) => g.toNonIndexed()), false) : new THREE.BufferGeometry();
+    this.mesh.geometry = parts.length ? mergeGeometries(parts, false) : new THREE.BufferGeometry();
   }
 
   /** pro Frame: Vorschau von Port A zur Hand. */

@@ -47,6 +47,8 @@ const val = (r) => {
 const NET_POWER = /^(sw|cs|rt|fw|srv)/;
 // Plan v5 F: Abwehr am Rechner (leyoNET-Kern) und Texte der Waechter-Warnungen
 const PROTECT = ['arpGuard', 'synCookies', 'syslogServer'];
+/** Plan v7: Busse je Kabel, das im Gang auf dem Boden liegt (Stolperfalle, Arbeitssicherheit) */
+export const TRIP_FINE = 50;
 // Stoerungen als Tickets (Plan v5 I): Art, Name, Praemie (CHF) beim Loesen
 export const FAULTS = {
   cable: { name: 'Kabel defekt', bonus: 150 },
@@ -142,6 +144,10 @@ export class EmbeddedKern extends LocalKern {
     this.pings = new Set();
     // Plan v5 I/J: Tickets (Stoerungen) und Betrieb (Kundendienste bringen pro Takt Geld)
     this.tickets = [];
+    // Plan v7 Stolperfalle: gemeldete Kabel im Gang (Link-IDs) und schon gebuesste (je Link einmal)
+    this.trips = [];
+    this.tripFined = new Set();
+    this.tripFines = 0;
     // Plan v5 H: Stick auf dem Tisch (null | { state: 'liegt'|'gemeldet'|'eingesteckt', nb }), Braende (Geraet -> true),
     // abgebrannte Geraete (nicht mehr einschaltbar, Ausbau = Schrott), RAID 1 je Server ['ok'|'defekt', ...]
     this.usb = null;
@@ -629,7 +635,7 @@ export class EmbeddedKern extends LocalKern {
       const d = core.getDevice(this.t, coreId);
       d?.interfaces.forEach((i, k) => { if (i.sfpSlot && i.sfp) sfp[`${id}/${String(k + 1).padStart(2, '0')}`] = i.sfp; });
     }
-    return { sfp, power, trunks: this.trunks.map((t) => ({ ...t })), plan: this._plan(), attack: this.attack ?? null,
+    return { sfp, power, trunks: this.trunks.map((t) => ({ ...t })), trips: { links: [...this.trips], fines: this.tripFines }, plan: this._plan(), attack: this.attack ?? null,
       tickets: this.tickets.map((t) => ({ ...t })),
       incidents: { usb: this.usb ? { ...this.usb } : null, fires: [...this.fires], broken: [...this.broken], disks: Object.fromEntries(this.disks),
         compromised: [...this.compromised] }, betrieb: this.betrieb ? { ...this.betrieb, takt_s: this.scenario.betrieb.takt_s,
@@ -861,6 +867,22 @@ export class EmbeddedKern extends LocalKern {
 
   _handle(intent, seq) {
     const reject = (code, reason) => ({ type: 'reject', seq, code, reason });
+    if (intent.action === 'trip') {
+      // Plan v7: das Spiel meldet die Kabel, die im Gang auf dem Boden liegen (Geometrie kennt nur das Spiel).
+      // Jede Meldung ersetzt die vorige; neu gemeldete Kabel kosten je TRIP_FINE (einmal je gestecktem Kabel).
+      if (!Array.isArray(intent.links) || intent.links.length > 500) return reject('rule', 'ungueltige Meldung');
+      const known = new Set(this.links.map((l) => l.id));
+      const links = [...new Set(intent.links.filter((id) => typeof id === 'string' && known.has(id)))].sort();
+      const fresh = links.filter((id) => !this.tripFined.has(id));
+      for (const id of fresh) this.tripFined.add(id);
+      const fine = fresh.length * TRIP_FINE;
+      this.tripFines += fine;
+      if (fine && !this.unlimited) this.budget = +(this.budget - fine).toFixed(2);
+      if (fine && this.betrieb) this.betrieb.penalty += fine;
+      this.trips = links;
+      this._delta(this._leds(), [], []);
+      return { type: 'ack', seq, rev: this.rev, fine, fresh };
+    }
     if (intent.action === 'fault') {
       // Plan v5 I: Stoerung (vom Spiel im Betrieb oder von der Lehrperson ausgeloest) -> Ticket. Nur, was im Aufbau moeglich ist.
       const c = this.faultCandidates().find((x) => x.kind === intent.kind && x.target === intent.target);

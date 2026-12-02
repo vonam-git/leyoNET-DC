@@ -1,4 +1,15 @@
-# Status - Stand 2026-11-24 (v1.1.0)
+# Status - Stand 2026-12-02 (1.2.0 freigegeben, PR develop -> main)
+
+- 2026-12-02: Release 1.2.0 (User-Go): Version ueberall 1.2.0, CHANGELOG-Abschnitt datiert. Noch offen nach dem Release:
+  Team-Modus auf Plesk + mit einer echten Klasse testen; Tag v1.1.0 fehlt auf GitHub (nachholen oder auslassen).
+
+- 2026-12-02: Release-Texte fuer 1.2.0 im CHANGELOG (Abschnitt «Unveroeffentlicht», gegliedert). Versionsnummer wird erst
+  beim Release erhoeht (check-version). Inhalt: Plan v5 (Levels 8-14, Controller, Browser, Sicherheit, Betrieb, Vorfaelle)
+  und Plan v6 (Team-Modus, Springen). Offen vor Release: Team-Test auf Plesk + mit Klasse; Tag v1.1.0 fehlt auf GitHub.
+- 2026-12-02: Plan v7 Kabelphysik fertig (docs/PLAN_V7.md): Kollision mit Rack, Geraeten, Raum und anderen Kabeln;
+  Physik ist Standard (Schalter Einstellungen -> Grafik, `?physik=0/1` geht vor); Stolperfalle (gelber Ring + Hinweis,
+  Schalter Einstellungen -> Anzeige, Klasse frei/ein/aus im Admin-Board). Stolperfalle kostet CHF 50 je
+  Kabel (Kern-Aktion `trip`). Release 1.2.0: User-Go 2026-12-02.
 
 - v1.1.0: Statistik im Admin-Board (`/api/admin/stats`, `admin-statistik.js`, `stats.json`), Versionsnummer im Startbildschirm -> admin.html. Live geht nur `main`.
 

@@ -16,7 +16,7 @@ import { batchRoom } from './batch.js';
 import { addGraffiti } from './graffiti.js';
 import { setOwnEnv } from './unify.js';
 import { PortInteraction } from './interact.js';
-import { CableManager, deviceHulls } from './cables.js';
+import { CableManager, deviceHulls, rackWalls, roomObstacles } from './cables.js';
 import { HARDWARE, KIT_ENV, Placement } from './placement.js';
 import { addPortLabels } from './labels.js';
 import * as leyonet from '@leyonet/core'; // Simulationskern (vendor/leyonet, AGPL-3.0-or-later)
@@ -325,11 +325,21 @@ function applySettings() {
   lastPrompt = null; // Prompt mit neuen Tasten zeichnen
   if (room?.kernState && currentLevel) renderGoals(room.kernState);
   if (ui) { ui.drawScreens(); verbundChanged(); }
+  // Plan v7: Kabelphysik und Stolperfallen wirken sofort (Physik: Kabel neu ablegen)
+  if (room?.cables) { room.cables.setPhysics(physicsWanted()); showTrips(); }
+}
+/** Plan v7: Kabelphysik ist Standard (Einstellung); ?physik=0/1 in der Adresse geht vor (Tests, Vergleich) */
+function physicsWanted() {
+  const want = new URLSearchParams(location.search).get('physik');
+  if (want === '1' || want === '0') return want === '1';
+  // Klasse gibt Stolperfallen vor -> Physik an (ohne Physik liegt kein Kabel am Boden, die Busse waere umgehbar)
+  return classTrip() === 'ein' || settings.physics;
 }
 navigator.keyboard?.getLayoutMap?.().then((m) => { settings.layout = m; applySettings(); }, () => {});
 const showWelcome = () => openUi(() => openWelcome(ui, { settings, levels: () => ui.openLevels(), open: () => showSaves(showWelcome), openSettings: () => showSettings(showWelcome), openHelp: () => openHelp(ui, settings, { onBack: showWelcome }) }));
 function showSettings(onBack) {
-  openSettings(ui, settings, { onBack, aaNow, timer, stats: () => ({ fps: live.fps, ms: live.ms, width: renderer.domElement.width, height: renderer.domElement.height, calls: renderer.info.render.calls }) });
+  const st = classTrip();
+  openSettings(ui, settings, { onBack, aaNow, timer, tripForce: st === 'ein' ? true : st === 'aus' ? false : null, stats: () => ({ fps: live.fps, ms: live.ms, width: renderer.domElement.width, height: renderer.domElement.height, calls: renderer.info.render.calls }) });
 }
 function askCode(level, onOk, onBack) { openUnlock(ui, { unlock, title: level.title, onOk, onBack }); }
 
@@ -431,6 +441,9 @@ const classroom = new Classroom({
     document.getElementById('observed').hidden = !classroom.observed;
     const t = classroom.joined ? classroom.info.settings?.timer : 'frei';
     timer.setForce(t === 'ein' ? true : t === 'aus' ? false : null);
+    // Plan v7: Klasse kann Stolperfallen vorgeben (und damit die Kabelphysik)
+    if (room?.cables) room.cables.setPhysics(physicsWanted());
+    showTrips();
     teacherAttack();
     teacherFault();
     verbundChanged();
@@ -570,6 +583,8 @@ async function loadRoom() {
   scene.add(gltf.scene);
   room = prepareRoom(gltf.scene); // Kollider / Kamera-Blocker VOR dem Buendeln (Originale)
   room.baseColliders = room.colliders;
+  const physics = physicsWanted();
+  room.cableFixed = roomObstacles(gltf.scene); // Plan v7 Ebene 1, vor dem Buendeln (billig, auch fuer spaeteres Einschalten)
   // Sitzpunkt: Empty chair_1_sit verwirft gltf-transform (leerer Node) -> aus der Sitzflaeche (Oberkante, Mitte)
   const seat = gltf.scene.getObjectByName('chair_1_seat');
   if (seat) {
@@ -593,7 +608,7 @@ async function loadRoom() {
     tableSlot: (roomManifest.slots ?? []).find((x) => x.node === 'slot_nb_1') ?? { pos: [5.5, 0.74, -4.67] },
     send: (i) => room.kern.send(i), flash });
   room.cables = new CableManager({ scene, batch: room.static, getHand, hulls: [], supports: room.supports,
-    physics: new URLSearchParams(location.search).get('physik') === '1' }); // Spike 1 Kabelphysik
+    physics, fixed: room.cableFixed });
   ui = new GameUI({
     kern: () => room.kern, state: () => room.kernState, level: () => currentLevel, levels: LEVELS,
     // jedes Fenster gibt die Maus frei (Pointer-Lock leitet sonst Klicks an die 3D-Flaeche) und stoppt Bewegung
@@ -628,7 +643,11 @@ function rebuildDevices(placed) {
   room.interact?.dispose();
   room.batch = batchRoom(root);
   room.labels = addPortLabels(scene, room.batch);
-  room.cables.rebind(room.batch, hulls);
+  room.cables.rebind(room.batch, hulls, rackWalls(room.placement.rackFrames()));
+  // Plan v7 Stolperfalle: Gehbereich = Boden ohne Rack-Grundrisse (+5 cm) und ohne Tischbereich (+5 cm)
+  const pad = (r, d) => ({ x0: r.x0 - d, x1: r.x1 + d, z0: r.z0 - d, z1: r.z1 + d });
+  room.cables.tripZones = { bounds: room.bounds, keepOut: [...room.placement.rackColliders().map((r) => pad(r, 0.05)),
+    ...room.supports.map((t) => pad({ x0: t.min.x, x1: t.max.x, z0: t.min.z, z1: t.max.z }, 0.05))] };
   room.colliders = [...room.baseColliders, ...room.placement.rackColliders()];
   room.interact = new PortInteraction({
     scene, camera, batch: room.batch, occluders: [...room.static.merged, ...room.batch.merged],
@@ -949,7 +968,7 @@ async function startSession(levelId, ready = false, verbund = null, load = null,
       room.cables.manifest = new RoomManifest({ ...roomManifest, devices: msg.devices ?? [] });
       if (key !== room.placedKey) rebuildDevices(msg.placed);
     }
-    room.cables.applyState(next);
+    if (room.cables.applyState(next)) showTrips(true);
     const tk = JSON.stringify(next.trunks ?? []);
     if (tk !== room.trunkKey || msg.type === 'state') {
       room.trunkKey = tk;
@@ -987,6 +1006,51 @@ async function startSession(levelId, ready = false, verbund = null, load = null,
   if (currentLevel.scenario.ziele?.length && !verbund) timer.start(levelKey(currentLevel.id, ready), load ? { ms: load.save.ms, counts: false } : {});
   log(`[kern] hello ok (${currentLevel.id}): ${res.manifest.devices.length} Geraete, Modus ${res.modus}, `
     + `${missing.length ? `${missing.length} FEHLENDE Nodes` : 'Manifest ok'}`);
+}
+
+// ---------- Plan v7: Stolperfalle (Kabel im Gehbereich auf dem Boden) ----------
+/** eingeschaltet? Klasse gibt vor (ein/aus), sonst die eigene Einstellung */
+function classTrip() { return classroom.joined ? classroom.info.settings?.stolperfalle ?? 'frei' : 'frei'; }
+function tripOn() {
+  const t = classTrip();
+  return t === 'ein' ? true : t === 'aus' ? false : settings.trip;
+}
+/** Markierungen neu setzen; announce: neue Stolperfallen melden (nach einer Aenderung am Kern-Zustand) */
+function showTrips(announce = false) {
+  if (!room?.cables) return; // kann vor dem Raum kommen (Klassen-Meldung)
+  if (!room.trip) {
+    const marks = new THREE.Group();
+    marks.name = 'trip_marks';
+    scene.add(marks);
+    room.trip = { marks, seen: new Set(), mat: new THREE.MeshBasicMaterial({ color: 0xf2c418, transparent: true, opacity: 0.85, depthWrite: false }),
+      geo: new THREE.RingGeometry(0.06, 0.09, 24).rotateX(-Math.PI / 2) };
+  }
+  const T = room.trip;
+  T.marks.clear();
+  const trips = tripOn() ? room.cables.trips ?? [] : [];
+  for (const t of trips) {
+    const m = new THREE.Mesh(T.geo, T.mat);
+    m.position.set(t.point.x, (room.bounds?.max.y ?? 0) + 0.004, t.point.z);
+    m.renderOrder = 2;
+    T.marks.add(m);
+  }
+  const now = new Set(trips.map((t) => t.cable.id ?? `${t.cable.a}|${t.cable.b}`));
+  const fresh = [...now].filter((k) => !T.seen.has(k));
+  T.seen = now;
+  const say = (n, fine) => flash(`Stolperfalle: ${n === 1 ? 'ein Kabel liegt' : `${n} Kabel liegen`} im Gang auf dem Boden${fine ? ` – Busse CHF ${fine}` : ''}. Kürzeres Kabel nehmen – zwischen Racks über Patchpanel und Trunk-Kabel (Gitterrinne).`, 6000, 'warn');
+  // Plan v7: dem Kern melden, er bucht die Busse (je Kabel einmal). Im Team meldet nur der Host.
+  const reporter = !!room.kern && (!team.active || team.host);
+  if (reporter) {
+    const ids = [...now].filter((id) => typeof id === 'string').sort();
+    const key = ids.join(',');
+    if (key !== (room.kernState?.trips?.links ?? []).join(',') && key !== T.sent) {
+      T.sent = key;
+      room.kern.send({ action: 'trip', links: ids }).then((r) => {
+        T.sent = null;
+        if (r?.type === 'ack' && r.fresh?.length) say(r.fresh.length, room.kernState?.unlimited ? 0 : r.fine);
+      }, () => { T.sent = null; });
+    }
+  } else if (announce && fresh.length) say(fresh.length, 0);
 }
 
 function flash(text, ms = 2600, kind = '') {
@@ -1510,6 +1574,7 @@ if (import.meta.env.DEV) {
     openMenu: () => openMenu(),
     setLights: (on) => setLights(on),
     timer,
+    settings,
     classroom,
     settings,
     unlock,

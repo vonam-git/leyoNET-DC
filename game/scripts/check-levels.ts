@@ -121,6 +121,29 @@ const cable = (id: string) => ({ item: id, length: item(id).laenge, color: item(
   check('L1: ungueltige IP -> reject', r.type === 'reject', `(${r.reason})`);
 }
 
+// --- Plan v7: Stolperfalle kostet (Busse je gemeldetem Kabel, einmal je gestecktem Kabel) -----------------
+{
+  const { send, st } = await play('L1');
+  await send({ action: 'buy', item: 'patch-cat6-1.0-gelb', qty: 2 });
+  await send({ action: 'link', from: 'nb1/01', to: 'nb2/01', cable: cable('patch-cat6-1.0-gelb') });
+  const id = st().links.find((l: any) => l.a === 'nb1/01' || l.b === 'nb1/01').id;
+  const b0 = st().budget;
+  let r = await send({ action: 'trip', links: [id, 'L999', 42] });
+  check('Stolperfalle: gemeldetes Kabel kostet CHF 50, Unbekanntes zaehlt nicht', r.type === 'ack' && r.fine === 50 && st().budget === b0 - 50
+    && JSON.stringify(st().trips) === JSON.stringify({ links: [id], fines: 50 }), `(CHF ${b0} -> ${st().budget}, ${JSON.stringify(st().trips)})`);
+  r = await send({ action: 'trip', links: [id] });
+  check('Stolperfalle: nochmals gemeldet -> keine zweite Busse', r.fine === 0 && st().budget === b0 - 50);
+  await send({ action: 'trip', links: [] });
+  r = await send({ action: 'trip', links: [id] });
+  check('Stolperfalle: weg und wieder da (gleiches Kabel) -> keine zweite Busse', r.fine === 0 && st().budget === b0 - 50 && st().trips.links.length === 1);
+  await send({ action: 'unlink', port: 'nb1/01' });
+  await send({ action: 'link', from: 'nb1/01', to: 'nb2/01', cable: cable('patch-cat6-1.0-gelb') });
+  const id2 = st().links.find((l: any) => l.a === 'nb1/01' || l.b === 'nb1/01').id;
+  r = await send({ action: 'trip', links: [id2] });
+  check('Stolperfalle: neu gestecktes Kabel liegt wieder im Gang -> neue Busse', id2 !== id && r.fine === 50 && st().budget === b0 - 100, `(${id} -> ${id2}, CHF ${st().budget})`);
+  check('Stolperfalle: ungueltige Meldung -> reject', (await send({ action: 'trip', links: 'L1' })).type === 'reject');
+}
+
 // --- L2 -------------------------------------------------------------------------------------
 {
   const { send, done } = await play('L2');

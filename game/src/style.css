@@ -84,7 +84,7 @@ kbd {
 #toasts { position: fixed; left: 50%; top: 18px; transform: translateX(-50%); display: grid; gap: 8px; z-index: 30; pointer-events: none; }
 .toast { padding: 10px 16px; font-size: 13px; border-radius: 8px; display: flex; gap: 10px; align-items: center; animation: toast-in 0.2s ease; }
 .toast::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--graphite); }
-.toast.err { border-color: var(--err); } .toast.err::before { background: var(--err); } .toast.ok::before { background: var(--ok); }
+.toast.err { border-color: var(--err); } .toast.err::before { background: var(--err); } .toast.ok::before { background: var(--ok); } .toast.warn { border-color: var(--warn); } .toast.warn::before { background: var(--warn); }
 @keyframes toast-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
 
 #source { position: fixed; right: 14px; bottom: 3px; font-size: 11px; color: #c6ced8; text-shadow: 0 1px 2px #000; }
