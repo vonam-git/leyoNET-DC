@@ -8,7 +8,7 @@ Geplant als **1.2.0** (neue Funktionen, alte Spielstände bleiben gültig). Beim
 `## 1.2.0 – <Datum>`; die Schritte stehen in CONTRIBUTING.md unter «Neue Version».
 
 **Höhepunkte:** Mehrspieler im selben Rechenzentrum, sieben neue Levels (8–14) mit Servern, Redundanz, Sicherheit,
-Betrieb und physischen Vorfällen, Controller-Steuerung und ein Browser auf dem Notebook.
+Betrieb und physischen Vorfällen, Kabelphysik mit Stolperfallen, Controller-Steuerung und ein Browser auf dem Notebook.
 
 ### Mehrspieler
 
@@ -32,6 +32,7 @@ Betrieb und physischen Vorfällen, Controller-Steuerung und ein Browser auf dem 
 
 ### Für Lehrpersonen
 
+- Stolperfallen pro Klasse: frei wählbar, für alle ein oder für alle aus (Admin-Board → Einstellungen)
 - Live-Angriffe: Die Lehrperson schickt im Admin-Board einen Angriff an eine Person oder alle; wer ein Level in unter 10 Minuten schafft, bekommt einen Bonus-Angriff. Oben links steht, ob er wirkt und was hilft; das Board zeigt «wirkt» / «abgewehrt». Pro Klasse: automatisch, nur Lehrperson oder aus
 - Störungen als Tickets: Kabel defekt, Stromkabel heraus, Switch-Port abgeschaltet, Webdienst gestoppt. Ticket oben links und im Reiter «Helpdesk» am Notebook, es schliesst sich, sobald der Fehler behoben ist (Prämie). Defekte Kabel landen nicht mehr im Inventar. Die Lehrperson kann Störungen und physische Vorfälle an eine Person oder alle schicken
 
@@ -48,9 +49,10 @@ Betrieb und physischen Vorfällen, Controller-Steuerung und ein Browser auf dem 
 - Server-Tests: Level 1 im Test pingt jetzt
 - Herkunfts-Bot: Adressen im simulierten Netz (privat, Dokumentation) brauchen keinen Registereintrag
 
-### Experimentell (nicht im Release-Umfang)
+### Kabelphysik
 
-- Kabelphysik: Kabel hängen als Seil und legen sich auf den Boden, nur mit `?physik=1` in der Adresse. Kollision mit Rack, Raum und anderen Kabeln sowie eine abschaltbare Stolperfalle folgen (docs/PLAN_V7.md)
+- Kabel hängen wie echte Kabel durch und liegen auf dem Boden, auf dem Tisch und übereinander. Sie gehen nicht durch Rack-Wände, Geräte, Raumwände, Tischbeine oder andere Kabel. Standard ist an; abschalten unter Einstellungen → Grafik («Kabelphysik»), dann lädt ein volles Rechenzentrum schneller
+- Stolperfalle: Liegt ein Kabel im Gang auf dem Boden, markiert ein gelber Ring die Stelle, und ein Hinweis schlägt ein kürzeres Kabel oder die Kabeltrasse vor. Abschaltbar unter Einstellungen → Anzeige; die Lehrperson kann es im Admin-Board pro Klasse für alle ein- oder ausschalten
 
 ### Vor dem Release offen
 

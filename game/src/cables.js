@@ -257,6 +257,36 @@ export function roomObstacles(root) {
   return out;
 }
 
+/**
+ * Plan v7 Stolperfalle: Kabel, die im Gehbereich auf dem Boden liegen. Gehbereich = Bodenflaeche ohne
+ * Wandstreifen (WALL_EDGE), ohne Rack-Grundrisse und ohne den Bereich unter/vor dem Tisch (keepOut, XZ-Rechtecke
+ * { x0, x1, z0, z1 }). "Liegt" = Kabelachse tiefer als TRIP_Y. Stolperfalle ab TRIP_MIN Laenge am Stueck.
+ * zones: { bounds: Box3 (Boden), keepOut: [...] }. Rueckgabe [{ cable, point, length }] (point = Mitte des Stuecks).
+ * Nur Anzeige/Hinweis, keine Spielregel im Kern -> im Team darf es je Rechner minimal abweichen.
+ */
+export const TRIP_Y = 0.02;
+export const TRIP_MIN = 0.05;
+const WALL_EDGE = 0.15;
+export function tripHazards(cables, { bounds, keepOut = [] }) {
+  const out = [];
+  const inside = (p) => p.x > bounds.min.x + WALL_EDGE && p.x < bounds.max.x - WALL_EDGE && p.z > bounds.min.z + WALL_EDGE && p.z < bounds.max.z - WALL_EDGE
+    && !keepOut.some((r) => p.x > r.x0 && p.x < r.x1 && p.z > r.z0 && p.z < r.z1);
+  for (const c of cables) {
+    const L = c.curve.getLength();
+    const n = Math.max(8, Math.ceil(L / 0.01));
+    const pts = c.curve.getSpacedPoints(n);
+    let run = [], best = null;
+    const flush = () => {
+      if (run.length && (run.length - 1) * (L / n) >= TRIP_MIN && (!best || run.length > best.length)) best = run;
+      run = [];
+    };
+    for (const p of pts) { if (p.y < bounds.max.y + TRIP_Y && inside(p)) run.push(p); else flush(); }
+    flush();
+    if (best) out.push({ cable: c, point: best[best.length >> 1].clone(), length: +((best.length - 1) * (L / n)).toFixed(2) });
+  }
+  return out;
+}
+
 /** Geraete-Huellen aus dem Raum-GLB (vor dem Buendeln, Original-Meshes). */
 export function deviceHulls(root) {
   const byDev = new Map();
@@ -452,6 +482,7 @@ export class CableManager {
   applyState(st) {
     if (st.rev <= this.rev) return false;
     this.rev = st.rev;
+    this._last = st; // fuer setPhysics (neu ablegen ohne neuen Kern-Zustand)
     this.sfp = { ...(st.sfp ?? {}) };
     const names = this.batch.ports.userData.names;
     this.cables = [];
@@ -496,6 +527,7 @@ export class CableManager {
       this.byPort.set(b.name, cable);
     }
     this._field = field; // Vorschau-Seil legt sich auch auf die liegenden Kabel
+    this.trips = this.tripZones ? tripHazards(this.cables, this.tripZones) : [];
     for (const [ref, state] of Object.entries(st.leds ?? {})) this.batch.setLed(this.manifest.ledNode(ref), state);
     this._rebuildSfp();
     this._rebuild();
@@ -609,6 +641,15 @@ export class CableManager {
   /** Hindernisse fuers Seil: Geraete-Huellen + Tischplatten (Boden macht das Seil selbst). */
   _obstacles() {
     return [...this.hulls.map((h) => h.box), ...this.walls, ...this.fixed.map((h) => h.box), ...this.supports];
+  }
+
+  /** Plan v7: Kabelphysik ein/aus (Einstellung) - alle Kabel sofort neu ablegen. */
+  setPhysics(on) {
+    if (on === this.physics) return;
+    this.physics = on;
+    this._ropes.clear();
+    this._live = null;
+    if (this._last) { this.rev = -1; this.applyState(this._last); }
   }
 
   _ropeKey(a, b, r, length) {

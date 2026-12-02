@@ -36,7 +36,7 @@ Verlegte Kabel bleiben eingefroren (0 ms pro Frame); Ladezeit Demo-RZ (78 Kabel)
 4. Ebene 4 Kabel-Kabel, Ladezeit messen
 5. Stolperfalle: Gang-Zonen (zwischen den Rack-Reihen, vor dem Pult), Kabel-Segmente am Boden in einer Zone =
    Stolperfalle; Hinweis + optional Audit-Punkt; Schalter in Einstellungen und Admin-Board (pro Klasse)
-6. Entscheid: `?physik=1` als Standard oder weiter Flag
+6. Entscheid: `?physik=1` als Standard oder weiter Flag -> Standard mit Schalter (erledigt)
 
 ## Stand
 
@@ -83,6 +83,18 @@ Verlegte Kabel bleiben eingefroren (0 ms pro Frame); Ladezeit Demo-RZ (78 Kabel)
   Rest-Zittern an Kanten (wenige mm) begrenzt die Ruhe-Erkennung.
 - Messung (Software-Renderer, headless): Stecken mit Physik +200..350 ms je Kabel; lange Kabel laufen bis 600
   Teilschritte (~60-75 ms). Ladezeit-Budget mit Ebene 4 angehen.
+
+- **Stolperfalle erledigt** (2026-12-02): `tripHazards()` in cables.js - Kabelachse unter 2 cm ueber dem Boden, am
+  Stueck >= 5 cm, im Gehbereich (Boden ohne 15-cm-Wandstreifen, ohne Rack-Grundrisse und Tischbereich, je +5 cm).
+  Gelber Ring auf der Mitte des laengsten liegenden Stuecks, Hinweis nur fuer NEUE Stolperfallen nach einer
+  Aenderung. Schalter: Einstellungen -> Anzeige (`settings.trip`, Standard an); Klasse `stolperfalle`
+  frei/ein/aus (Server + Admin-Board, wie der Timer). Bewusst noch KEIN Audit-Punkt: nur Anzeige, nicht im Kern ->
+  im Team braucht es keinen Gleichlauf. Ohne Kabelphysik liegen die analytischen Kurven nicht am Boden -> keine
+  Stolperfallen.
+- **Entscheid Physik Standard** (User 2026-12-02: «physik soll standard werden, vielleicht auch mit switch»):
+  `settings.physics` (Standard an), Schalter Einstellungen -> Grafik, wirkt sofort (`CableManager.setPhysics`, Demo
+  1.4 s neu ablegen); `?physik=0/1` geht vor. Raum-Hindernisse werden immer berechnet (billig).
+- Offen: Audit-Punkt «Kabelmanagement» fuer Stolperfallen (braucht Kern-Regel, deterministisch im Team).
 
 ## Regeln, die betroffen sind
 

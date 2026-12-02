@@ -54,6 +54,8 @@ export class Settings {
     try { s = JSON.parse(storage?.getItem(KEY) ?? 'null'); } catch { /* privat oder kaputt */ }
     this.hints = s?.hints !== false;
     this.fps = s?.fps === true;
+    this.physics = s?.physics !== false; // Plan v7: Kabelphysik (Standard an)
+    this.trip = s?.trip !== false; // Plan v7: Stolperfallen anzeigen (Standard an; die Klasse kann es vorgeben)
     this.quality = Object.hasOwn(QUALITY, s?.quality ?? '') ? s.quality : 'hoch';
     this.keys = {};
     const used = new Set();
@@ -66,7 +68,7 @@ export class Settings {
 
   save() {
     const keys = Object.fromEntries(ACTIONS.filter((a) => this.keys[a.id] !== a.code).map((a) => [a.id, this.keys[a.id]]));
-    try { this.storage?.setItem(KEY, JSON.stringify({ hints: this.hints, fps: this.fps, quality: this.quality, keys })); } catch { /* privat */ }
+    try { this.storage?.setItem(KEY, JSON.stringify({ hints: this.hints, fps: this.fps, quality: this.quality, physics: this.physics, trip: this.trip, keys })); } catch { /* privat */ }
     this.onChange();
   }
   set(name, value) { this[name] = value; this.save(); }

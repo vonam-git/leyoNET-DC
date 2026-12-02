@@ -4,7 +4,7 @@ const THREE = await import('three');
 import { existsSync, readFileSync } from 'node:fs';
 globalThis.self = globalThis;
 globalThis.createImageBitmap = async () => ({ width: 1, height: 1, close() {} });
-const { routeCable, LENGTHS, cableCollision, tiePositions, deviceHulls, rackWalls, inCollider, ropeStart, ROPE_TOUCH, componentBoxes, roomObstacles } = await import('../src/cables.js');
+const { routeCable, LENGTHS, cableCollision, tiePositions, deviceHulls, rackWalls, inCollider, ropeStart, ROPE_TOUCH, componentBoxes, roomObstacles, tripHazards } = await import('../src/cables.js');
 const { quadMatrix } = await import('../src/batch.js');
 const { Rope, CableField } = await import('../src/rope.js');
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -281,5 +281,23 @@ if (!existsSync(url)) {
   // Treffer an Ecken faengt CableManager._hang ab (Rueckfall auf die analytische Route) - hier nur Quote
   check('Rack Seil: hoechstens 10 % Eckentreffer (Rueckfall analytisch)', ropeHits <= ropes * 0.1,
     `(${ropeHits}/${ropes}, settle median ${ropeMs[ropeMs.length >> 1].toFixed(1)} ms, max ${ropeMs.at(-1).toFixed(1)} ms)`);
+}
+// ---------- Plan v7 Stolperfalle ----------
+{
+  const V = (x, y, z) => new THREE.Vector3(x, y, z);
+  const cable = (id, pts) => ({ id, a: id, b: id, curve: new THREE.CatmullRomCurve3(pts) });
+  const zones = { bounds: new THREE.Box3(V(0, -0.1, 0), V(6, 0, 4)), keepOut: [{ x0: 1, x1: 1.6, z0: 0, z1: 1 }] };
+  const R = 0.003;
+  const trips = tripHazards([
+    cable('gang', [V(2, 1, 0.5), V(2, R, 1.5), V(3, R, 1.5), V(4, R, 1.5), V(4, 1, 0.5)]), // liegt 2 m quer im Gang
+    cable('rack', [V(1.1, 1, 0.2), V(1.2, R, 0.5), V(1.5, R, 0.5), V(1.5, 1, 0.2)]), // nur im Rack-Grundriss
+    cable('wand', [V(0.05, 1, 2), V(0.05, R, 2.5), V(0.05, R, 3), V(0.05, 1, 3.5)]), // an der Wand entlang
+    cable('haengt', [V(2, 1.5, 3), V(3, 0.5, 3), V(4, 1.5, 3)]), // haengt durch, beruehrt den Boden nicht
+  ], zones);
+  const ids = trips.map((t) => t.cable.id);
+  check('Stolperfalle: Kabel quer im Gang erkannt', ids.includes('gang'), `(${trips.map((t) => `${t.cable.id} ${t.length} m`).join(', ')})`);
+  check('Stolperfalle: im Rack-Grundriss, an der Wand und haengend nicht', ids.length === 1, `(${ids.join(', ')})`);
+  const g = trips.find((t) => t.cable.id === 'gang');
+  check('Stolperfalle: Markierung auf dem liegenden Stueck', g && Math.abs(g.point.y) < 0.02 && g.length > 1.5, g ? `(y ${g.point.y.toFixed(3)}, ${g.length} m)` : '');
 }
 process.exit(ok ? 0 : 1);
