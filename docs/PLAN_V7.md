@@ -1,0 +1,46 @@
+# Plan v7 – Kabelphysik: Kollisionsmodell (Stand 2026-12-02)
+
+Ausgang: Spike 1 (d03c93d, Flag `?physik=1`, `game/src/rope.js`). Das Verlet-Seil haengt sich aus und liegt am Boden –
+User: «irgendwie gut, aber jetzt muesste ein Kollisionsmodell erarbeitet werden».
+
+## Ist (Spike 1)
+
+- Boden als Ebene (ohne Kabeldurchfuehrungen), Geraete-Huellen als achsparallele Box (AABB, gedrehte Geraete zu gross),
+  Tischplatten als AABB.
+- Nur Partikel gegen Box, keine Segmente: bei 5 m Kabel ~6 cm Abstand -> duenne Teile (Rack-Seitenwand, Tischkante) tunneln.
+- Fehlt: Rack-Gehaeuse (bewusst aus `deviceHulls` ausgenommen), Waende, Glasfront, Trassen, Stuhl, andere Kabel.
+
+## Modell: vier Ebenen
+
+| Ebene | Inhalt | Umsetzung |
+|---|---|---|
+| 1 Raum | Waende, Glasfront, Trassen; Boden mit Loechern (Kabeldurchfuehrung) | Boxen aus dem Raum-Manifest; Loch = Bereich ohne Boden-Constraint |
+| 2 Rack (hohl) | Seitenwaende, Dach, Sockel, 4 Pfosten, spaeter senkrechte Kabelfuehrungen | aus Bausatz-Massen (0.6 x 2.0 x 1.0 m), OBB im Rack-Koordinatensystem |
+| 3 Geraete | wie heute, aber gedreht (OBB) | Partikel in Geraete-Koordinaten transformieren |
+| 4 Kabel-Kabel | verlegte Kabel als Kapsel-Ketten | feste Reihenfolge (Kern-Link-ID), jedes Kabel legt sich auf die vorherigen; Spatial-Hash |
+
+Dazu Segment-Kollision statt nur Partikel (Anti-Tunneling), Mindestdicke 2 cm fuer duenne Hindernisse.
+Verlegte Kabel bleiben eingefroren (0 ms pro Frame); Ladezeit Demo-RZ (78 Kabel) messen, ggf. Budget pro Frame.
+
+## Entscheidungen (User, 2026-12-02)
+
+- Kabel-Kabel-Kollision (Ebene 4): **ja**.
+- Spielfigur: **Stolperfalle als Regel** – Kabel quer im Gang geben Hinweis/Strafe (z. B. Audit-Punkt Kabelmanagement),
+  Kabel selbst reagieren nicht auf die Figur. **Ein- und ausschaltbar** (Einstellung; in der Klasse durch die Lehrperson).
+
+## Reihenfolge
+
+1. Ebene 2 Rack (heute am sichtbarsten falsch) – lib-Test einzeln, Browser-Screenshot
+2. Ebene 3 Geraete als OBB + Segment-Kollision
+3. Ebene 1 Raum + Bodenloecher
+4. Ebene 4 Kabel-Kabel, Ladezeit messen
+5. Stolperfalle: Gang-Zonen (zwischen den Rack-Reihen, vor dem Pult), Kabel-Segmente am Boden in einer Zone =
+   Stolperfalle; Hinweis + optional Audit-Punkt; Schalter in Einstellungen und Admin-Board (pro Klasse)
+6. Entscheid: `?physik=1` als Standard oder weiter Flag
+
+## Regeln, die betroffen sind
+
+- Team-Modus: Seilform ist reine Optik und muss nicht synchron sein; die Stolperfalle als Regel schon -> deterministisch
+  (fester Teilschritt, feste Kabel-Reihenfolge) oder vom fuehrenden Spieler entschieden.
+- Keine neuen 3D-Assets noetig (Kollider aus Massen/Manifest); falls Raum-Kollider aus Blender kommen sollen:
+  Namenskonvention `col_*` vorher abstimmen (CLAUDE.md: melden statt still abweichen).

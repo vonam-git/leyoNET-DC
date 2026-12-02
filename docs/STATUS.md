@@ -1,4 +1,9 @@
-# Status - Stand 2026-11-24 (v1.1.0)
+# Status - Stand 2026-12-02 (v1.1.0 live, 1.2.0 in Vorbereitung)
+
+- 2026-12-02: Release-Texte fuer 1.2.0 im CHANGELOG (Abschnitt «Unveroeffentlicht», gegliedert). Versionsnummer wird erst
+  beim Release erhoeht (check-version). Inhalt: Plan v5 (Levels 8-14, Controller, Browser, Sicherheit, Betrieb, Vorfaelle)
+  und Plan v6 (Team-Modus, Springen). Offen vor Release: Team-Test auf Plesk + mit Klasse; Tag v1.1.0 fehlt auf GitHub.
+- 2026-12-02: Spike 1 Kabelphysik (`?physik=1`, rope.js). Naechster Schritt: Kollisionsmodell, docs/PLAN_V7.md.
 
 - v1.1.0: Statistik im Admin-Board (`/api/admin/stats`, `admin-statistik.js`, `stats.json`), Versionsnummer im Startbildschirm -> admin.html. Live geht nur `main`.
 
