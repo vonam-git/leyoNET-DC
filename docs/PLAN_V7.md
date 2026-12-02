@@ -65,6 +65,22 @@ Verlegte Kabel bleiben eingefroren (0 ms pro Frame); Ladezeit Demo-RZ (78 Kabel)
   mit Kabelradius (Notebook-Port 9 mm ueber der Platte). Browser: 5 m Notebook -> Rack 8 liegt als Schlaufe auf
   dem Pult, faellt ueber die Kante, laeuft am Boden; vorher Rueckfall auf die analytische Kurve.
   Offen: room_v3.raw.glb fehlt lokal (check-room + Raum-Test nur synthetisch; Raum im Browser geprueft).
+- **Ebene 4 erledigt** (2026-12-02): `CableField` in rope.js (liegende Kabel als 2-cm-Kapseln, Radius + 1 mm
+  fuer den Sehnenfehler, 10-cm-Gitter, exakter Abstand in der Vorauswahl). Seilpunkte gegen Kapseln und Seilstueck
+  gegen Kapselstueck (kuerzester Abstand zweier Strecken) - nur die Mitte reichte nicht, schraeg kreuzende Kabel
+  kamen sich auf 2 mm nahe. CableManager.apply legt in Kern-Reihenfolge ab; Cache je Kabel mit Signatur der
+  frueheren Kabel in Reichweite (Version) -> Abziehen/Neuablegen haengt nur die darauf liegenden neu aus.
+  Vorschau-Seil kennt die liegenden Kabel auch. Tests: Buendel (ohne Feld 1.4 mm, mit Feld >= 5.8 mm), Kreuzung
+  (liegt oben auf), deterministisch.
+- Leistung (vorher gemessen, dann gedrueckt): Kabelgeometrie je Kabel gecacht (Neuzeichnen 430 -> ~35 ms),
+  Broadphase alle 4 Teilschritte mit engem Spielraum, Rack-Teile ueberlappungsfrei, max. 240 Teilschritte nach dem
+  Wachsen. Demo-RZ mit Physik 3.2 s (ohne Physik 1.6 s; ohne Kabel-Feld 1.8 s; erster Wurf mit Feld 12-22 s),
+  Stecken 2 m 0.3-0.6 s, Abziehen 0.25 s (Software-Renderer, VM unter Last - Zahlen schwanken).
+- Gefunden + behoben (auch Standardmodus, live): Form eines gesteckten Kabels hing vom Inventar ab (route() nimmt
+  die kuerzeste Laenge IM INVENTAR) - nach dem Abziehen wurden 0.25-m-Kabel als 2 m gezeichnet. Jetzt: Kern-Laenge,
+  sonst naechste freie Standardlaenge darueber.
+- Offen: Startform beachtet liegende Kabel nicht (ein neues Kabel kann theoretisch durch eine Schlaufe starten);
+  Rest-Zittern an Kanten (wenige mm) begrenzt die Ruhe-Erkennung.
 - Messung (Software-Renderer, headless): Stecken mit Physik +200..350 ms je Kabel; lange Kabel laufen bis 600
   Teilschritte (~60-75 ms). Ladezeit-Budget mit Ebene 4 angehen.
 

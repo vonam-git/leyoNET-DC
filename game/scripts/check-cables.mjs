@@ -6,7 +6,7 @@ globalThis.self = globalThis;
 globalThis.createImageBitmap = async () => ({ width: 1, height: 1, close() {} });
 const { routeCable, LENGTHS, cableCollision, tiePositions, deviceHulls, rackWalls, inCollider, ropeStart, ROPE_TOUCH, componentBoxes, roomObstacles } = await import('../src/cables.js');
 const { quadMatrix } = await import('../src/batch.js');
-const { Rope } = await import('../src/rope.js');
+const { Rope, CableField } = await import('../src/rope.js');
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const n = V(1, 0, 0); // Rack-Front zeigt nach +X (Kaltgang)
 let ok = true;
@@ -182,6 +182,53 @@ for (const [label, box, a, b, na, nb, len] of [
   const hit = cableCollision(rope.curve(), [...obs, top], ROPE_TOUCH);
   const minZ = Math.min(...rope.pos.map((p) => p.z));
   check('Ebene 1: 5 m hinter dem Pult - nicht durch Glas, Saeule, Gestell', !hit, `(${hit ? hit.hull : 'frei'}, hinterster Punkt z ${minZ.toFixed(3)}, Glas ab -6.000)`);
+}
+
+// --- Plan v7 Ebene 4: Kabel untereinander (jedes neue legt sich auf die liegenden) ---
+{
+  const R = 0.0029;
+  // kleinster Achsabstand zweier Kurven (ohne die 8 cm an den Steckern)
+  const gap = (c1, c2) => {
+    const pts = (c) => { const L = c.getLength(); return c.getSpacedPoints(Math.ceil(L / 0.005)).filter((_, i, a) => i * L / (a.length - 1) > 0.08 && i * L / (a.length - 1) < L - 0.08); };
+    const A = pts(c1), B = pts(c2);
+    let m = Infinity;
+    for (const p of A) for (const q of B) m = Math.min(m, p.distanceToSquared(q));
+    return Math.sqrt(m);
+  };
+  const lay = (specs, withField) => {
+    const field = withField ? new CableField() : null;
+    const curves = [];
+    for (const [a, b, na, nb, len] of specs) {
+      const start = ropeStart(a, na, b, nb, len, []);
+      const rope = new Rope(start, len, { pinA: { pos: a, normal: na }, pinB: { pos: b, normal: nb }, cables: field, radius: R });
+      rope.settle();
+      const c = rope.curve();
+      curves.push(c);
+      field?.add(c.getSpacedPoints(Math.ceil(c.getLength() / 0.02)), R + 0.001);
+    }
+    return curves;
+  };
+  const minGap = (curves) => { let m = Infinity; for (let i = 0; i < curves.length; i++) for (let j = i + 1; j < curves.length; j++) m = Math.min(m, gap(curves[i], curves[j])); return m; };
+  // Buendel im Rack: 6 Switch-Ports (1.4 cm Abstand) -> 6 Patchpanel-Ports 1 HE hoeher, je 0.5 m (haengen durch)
+  const bundle = Array.from({ length: 6 }, (_, k) => [V(1.6, 1.87, -1.8 + k * 0.014), V(1.6, 1.915, -1.75 + k * 0.014), n, n, 0.5]);
+  const loose = minGap(lay(bundle, false)), packed = minGap(lay(bundle, true));
+  check('Ebene 4 Buendel: ohne Feld ineinander', loose < 2 * R, `(kleinster Achsabstand ${(loose * 1000).toFixed(1)} mm)`);
+  check('Ebene 4 Buendel: mit Feld nebeneinander', packed > 2 * R * 0.9, `(kleinster Achsabstand ${(packed * 1000).toFixed(1)} mm, Kabel ${(2 * R * 1000).toFixed(1)} mm dick)`);
+  // Kreuzung: ein Kabel liegt laengs am Boden, ein zweites 3-m-Kabel faellt quer darueber
+  {
+    const field = new CableField();
+    field.add([V(1.6, R, -3.0), V(1.6, R, -1.0)], R);
+    const a = V(0.6, 0.5, -2.0), b = V(2.6, 0.5, -2.0), down = V(0, -1, 0);
+    const rope = new Rope(ropeStart(a, down, b, down, 3, []), 3, { pinA: { pos: a, normal: down }, pinB: { pos: b, normal: down }, cables: field, radius: R });
+    rope.settle();
+    const c = rope.curve();
+    const over = c.getSpacedPoints(600).filter((p) => Math.abs(p.x - 1.6) < 0.004 && Math.abs(p.z + 2) < 0.3);
+    const y = over.length ? Math.min(...over.map((p) => p.y)) : NaN;
+    check('Ebene 4 Kreuzung: zweites liegt auf dem ersten', y > 3 * R * 0.9, `(Achse ueber dem liegenden Kabel bei y ${(y * 1000).toFixed(1)} mm, erwartet ~${(3 * R * 1000).toFixed(1)} mm)`);
+  }
+  const again = lay(bundle, true).map((c) => c.points.map((p) => p.toArray().join()).join()).join('|');
+  const once = lay(bundle, true).map((c) => c.points.map((p) => p.toArray().join()).join()).join('|');
+  check('Ebene 4 deterministisch (gleiche Reihenfolge -> gleiche Form)', again === once);
 }
 
 // --- Kollision im echten Rack (Roh-GLB): alle Switch -> Patchpanel-Paare -----------------------

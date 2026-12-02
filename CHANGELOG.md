@@ -43,7 +43,7 @@ Betrieb und physischen Vorfällen, Controller-Steuerung und ein Browser auf dem 
 
 ### Korrekturen
 
-- Kabel: ein gestecktes Kabel zeigt seine echte Länge – ein 2-m-Kabel hängt tiefer als ein 1-m-Kabel zwischen denselben Ports (vorher immer die kürzeste passende Länge)
+- Kabel: ein gestecktes Kabel zeigt seine echte Länge – ein 2-m-Kabel hängt tiefer als ein 1-m-Kabel zwischen denselben Ports (vorher immer die kürzeste passende Länge). Kabel ändern ihre Form nicht mehr, wenn anderswo eines abgezogen wird (vorher hing die Form vom Inventar ab)
 - Ping-Ziele von Notebooks zählen erst, wenn der Ping auch ausgeführt wurde; vorher steht das Ziel auf «bereit» mit Hinweis. Webseiten-Ziele zählen erst, wenn die Seite im Browser des Notebooks geöffnet wurde
 - Server-Tests: Level 1 im Test pingt jetzt
 - Herkunfts-Bot: Adressen im simulierten Netz (privat, Dokumentation) brauchen keinen Registereintrag
