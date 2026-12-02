@@ -103,6 +103,7 @@ function createApp(opts = {}) {
   const STATIC = opts.staticDir || env.STATIC_DIR || null;
   const MAX_PLAYERS = Math.max(1, Number(env.MAX_PLAYERS) || 3000);
   const KERN = opts.kern || path.join(__dirname, 'kern.cjs');
+  const BADGE_ID = /^[a-z]{2,20}$/; // Plan v8: Abzeichen-IDs aus dem Nachspiel (awards.js)
   const warnings = [];
   const CLASSES = path.join(DATA, 'classes');
   const AUDIT = path.join(DATA, 'audit');
@@ -536,7 +537,8 @@ function createApp(opts = {}) {
     if (!run.team && ms < b.intents.length * MIN_MS_PER_INTENT) throw err(422, 'tooFast'); // von Hand nicht möglich (Skript); im Team bauen mehrere
     run.busy = true; // ein Lauf zählt einmal, auch bei gleichzeitigen Anfragen
     let r;
-    try { r = await verify({ level: run.level, ready: run.ready, intents: b.intents }); } finally { run.busy = false; }
+    // Plan v8: Zeit, Team und Spielstand kennt nur der Server -> Abzeichen aus dem Nachspiel
+    try { r = await verify({ level: run.level, ready: run.ready, intents: b.intents, ms, resumed: !!run.resumed, team: !!run.team }); } finally { run.busy = false; }
     if (r.done !== r.total || !r.total) throw err(422, 'notSolved');
     if (!run.resumed && !run.team && r.minMs && ms < r.minMs) throw err(422, 'tooFast'); // Betriebstakte schneller als die Uhr
     if (!classes.has(c.id) || !c.players[pid]) throw err(401, 'join'); // inzwischen gelöscht
@@ -546,12 +548,15 @@ function createApp(opts = {}) {
     const old = p.results[key];
     // Aus einem Spielstand: zählt als geschafft, aber ohne Bestzeit (in der Pause steht die Uhr still)
     const record = !run.resumed && !run.team && (!old || !old.best || ms < old.best); // Team: geschafft, aber ohne Bestzeit
-    p.results[key] = { best: record ? ms : old ? old.best : null, count: (old ? old.count : 0) + 1, day: today(now()) };
+    const awards = (Array.isArray(r.awards) ? r.awards : []).filter((x) => BADGE_ID.test(x));
+    const had = new Set(old?.badges ?? []);
+    const badges = [...had, ...awards.filter((x) => !had.has(x))];
+    p.results[key] = { best: record ? ms : old ? old.best : null, count: (old ? old.count : 0) + 1, day: today(now()), ...(badges.length ? { badges } : {}) };
     p.day = today(now());
     saveClass(c);
     bump('levels');
     Object.assign(l, { done: r.done, total: r.total });
-    return { ok: true, ms, record, best: p.results[key].best, ...(run.resumed ? { resumed: true } : {}), ...(c.settings.leaderboard ? { top: leaderboard(c)[key] } : {}) };
+    return { ok: true, ms, record, best: p.results[key].best, awards, fresh: awards.filter((x) => !had.has(x)), ...(run.resumed ? { resumed: true } : {}), ...(c.settings.leaderboard ? { top: leaderboard(c)[key] } : {}) };
   }, MAX_FINISH);
   on('POST', '/api/beat', (req, b) => {
     const { c, p, pid } = player(req);

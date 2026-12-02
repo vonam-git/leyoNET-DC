@@ -46,3 +46,6 @@ Patch-Azubi 0 · Kabel-Profi 500 · Netzwerk-Techniker 1500 · Systemtechniker 3
 - **Schritt 1 erledigt** (2026-12-02): `awards.js` (Abzeichen, XP, Raenge), Kern zaehlt `spent`, `bought`,
   `rejects` (ohne AUTO_ACTIONS: hello, fault, betrieb_tick, fire_damage, trip, attack), Stolperfalle `tripState`
   (Meldung `trip` mit `watch`). `replay` liefert `awards`. Tests `check-awards.ts` (14), u. a. Server = Spiel.
+- **Schritt 2 erledigt**: `/api/finish` gibt `ms`, `resumed`, `team` ans Nachspiel, speichert `results[key].badges`
+  (Vereinigung, einmal erreicht bleibt), Antwort `awards` (dieser Lauf) + `fresh` (neu). `/api/me` und Admin-Liste
+  liefern `results` samt `badges`. Server-Tests: erster Lauf 3 Abzeichen, zweiter mit Fehlgriffen nichts Neues.

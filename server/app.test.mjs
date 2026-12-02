@@ -126,10 +126,17 @@ test('Ergebnis zählt nur, wenn das Protokoll das Level löst; Zeit misst der Se
   const ok = x.status === 200 ? x.json : y.json;
   assert.equal(ok.ms, 42_000);
   assert.equal(ok.record, true);
+  // Plan v8: Abzeichen aus dem Nachspiel (1 Kabel gekauft und gesteckt, nichts abgelehnt, 42 s; Stolperfalle nie gemeldet)
+  assert.deepEqual(ok.awards, ['sparfuchs', 'fehlerfrei', 'schnell']);
+  assert.deepEqual(ok.fresh, ['sparfuchs', 'fehlerfrei', 'schnell']);
+  assert.deepEqual((await get('/api/me', ctx.p.token)).json.results['L1+'].badges, ['sparfuchs', 'fehlerfrei', 'schnell']);
   const r2 = (await post('/api/run', { level: 'L1', ready: true }, ctx.p.token)).json.run;
   clock += 60_000;
   const again = (await post('/api/finish', { run: r2, intents: [...L1, { action: '__proto__' }, null, { action: 'link' }] }, ctx.p.token)).json;
   assert.deepEqual([again.record, again.best], [false, 42_000]);
+  assert.ok(!again.awards.includes('fehlerfrei'), 'abgelehnte Schritte -> kein «Ohne Fehlgriff»');
+  assert.deepEqual(again.fresh, [], 'nichts Neues');
+  assert.deepEqual((await get('/api/me', ctx.p.token)).json.results['L1+'].badges, ['sparfuchs', 'fehlerfrei', 'schnell'], 'einmal erreicht bleibt');
   assert.equal((await post('/api/run', { level: 'L1"; DROP', ready: true }, ctx.p.token)).status, 400);
 });
 
