@@ -48,6 +48,14 @@ Verlegte Kabel bleiben eingefroren (0 ms pro Frame); Ladezeit Demo-RZ (78 Kabel)
 - Gefunden + behoben (nur Physik): Seil nahm die kuerzeste passende Routen-Laenge statt der gekauften Laenge
   (2-m-Kabel hing wie 1 m). Standardmodus (analytisch, live) hatte denselben Fehler – behoben nach User-OK
   (CableManager.apply: Route mit der Laenge des Kern-Links, gecacht pro Paar + Laenge).
+- **Ebene 3 erledigt** (2026-12-02): Geraete-OBB nicht noetig (alle Slots yaw 0/180 Grad -> AABB = OBB; rope.js
+  kann gedrehte Huellen seit Ebene 2, nur deviceHulls muesste sie liefern). Anti-Tunneling in rope.js:
+  (a) Pruefung der Stueckmitte (`_collideSegments`), (b) Herausschieben durch die Eintrittsseite (Vorgaenger-
+  Position, Slab-Methode) statt kleinster Eindringtiefe, (c) freie Startform `ropeStart` (kuerzester freier Weg
+  ueber dem Boden, sonst Bogen hoch/hinueber/hinunter; Tischplatten zaehlen mit), Seil waechst in 180
+  Teilschritten auf seine Laenge. Hauptursache war die Startform: lange Kabel starteten unter dem Boden und
+  damit unter Waenden hindurch. Sicherheitsnetz prueft mit Kabelradius (ROPE_TOUCH) statt Radius + 2 mm.
+  Tests: 6 Faelle (2-cm-Wand, Brett, Tischkante, 2-5 m); ohne Stueck-Pruefung scheitern 5 von 6.
 - Messung (Software-Renderer, headless): Stecken mit Physik +200..350 ms je Kabel; lange Kabel laufen bis 600
   Teilschritte (~60-75 ms). Ladezeit-Budget mit Ebene 4 angehen.
 

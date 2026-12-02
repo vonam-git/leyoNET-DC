@@ -21,9 +21,12 @@ const COLORS = [0x1f5fd1, 0xe0b21a, 0x8a8f96, 0xd23a2a, 0x2e9b46];
 // Ausweichen: Woelbung nach vorn (vor die Rackfront) schrittweise erhoehen, Durchhang je
 // Schritt neu loesen (Laenge bleibt Standard); reicht das nicht -> naechste Standardlaenge.
 const CLEARANCE = RADIUS + 0.002;
+export const ROPE_TOUCH = RADIUS; // Sicherheitsnetz Seil: Kabeloberflaeche beruehrt, dringt nicht ein
+const FLOOR_Y = 0.0;
+// Boden als Huelle nur fuer die Startform des Seils (analytische Kurven duerfen hindurch, _supported legt sie auf)
+const FLOOR_HULL = { name: 'boden', box: new THREE.Box3(new THREE.Vector3(-1e3, FLOOR_Y - 10, -1e3), new THREE.Vector3(1e3, FLOOR_Y, 1e3)) };
 const END_SKIP = 0.05; // m Bogenlaenge an jedem Ende ohne Pruefung (Stecker sitzt am Geraet)
 const OUT_STEPS = Array.from({ length: 16 }, (_, k) => k * 0.02); // 0 .. 0.30 m zusaetzlich
-const FLOOR_Y = 0.0;
 // Kabelbinder (Regel 5): alle ~30 cm, nicht naeher als 8 cm an einem Stecker
 const TIE_PITCH = 0.3;
 const TIE_END = 0.08;
@@ -106,7 +109,7 @@ export function inCollider(p, h, c) {
 }
 
 /** Erster Kollisionspunkt der Kurve mit Huellen/Boden oder null. */
-export function cableCollision(curve, hulls) {
+export function cableCollision(curve, hulls, clearance = CLEARANCE) {
   const len = curve.getLength();
   const n = Math.max(8, Math.ceil(len / 0.01));
   const pts = curve.getSpacedPoints(n);
@@ -116,7 +119,7 @@ export function cableCollision(curve, hulls) {
     const p = pts[i];
     // Boden ist KEIN Hindernis: ueberschuessiges Kabel liegt auf (siehe CableManager._supported)
     for (const h of hulls) {
-      if (inCollider(p, h, CLEARANCE)) return { point: p, hull: h.name };
+      if (inCollider(p, h, clearance)) return { point: p, hull: h.name };
     }
   }
   return null;
@@ -146,6 +149,27 @@ export function routeCable(pA, nA, pB, nB, hulls = [], lengths = LENGTHS) {
     return { blocked: true, reason: lengths === LENGTHS ? 'zu weit (max. 5 m)' : `kein passendes Kabel im Inventar (braucht > ${lengths.at(-1)} m)` };
   }
   return { blocked: true, reason: `kein freier Weg (${lastHit?.hull ?? '?'} im Weg)` };
+}
+
+/**
+ * Plan v7 Ebene 3: freie Startform fuer das Seil (rope.js waechst daraus auf `length`). Das Seil darf nie in
+ * oder unter einem Hindernis starten - sonst liegt es danach auf beiden Seiten einer Wand/Tischplatte.
+ * 1. kuerzester freier analytischer Weg ueber dem Boden; 2. Bogen: gerader Auslauf, hoch, hinueber, hinunter
+ * (Stecker auf dem Tisch -> ueber die Kante). Rueckgabe Kurve oder null.
+ */
+export function ropeStart(pA, nA, pB, nB, length, obstacles) {
+  const solid = [...obstacles, FLOOR_HULL];
+  const r = routeCable(pA, nA, pB, nB, solid, [...LENGTHS.filter((l) => l < length), length]);
+  if (!r.blocked) return r.curve;
+  const a2 = pA.clone().addScaledVector(nA, STRAIGHT), b2 = pB.clone().addScaledVector(nB, STRAIGHT);
+  for (const h of [0.05, 0.1, 0.2, 0.4]) {
+    const y = Math.max(a2.y, b2.y) + h;
+    const pts = [pA, pA.clone().addScaledVector(nA, STRAIGHT * 0.5), a2, new THREE.Vector3(a2.x, y, a2.z),
+      new THREE.Vector3(b2.x, y, b2.z), b2, pB.clone().addScaledVector(nB, STRAIGHT * 0.5), pB];
+    const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
+    if (curve.getLength() <= length && !cableCollision(curve, solid)) return curve;
+  }
+  return null;
 }
 
 /** Kabelbinder-Positionen (Punkt + Tangente) alle TIE_PITCH entlang der Kurve. */
@@ -507,9 +531,12 @@ export class CableManager {
       const near = (list) => list.filter((h) => h.box.intersectsBox(reach));
       const hulls = near(this.hulls);
       const solid = [...hulls, ...near(this.walls)];
-      // Laenge = gekauftes Kabel (Kern), nicht die kuerzeste passende Route: ein 2-m-Kabel haengt tiefer
-      // Startform: diese Laenge, auch um die Rack-Waende herum (sonst startet das Seil in der Wand)
-      let start = routeCable(a.pos, a.normal, b.pos, b.normal, solid, [length]);
+      // Laenge = gekauftes Kabel (Kern), nicht die kuerzeste passende Route: ein 2-m-Kabel haengt tiefer.
+      // Ebene 3: freie Startform (ropeStart), das Seil waechst daraus auf seine Laenge und legt sich von oben
+      // ueber Hindernisse. Rueckfaelle unten nur, wenn keine freie Startform existiert.
+      const tables = this.supports.filter((t) => t.intersectsBox(reach)).map((box) => ({ name: 'tisch', box }));
+      const free = ropeStart(a.pos, a.normal, b.pos, b.normal, length, [...solid, ...tables]);
+      let start = free ? { curve: free } : routeCable(a.pos, a.normal, b.pos, b.normal, solid, [length]);
       if (start.blocked) start = routeCable(a.pos, a.normal, b.pos, b.normal, hulls, [length]);
       if (start.blocked) start = length === r.length ? r : routeCable(a.pos, a.normal, b.pos, b.normal, [], [length]);
       if (start.blocked) return this._supported(r.curve);
@@ -517,8 +544,9 @@ export class CableManager {
         pinB: { pos: b.pos, normal: b.normal }, straight: STRAIGHT, obstacles: this._obstacles(), floorY: FLOOR_Y });
       rope.settle();
       const curve = rope.curve();
-      // Sicherheitsnetz: schneidet die Seil-Kurve doch eine Huelle (Ecke), bleibt die analytische Route
-      this._ropes.set(key, cableCollision(curve, solid) ? this._supported(r.curve) : curve);
+      // Sicherheitsnetz: dringt das Kabel doch in eine Huelle ein (Ecke), bleibt die analytische Route.
+      // Abstand = Kabelradius: Kurve durch die Seilpunkte darf an Kanten den Spielraum anschneiden, nicht die Huelle
+      this._ropes.set(key, cableCollision(curve, [...solid, ...tables], ROPE_TOUCH) ? this._supported(r.curve) : curve);
     }
     return this._ropes.get(key);
   }

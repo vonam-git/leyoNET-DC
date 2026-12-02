@@ -20,6 +20,9 @@ export const ROPE = {
 };
 
 const MAX_SUBSTEPS = 6;
+// Ebene 3: ist die Startform kuerzer als das Kabel, wird es ueber GROW_STEPS Teilschritte (1.5 s) auf seine
+// Laenge "ausgegeben" - es legt sich von oben ueber Hindernisse statt unter ihnen hindurch zu starten.
+const GROW_STEPS = 180;
 const SETTLE_DAMP = 0.9; // pro Frame (bei 10 fps nicht in Zeitlupe, aber begrenzt)
 
 const _p = new THREE.Vector3();
@@ -30,13 +33,43 @@ const AX = ['x', 'y', 'z'];
 function pushOut(p, q, b, c, fr) {
   const x0 = b.min.x - c, x1 = b.max.x + c, y0 = b.min.y - c, y1 = b.max.y + c, z0 = b.min.z - c, z1 = b.max.z + c;
   if (p.x <= x0 || p.x >= x1 || p.y <= y0 || p.y >= y1 || p.z <= z0 || p.z >= z1) return false;
-  const cand = [p.x - x0, x1 - p.x, p.y - y0, y1 - p.y, p.z - z0, z1 - p.z];
-  let m = 0;
-  for (let k = 1; k < 6; k++) if (cand[k] < cand[m]) m = k;
+  // Ebene 3: durch die Flaeche hinaus, durch die der Punkt hereinkam (Vorgaenger q ausserhalb, Slab-Methode:
+  // Achse mit dem spaetesten Eintritt). Kleinste Eindringtiefe nur, wenn q selbst schon drin war - sonst
+  // wandert ein Seil seitlich durch duenne Waende/Tischkanten, statt oben aufzuliegen.
+  const lo = [x0, y0, z0], hi = [x1, y1, z1];
+  let m = -1, tBest = -Infinity;
+  for (let k = 0; k < 3; k++) {
+    const a = AX[k], d = p[a] - q[a];
+    let t = null, face = -1;
+    if (q[a] <= lo[k] && d > 0) { t = (lo[k] - q[a]) / d; face = 2 * k; } else if (q[a] >= hi[k] && d < 0) { t = (hi[k] - q[a]) / d; face = 2 * k + 1; }
+    if (t !== null && t > tBest) { tBest = t; m = face; }
+  }
+  if (m < 0) {
+    const cand = [p.x - x0, x1 - p.x, p.y - y0, y1 - p.y, p.z - z0, z1 - p.z];
+    m = 0;
+    for (let k = 1; k < 6; k++) if (cand[k] < cand[m]) m = k;
+  }
   const axis = AX[m >> 1];
   p[axis] = [x0, x1, y0, y1, z0, z1][m];
   q[axis] = p[axis];
   for (const t of AX) if (t !== axis) q[t] += (p[t] - q[t]) * fr;
+  return true;
+}
+
+const _m = new THREE.Vector3();
+const _mq = new THREE.Vector3();
+const _m0 = new THREE.Vector3();
+const _d = new THREE.Vector3();
+
+/** Punkt p (Vorgaenger q) aus einem Hindernis schieben: Box3 direkt, gedrehte Huelle im lokalen System. */
+function collideObstacle(p, q, o, c, fr) {
+  if (o.isBox3) return pushOut(p, q, o, c, fr);
+  if (!o.box.containsPoint(p) && o.box.distanceToPoint(p) >= c) return false;
+  _p.copy(p).applyMatrix4(o.inv);
+  _q.copy(q).applyMatrix4(o.inv);
+  if (!pushOut(_p, _q, o.local, c, fr)) return false;
+  p.copy(_p.applyMatrix4(o.mat));
+  q.copy(_q.applyMatrix4(o.mat));
   return true;
 }
 
@@ -48,7 +81,9 @@ export class Rope {
   constructor(curve, length, { pinA, pinB, straight = 0.06, obstacles = [], floorY = 0, clearance = 0.009 } = {}) {
     this.length = length;
     this.n = Math.min(ROPE.MAX_PARTICLES, Math.max(8, Math.round(length / ROPE.SEG) + 1));
-    this.seg = length / (this.n - 1);
+    this.segTarget = length / (this.n - 1);
+    this.seg = Math.min(this.segTarget, curve.getLength() / (this.n - 1)); // < segTarget: Startform kuerzer
+    this.grow = (this.segTarget - this.seg) / GROW_STEPS;
     this.straight = straight;
     this.floorY = floorY;
     this.clearance = clearance;
@@ -56,7 +91,7 @@ export class Rope {
     this.pos = curve.getSpacedPoints(this.n - 1).map((p) => p.clone());
     this.prev = this.pos.map((p) => p.clone());
     // gepinnt: Partikel innerhalb des geraden Auslaufs an jedem Ende
-    this.pinCount = Math.min(Math.floor(this.n / 2) - 1, Math.max(2, Math.floor(straight / this.seg + 1e-6) + 1));
+    this.pinCount = Math.min(Math.floor(this.n / 2) - 1, Math.max(2, Math.floor(straight / this.segTarget + 1e-6) + 1));
     this.acc = 0;
     this.setPins(pinA ?? { pos: this.pos[0], normal: new THREE.Vector3() },
       pinB ?? { pos: this.pos[this.n - 1], normal: new THREE.Vector3() });
@@ -67,7 +102,7 @@ export class Rope {
     this.pinA = { pos: pinA.pos.clone(), normal: pinA.normal.clone() };
     this.pinB = { pos: pinB.pos.clone(), normal: pinB.normal.clone() };
     for (let k = 0; k < this.pinCount; k++) {
-      const s = k * this.seg;
+      const s = k * this.segTarget;
       this.pos[k].copy(this.pinA.pos).addScaledVector(this.pinA.normal, s);
       this.pos[this.n - 1 - k].copy(this.pinB.pos).addScaledVector(this.pinB.normal, s);
       this.prev[k].copy(this.pos[k]);
@@ -92,12 +127,12 @@ export class Rope {
   settle(maxSteps = 600, tol = 1e-4) {
     let i = 1;
     // statisches Ergebnis gesucht: starke Daempfung -> schneller in Ruhe (Form ist dieselbe)
-    for (; i <= maxSteps; i++) if (this._substep(SETTLE_DAMP) < tol && i > 20) break;
+    for (; i <= maxSteps + GROW_STEPS; i++) if (this._substep(SETTLE_DAMP) < tol && i > 20 && this.seg === this.segTarget) break;
     // Laenge nachziehen: nur Constraints + Kollision, ohne Schwerkraft (PBD dehnt unter Last leicht)
     this._broad();
     for (let k = 0; k < 60; k++) this._project();
     for (const [j, p] of this.pos.entries()) this.prev[j].copy(p);
-    return Math.min(i, maxSteps);
+    return Math.min(i, maxSteps + GROW_STEPS);
   }
 
   _project() {
@@ -130,6 +165,7 @@ export class Rope {
   }
 
   _substep(damp = ROPE.DAMP) {
+    if (this.seg < this.segTarget) this.seg = Math.min(this.segTarget, this.seg + this.grow);
     const { n, pos, prev, pinCount } = this;
     const g = ROPE.GRAVITY * ROPE.DT * ROPE.DT;
     let maxMove = 0;
@@ -179,10 +215,10 @@ export class Rope {
    * die Bewegung in den Iterationen) beruehren koennte. Die 12 Iterationen pruefen nur diese.
    */
   _broad() {
-    const { n, pos, pinCount, obstacles } = this;
+    const { n, pos, obstacles } = this;
     const m = this.clearance + 2 * this.seg;
     this.near ??= [];
-    for (let i = pinCount; i < n - pinCount; i++) {
+    for (let i = 0; i < n; i++) {
       const p = pos[i];
       const list = (this.near[i] ??= []);
       list.length = 0;
@@ -205,17 +241,34 @@ export class Rope {
         q.x += (p.x - q.x) * fr;
         q.z += (p.z - q.z) * fr;
       }
-      for (const o of this.near[i]) {
-        if (o.isBox3) {
-          pushOut(p, q, o, c, fr);
-        } else if (o.box.containsPoint(p) || o.box.distanceToPoint(p) < c) {
-          // gedreht: im lokalen System der Huelle aufloesen, dann zurueck in die Welt
-          _p.copy(p).applyMatrix4(o.inv);
-          _q.copy(q).applyMatrix4(o.inv);
-          if (pushOut(_p, _q, o.local, c, fr)) {
-            p.copy(_p.applyMatrix4(o.mat));
-            q.copy(_q.applyMatrix4(o.mat));
-          }
+      for (const o of this.near[i]) collideObstacle(p, q, o, c, fr);
+    }
+    this._collideSegments();
+  }
+
+  /**
+   * Plan v7 Ebene 3 (Anti-Tunneling): Seilpunkte liegen bis ~6 cm auseinander. Liegen zwei Punkte links und
+   * rechts eines duennen Hindernisses (Wand, Tischkante), geht das Stueck dazwischen hindurch, obwohl kein
+   * Punkt drin ist. Darum zusaetzlich die Stueckmitte pruefen; steckt sie drin, beide Enden so verschieben,
+   * dass die Mitte heraus ist (fester Punkt bewegt sich nicht, der freie dann doppelt).
+   */
+  _collideSegments() {
+    const { n, pos, prev, near, clearance: c } = this;
+    for (let i = 0; i < n - 1; i++) {
+      const fa = this._fixed(i), fb = this._fixed(i + 1);
+      if (fa && fb) continue;
+      const a = pos[i], b = pos[i + 1];
+      for (const list of [near[i], near[i + 1]]) {
+        for (const o of list) {
+          _m.copy(a).add(b).multiplyScalar(0.5);
+          _mq.copy(prev[i]).add(prev[i + 1]).multiplyScalar(0.5); // Mitte im letzten Teilschritt (Eintrittsseite)
+          if (!collideObstacle(_m, _mq, o, c, 0)) continue;
+          _d.subVectors(_m, _m0.copy(a).add(b).multiplyScalar(0.5));
+          const ka = fa ? 0 : fb ? 2 : 1, kb = fb ? 0 : fa ? 2 : 1;
+          a.addScaledVector(_d, ka);
+          prev[i].addScaledVector(_d, ka);
+          b.addScaledVector(_d, kb);
+          prev[i + 1].addScaledVector(_d, kb);
         }
       }
     }

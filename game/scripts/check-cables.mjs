@@ -4,7 +4,7 @@ const THREE = await import('three');
 import { existsSync, readFileSync } from 'node:fs';
 globalThis.self = globalThis;
 globalThis.createImageBitmap = async () => ({ width: 1, height: 1, close() {} });
-const { routeCable, LENGTHS, cableCollision, tiePositions, deviceHulls, rackWalls, inCollider } = await import('../src/cables.js');
+const { routeCable, LENGTHS, cableCollision, tiePositions, deviceHulls, rackWalls, inCollider, ropeStart, ROPE_TOUCH } = await import('../src/cables.js');
 const { quadMatrix } = await import('../src/batch.js');
 const { Rope } = await import('../src/rope.js');
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -125,6 +125,27 @@ for (const [label, a, b] of [
     naive.settle();
     console.log(`     ohne Rack-Waende: ${cableCollision(naive.curve(), walls)?.hull ?? 'frei'}`);
   }
+}
+
+// --- Plan v7 Ebene 3: duenne Hindernisse (Anti-Tunneling) - freie Startform + Pruefung pro Seilstueck ---
+// Punkte liegen bis 6 cm auseinander: ohne Stueck-Pruefung gehen 5 von 6 Faellen durch (Wandkante, Tischkante)
+for (const [label, box, a, b, na, nb, len] of [
+  ['5 m ueber 2-cm-Wand', new THREE.Box3(V(0, 0, -1), V(0.02, 1.0, 1)), V(-0.3, 1.5, 0), V(0.3, 1.5, 0), V(0, -1, 0), V(0, -1, 0), 5],
+  ['2 m ueber 2-cm-Wand', new THREE.Box3(V(0, 0, -1), V(0.02, 1.0, 1)), V(-0.3, 1.5, 0), V(0.3, 1.5, 0), V(0, -1, 0), V(0, -1, 0), 2],
+  ['5 m 2-cm-Wand seitlich', new THREE.Box3(V(0, 0, -1), V(0.02, 1.0, 1)), V(-0.3, 1.5, 0.1), V(0.3, 1.5, -0.1), V(-1, 0, 0), V(1, 0, 0), 5],
+  ['5 m ueber 2-cm-Brett quer', new THREE.Box3(V(-1, 0.98, -0.3), V(1, 1.0, 0.3)), V(-0.2, 1.6, -0.5), V(0.3, 1.6, 0.5), V(0, -1, 0), V(0, -1, 0), 5],
+  ['3 m vom Tisch ueber die Kante', new THREE.Box3(V(-0.4, 0.72, -0.4), V(0.4, 0.75, 0.4)), V(0.2, 0.8, 0), V(0.9, 0.3, 0), V(1, 0, 0), V(0, 1, 0), 3],
+  ['5 m vom Tisch ueber die Kante', new THREE.Box3(V(-0.4, 0.72, -0.4), V(0.4, 0.75, 0.4)), V(0.2, 0.8, 0), V(0.9, 0.3, 0.2), V(1, 0, 0), V(0, 1, 0), 5],
+]) {
+  const H = [{ name: 'hindernis', box }];
+  const start = ropeStart(a, na, b, nb, len, H);
+  if (!start) { check(`Ebene 3 ${label}: freie Startform`, false); continue; }
+  const rope = new Rope(start, len, { pinA: { pos: a, normal: na }, pinB: { pos: b, normal: nb }, obstacles: [box] });
+  const t0 = performance.now();
+  const steps = rope.settle();
+  const hit = cableCollision(rope.curve(), H, ROPE_TOUCH);
+  check(`Ebene 3 ${label}: nicht hindurch`, !hit, `(${hit ? hit.point.toArray().map((v) => v.toFixed(3)).join(',') : 'frei'}, Start ${start.getLength().toFixed(2)} m, ${steps} Schritte, ${(performance.now() - t0).toFixed(0)} ms)`);
+  check(`Ebene 3 ${label}: Laenge erhalten`, Math.abs(rope.arcLength() - len) / len < 0.01, `(${rope.arcLength().toFixed(3)} von ${len} m)`);
 }
 
 // --- Kollision im echten Rack (Roh-GLB): alle Switch -> Patchpanel-Paare -----------------------
