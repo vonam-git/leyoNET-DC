@@ -1056,8 +1056,15 @@ export class GameUI {
     const table = el('table', { class: 'profile-table' }, el('thead', {}, el('tr', {}, el('th', {}, 'Level'), el('th', {}, 'selbst aufgebaut'), el('th', {}, 'fertig aufgebaut'))),
       el('tbody', {}, ...levels.map((l) => el('tr', {}, el('td', {}, l.title.replace(/ - .*/, '')), chips(l.id), chips(`${l.id}+`)))));
     const legend = el('ul', { class: 'badge-legend' }, ...BADGES.map((b) => el('li', {}, el('span', { class: 'chip' }, b.icon), el('b', {}, b.name), ` – ${b.text}`)));
-    return el('div', { class: 'ui-doc' }, head, table,
-      el('p', { class: 'muted' }, `${p.source}. Je Level gibt es XP beim ersten Mal und für jedes neue Abzeichen (25 XP). Ränge: ${RANKS.map((x) => x.name).join(' → ')}.`),
+    // Plan v9: Verbundaufgaben (nur in der Klasse, Abnahme durch die Lehrperson)
+    const vb = Object.entries(p.verbund ?? {}).sort(([a], [b]) => a.localeCompare(b));
+    const vbTable = vb.length ? [el('h3', {}, 'Verbundaufgaben'), el('table', { class: 'profile-table' },
+      el('thead', {}, el('tr', {}, el('th', {}, 'Aufgabe'), el('th', {}, 'Stand'), el('th', {}, 'Abzeichen'))),
+      el('tbody', {}, ...vb.map(([id, r]) => el('tr', {}, el('td', {}, `${id} ${'★'.repeat(r.sterne ?? 1)}`),
+        el('td', {}, r.passed || r.ever ? 'abgenommen' : 'noch nicht bestanden'),
+        el('td', {}, ...(r.badges ?? []).map((b) => BADGE_BY_ID.get(b)).filter(Boolean).map((b) => el('span', { class: 'chip', title: `${b.name}: ${b.text}` }, b.icon)))))))] : [];
+    return el('div', { class: 'ui-doc' }, head, table, ...vbTable,
+      el('p', { class: 'muted' }, `${p.source}. Je Level gibt es XP beim ersten Mal und für jedes neue Abzeichen (25 XP), je bestandene Verbundaufgabe 150 XP pro Stern. Ränge: ${RANKS.map((x) => x.name).join(' → ')}.`),
       el('h3', {}, 'Abzeichen'), legend);
   }
 

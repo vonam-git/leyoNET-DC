@@ -249,7 +249,7 @@ document.addEventListener('pointerlockchange', () => {
 });
 /** Plan v8: eigenes Profil - in der Klasse vom Server bestaetigt, sonst aus diesem Browser */
 function myProfile() {
-  if (classroom.joined) return { ...profileOf(classroom.info.results ?? {}), source: `Klasse «${classroom.me.label}» als ${classroom.me.name}, vom Server bestätigt` };
+  if (classroom.joined) return { ...profileOf(classroom.info.results ?? {}, classroom.info.verbundResults ?? {}), source: `Klasse «${classroom.me.label}» als ${classroom.me.name}, vom Server bestätigt` };
   return { ...profileOf(loadLocal()), source: 'Gespeichert in diesem Browser (ohne Klasse)' };
 }
 

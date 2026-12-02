@@ -377,6 +377,8 @@ function createApp(opts = {}) {
   const vbBytes = () => { let n = 0; for (const l of live.values()) n += l.vb ? l.vb.bytes : 0; return n; };
   const vbOpen = (c) => (c.verbund && c.verbund.open ? c.verbund.task : null);
   const vbCurrent = (c, l) => (l && l.vb && c.verbund && l.vb.task === c.verbund.task && l.vb.round === c.verbund.round ? l.vb : null);
+  /** Plan v9: Verbund-Ergebnisse fuer Profil/Rang (ohne Runde/fehlende Ziele) */
+  const vbPublic = (p) => Object.fromEntries(Object.entries(p.verbund ?? {}).map(([k, r]) => [k, { passed: !!r.passed, ever: !!(r.ever || r.passed), sterne: r.sterne ?? 1, badges: r.badges ?? [] }]));
   function vbFor(c, p, l) {
     if (!c.verbund) return null;
     const v = vbCurrent(c, l);
@@ -580,7 +582,7 @@ function createApp(opts = {}) {
   });
   on('GET', '/api/me', (req) => {
     const { c, p, pid } = player(req);
-    return { name: p.name, class: publicClass(c), results: p.results, ...stateFor(c, p, liveOf(pid)), ...(c.settings.leaderboard ? { leaderboard: leaderboard(c) } : {}) };
+    return { name: p.name, class: publicClass(c), results: p.results, verbundResults: vbPublic(p), ...stateFor(c, p, liveOf(pid)), ...(c.settings.leaderboard ? { leaderboard: leaderboard(c) } : {}) };
   });
   on('POST', '/api/leave', (req) => { // Recht auf Löschung: Pseudonym + Ergebnisse weg
     const { c, pid } = player(req);
@@ -930,7 +932,7 @@ function createApp(opts = {}) {
     const c = own(a, m.id);
     return { ...classRow(c), table: Object.entries(c.players).map(([pid, p]) => {
       const l = live.get(pid);
-      return { id: pid, name: p.name, locked: !!p.locked, online: online(pid), day: p.day, results: p.results,
+      return { id: pid, name: p.name, locked: !!p.locked, online: online(pid), day: p.day, results: p.results, verbundResults: vbPublic(p),
         level: l?.level ?? null, ready: !!l?.ready, done: l?.done ?? 0, total: l?.total ?? 0, since: l?.run ? now() - l.run.start : null,
         attack: l?.attack?.kind ?? null, attackState: online(pid) ? l?.attackState ?? null : null };
     }).sort((x, y) => x.name.localeCompare(y.name, 'de')) };
@@ -1086,7 +1088,13 @@ function createApp(opts = {}) {
         if (!v || !v.judged || v.judged.failed) continue;
         const done = v.judged.goals.filter((g) => g.done).length;
         if (done === t.goals.length && !p.verbund?.[t.id]?.passed) bump('verbund');
-        p.verbund = { ...(p.verbund ?? {}), [t.id]: { round, done, total: t.goals.length, passed: done === t.goals.length, sterne: t.sterne, missing: v.judged.goals.filter((g) => !g.done).map((g) => g.id), at: now(), ms: (v.doneAt ?? now()) - v.start } };
+        const prev = p.verbund?.[t.id];
+        const ms = (v.doneAt ?? now()) - v.start;
+        const passed = done === t.goals.length;
+        // Plan v9: Abzeichen + «einmal bestanden» (XP) bleiben, auch wenn eine spaetere Abnahme scheitert
+        const aw = kern()?.verbundAwards?.(prev, { passed, ms, dauer: t.dauer }) ?? { badges: prev?.badges ?? [], ever: passed || !!prev?.ever };
+        p.verbund = { ...(p.verbund ?? {}), [t.id]: { round, done, total: t.goals.length, passed, sterne: t.sterne, missing: v.judged.goals.filter((g) => !g.done).map((g) => g.id), at: now(), ms,
+          ever: aw.ever, badges: aw.badges } };
       }
       c.verbund.abnahme = now();
       saveClass(c);
@@ -1109,7 +1117,7 @@ function createApp(opts = {}) {
     const cell = (v) => { const s = String(v ?? ''); return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
     const rows = [['Pseudonym', 'zuletzt', ...cols.flatMap((k) => [`${k} Bestzeit s`, `${k} Anzahl`, `${k} Abzeichen`]), ...vbTasks().map((t) => `${t.id} Abnahme`)],
       ...Object.values(c.players).sort((x, y) => x.name.localeCompare(y.name, 'de')).map((p) => [p.name, p.day,
-        ...cols.flatMap((k) => (p.results[k] ? [p.results[k].best ? (p.results[k].best / 1000).toFixed(1) : '', p.results[k].count, (p.results[k].badges ?? []).join(' ')] : ['', '', ''])), ...vbTasks().map((t) => { const r = p.verbund?.[t.id]; return r ? `${r.done}/${r.total}` : ''; })])];
+        ...cols.flatMap((k) => (p.results[k] ? [p.results[k].best ? (p.results[k].best / 1000).toFixed(1) : '', p.results[k].count, (p.results[k].badges ?? []).join(' ')] : ['', '', ''])), ...vbTasks().map((t) => { const r = p.verbund?.[t.id]; return r ? `${r.done}/${r.total}${r.badges?.length ? ` ${r.badges.join(' ')}` : ''}` : ''; })])];
     audit(a.user, 'class.csv', c.label);
     return { raw: `﻿${rows.map((r) => r.map(cell).join(';')).join('\r\n')}\r\n`, type: 'text/csv; charset=utf-8' };
   });

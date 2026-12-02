@@ -39,3 +39,9 @@ Abzeichen für Verbundaufgaben.
   Fahne nennt beide Endgeraete, kein drittes). Befund: Kern-Check `noStorm` loest Broadcasts nur ueber Pings an eine
   fremde Adresse aus - ohne Gateway sendet kein Host -> NB1 hat Gateway .1. Ebenso schwach in L15 g6 (AP07/AP13 ohne
   Gateway); dort entscheidet der Ausfalltest (ohne RSTP rot). Selbstschleife (Kabel SW2->SW2) zaehlt der Kern nicht.
+- **Schritt 4 erledigt**: Verbund-Abzeichen `erstabnahme` (bestanden ohne vorher gescheiterte Abnahme), `imzeitplan`
+  (ms <= dauer), XP 150 je Stern (`verbundXp`), «einmal bestanden» bleibt (`ever`). Server: Abnahme ruft
+  `verbundAwards` (server-kern-Export), speichert `badges`, `ever`; `/api/me` und Admin-Tabelle liefern
+  `verbundResults` (ohne Runde/fehlende Ziele), CSV-Verbundspalte mit Abzeichen. Profil: Tabelle Verbundaufgaben,
+  Rang inkl. Verbund; Admin-Rang ebenso. Tests: check-awards (4), Server `/api/me` liefert `verbundResults`.
+  Nicht getestet: Abnahme-Durchlauf (Server-Tests dazu brauchen die Musterloesungen, nicht im Repo).

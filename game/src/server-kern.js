@@ -35,6 +35,7 @@ export async function replay({ level, ready = false, intents, ms = null, resumed
 
 // ---------- Verbundsaufgaben ----------
 export { TASK_LIST, auftragsblatt, createLoesungen, partnerSeat };
+export { verbundAwards } from './awards.js';
 
 /**
  * Standort eines Platzes nachspielen und pruefen. partner: { topology, uplink } eines geprueften Standorts, sonst antwortet der Referenz-Standort.

@@ -5,7 +5,7 @@ import { EmbeddedKern } from '../src/embedded-kern.js';
 import { reduceState } from '../src/kern.js';
 import { levelById } from '../src/levels.js';
 import { replay } from '../src/server-kern.js';
-import { BADGES, SPARE_CHF, awardsFor, levelXp, loopGuarded, mergeBadges, rankFor, unusedValue, xpFrom } from '../src/awards.js';
+import { BADGES, SPARE_CHF, awardsFor, levelXp, loopGuarded, mergeBadges, rankFor, unusedValue, verbundAwards, verbundXp, xpFrom } from '../src/awards.js';
 
 let ok = true;
 const check = (name: string, cond: boolean, extra = '') => { ok &&= cond; console.log(`${cond ? 'OK  ' : 'FAIL'} ${name} ${extra}`); };
@@ -79,5 +79,17 @@ async function l1({ extraBuy = false, spare = 0, wrong = false, trip = 'watch' a
   check('Loop: Ring mit klassischem STP -> false', loopGuarded(T([sw('s1', true), sw('s2', true), sw('s3', true)], [cab('s1', 's2'), cab('s2', 's3'), cab('s3', 's1')])) === false);
   check('Loop: doppelte Verbindung mit RSTP -> true', loopGuarded(T([sw('s1', true, 'rstp'), sw('s2', true, 'rstp')], [cab('s1', 's2'), cab('s2', 's1')])) === true);
   check('Loop: ein Switch im Ring ohne RSTP -> false', loopGuarded(T([sw('s1', true, 'rstp'), sw('s2', true, 'rstp'), sw('s3', true)], [cab('s1', 's2'), cab('s2', 's3'), cab('s3', 's1')])) === false);
+}
+// ---------- Verbundaufgaben (Plan v9) ----------
+{
+  const a1 = verbundAwards(undefined, { passed: true, ms: 25 * 60e3, dauer: 30 });
+  check('Verbund: erste Abnahme bestanden, in 25 von 30 min -> beide Abzeichen', JSON.stringify(a1) === JSON.stringify({ badges: ['erstabnahme', 'imzeitplan'], ever: true }), JSON.stringify(a1));
+  const fail = verbundAwards(undefined, { passed: false, ms: 10e3, dauer: 30 });
+  const late = verbundAwards(fail, { passed: true, ms: 40 * 60e3, dauer: 30 });
+  check('Verbund: erst gescheitert, dann zu spaet bestanden -> keine Abzeichen, aber bestanden', fail.ever === false && late.ever === true && late.badges.length === 0, JSON.stringify([fail, late]));
+  const again = verbundAwards({ passed: true, ever: true, badges: ['erstabnahme'] }, { passed: false, ms: 1, dauer: 30 });
+  check('Verbund: spaetere Abnahme scheitert -> bleibt bestanden, Abzeichen bleiben', again.ever && JSON.stringify(again.badges) === JSON.stringify(['erstabnahme']), JSON.stringify(again));
+  const xp = verbundXp({ V1: { passed: true, sterne: 1, badges: ['erstabnahme', 'imzeitplan'] }, V3: { passed: false, ever: true, sterne: 3, badges: [] }, V5: { passed: false, sterne: 5 } });
+  check('Verbund-XP: 150 je Stern + 25 je Abzeichen, nicht bestandene 0', xp === 150 + 50 + 450, `(${xp})`);
 }
 process.exit(ok ? 0 : 1);
