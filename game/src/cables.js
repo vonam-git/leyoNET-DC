@@ -162,12 +162,20 @@ export function ropeStart(pA, nA, pB, nB, length, obstacles) {
   const r = routeCable(pA, nA, pB, nB, solid, [...LENGTHS.filter((l) => l < length), length]);
   if (!r.blocked) return r.curve;
   const a2 = pA.clone().addScaledVector(nA, STRAIGHT), b2 = pB.clone().addScaledVector(nB, STRAIGHT);
-  for (const h of [0.05, 0.1, 0.2, 0.4]) {
-    const y = Math.max(a2.y, b2.y) + h;
-    const pts = [pA, pA.clone().addScaledVector(nA, STRAIGHT * 0.5), a2, new THREE.Vector3(a2.x, y, a2.z),
-      new THREE.Vector3(b2.x, y, b2.z), b2, pB.clone().addScaledVector(nB, STRAIGHT * 0.5), pB];
-    const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
-    if (curve.getLength() <= length && !cableCollision(curve, solid)) return curve;
+  // erst weiter vom Port weg (aus dem Rack-Rahmen heraus), dann hoch - sonst geht der Bogen durch die Seitenwand
+  for (const out of [0, 0.15, 0.3]) {
+    // +3 cm: die Kurve steigt nach dem Auslauf leicht an, statt auf einer Tischplatte durchzuhaengen
+    const lift = out ? 0.03 : 0;
+    const a3 = pA.clone().addScaledVector(nA, STRAIGHT + out).setY(pA.y + nA.y * (STRAIGHT + out) + lift);
+    const b3 = pB.clone().addScaledVector(nB, STRAIGHT + out).setY(pB.y + nB.y * (STRAIGHT + out) + lift);
+    for (const h of [0.05, 0.1, 0.2, 0.4]) {
+      const y = Math.max(a3.y, b3.y) + h;
+      const pts = [pA, pA.clone().addScaledVector(nA, STRAIGHT * 0.5), a2, ...(out ? [a3] : []), new THREE.Vector3(a3.x, y, a3.z),
+        new THREE.Vector3(b3.x, y, b3.z), ...(out ? [b3] : []), b2, pB.clone().addScaledVector(nB, STRAIGHT * 0.5), pB];
+      const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
+      // Kabelradius genuegt: den Abstand stellt das Seil selbst her (Notebook-Port liegt nur 9 mm ueber der Platte)
+      if (curve.getLength() <= length && !cableCollision(curve, solid, ROPE_TOUCH)) return curve;
+    }
   }
   return null;
 }
@@ -180,6 +188,69 @@ export function tiePositions(curve) {
     if (s < TIE_END) continue;
     const u = s / len;
     out.push({ point: curve.getPointAt(u), tangent: curve.getTangentAt(u) });
+  }
+  return out;
+}
+
+/**
+ * Einzelteile eines zusammengefassten Meshes als Boxen (Welt): Zusammenhangskomponenten ueber die Dreiecke,
+ * Ecken an gleicher Position gelten als verbunden (Kanten mit getrennten Normalen/UVs). Ein Tischgestell
+ * aus Beinen und Zargen wird so zu Bein-Boxen statt einer Box um den ganzen Tisch.
+ */
+export function componentBoxes(mesh) {
+  const g = mesh.geometry, pos = g.attributes.position, n = pos.count;
+  const parent = Int32Array.from({ length: n }, (_, i) => i);
+  const find = (i) => { while (parent[i] !== i) i = parent[i] = parent[parent[i]]; return i; };
+  const join = (a, b) => { a = find(a); b = find(b); if (a !== b) parent[b] = a; };
+  const byKey = new Map();
+  for (let i = 0; i < n; i++) {
+    const k = `${Math.round(pos.getX(i) * 1e4)},${Math.round(pos.getY(i) * 1e4)},${Math.round(pos.getZ(i) * 1e4)}`;
+    if (byKey.has(k)) join(byKey.get(k), i); else byKey.set(k, i);
+  }
+  const idx = g.index;
+  if (idx) for (let t = 0; t < idx.count; t += 3) { join(idx.getX(t), idx.getX(t + 1)); join(idx.getX(t), idx.getX(t + 2)); }
+  else for (let t = 0; t < n; t += 3) { join(t, t + 1); join(t, t + 2); }
+  mesh.updateWorldMatrix(true, false);
+  const boxes = new Map(), v = new THREE.Vector3();
+  for (let i = 0; i < n; i++) {
+    const r = find(i);
+    if (!boxes.has(r)) boxes.set(r, new THREE.Box3());
+    boxes.get(r).expandByPoint(v.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld));
+  }
+  return [...boxes.values()];
+}
+
+const SHELL_T = 0.2; // m Wand-/Glas-Platte ausserhalb der Bodenflaeche (duenne Hindernisse sind mind. 2 cm)
+const ROOM_PROPS = ['service_pole', 'fire_extinguisher', 'wall_display']; // in Kabelreichweite, feste Lage
+
+/**
+ * Plan v7 Ebene 1: feste Raum-Hindernisse fuers Seil (vor dem Buendeln, Original-Meshes). Waende + Glasfront
+ * aus der Bodenflaeche, Tischgestelle in Einzelteilen, Alltagsobjekte in Reichweite. Nicht dabei: Gitterrinnen
+ * und Abgangskaesten (ab 2.29 m, Patchkabel haengen tiefer), Bodendurchfuehrungen (unter dem Rack-Sockel,
+ * nur Trunks), Stuhl (rollt). Rueckgabe [{ name, box }].
+ */
+export function roomObstacles(root) {
+  root.updateMatrixWorld(true);
+  const out = [];
+  const floor = root.getObjectByName('floor_tiles');
+  if (floor) {
+    const f = new THREE.Box3().setFromObject(floor);
+    const ceil = root.getObjectByName('ceiling');
+    const top = ceil ? new THREE.Box3().setFromObject(ceil).max.y : 3;
+    const T = SHELL_T, y0 = f.max.y - T;
+    const slab = (name, x0, x1, z0, z1) => out.push({ name, box: new THREE.Box3(new THREE.Vector3(x0, y0, z0), new THREE.Vector3(x1, top, z1)) });
+    slab('wand_links', f.min.x - T, f.min.x, f.min.z - T, f.max.z + T);
+    slab('wand_rechts', f.max.x, f.max.x + T, f.min.z - T, f.max.z + T);
+    slab('wand_tuer', f.min.x - T, f.max.x + T, f.max.z, f.max.z + T);
+    slab('glasfront', f.min.x - T, f.max.x + T, f.min.z - T, f.min.z);
+  }
+  root.traverse((o) => {
+    if (!/^desk_\d+_frame$/.test(o.name)) return;
+    o.traverse((m) => { if (m.isMesh) for (const [k, box] of componentBoxes(m).entries()) out.push({ name: `${o.name}_${k}`, box }); });
+  });
+  for (const name of ROOM_PROPS) {
+    const o = root.getObjectByName(name);
+    if (o) out.push({ name, box: new THREE.Box3().setFromObject(o) });
   }
   return out;
 }
@@ -204,9 +275,10 @@ export function deviceHulls(root) {
 }
 
 export class CableManager {
-  constructor({ scene, batch, getHand, hulls = [], supports = [], physics = false }) {
+  constructor({ scene, batch, getHand, hulls = [], supports = [], physics = false, fixed = [] }) {
     // Spike 1 (?physik=1): Kabel haengen per Verlet-Seil (rope.js) statt analytischer Kurve
     this.physics = physics;
+    this.fixed = fixed; // Plan v7 Ebene 1: Raum-Hindernisse (roomObstacles), nur Kabelphysik
     this._ropes = new Map(); // "A|B|Laenge|Woelbung" -> ausgehaengte Kurve (einmal pro Kabel)
     this._live = null; // Vorschau-Seil { rope, key }
     this._t = 0;
@@ -518,7 +590,7 @@ export class CableManager {
 
   /** Hindernisse fuers Seil: Geraete-Huellen + Tischplatten (Boden macht das Seil selbst). */
   _obstacles() {
-    return [...this.hulls.map((h) => h.box), ...this.walls, ...this.supports];
+    return [...this.hulls.map((h) => h.box), ...this.walls, ...this.fixed.map((h) => h.box), ...this.supports];
   }
 
   /** Verlegtes Kabel: analytisch (Standard) oder physikalisch ausgehaengt (?physik=1, gecacht). */
@@ -530,7 +602,7 @@ export class CableManager {
       const reach = new THREE.Box3().setFromPoints([a.pos, b.pos]).expandByScalar(length / 2 + 0.05);
       const near = (list) => list.filter((h) => h.box.intersectsBox(reach));
       const hulls = near(this.hulls);
-      const solid = [...hulls, ...near(this.walls)];
+      const solid = [...hulls, ...near(this.walls), ...near(this.fixed)];
       // Laenge = gekauftes Kabel (Kern), nicht die kuerzeste passende Route: ein 2-m-Kabel haengt tiefer.
       // Ebene 3: freie Startform (ropeStart), das Seil waechst daraus auf seine Laenge und legt sich von oben
       // ueber Hindernisse. Rueckfaelle unten nur, wenn keine freie Startform existiert.

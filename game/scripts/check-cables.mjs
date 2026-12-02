@@ -4,7 +4,7 @@ const THREE = await import('three');
 import { existsSync, readFileSync } from 'node:fs';
 globalThis.self = globalThis;
 globalThis.createImageBitmap = async () => ({ width: 1, height: 1, close() {} });
-const { routeCable, LENGTHS, cableCollision, tiePositions, deviceHulls, rackWalls, inCollider, ropeStart, ROPE_TOUCH } = await import('../src/cables.js');
+const { routeCable, LENGTHS, cableCollision, tiePositions, deviceHulls, rackWalls, inCollider, ropeStart, ROPE_TOUCH, componentBoxes, roomObstacles } = await import('../src/cables.js');
 const { quadMatrix } = await import('../src/batch.js');
 const { Rope } = await import('../src/rope.js');
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -146,6 +146,42 @@ for (const [label, box, a, b, na, nb, len] of [
   const hit = cableCollision(rope.curve(), H, ROPE_TOUCH);
   check(`Ebene 3 ${label}: nicht hindurch`, !hit, `(${hit ? hit.point.toArray().map((v) => v.toFixed(3)).join(',') : 'frei'}, Start ${start.getLength().toFixed(2)} m, ${steps} Schritte, ${(performance.now() - t0).toFixed(0)} ms)`);
   check(`Ebene 3 ${label}: Laenge erhalten`, Math.abs(rope.arcLength() - len) / len < 0.01, `(${rope.arcLength().toFixed(3)} von ${len} m)`);
+}
+
+// --- Plan v7 Ebene 1: Raum (Waende/Glasfront aus der Bodenflaeche, Tischgestell in Einzelteilen) ---
+{
+  const { mergeGeometries } = await import('three/examples/jsm/utils/BufferGeometryUtils.js');
+  const boxGeo = (x0, x1, y0, y1, z0, z1) => new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0).translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+  // Gestell wie furniture.build_desk (2.8 x 0.9 m, Beine 4 cm, Zargen), als EIN Mesh; Kanten mit getrennten Normalen
+  const parts = [];
+  for (const x of [-1.35, 0, 1.35]) for (const z of [-0.4, 0.4]) parts.push(boxGeo(x - 0.02, x + 0.02, 0, 0.71, z - 0.02, z + 0.02));
+  for (const z of [-0.4, 0.4]) parts.push(boxGeo(-1.35, 1.35, 0.65, 0.71, z - 0.015, z + 0.015));
+  const frame = new THREE.Mesh(mergeGeometries(parts.map((g) => g.toNonIndexed())));
+  frame.name = 'desk_1_frame';
+  frame.position.set(6.15, 0, -5.3);
+  const comps = componentBoxes(frame);
+  // Zargen beruehren die Beine nicht an gemeinsamen Ecken -> 6 Beine + 2 Zargen
+  check('Ebene 1: Tischgestell in Einzelteile zerlegt', comps.length === 8, `(${comps.length} Teile)`);
+  const legFree = comps.every((b) => !b.containsPoint(V(6.15, 0.3, -5.3)));
+  check('Ebene 1: unter dem Tisch zwischen den Beinen frei', legFree);
+  const root = new THREE.Group();
+  const floor = new THREE.Mesh(boxGeo(0, 8, -0.03, 0, -6, 0)); floor.name = 'floor_tiles';
+  const ceil = new THREE.Mesh(boxGeo(0, 8, 3, 3.001, -6, 0)); ceil.name = 'ceiling';
+  const pole = new THREE.Mesh(boxGeo(4.845, 4.955, 0.74, 3, -5.295, -5.185)); pole.name = 'service_pole';
+  root.add(floor, ceil, frame, pole);
+  const obs = roomObstacles(root);
+  const names = obs.map((o) => o.name);
+  check('Ebene 1: Waende, Glasfront, Gestell, Saeule', ['wand_links', 'wand_rechts', 'wand_tuer', 'glasfront', 'service_pole'].every((n) => names.includes(n))
+    && names.filter((n) => n.startsWith('desk_1_frame_')).length === 8, `(${obs.length}: ${names.slice(0, 5).join(', ')} ...)`);
+  // Kabel vom Pult (Hinterkante, Glasfront 25 cm dahinter) 5 m nach hinten hinunter: nicht durch das Glas
+  const a = V(6.0, 0.76, -5.7), na = V(0, 0, -1), b = V(4.0, 0.3, -5.85), nb = V(0, 1, 0);
+  const top = { name: 'tisch', box: new THREE.Box3(V(4.75, 0.71, -5.75), V(7.55, 0.74, -4.85)) };
+  const start = ropeStart(a, na, b, nb, 5, [...obs, top]);
+  const rope = new Rope(start, 5, { pinA: { pos: a, normal: na }, pinB: { pos: b, normal: nb }, obstacles: [...obs.map((o) => o.box), top.box] });
+  rope.settle();
+  const hit = cableCollision(rope.curve(), [...obs, top], ROPE_TOUCH);
+  const minZ = Math.min(...rope.pos.map((p) => p.z));
+  check('Ebene 1: 5 m hinter dem Pult - nicht durch Glas, Saeule, Gestell', !hit, `(${hit ? hit.hull : 'frei'}, hinterster Punkt z ${minZ.toFixed(3)}, Glas ab -6.000)`);
 }
 
 // --- Kollision im echten Rack (Roh-GLB): alle Switch -> Patchpanel-Paare -----------------------

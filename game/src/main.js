@@ -16,7 +16,7 @@ import { batchRoom } from './batch.js';
 import { addGraffiti } from './graffiti.js';
 import { setOwnEnv } from './unify.js';
 import { PortInteraction } from './interact.js';
-import { CableManager, deviceHulls, rackWalls } from './cables.js';
+import { CableManager, deviceHulls, rackWalls, roomObstacles } from './cables.js';
 import { HARDWARE, KIT_ENV, Placement } from './placement.js';
 import { addPortLabels } from './labels.js';
 import * as leyonet from '@leyonet/core'; // Simulationskern (vendor/leyonet, AGPL-3.0-or-later)
@@ -570,6 +570,8 @@ async function loadRoom() {
   scene.add(gltf.scene);
   room = prepareRoom(gltf.scene); // Kollider / Kamera-Blocker VOR dem Buendeln (Originale)
   room.baseColliders = room.colliders;
+  const physics = new URLSearchParams(location.search).get('physik') === '1'; // Spike 1 Kabelphysik
+  room.cableFixed = physics ? roomObstacles(gltf.scene) : []; // Plan v7 Ebene 1, vor dem Buendeln
   // Sitzpunkt: Empty chair_1_sit verwirft gltf-transform (leerer Node) -> aus der Sitzflaeche (Oberkante, Mitte)
   const seat = gltf.scene.getObjectByName('chair_1_seat');
   if (seat) {
@@ -593,7 +595,7 @@ async function loadRoom() {
     tableSlot: (roomManifest.slots ?? []).find((x) => x.node === 'slot_nb_1') ?? { pos: [5.5, 0.74, -4.67] },
     send: (i) => room.kern.send(i), flash });
   room.cables = new CableManager({ scene, batch: room.static, getHand, hulls: [], supports: room.supports,
-    physics: new URLSearchParams(location.search).get('physik') === '1' }); // Spike 1 Kabelphysik
+    physics, fixed: room.cableFixed });
   ui = new GameUI({
     kern: () => room.kern, state: () => room.kernState, level: () => currentLevel, levels: LEVELS,
     // jedes Fenster gibt die Maus frei (Pointer-Lock leitet sonst Klicks an die 3D-Flaeche) und stoppt Bewegung

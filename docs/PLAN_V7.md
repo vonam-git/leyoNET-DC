@@ -56,6 +56,15 @@ Verlegte Kabel bleiben eingefroren (0 ms pro Frame); Ladezeit Demo-RZ (78 Kabel)
   Teilschritten auf seine Laenge. Hauptursache war die Startform: lange Kabel starteten unter dem Boden und
   damit unter Waenden hindurch. Sicherheitsnetz prueft mit Kabelradius (ROPE_TOUCH) statt Radius + 2 mm.
   Tests: 6 Faelle (2-cm-Wand, Brett, Tischkante, 2-5 m); ohne Stueck-Pruefung scheitern 5 von 6.
+- **Ebene 1 erledigt** (2026-12-02): `roomObstacles()` in cables.js, vor dem Buendeln (main.js, nur Physik):
+  Waende + Glasfront als 20-cm-Platten aus der Bodenflaeche, Tischgestell per `componentBoxes` in 9 Teile
+  zerlegt (6 Beine, 3 Zargen; keine Masse aus Blender gespiegelt), Energiesaeule, Feuerloescher, Wand-Display.
+  Bewusst NICHT: Gitterrinnen/Abgangskaesten (ab 2.29 m, Patchkabel haengen tiefer), Bodendurchfuehrungen
+  (liegen unter dem Rack-Sockel, nur Trunks gehen hindurch), Stuhl (rollt). `ropeStart`-Bogen erst 15/30 cm
+  vom Port weg (+3 cm) und dann hoch, sonst schneidet er beim Rack-Port die eigene Seitenwand; Bogen-Pruefung
+  mit Kabelradius (Notebook-Port 9 mm ueber der Platte). Browser: 5 m Notebook -> Rack 8 liegt als Schlaufe auf
+  dem Pult, faellt ueber die Kante, laeuft am Boden; vorher Rueckfall auf die analytische Kurve.
+  Offen: room_v3.raw.glb fehlt lokal (check-room + Raum-Test nur synthetisch; Raum im Browser geprueft).
 - Messung (Software-Renderer, headless): Stecken mit Physik +200..350 ms je Kabel; lange Kabel laufen bis 600
   Teilschritte (~60-75 ms). Ladezeit-Budget mit Ebene 4 angehen.
 
