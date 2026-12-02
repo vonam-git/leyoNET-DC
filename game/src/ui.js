@@ -90,8 +90,10 @@ export class GameUI {
     if (!silent) this.onClose?.();
   }
 
-  _win(title, tabs, { icon = '•', sub = '' } = {}) {
-    const head = el('div', { class: 'ui-head' }, el('div', { class: 'icon' }, icon === 'ly' ? el('img', { src: favicon, alt: '' }) : icon),
+  _win(title, tabs, { icon = '•', sub = '', onBack = null, backLabel = 'Zurück' } = {}) {
+    // Zurueck immer oben links im Kopf (nicht am Ende langer Seiten)
+    const backBtn = onBack ? el('button', { class: 'ui-back', onclick: () => onBack(), title: backLabel }, '← ', el('span', {}, backLabel)) : '';
+    const head = el('div', { class: 'ui-head' }, backBtn, el('div', { class: 'icon' }, icon === 'ly' ? el('img', { src: favicon, alt: '' }) : icon),
       el('div', {}, el('div', { class: 't' }, title), sub ? el('div', { class: 's' }, sub) : ''), el('span', { class: 'sp' }),
       el('button', { class: 'ui-close', onclick: () => this.close(), title: 'Schliessen (Esc)' }, '✕'));
     const bar = el('div', { class: 'ui-tabs' });
@@ -930,8 +932,7 @@ export class GameUI {
     });
     const hero = el('div', { class: 'menu-hero' }, el('h1'), el('p', {}, 'Serverraum bauen, verkabeln und konfigurieren – mit dem leyoNET-Simulationskern.'));
     hero.firstChild.innerHTML = 'leyo<span>NET</span> DC';
-    const home = this.onHome ? [el('button', { class: 'btn secondary', style: 'margin-bottom:16px', onclick: () => this.onHome() }, '← Startbildschirm')] : [];
-    const w = this._win('Level wählen', { Level: () => el('div', {}, ...home, hero, grid) }, { icon: 'DC', sub: `${won.size} von ${this.levels.filter((l) => !l.sandbox).length} geschafft · freies Bauen + Demo-RZ unten` });
+    const w = this._win('Level wählen', { Level: () => el('div', {}, hero, grid) }, { icon: 'DC', onBack: this.onHome ? () => this.onHome() : null, backLabel: 'Startbildschirm', sub: `${won.size} von ${this.levels.filter((l) => !l.sandbox).length} geschafft · freies Bauen + Demo-RZ unten` });
     this._show(w.win);
     w.select('Level');
   }
@@ -947,8 +948,8 @@ export class GameUI {
     const w = this._win(level.title.replace(/^Level \d+ - /, ''), { Start: () => el('div', { class: 'ui-doc' }, el('p', {}, this.settings.legacy(level.text)),
       el('div', { class: 'menu-grid' },
         btn('Selbst aufbauen', 'Leerer Raum: einkaufen, einbauen, verkabeln', false, true),
-        btn('Fertig aufgebaut', 'Geräte stehen schon, Kabel liegen im Inventar', true, false)),
-      el('div', { class: 'row' }, el('button', { class: 'btn secondary', onclick: () => this.openLevels() }, '← Level wählen'))) }, { icon: num, sub: 'Wie möchtest du starten?' });
+        btn('Fertig aufgebaut', 'Geräte stehen schon, Kabel liegen im Inventar', true, false))) },
+      { icon: num, sub: 'Wie möchtest du starten?', onBack: () => this.openLevels(), backLabel: 'Level wählen' });
     this._show(w.win);
     w.select('Start');
     w.win.style.height = 'auto';

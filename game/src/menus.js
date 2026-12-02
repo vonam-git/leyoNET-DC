@@ -7,7 +7,6 @@ import { saveDate } from './saves.js';
 import { formatTime } from './timer.js';
 
 const btn = (label, sub, fn, primary = false) => el('button', { class: `menu-btn ${primary ? 'primary' : ''}`, onclick: fn }, el('b', {}, label), el('span', {}, sub));
-const back = (fn) => (fn ? [el('div', { class: 'row' }, el('button', { class: 'btn secondary', onclick: fn }, 'Zurück'))] : []);
 
 /** «Text mit {shop}» -> Text + Tastenkappen */
 export function rich(settings, text) {
@@ -37,8 +36,9 @@ export function openWelcome(ui, { settings, levels, open, openSettings, openHelp
     el('h3', {}, 'Tastenhinweise'),
     toggle('Tastenhinweise einblenden', rich(settings, W.hinweis), settings.hints, (v) => settings.set('hints', v)),
     el('p', { class: 'muted' }, W.touch),
-    // unauffaellig: die Versionsnummer fuehrt ins Admin-Board (Anmeldung dort mit Passwort + Authenticator-App)
-    el('p', { class: 'welcome-foot' }, 'leyoNET DC ', el('a', { href: './admin.html', target: '_blank', rel: 'noopener', title: 'Für Lehrpersonen' }, VERSION)));
+    // dezent: Link ins Admin-Board fuer Lehrpersonen (Anmeldung dort mit Passwort + Authenticator-App)
+    el('p', { class: 'welcome-foot' }, `leyoNET DC ${VERSION} · `,
+      el('a', { href: './admin.html', target: '_blank', rel: 'noopener', title: 'Klassen verwalten, Ergebnisse ansehen (Anmeldung nötig)' }, 'Für Lehrpersonen: Admin-Board')));
   const w = ui._win('Willkommen', { Willkommen: body }, { icon: 'ly', sub: `${W.titel} · ${VERSION}` });
   ui._show(w.win);
   w.select('Willkommen');
@@ -46,9 +46,9 @@ export function openWelcome(ui, { settings, levels, open, openSettings, openHelp
 
 // ---------- Hilfe ----------
 export function openHelp(ui, settings, { onBack = null, tab = 'Start' } = {}) {
-  const page = (blocks) => el('div', { class: 'ui-doc' }, ...blocks.map((b) => (b.h ? el('h3', {}, b.h) : el('p', {}, ...rich(settings, b.p)))), ...back(onBack));
-  const keys = () => el('div', { class: 'ui-doc' }, keyTable(settings), el('p', {}, 'Fest belegt: Maus umsehen, Linksklick benutzen, rechte Maustaste zoomen, 1–9 und Mausrad Hand, Esc Menü.'), ...back(onBack));
-  const w = ui._win('Hilfe', { ...Object.fromEntries(Object.entries(HILFE).map(([k, v]) => [k, () => page(v)])), Tasten: keys }, { icon: '?', sub: 'Kurze Anleitungen' });
+  const page = (blocks) => el('div', { class: 'ui-doc' }, ...blocks.map((b) => (b.h ? el('h3', {}, b.h) : el('p', {}, ...rich(settings, b.p)))));
+  const keys = () => el('div', { class: 'ui-doc' }, keyTable(settings), el('p', {}, 'Fest belegt: Maus umsehen, Linksklick benutzen, rechte Maustaste zoomen, 1–9 und Mausrad Hand, Esc Menü.'));
+  const w = ui._win('Hilfe', { ...Object.fromEntries(Object.entries(HILFE).map(([k, v]) => [k, () => page(v)])), Tasten: keys }, { icon: '?', sub: 'Kurze Anleitungen', onBack });
   ui._show(w.win);
   w.select(tab);
 }
@@ -68,7 +68,7 @@ export function openSettings(ui, settings, { onBack = null, stats, aaNow, timer 
       box.replaceChildren(el('p', {}, 'Auf eine Taste klicken und die neue Taste drücken. Ist sie schon vergeben, tauschen die beiden Aktionen ihre Tasten. Esc bricht ab.'), msg,
         ...groups.flatMap((g) => [el('h3', {}, g), el('div', { class: 'keys-list' }, ...ACTIONS.filter((a) => a.group === g).map(row))]),
         el('p', { class: 'muted' }, 'Fest belegt: Linksklick benutzen, rechte Maustaste zoomen, 1–9 und Mausrad Hand, Esc Menü.'),
-        el('div', { class: 'row' }, el('button', { class: 'btn secondary', onclick: () => { settings.resetKeys(); say('Alle Tasten stehen wieder auf Standard.'); render(); } }, 'Standard wiederherstellen')), ...back(onBack));
+        el('div', { class: 'row' }, el('button', { class: 'btn secondary', onclick: () => { settings.resetKeys(); say('Alle Tasten stehen wieder auf Standard.'); render(); } }, 'Standard wiederherstellen')));
     };
     const say = (t, err = false) => { msg.className = `ui-msg ${err ? 'err' : 'ok'}`; msg.textContent = t; };
     const row = (a) => {
@@ -120,7 +120,7 @@ export function openSettings(ui, settings, { onBack = null, stats, aaNow, timer 
       ...(tripForce === true
         ? [el('p', { class: 'muted' }, 'Kabelphysik: immer an – die Lehrperson hat Stolperfallen für alle eingeschaltet.')]
         : [toggle('Kabelphysik', 'Kabel hängen und liegen wie echte Kabel, auch übereinander. Ausgeschaltet lädt ein volles Rechenzentrum schneller (dann gibt es keine Stolperfallen).',
-          settings.physics, (v) => settings.set('physics', v))]), ...back(onBack));
+          settings.physics, (v) => settings.set('physics', v))]));
   };
   const viewTab = () => {
     stop();
@@ -131,9 +131,9 @@ export function openSettings(ui, settings, { onBack = null, stats, aaNow, timer 
         ? [toggle('Stolperfallen anzeigen', 'Gelber Ring, Hinweis und Busse (CHF 50 je Kabel), wenn ein Kabel im Gang auf dem Boden liegt.', settings.trip, (v) => settings.set('trip', v))]
         : [el('p', { class: 'muted' }, `Stolperfallen: von der Lehrperson für alle ${tripForce ? 'eingeschaltet' : 'ausgeschaltet'}.`)]),
       ...(timer && timer.force === null ? [toggle('Speedrun-Timer', ['Stoppt die Zeit bis zum letzten Ziel. Taste im Spiel: ', el('kbd', {}, settings.key('timer'))], timer.enabled, (v) => timer.toggle(v))] : []),
-      el('p', { class: 'muted' }, 'Einstellungen bleiben in diesem Browser gespeichert, nicht auf dem Server.'), ...back(onBack));
+      el('p', { class: 'muted' }, 'Einstellungen bleiben in diesem Browser gespeichert, nicht auf dem Server.'));
   };
-  const w = ui._win('Einstellungen', { Tasten: keysTab, Grafik: gfxTab, Anzeige: viewTab }, { icon: '⚙', sub: 'Tastenbelegung, Grafik, Anzeige' });
+  const w = ui._win('Einstellungen', { Tasten: keysTab, Grafik: gfxTab, Anzeige: viewTab }, { icon: '⚙', sub: 'Tastenbelegung, Grafik, Anzeige', onBack });
   ui._show(w.win);
   ui.onceClosed = stop;
   w.select(tab);
@@ -170,8 +170,8 @@ export function openSaves(ui, a) {
   const body = () => el('div', { class: 'ui-doc' }, el('h3', {}, 'Speichern'), ...saveBox,
     ...(a.canServer ? [el('p', { class: 'muted' }, 'Ist der Spielstand zu gross oder der Server nicht erreichbar, wird er stattdessen heruntergeladen.')] : []), msg,
     el('h3', {}, 'Öffnen'), el('p', {}, 'Der aktuelle Stand wird dabei verlassen.'),
-    el('div', { class: 'row' }, el('button', { class: 'btn secondary', onclick: () => file.click() }, 'Datei öffnen …'), file), list, ...back(a.onBack));
-  const w = ui._win('Spielstand', { Spielstand: body }, { icon: 'SAV', sub: 'speichern und öffnen' });
+    el('div', { class: 'row' }, el('button', { class: 'btn secondary', onclick: () => file.click() }, 'Datei öffnen …'), file), list);
+  const w = ui._win('Spielstand', { Spielstand: body }, { icon: 'SAV', sub: 'speichern und öffnen', onBack: a.onBack });
   ui._show(w.win);
   w.select('Spielstand');
   loadList();
@@ -194,8 +194,8 @@ export function openUnlock(ui, { unlock, title, onOk, onBack = null }) {
   const body = () => el('div', { class: 'ui-doc' }, el('p', {}, FREI.text),
     el('div', { class: 'row' }, el('label', { class: 'field' }, el('span', {}, 'Zugangscode'), i), el('div', { style: 'align-self:end' }, b)), msg,
     el('h3', {}, 'Woher bekomme ich einen Code?'), el('p', {}, FREI.woher),
-    el('div', { class: 'row' }, el('a', { class: 'btn secondary', href: LINKS.patreon, target: '_blank', rel: 'noopener' }, 'leyoNET auf Patreon')), ...back(onBack));
-  const w = ui._win(FREI.titel, { Code: body }, { icon: '∞', sub: title });
+    el('div', { class: 'row' }, el('a', { class: 'btn secondary', href: LINKS.patreon, target: '_blank', rel: 'noopener' }, 'leyoNET auf Patreon')));
+  const w = ui._win(FREI.titel, { Code: body }, { icon: '∞', sub: title, onBack });
   ui._show(w.win);
   w.select('Code');
 }
