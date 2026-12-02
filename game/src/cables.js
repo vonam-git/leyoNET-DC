@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { describePort } from './interact.js';
+import { Rope } from './rope.js';
 
 // Kabelziehen (KONZEPT Kap. 4): E auf Port A -> Vorschau folgt der Hand -> E auf Port B.
 // "Gequantelt": Laenge rastet auf Standard-Patchkabel ein, der Durchhang wird so bestimmt,
@@ -133,7 +134,12 @@ export function deviceHulls(root) {
 }
 
 export class CableManager {
-  constructor({ scene, batch, getHand, hulls = [], supports = [] }) {
+  constructor({ scene, batch, getHand, hulls = [], supports = [], physics = false }) {
+    // Spike 1 (?physik=1): Kabel haengen per Verlet-Seil (rope.js) statt analytischer Kurve
+    this.physics = physics;
+    this._ropes = new Map(); // "A|B|Laenge|Woelbung" -> ausgehaengte Kurve (einmal pro Kabel)
+    this._live = null; // Vorschau-Seil { rope, key }
+    this._t = 0;
     this.supports = supports; // Box3 der Tischplatten
     this.rev = -1; // zuletzt angewendeter Kern-Zustand
     this.manifest = null; // RoomManifest (E1), gesetzt nach hello
@@ -315,7 +321,7 @@ export class CableManager {
       if (r.blocked) r = routeCable(a.pos, a.normal, b.pos, b.normal); // Kern hat entschieden
       if (r.blocked) continue;
       const cable = { id: l.id, a: a.name, b: b.name, length: l.length ?? r.length,
-        color: l.color ? parseInt(l.color.slice(1), 16) : COLORS[0], curve: this._supported(r.curve), out: +(r.out ?? 0).toFixed(2),
+        color: l.color ? parseInt(l.color.slice(1), 16) : COLORS[0], curve: this._hang(a, b, r), out: +(r.out ?? 0).toFixed(2),
         sag: +r.sag.toFixed(3) };
       this.cables.push(cable);
       this.byPort.set(a.name, cable);
@@ -329,6 +335,7 @@ export class CableManager {
 
   cancel() {
     this.pending = null;
+    this._live = null;
     this.preview.visible = false;
   }
 
@@ -363,6 +370,7 @@ export class CableManager {
     this.byPort.clear();
     this.awaiting = null;
     this._routes.clear();
+    this._ropes.clear();
     this.cancel();
     this._rebuild();
   }
@@ -372,6 +380,7 @@ export class CableManager {
     this.batch = batch;
     this.hulls = hulls;
     this._routes.clear();
+    this._ropes.clear();
     this.rev = -1;
     if (this.pending && !batch.ports.userData.names.includes(this.pending.name)) this.cancel();
     else if (this.pending) this.pending.index = batch.ports.userData.names.indexOf(this.pending.name);
@@ -427,6 +436,43 @@ export class CableManager {
     return touched ? new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.5) : curve;
   }
 
+  /** Hindernisse fuers Seil: Geraete-Huellen + Tischplatten (Boden macht das Seil selbst). */
+  _obstacles() {
+    return [...this.hulls.map((h) => h.box), ...this.supports];
+  }
+
+  /** Verlegtes Kabel: analytisch (Standard) oder physikalisch ausgehaengt (?physik=1, gecacht). */
+  _hang(a, b, r) {
+    if (!this.physics) return this._supported(r.curve);
+    const key = `${a.name}|${b.name}|${r.length}|${r.out ?? 0}`;
+    if (!this._ropes.has(key)) {
+      const rope = new Rope(r.curve, r.length, { pinA: { pos: a.pos, normal: a.normal },
+        pinB: { pos: b.pos, normal: b.normal }, straight: STRAIGHT, obstacles: this._obstacles(), floorY: FLOOR_Y });
+      rope.settle();
+      const curve = rope.curve();
+      // Sicherheitsnetz: schneidet die Seil-Kurve doch eine Huelle (Ecke), bleibt die analytische Route
+      this._ropes.set(key, cableCollision(curve, this.hulls) ? this._supported(r.curve) : curve);
+    }
+    return this._ropes.get(key);
+  }
+
+  /** Vorschau-Seil: Ende folgt Hand bzw. Ziel-Port, schwingt nach (Echtzeit, max. 6 Teilschritte/Frame). */
+  _livePreview(a, r, pB, nB) {
+    const now = performance.now();
+    const dt = this._t ? Math.min((now - this._t) / 1000, 0.05) : 1 / 60;
+    this._t = now;
+    const key = `${a.name}|${r.length}`;
+    if (!this._live || this._live.key !== key) {
+      // neue Standardlaenge -> Seil neu aus der analytischen Form starten
+      this._live = { key, rope: new Rope(r.curve, r.length, { pinA: { pos: a.pos, normal: a.normal },
+        pinB: { pos: pB, normal: nB }, straight: STRAIGHT, obstacles: this._obstacles(), floorY: FLOOR_Y }) };
+    } else {
+      this._live.rope.setPins({ pos: a.pos, normal: a.normal }, { pos: pB, normal: nB });
+    }
+    this._live.rope.step(dt);
+    return this._live.rope.curve();
+  }
+
   route(a, p) {
     const lengths = this.lengths(a.cls);
     const key = `${a.name}|${p.name}|${lengths.join(',')}`;
@@ -460,18 +506,23 @@ export class CableManager {
     if (!this.pending) return;
     const a = this.port(this.pending.index);
     let r;
+    let pB, nB;
     if (this.awaiting) hover = { name: this.batch.ports.userData.names[this.awaiting.b], index: this.awaiting.b };
     if (hover && hover.name !== a.name) {
-      r = this.route(a, this.port(hover.index)); // mit Kollisionssuche, gecacht pro Paar
+      const b = this.port(hover.index);
+      ({ pos: pB, normal: nB } = b);
+      r = this.route(a, b); // mit Kollisionssuche, gecacht pro Paar
       this.preview.material.opacity = r.blocked ? 0.3 : 0.75;
-      if (r.blocked) r = routeCable(a.pos, a.normal, this.port(hover.index).pos, this.port(hover.index).normal);
+      if (r.blocked) r = routeCable(a.pos, a.normal, b.pos, b.normal);
     } else {
       this.preview.material.opacity = 0.75;
-      r = routeCable(a.pos, a.normal, this.getHand(), a.normal); // schnell, ohne Huellen
+      pB = this.getHand();
+      nB = a.normal;
+      r = routeCable(a.pos, a.normal, pB, nB); // schnell, ohne Huellen
     }
     if (r.blocked) return;
     this.preview.geometry.dispose();
-    this.preview.geometry = this._tube(this._supported(r.curve));
+    this.preview.geometry = this._tube(this.physics ? this._livePreview(a, r, pB, nB) : this._supported(r.curve));
   }
 
   /** Verbindungen fuer Szenario-Engine / Tests. */

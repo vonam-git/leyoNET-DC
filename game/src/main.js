@@ -592,7 +592,8 @@ async function loadRoom() {
   room.incidents = new Incidents({ scene, placement: room.placement, nodeOf: (id) => room.cables?.manifest?.byId.get(id)?.node,
     tableSlot: (roomManifest.slots ?? []).find((x) => x.node === 'slot_nb_1') ?? { pos: [5.5, 0.74, -4.67] },
     send: (i) => room.kern.send(i), flash });
-  room.cables = new CableManager({ scene, batch: room.static, getHand, hulls: [], supports: room.supports });
+  room.cables = new CableManager({ scene, batch: room.static, getHand, hulls: [], supports: room.supports,
+    physics: new URLSearchParams(location.search).get('physik') === '1' }); // Spike 1 Kabelphysik
   ui = new GameUI({
     kern: () => room.kern, state: () => room.kernState, level: () => currentLevel, levels: LEVELS,
     // jedes Fenster gibt die Maus frei (Pointer-Lock leitet sonst Klicks an die 3D-Flaeche) und stoppt Bewegung

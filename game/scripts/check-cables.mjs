@@ -6,6 +6,7 @@ globalThis.self = globalThis;
 globalThis.createImageBitmap = async () => ({ width: 1, height: 1, close() {} });
 const { routeCable, LENGTHS, cableCollision, tiePositions, deviceHulls } = await import('../src/cables.js');
 const { quadMatrix } = await import('../src/batch.js');
+const { Rope } = await import('../src/rope.js');
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const n = V(1, 0, 0); // Rack-Front zeigt nach +X (Kaltgang)
 let ok = true;
@@ -41,6 +42,49 @@ check('> 5 m abgelehnt', routeCable(V(0, 1, 0), n, V(6, 1, 0), n.clone().negate(
     `(${tiePositions(r.curve).length} bei ${r.length} m)`);
 }
 
+// --- Spike 1 Kabelphysik (rope.js, ?physik=1): Verlet-Seil aus der analytischen Route aushaengen ---
+const hang = (a, b, hulls = []) => {
+  const r = routeCable(a, n, b, n, hulls);
+  const rope = new Rope(r.curve, r.length, { pinA: { pos: a, normal: n }, pinB: { pos: b, normal: n },
+    obstacles: hulls.map((h) => h.box) });
+  const t0 = performance.now();
+  const steps = rope.settle();
+  return { r, rope, curve: rope.curve(), steps, ms: performance.now() - t0 };
+};
+for (const [label, a, b] of [
+  ['Seil U41 -> U38', V(1.6, 1.87, -1.8), V(1.6, 1.735, -1.45)],
+  ['Seil Rack -> Boden 2 m', V(1.6, 1.9, -1.7), V(1.6, 0.2, -1.4)],
+  ['Seil 5 m auf den Boden', V(1.6, 1.9, -1.7), V(4.5, 1.0, -1.7)],
+]) {
+  const { r, rope, curve, steps, ms } = hang(a, b);
+  const err = Math.abs(rope.arcLength() - r.length) / r.length;
+  check(`${label}: Laenge erhalten`, err < 0.01, `(${r.length} m, Seil ${rope.arcLength().toFixed(3)} m, ${steps} Schritte, ${ms.toFixed(0)} ms)`);
+  const chordY = Math.min(a.y, b.y);
+  const minY = Math.min(...rope.pos.map((p) => p.y));
+  check(`${label}: haengt durch, nicht unter Boden`, minY < chordY - 0.005 && minY >= 0, `(minY ${minY.toFixed(3)} m)`);
+  check(`${label}: gerader Auslauf`, curve.getTangent(0.005).dot(n) > 0.9);
+}
+{
+  const a = V(1.6, 1.9, -1.7), b = V(1.6, 1.2, -1.7);
+  const hull = [{ name: 'cable_manager', box: new THREE.Box3(V(1.55, 1.5, -1.95), V(1.75, 1.6, -1.45)) }];
+  const { curve } = hang(a, b, hull);
+  check('Seil synthetisch: liegt auf dem Kabelmanager statt hindurch', !cableCollision(curve, hull));
+  const one = hang(a, b, hull).rope.pos.map((p) => p.toArray().join()).join();
+  const two = hang(a, b, hull).rope.pos.map((p) => p.toArray().join()).join();
+  check('Seil deterministisch (gleicher Start -> gleiche Form)', one === two);
+  // Vorschau: Echtzeit-Schritte mit wanderndem Ende bleiben endlich und nahe der Laenge
+  const r = routeCable(a, n, b, n);
+  const live = new Rope(r.curve, r.length, { pinA: { pos: a, normal: n }, pinB: { pos: b, normal: n } });
+  let fine = true;
+  for (let f = 0; f < 120; f++) {
+    live.setPins({ pos: a, normal: n }, { pos: b.clone().add(V(0.1 * Math.sin(f / 10), 0, 0.1 * Math.cos(f / 10))), normal: n });
+    live.step(1 / 60);
+    fine &&= live.pos.every((p) => Number.isFinite(p.x + p.y + p.z));
+  }
+  check('Seil Vorschau: 120 Frames mit bewegtem Ende stabil', fine && Math.abs(live.arcLength() - r.length) / r.length < 0.05,
+    `(${live.arcLength().toFixed(3)} m von ${r.length} m)`);
+}
+
 // --- Kollision im echten Rack (Roh-GLB): alle Switch -> Patchpanel-Paare -----------------------
 const url = new URL('../../assets/out/test_room_rack_pbr.raw.glb', import.meta.url);
 if (!existsSync(url)) {
@@ -61,6 +105,8 @@ if (!existsSync(url)) {
   });
   const sw = ['coreswitch_U37', 'switch_U39', 'switch_U41'], pp = ['U38', 'U40', 'U42']; // U37 = Core-Switch (L7)
   let pairs = 0, free = 0, naiveHits = 0, blocked = [];
+  let ropes = 0, ropeHits = 0;
+  const ropeMs = [];
   const lens = {};
   for (const s1 of sw) for (const p1 of pp) for (let k = 1; k <= 24; k++) {
     const id = String(k).padStart(2, '0');
@@ -72,9 +118,22 @@ if (!existsSync(url)) {
     if (r.blocked) { blocked.push(`${s1}/${id}->${p1}`); continue; }
     if (!cableCollision(r.curve, hulls)) free++;
     lens[r.length] = (lens[r.length] ?? 0) + 1;
+    if (k % 6 === 1) { // Seil-Stichprobe: 4 Ports pro Switch/Panel-Paar
+      const rope = new Rope(r.curve, r.length, { pinA: { pos: a.pos, normal: a.normal }, pinB: { pos: b.pos, normal: b.normal },
+        obstacles: hulls.map((h) => h.box) });
+      const t0 = performance.now();
+      rope.settle();
+      ropeMs.push(performance.now() - t0);
+      ropes++;
+      if (cableCollision(rope.curve(), hulls)) ropeHits++;
+    }
   }
   console.log(`     Rack: ${hulls.length} Geraete-Huellen, ${pairs} Paare, naiv kollidierend ${naiveHits}, Laengen ${JSON.stringify(lens)}`);
   check('Rack: alle Routen frei oder begruendet abgelehnt', free + blocked.length === pairs,
     `(frei ${free}, abgelehnt ${blocked.length}${blocked.length ? ': ' + blocked.slice(0, 4).join(', ') : ''})`);
+  ropeMs.sort((x, y) => x - y);
+  // Treffer an Ecken faengt CableManager._hang ab (Rueckfall auf die analytische Route) - hier nur Quote
+  check('Rack Seil: hoechstens 10 % Eckentreffer (Rueckfall analytisch)', ropeHits <= ropes * 0.1,
+    `(${ropeHits}/${ropes}, settle median ${ropeMs[ropeMs.length >> 1].toFixed(1)} ms, max ${ropeMs.at(-1).toFixed(1)} ms)`);
 }
 process.exit(ok ? 0 : 1);
