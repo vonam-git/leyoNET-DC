@@ -1,8 +1,8 @@
 // Admin-Board (Plan v4 F, Konzept Kap. 9): eigene Seite fuer Lehrpersonen. Spricht nur mit ./api/ (server/app.cjs).
 // Anmeldung nur in diesem Tab (sessionStorage), nie localStorage oder Cookies. Alle Texte ueber textContent (kein innerHTML mit Daten).
 import { qrMatrix, qrPath } from '../../vendor/leyonet/src/ui/qr.ts';
-import favicon from '../../vendor/leyonet/branding/favicon.svg?url';
 import { VERSION } from './info.js';
+import { logoEl } from './logo.js';
 import { statsPanel } from './admin-statistik.js';
 import { verbundPanel } from './admin-verbund.js';
 import { drawPlan, fitView, planModel, THEME } from './netplan.js';
@@ -104,7 +104,7 @@ function dialog(title, ...kids) {
 }
 
 // ---------- Anmeldung ----------
-function brand() { return el('div', { class: 'adm-brand' }, el('img', { src: favicon, alt: '' }), el('div', {}, el('b', {}, 'leyo', el('span', {}, 'NET'), ' DC'), el('small', {}, 'Admin-Board'))); }
+function brand() { return el('div', { class: 'adm-brand' }, logoEl({ size: 's' }), el('small', {}, 'Admin-Board')); }
 function card(...kids) { clearInterval(poll); app.replaceChildren(el('main', { class: 'adm-login' }, brand(), ...kids)); }
 
 function loginView(text = '') {

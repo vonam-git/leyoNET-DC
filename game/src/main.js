@@ -27,7 +27,8 @@ import { LEVELS, levelById, readyScenario } from './levels.js';
 import { awardsFor } from './awards.js';
 import { loadLocal, profileOf, recordRun } from './profile.js';
 import { GameUI, toast } from './ui.js';
-import { drawPlan, drawRoomMap, drawWall, fitView, planModel, roomMapScale, THEME } from './netplan.js';
+import { drawPlan, drawRoomMap, drawWall, fitView, planModel, roomMapScale, setWallLogo, THEME } from './netplan.js';
+import { LOGO_URL } from './logo.js';
 import { SpeedTimer } from './timer.js';
 import { Classroom, errorText } from './classroom.js';
 import { initTouch } from './touch.js';
@@ -128,6 +129,7 @@ const blob = (() => {
 // ---------- Loader (Draco + KTX2 fuer die Raum-/Geraete-GLBs) ----------
 const draco = new DRACOLoader().setDecoderPath('./decoders/draco/');
 const ktx2 = new KTX2Loader().setTranscoderPath('./decoders/basis/').detectSupport(renderer);
+{ const img = new Image(); img.onload = () => setWallLogo(img); img.src = LOGO_URL; } // Original-Logo im Wand-Netzplan
 const loader = new GLTFLoader().setDRACOLoader(draco).setKTX2Loader(ktx2);
 
 // ---------- Input ----------

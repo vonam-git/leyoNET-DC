@@ -2,6 +2,12 @@
 
 Alle Versionen von leyoNET DC. Copyright © 2026 Mark v. A., AGPL-3.0-or-later.
 
+## Unveröffentlicht
+
+### Neu
+
+- Das Original-Logo von leyoNET mit Intro-Animation im Ladeschirm (Knoten, Linien, «NET» wird getippt), im Startmenü, in der Level-Auswahl, im Admin-Board, auf dem Zertifikat und auf dem Netzplan an der Wand
+
 ## 1.5.0 – 2026-12-02
 
 ### Behoben

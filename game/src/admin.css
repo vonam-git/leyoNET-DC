@@ -4,7 +4,7 @@ html:has(body.admin), body.admin { height: auto; min-height: 100%; overflow: aut
 .admin .muted { color: var(--muted); }
 .admin code { font-family: var(--code); background: var(--canvas); border: 1px solid var(--line); border-radius: 4px; padding: 0.05em 0.4em; }
 .admin .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 12px 0; }
-.adm-brand { display: flex; align-items: center; gap: 10px; } .adm-brand img { width: 40px; height: 40px; border: 1px solid var(--line); border-radius: 8px; }
+.adm-brand { display: flex; align-items: center; gap: 10px; } .adm-brand .ly-logo { margin-left: -12px; } .adm-brand img { width: 40px; height: 40px; border: 1px solid var(--line); border-radius: 8px; }
 .adm-brand b { display: block; font: 700 22px/1 var(--mono); letter-spacing: -0.045em; color: var(--graphite); } .adm-brand b span { color: var(--ink); } .adm-brand small { color: var(--muted); }
 .adm-login { width: min(460px, 100%); margin: 0 auto; padding: 48px 20px; display: grid; gap: 20px; }
 .adm-login h1 { margin: 8px 0 0; }
