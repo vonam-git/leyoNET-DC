@@ -11,6 +11,7 @@ Alle Versionen von leyoNET DC. Copyright © 2026 Mark v. A., AGPL-3.0-or-later.
 ### Schneller
 
 - Spiel-Dateien (Code, 3D-Modelle) bleiben ein Jahr im Browser-Cache; ab dem zweiten Start lädt der Browser nur noch, was sich geändert hat
+- Levelstart: Das Spiel stockt nach dem Ladeschirm nicht mehr. Shader und Texturen werden vorbereitet, solange der Ladeschirm steht, und die Kabel-Berechnung beim Start ist etwa zehnmal schneller
 
 ## 1.5.0 – 2026-12-02
 

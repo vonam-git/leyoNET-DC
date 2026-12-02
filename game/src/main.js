@@ -619,6 +619,7 @@ async function loadRoom() {
   sun.intensity = 0;
   log(`[room] ${room.colliders.length} Kollider, Lightmaps ${room.stats.lightmapped} Materialien,`,
     `${roomManifest.slots?.length ?? 0} Slots`, JSON.stringify(room.static.stats));
+  room.kitScene = kitGltf.scene; // nur fuer warmShaders
   room.placement = new Placement({ scene, kitScene: kitGltf.scene, kit: kitJson, slots: roomManifest.slots ?? [], trays: roomManifest.trays ?? null });
   // Plan v5 H: physische Vorfaelle im Raum (Stick, Loescher, Brand)
   room.incidents = new Incidents({ scene, placement: room.placement, nodeOf: (id) => room.cables?.manifest?.byId.get(id)?.node,
@@ -1454,6 +1455,36 @@ function triggerAction(state) {
   anim.trigger(state, 'idle');
 }
 
+/**
+ * Performance: Shader kompilieren, solange der Ladeschirm steht - sonst friert das erste Bild danach ein
+ * (Levelstart: ~2.4 s im Software-Rendering). Mit KHR_parallel_shader_compile blockiert das nicht.
+ * Bausatz-Vorlagen gleich mit (Licht/Umgebung der Szene), damit auch der erste Geraete-Einbau nicht ruckelt.
+ */
+async function warmShaders() {
+  const t0 = performance.now();
+  try {
+    const roots = [[scene, camera], ...(room?.kitScene ? [[room.kitScene, camera, scene]] : [])];
+    if (renderer.extensions.has('KHR_parallel_shader_compile')) {
+      await Promise.race([
+        Promise.all(roots.map((a) => renderer.compileAsync(...a))),
+        new Promise((r) => setTimeout(r, 8000)), // nie am Ladeschirm haengen bleiben
+      ]);
+    } else roots.forEach((a) => renderer.compile(...a)); // ohne Erweiterung: synchron, aber noch hinter dem Ladeschirm
+    // Texturen gleich mit auf die GPU (sonst beim ersten Bild: KTX2-Upload aller Raum-Texturen auf einmal)
+    const seen = new Set();
+    for (const root of [scene, room?.kitScene]) {
+      root?.traverse((o) => {
+        for (const m of [].concat(o.material ?? [])) {
+          for (const v of Object.values(m)) if (v?.isTexture && !seen.has(v)) { seen.add(v); renderer.initTexture(v); }
+        }
+      });
+    }
+  } catch (err) {
+    console.warn('[shader] Vorkompilieren fehlgeschlagen', err);
+  }
+  log(`[shader] ${renderer.info.programs.length} Programme vorkompiliert in ${(performance.now() - t0).toFixed(0)} ms`);
+}
+
 async function loadCharacter() {
   if (!CHARACTER) {
     // Ego ohne Figur: unsichtbarer Koerper (Position/Kollision), Blick direkt auf das Rack
@@ -1466,6 +1497,7 @@ async function loadCharacter() {
       pitch = -0.05;
       snapCamera = true;
     }
+    await warmShaders();
     document.getElementById('loading').remove();
     return;
   }
@@ -1491,6 +1523,7 @@ async function loadCharacter() {
     `[character] ${gltf.animations.length} Clips, Hoehe ${size.y.toFixed(2)} m:`,
     gltf.animations.map((a) => a.name).join(', '),
   );
+  await warmShaders();
   document.getElementById('loading').remove();
 }
 
