@@ -100,7 +100,13 @@ Verlegte Kabel bleiben eingefroren (0 ms pro Frame); Ladezeit Demo-RZ (78 Kabel)
 - **Entscheid Physik Standard** (User 2026-12-02: «physik soll standard werden, vielleicht auch mit switch»):
   `settings.physics` (Standard an), Schalter Einstellungen -> Grafik, wirkt sofort (`CableManager.setPhysics`, Demo
   1.4 s neu ablegen); `?physik=0/1` geht vor. Raum-Hindernisse werden immer berechnet (billig).
-- Offen: Audit-Punkt «Kabelmanagement» fuer Stolperfallen (braucht Kern-Regel, deterministisch im Team).
+- **Stolperfalle kostet** (User 2026-12-02: «ja soll etwas kosten»): Kern-Aktion `trip { links: [Link-IDs] }` -
+  das Spiel meldet, was im Gang liegt (Geometrie kennt nur das Spiel), jede Meldung ersetzt die vorige; neu
+  gemeldete Links kosten `TRIP_FINE` = CHF 50 (einmal je Link-ID; abziehen + neu stecken = neue ID = neue Busse),
+  im Betrieb auch als `betrieb.penalty`. Zustand `trips { links, fines }`. Im Team meldet nur der Host; die Meldung
+  steht im Protokoll -> der Server rechnet beim Nachspielen gleich. Budget kann negativ werden (wie SLA-Strafe).
+  Gemeldet wird nur, wenn die Stolperfalle an ist; Klasse «ein» erzwingt die Kabelphysik (sonst umgehbar).
+  Tests: check-levels (Busse, keine doppelte, neue ID, ungueltig), Browser (Demo: Meldung, aus/ein).
 
 ## Regeln, die betroffen sind
 

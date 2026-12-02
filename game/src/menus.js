@@ -117,8 +117,10 @@ export function openSettings(ui, settings, { onBack = null, stats, aaNow, timer 
       el('p', { class: 'muted' }, 'FPS = Bilder pro Sekunde. Ab 30 spielt es sich angenehm, 60 ist sehr flüssig.'),
       el('h3', {}, 'Qualität'), ...opts, note,
       el('h3', {}, 'Anzeige'), toggle('FPS im Spiel anzeigen', 'Kleine Zahl unten links, auch während des Spielens.', settings.fps, (v) => settings.set('fps', v)),
-      toggle('Kabelphysik', 'Kabel hängen und liegen wie echte Kabel, auch übereinander. Ausgeschaltet lädt ein volles Rechenzentrum schneller.',
-        settings.physics, (v) => settings.set('physics', v)), ...back(onBack));
+      ...(tripForce === true
+        ? [el('p', { class: 'muted' }, 'Kabelphysik: immer an – die Lehrperson hat Stolperfallen für alle eingeschaltet.')]
+        : [toggle('Kabelphysik', 'Kabel hängen und liegen wie echte Kabel, auch übereinander. Ausgeschaltet lädt ein volles Rechenzentrum schneller (dann gibt es keine Stolperfallen).',
+          settings.physics, (v) => settings.set('physics', v))]), ...back(onBack));
   };
   const viewTab = () => {
     stop();
@@ -126,7 +128,7 @@ export function openSettings(ui, settings, { onBack = null, stats, aaNow, timer 
       toggle('Tastenhinweise einblenden', ['Die Leiste unten im Bild. Taste im Spiel: ', el('kbd', {}, settings.key('hints'))], settings.hints, (v) => settings.set('hints', v)),
       toggle('FPS im Spiel anzeigen', 'Bilder pro Sekunde, unten links.', settings.fps, (v) => settings.set('fps', v)),
       ...(tripForce === null
-        ? [toggle('Stolperfallen anzeigen', 'Gelber Ring und Hinweis, wenn ein Kabel im Gang auf dem Boden liegt.', settings.trip, (v) => settings.set('trip', v))]
+        ? [toggle('Stolperfallen anzeigen', 'Gelber Ring, Hinweis und Busse (CHF 50 je Kabel), wenn ein Kabel im Gang auf dem Boden liegt.', settings.trip, (v) => settings.set('trip', v))]
         : [el('p', { class: 'muted' }, `Stolperfallen: von der Lehrperson für alle ${tripForce ? 'eingeschaltet' : 'ausgeschaltet'}.`)]),
       ...(timer && timer.force === null ? [toggle('Speedrun-Timer', ['Stoppt die Zeit bis zum letzten Ziel. Taste im Spiel: ', el('kbd', {}, settings.key('timer'))], timer.enabled, (v) => timer.toggle(v))] : []),
       el('p', { class: 'muted' }, 'Einstellungen bleiben in diesem Browser gespeichert, nicht auf dem Server.'), ...back(onBack));

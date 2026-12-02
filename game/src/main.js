@@ -331,12 +331,14 @@ function applySettings() {
 /** Plan v7: Kabelphysik ist Standard (Einstellung); ?physik=0/1 in der Adresse geht vor (Tests, Vergleich) */
 function physicsWanted() {
   const want = new URLSearchParams(location.search).get('physik');
-  return want === '1' ? true : want === '0' ? false : settings.physics;
+  if (want === '1' || want === '0') return want === '1';
+  // Klasse gibt Stolperfallen vor -> Physik an (ohne Physik liegt kein Kabel am Boden, die Busse waere umgehbar)
+  return classTrip() === 'ein' || settings.physics;
 }
 navigator.keyboard?.getLayoutMap?.().then((m) => { settings.layout = m; applySettings(); }, () => {});
 const showWelcome = () => openUi(() => openWelcome(ui, { settings, levels: () => ui.openLevels(), open: () => showSaves(showWelcome), openSettings: () => showSettings(showWelcome), openHelp: () => openHelp(ui, settings, { onBack: showWelcome }) }));
 function showSettings(onBack) {
-  const st = classroom.joined ? classroom.info.settings?.stolperfalle ?? 'frei' : 'frei';
+  const st = classTrip();
   openSettings(ui, settings, { onBack, aaNow, timer, tripForce: st === 'ein' ? true : st === 'aus' ? false : null, stats: () => ({ fps: live.fps, ms: live.ms, width: renderer.domElement.width, height: renderer.domElement.height, calls: renderer.info.render.calls }) });
 }
 function askCode(level, onOk, onBack) { openUnlock(ui, { unlock, title: level.title, onOk, onBack }); }
@@ -439,7 +441,9 @@ const classroom = new Classroom({
     document.getElementById('observed').hidden = !classroom.observed;
     const t = classroom.joined ? classroom.info.settings?.timer : 'frei';
     timer.setForce(t === 'ein' ? true : t === 'aus' ? false : null);
-    showTrips(); // Plan v7: Klasse kann Stolperfallen vorgeben
+    // Plan v7: Klasse kann Stolperfallen vorgeben (und damit die Kabelphysik)
+    if (room?.cables) room.cables.setPhysics(physicsWanted());
+    showTrips();
     teacherAttack();
     teacherFault();
     verbundChanged();
@@ -1006,8 +1010,9 @@ async function startSession(levelId, ready = false, verbund = null, load = null,
 
 // ---------- Plan v7: Stolperfalle (Kabel im Gehbereich auf dem Boden) ----------
 /** eingeschaltet? Klasse gibt vor (ein/aus), sonst die eigene Einstellung */
+function classTrip() { return classroom.joined ? classroom.info.settings?.stolperfalle ?? 'frei' : 'frei'; }
 function tripOn() {
-  const t = classroom.joined ? classroom.info.settings?.stolperfalle ?? 'frei' : 'frei';
+  const t = classTrip();
   return t === 'ein' ? true : t === 'aus' ? false : settings.trip;
 }
 /** Markierungen neu setzen; announce: neue Stolperfallen melden (nach einer Aenderung am Kern-Zustand) */
@@ -1032,9 +1037,20 @@ function showTrips(announce = false) {
   const now = new Set(trips.map((t) => t.cable.id ?? `${t.cable.a}|${t.cable.b}`));
   const fresh = [...now].filter((k) => !T.seen.has(k));
   T.seen = now;
-  if (announce && fresh.length) {
-    flash(`Stolperfalle: ${fresh.length === 1 ? 'ein Kabel liegt' : `${fresh.length} Kabel liegen`} im Gang auf dem Boden. Kürzeres Kabel nehmen – zwischen Racks über Patchpanel und Trunk-Kabel (Gitterrinne).`, 5200, 'warn');
-  }
+  const say = (n, fine) => flash(`Stolperfalle: ${n === 1 ? 'ein Kabel liegt' : `${n} Kabel liegen`} im Gang auf dem Boden${fine ? ` – Busse CHF ${fine}` : ''}. Kürzeres Kabel nehmen – zwischen Racks über Patchpanel und Trunk-Kabel (Gitterrinne).`, 6000, 'warn');
+  // Plan v7: dem Kern melden, er bucht die Busse (je Kabel einmal). Im Team meldet nur der Host.
+  const reporter = !!room.kern && (!team.active || team.host);
+  if (reporter) {
+    const ids = [...now].filter((id) => typeof id === 'string').sort();
+    const key = ids.join(',');
+    if (key !== (room.kernState?.trips?.links ?? []).join(',') && key !== T.sent) {
+      T.sent = key;
+      room.kern.send({ action: 'trip', links: ids }).then((r) => {
+        T.sent = null;
+        if (r?.type === 'ack' && r.fresh?.length) say(r.fresh.length, room.kernState?.unlimited ? 0 : r.fine);
+      }, () => { T.sent = null; });
+    }
+  } else if (announce && fresh.length) say(fresh.length, 0);
 }
 
 function flash(text, ms = 2600, kind = '') {

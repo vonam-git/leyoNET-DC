@@ -32,7 +32,7 @@ Betrieb und physischen Vorfällen, Kabelphysik mit Stolperfallen, Controller-Ste
 
 ### Für Lehrpersonen
 
-- Stolperfallen pro Klasse: frei wählbar, für alle ein oder für alle aus (Admin-Board → Einstellungen)
+- Stolperfallen pro Klasse: frei wählbar, für alle ein oder für alle aus (Admin-Board → Einstellungen). Eingeschaltet kostet jedes Kabel im Gang CHF 50
 - Live-Angriffe: Die Lehrperson schickt im Admin-Board einen Angriff an eine Person oder alle; wer ein Level in unter 10 Minuten schafft, bekommt einen Bonus-Angriff. Oben links steht, ob er wirkt und was hilft; das Board zeigt «wirkt» / «abgewehrt». Pro Klasse: automatisch, nur Lehrperson oder aus
 - Störungen als Tickets: Kabel defekt, Stromkabel heraus, Switch-Port abgeschaltet, Webdienst gestoppt. Ticket oben links und im Reiter «Helpdesk» am Notebook, es schliesst sich, sobald der Fehler behoben ist (Prämie). Defekte Kabel landen nicht mehr im Inventar. Die Lehrperson kann Störungen und physische Vorfälle an eine Person oder alle schicken
 
@@ -52,7 +52,7 @@ Betrieb und physischen Vorfällen, Kabelphysik mit Stolperfallen, Controller-Ste
 ### Kabelphysik
 
 - Kabel hängen wie echte Kabel durch und liegen auf dem Boden, auf dem Tisch und übereinander. Sie gehen nicht durch Rack-Wände, Geräte, Raumwände, Tischbeine oder andere Kabel. Standard ist an; abschalten unter Einstellungen → Grafik («Kabelphysik»), dann lädt ein volles Rechenzentrum schneller
-- Stolperfalle: Liegt ein Kabel im Gang auf dem Boden, markiert ein gelber Ring die Stelle, und ein Hinweis schlägt ein kürzeres Kabel oder den Weg über Patchpanel und Trunk vor. Abschaltbar unter Einstellungen → Anzeige; die Lehrperson kann es im Admin-Board pro Klasse für alle ein- oder ausschalten
+- Stolperfalle: Liegt ein Kabel im Gang auf dem Boden, markiert ein gelber Ring die Stelle, und es kostet eine Busse von CHF 50 (einmal je gestecktem Kabel). Ein Hinweis schlägt ein kürzeres Kabel oder den Weg über Patchpanel und Trunk vor. Abschaltbar unter Einstellungen → Anzeige; die Lehrperson kann es im Admin-Board pro Klasse für alle ein- oder ausschalten («für alle ein» schaltet auch die Kabelphysik ein)
 
 ### Vor dem Release offen
 

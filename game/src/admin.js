@@ -236,7 +236,7 @@ async function classView() {
   const drawHead = () => {
     const toggle = (key, label) => { const i = el('input', { type: 'checkbox', checked: c.settings[key], onchange: () => settings({ [key]: i.checked }, 'Gespeichert.') }); return el('label', { class: 'adm-check' }, i, label); };
     const timer = el('select', { onchange: () => settings({ timer: timer.value }, 'Gespeichert.') }, [['frei', 'Timer: frei wählbar'], ['ein', 'Timer: für alle ein'], ['aus', 'Timer: für alle aus']].map(([v, t]) => el('option', { value: v, selected: c.settings.timer === v }, t)));
-    const trip = el('select', { title: 'Plan v7: Kabel, die im Gang auf dem Boden liegen, werden gelb markiert und gemeldet.', onchange: () => settings({ stolperfalle: trip.value }, 'Gespeichert.') },
+    const trip = el('select', { title: 'Kabel, die im Gang auf dem Boden liegen: gelber Ring, Hinweis und Busse CHF 50 je Kabel. «Für alle ein» schaltet auch die Kabelphysik ein.', onchange: () => settings({ stolperfalle: trip.value }, 'Gespeichert.') },
       [['frei', 'Stolperfallen: frei wählbar'], ['ein', 'Stolperfallen: für alle ein'], ['aus', 'Stolperfallen: für alle aus']].map(([v, t]) => el('option', { value: v, selected: (c.settings.stolperfalle ?? 'frei') === v }, t)));
     const until = el('input', { type: 'date', value: c.until, onchange: () => settings({ until: until.value }, 'Gespeichert.') });
     const angriffe = el('select', { onchange: () => settings({ angriffe: angriffe.value }, 'Gespeichert.') }, [['auto', 'Angriffe: automatisch bei schnellem Abschluss + von mir'], ['lehrperson', 'Angriffe: nur von mir'], ['aus', 'Angriffe: aus']].map(([v, t]) => el('option', { value: v, selected: (c.settings.angriffe ?? 'auto') === v }, t)));
