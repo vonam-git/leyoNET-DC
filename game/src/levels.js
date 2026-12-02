@@ -21,6 +21,7 @@ const HARDWARE_KATALOG = [
   { item: 'blank-1u', name: 'Blindplatte 1 HE', kurz: 'Blind 1 HE', typ: 'geraet', vorlage: 'kit_blank_1u', he: 1, farbe: '#2b2e33', preis: 8 },
   { item: 'blank-2u', name: 'Blindplatte 2 HE', kurz: 'Blind 2 HE', typ: 'geraet', vorlage: 'kit_blank_2u', he: 2, farbe: '#2b2e33', preis: 12 },
   { item: 'pdu-1u', name: 'Stromleiste 1 HE (8 × C13)', kurz: 'Stromleiste', typ: 'geraet', vorlage: 'kit_pdu_1u', he: 1, farbe: '#c0262d', preis: 90 },
+  { item: 'usv-2u', name: 'USV 2 HE (Online, 4 Ausgänge C13)', kurz: 'USV', typ: 'geraet', vorlage: 'kit_ups', he: 2, farbe: '#3c8c5a', preis: 900 },
   { item: 'trunk-cat6-24', name: 'Trunk-Kabel 24 × Cat 6 (Rack ↔ Rack, über die Gitterrinne)', kurz: 'Trunk', typ: 'trunk', klasse: 'trunk', farbe: '#1f4fa8', farbe_name: 'blau', preis: 180 },
   // Plan v5 H: Werkzeug und Ersatzteile fuer physische Vorfaelle (kein Einbau, werden beim Benutzen verbraucht)
   { item: 'co2-loescher', name: 'CO₂-Feuerlöscher 2 kg (für Elektrik)', kurz: 'CO₂-Löscher', typ: 'werkzeug', vorlage_prop: 'kit_co2', farbe: '#c8202a', preis: 120 },
@@ -467,6 +468,28 @@ export const LEVELS = [
         { id: 'g3', typ: 'core', text: 'NB1 lädt die Praxis-Webseite (Browser: 192.168.1.80)', check: { type: 'http', from: 'nb1', url: 'http://192.168.1.80/' } },
         { id: 'g4', typ: 'etiketten', text: 'Jedes Gerät trägt ein Etikett mit seinem richtigen Namen' },
         { id: 'g5', typ: 'etiketten', kabel: true, text: 'Jede Kabelfahne nennt die beiden Geräte, die das Kabel wirklich verbindet' },
+      ],
+    },
+  },
+  {
+    // Plan v9: Strom-Redundanz - Server mit zwei Netzteilen (A/B-Speisung), USV; Stromausfaelle im Betrieb
+    id: 'L17', tags: ['Strom', 'Redundanz', 'USV', 'Betrieb'], title: 'Level 17 - Strom-Redundanz: A/B-Speisung und USV',
+    text: 'Das laufende Rechenzentrum der Shop AG hängt ganz an einer PDU (rechts im Rack). Fällt sie aus, ist alles dunkel. '
+      + 'Die Server haben zwei Netzteile (hinten PSU1 und PSU2) – ein zweites Stromkabel an eine andere Quelle, und eine Seite darf '
+      + 'ausfallen. Kaufe eine USV (Shop, 2 HE), baue sie ins Rack, stecke ihren Eingang (IN) an eine PDU und häng den Switch SW1 '
+      + 'an einen der vier USV-Ausgänge – ebenso je ein Netzteil der drei Server. Bald löst die Sicherung einer PDU aus, später '
+      + 'fällt das Netz im ganzen Gebäude aus. Laufen beide Webseiten weiter, ist der Ausfall überbrückt (Prämie). '
+      + 'Sonst kommt eine Minute später der nächste. Stromkabel gibt es im Shop.',
+    scenario: {
+      id: 'L17-strom', modus: 'katalog', budget: 1200, hardware_katalog: KATALOG, inventar: {},
+      ...BETRIEB_RZ,
+      betrieb: { takt_s: 15, stoerung_alle: 0, dienste: DIENSTE, nochmal: ['pdu_fail', 'blackout'],
+        vorfaelle: [{ tick: 8, kind: 'pdu_fail', target: 'pdu2' }, { tick: 14, kind: 'blackout', target: 'netz' }] },
+      ziele: [
+        { id: 'g1', typ: 'redundant', devices: ['srv1', 'srv2', 'srv3'], text: 'Jeder Server an zwei Stromquellen (PSU1 und PSU2 an verschiedenen PDUs bzw. an der USV)' },
+        { id: 'g2', typ: 'usv', devices: ['sw1'], text: 'Switch SW1 hängt an der USV, die USV selbst an einer PDU' },
+        { id: 'g3', typ: 'tickets', kind: 'pdu_fail', how: 'überbrückt', min: 1, text: 'Ausfall einer PDU ohne Unterbruch überstanden' },
+        { id: 'g4', typ: 'tickets', kind: 'blackout', how: 'überbrückt', min: 1, text: 'Netzausfall im ganzen Gebäude ohne Unterbruch überstanden' },
       ],
     },
   },

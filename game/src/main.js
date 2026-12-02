@@ -1356,7 +1356,7 @@ function cancelCable() {
 }
 
 const KIND = { switch: 'Switch', coreswitch: 'Core-Switch', patchpanel: 'Patchpanel', router: 'Router', firewall: 'Firewall',
-  notebook: 'Notebook', kvm: 'KVM', server: 'Server', blank: 'Blindplatte', pdu: 'Stromleiste' };
+  notebook: 'Notebook', kvm: 'KVM', server: 'Server', blank: 'Blindplatte', pdu: 'Stromleiste', ups: 'USV' };
 /** "r1_switch_U41" -> "Switch U41", "t1_notebook_1" -> "Notebook NB1" */
 function niceDevice(node) {
   const id = room?.cables?.manifest?.byNode.get(node)?.id;
@@ -1438,7 +1438,9 @@ function updatePrompt() {
   }
   const { device, id, kind } = h.info;
   const what = room.cables.preview_text(h);
-  const portName = kind === 'power' ? (id === 'psu' ? 'Netzteil (C14)' : `Steckdose ${Number(id)}`)
+  const ups = /_ups_U\d+$/.test(device);
+  const portName = kind === 'power' ? (ups ? (id === 'psu' ? 'Eingang (C14)' : `Ausgang ${Number(id)}`)
+    : id === 'psu' ? 'Netzteil (C14)' : id === 'psu2' ? 'Netzteil 2 (C14)' : `Steckdose ${Number(id)}`)
     : /^\d+$/.test(id) ? `Port ${Number(id)} ${kind}` : `${id} ${kind}`;
   const line = fixedLineText(room.cables.manifest?.portRef(h.name));
   const extra = device === 't1_outlet_1' && !a && !line ? ' · R: auf ein Patchpanel auflegen' : '';

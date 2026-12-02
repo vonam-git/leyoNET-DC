@@ -52,6 +52,16 @@ Abzeichen für Verbundaufgaben.
   `verbundResults` (ohne Runde/fehlende Ziele), CSV-Verbundspalte mit Abzeichen. Profil: Tabelle Verbundaufgaben,
   Rang inkl. Verbund; Admin-Rang ebenso. Tests: check-awards (4), Server `/api/me` liefert `verbundResults`.
   Nicht getestet: Abnahme-Durchlauf (Server-Tests dazu brauchen die Musterloesungen, nicht im Repo).
+- **Schritt 5 erledigt** (2026-12-02): Blender: `build_server_1u` Port `psu2` (PSU2), neu `build_ups_2u` (kit_ups,
+  2 HE, 426 Tris; Port `psu` = Eingang IN, `01`-`04` = Ausgaenge; LEDs line/batt/fault/load1-4), einzeln getestet
+  (`test_ups.py`), Kit neu (29k Tris, Run C, kit.glb 7.9 MB). Kern: `_powerSync()` berechnet Strom (an = fest verdrahtet
+  oder ein Netzteil an lebender Steckdose; PDU lebt ohne `pdu_fail`/`blackout`; USV-Ausgang lebt, solange der
+  USV-Eingang verkabelt ist - der Akku ueberbrueckt jeden Ausfall im Spiel; ohne Eingangskabel ist die USV aus).
+  USV nicht hintereinander. Vorfaelle `pdu_fail`, `blackout` (nur mit Betrieb, enden nach `OUTAGE_TICKS` 3/2 Takten),
+  Ticket `how` «überbrückt» (Praemie) oder «Dienste ausgefallen» (0), wenn waehrend des Ausfalls ein Dienst aus war.
+  Ziel-Arten `redundant` (>= 2 Quellen je Geraet) und `usv`. Shop `usv-2u` (CHF 900). Level 17 (BETRIEB_RZ, Vorfaelle
+  Takt 8 PDU2, Takt 14 Blackout, `nochmal` bis ueberbrueckt). Admin: Stoerungen pdu_fail/blackout. Test L17 (16 Checks,
+  Server-Nachspiel gleich). Browser: USV im Rack, Kabel an IN und OUT1-4, Display/Lastbalken.
 - **Schritt 5 – Entwurf** (vor dem Bau): Bestand: `build_server_1u` hat schon 2 Hot-Swap-PSUs im Modell, nur PSU1 ist
   Port `psu` -> PSU2 als Port `psu2` ergaenzen. Neu: USV 2 HE (`build_ups_2u`: Front mit Display/LEDs, hinten
   Eingang `psu` + 4 Ausgaenge als Steckdosen). Kern: Strom heute ereignisbasiert (Kabel an PSU = an) -> berechnet:

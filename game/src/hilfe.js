@@ -30,6 +30,7 @@ export const HILFE = {
       + 'Mit einem Etikett in der Hand lässt sich der Text später gratis ändern. Fertig aufgebaute Geräte sind schon mit ihrem Namen beschriftet. '
       + 'Kabel bekommen eine Kabelfahne (Zubehör, CHF 1): Fahne in die Hand, einen gesteckten Port anvisieren, {use} – sie hängt an beiden Enden, üblich ist «SW1/07-PP1/07». '
       + 'Der Netzplan an der Wand zeigt deine Etiketten. Alles beschriftet ergibt das Abzeichen «Dokumentiert».'),
+    H('Strom-Redundanz'), P('Server haben zwei Netzteile (PSU1, PSU2): an zwei verschiedene PDUs gesteckt, darf eine Seite ausfallen. Eine USV (Shop, 2 HE) hat einen Eingang (IN, an eine PDU) und vier Ausgänge; fällt der Strom aus, laufen die Geräte an ihren Ausgängen auf Akku weiter (LED orange). Stromausfälle gibt es nur im Betrieb (Level 17).'),
     H('Fehlersuche'), P('In Level 16 stecken jedes Mal andere Fehler. Nicht weiter? {clue} zeigt einen Hinweis zum nächsten offenen Fehler – erst allgemein, beim zweiten Mal genau. Wer ohne Hinweis durchkommt, bekommt das Abzeichen «Spürnase».'),
   ],
   Konfigurieren: [
@@ -65,5 +66,5 @@ export const HILFE = {
 export const FREI = {
   titel: 'Freies Bauen',
   text: 'Freies Bauen mit unbegrenztem Budget gibt es auch: kein Ziel, kein Limit, dein eigenes Rechenzentrum. Dafür braucht es einen Zugangscode.',
-  woher: 'Wer leyoNET auf Patreon unterstützt, kann dort nach dem Code fragen. Die Levels 1–16 und die Verbundaufgaben bleiben für alle kostenlos.',
+  woher: 'Wer leyoNET auf Patreon unterstützt, kann dort nach dem Code fragen. Die Levels 1–17 und die Verbundaufgaben bleiben für alle kostenlos.',
 };

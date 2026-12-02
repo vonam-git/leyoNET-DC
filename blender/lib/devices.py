@@ -248,7 +248,7 @@ def _low_ears(lb, he, inner_x, mat="device_dark", y0=-0.0025):
 def build_server_1u(name="server_1u", depth=0.70, seed=0, collection=None):
     """Generic 1U server: 8x 2.5" bays (4x2), control panel, vents, rear PSUs/NICs.
     LEDs: _led_pwr, _led_health, _led_fault, _led_bay01..08, _led_psu1/2, _led_p01 (NIC1, Link), _led_nic2..4.
-    Ports: _port_psu (Strom), _port_01 (NIC1, RJ45 hinten)."""
+    Ports: _port_psu / _port_psu2 (Strom, Netzteil 1 und 2), _port_01 (NIC1, RJ45 hinten)."""
     rnd = random.Random(seed)
     mb = MeshBuilder(f"server_1u__high")
     z0, z1 = panel_z(1)
@@ -298,8 +298,9 @@ def build_server_1u(name="server_1u", depth=0.70, seed=0, collection=None):
         mb.rear(px, px + 0.0400, 0.0030, 0.0410, yr, 0.0020, "device_dark")
         mb.rear(px + 0.0050, px + 0.0230, 0.0140, 0.0300, yr + 0.0020, 0.0006, "port_black")  # C14
         mb.led(f"psu{i + 1}", px + 0.0300, px + 0.0340, 0.0300, 0.0330, yr + 0.0023, "led_green", facing=1)
-        if i == 0:   # Plan v4: Strom per Kabel (PDU -> PSU1)
-            mb.port("psu", "power", px + 0.0050, px + 0.0230, 0.0140, 0.0300, yr + 0.0026, facing=1, label="PSU")
+        # Plan v4: Strom per Kabel (PDU -> PSU1); Plan v9: PSU2 ebenfalls steckbar (A/B-Speisung)
+        mb.port("psu" if i == 0 else "psu2", "power", px + 0.0050, px + 0.0230, 0.0140, 0.0300, yr + 0.0026,
+                facing=1, label="PSU1" if i == 0 else "PSU2")
         mb.rear(px + 0.0280, px + 0.0380, 0.0050, 0.0250, yr + 0.0020, 0.0040, "device_silver")  # handle
     for k in range(4):                # 4x RJ45 NIC (rear)
         cx = -0.0900 + k * 0.0150
@@ -592,6 +593,59 @@ def build_pdu(name="pdu", style="1u", outlets=None, amps="3.2", collection=None)
                                       rear_y=None, transpose=True)
 
     raise ValueError(f"unknown PDU style {style!r}")
+
+
+def build_ups_2u(name="ups_2u", depth=0.50, collection=None):
+    """Plan v9: USV 2 HE (Online-USV). Front: Blende mit LCD (Ladestand), 3 Status-LEDs (Netz, Batterie, Fehler),
+    3 Tasten, Lueftungsschlitze, Typenschild. Hinten: Eingang C14 (Port _port_psu) und 4 C13-Ausgaenge
+    (_port_01..04), Luefter, Sicherung. LEDs _led_line (gruen), _led_batt (orange), _led_fault, _led_load1..4."""
+    mb = MeshBuilder("ups_2u__high")
+    z0, z1 = panel_z(2)
+    bw = 0.2195
+    yf = -0.0025
+    mb.box(-bw, bw, yf, depth, z0, z1, "device_dark")
+    _ears(mb, 2, bw)
+    # Blende mit Display-Feld
+    mb.front(-0.1950, 0.1950, z0 + 0.0040, z1 - 0.0040, yf, 0.0060, "plastic_black")
+    yb = yf - 0.0060
+    mb.front(-0.0700, 0.0300, 0.0420, 0.0700, yb, 0.0004, "display_glass")       # LCD
+    _seven_seg(mb, "100", -0.0620, 0.0480, yb - 0.0004, h=0.0140)
+    for k in range(4):                                                            # Lastbalken
+        mb.led(f"load{k + 1}", 0.0060, 0.0240, 0.0480 + k * 0.0052, 0.0518 + k * 0.0052, yb - 0.0006,
+               "led_green" if k < 2 else "led_off")
+    for k, (lid, mat) in enumerate((("line", "led_green"), ("batt", "led_off"), ("fault", "led_off"))):
+        lx = 0.0500 + k * 0.0150
+        mb.led(lid, lx, lx + 0.0040, 0.0640, 0.0680, yb - 0.0003, mat)
+    for k in range(3):                                                            # Tasten
+        mb.cyl_y(0.0540 + k * 0.0150, 0.0480, 0.0040, yb - 0.0015, 0.0015, "plastic_grey", seg=12)
+    mb.front(-0.1700, -0.0950, 0.0640, 0.0720, yb, 0.0003, "label_white")        # Typenschild
+    for k in range(7):                                                            # Lueftung links/rechts (unter dem Typenschild)
+        sz = 0.0120 + k * 0.0070
+        mb.front(-0.1850, -0.1050, sz, sz + 0.0035, yb, 0.0002, "port_black")
+        mb.front(0.1150, 0.1850, sz, sz + 0.0035, yb, 0.0002, "port_black")
+    # Rueckseite
+    yr = depth
+    mb.rear(-0.2000, -0.1700, 0.0150, 0.0430, yr, 0.0030, "plastic_black")       # Eingang C14
+    mb.rear(-0.1950, -0.1750, 0.0210, 0.0370, yr + 0.0030, 0.0003, "port_black")
+    mb.port("psu", "power", -0.1950, -0.1750, 0.0210, 0.0370, yr + 0.0033, facing=1, label="IN")
+    mb.cyl_y(-0.1550, 0.0290, 0.0060, yr, 0.0050, "plastic_black", seg=12, cap="back")  # Sicherung
+    for k in range(4):                                                            # Ausgaenge C13
+        cx = -0.0900 + k * 0.0420
+        mb.rear(cx - 0.0110, cx + 0.0110, 0.0150, 0.0430, yr, 0.0030, "plastic_black")
+        mb.rear(cx - 0.0058, cx + 0.0058, 0.0210, 0.0370, yr + 0.0030, 0.0003, "port_black")
+        mb.port(f"{k + 1:02d}", "power", cx - 0.0058, cx + 0.0058, 0.0210, 0.0370, yr + 0.0033, facing=1,
+                label=f"OUT{k + 1}")
+    for k in range(2):                                                            # Luefter
+        cx = 0.1000 + k * 0.0600
+        mb.rear(cx - 0.0260, cx + 0.0260, 0.0080, 0.0800, yr, 0.0008, "steel_zinc")
+        for j in range(6):
+            sz = 0.0140 + j * 0.0105
+            mb.rear(cx - 0.0220, cx + 0.0220, sz, sz + 0.0040, yr + 0.0008, 0.0002, "port_black")
+    lb = MeshBuilder(name)
+    lb.box(-bw, bw, yf, depth, z0, z1, "device_dark")
+    lb.box(-0.1950, 0.1950, yf - 0.0060, yf, z0 + 0.0040, z1 - 0.0040, "plastic_black", skip=("+y",))
+    _low_ears(lb, 2, bw)
+    return retrofit.finish_device("ups_2u", mb, lb, "device", 2, depth, collection, rear_y=depth)
 
 
 def build_desk_strip(name="desk_strip", collection=None):

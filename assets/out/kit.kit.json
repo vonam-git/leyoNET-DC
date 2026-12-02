@@ -282,7 +282,8 @@
    "he": 1,
    "ports": {
     "01": "rj45",
-    "psu": "power"
+    "psu": "power",
+    "psu2": "power"
    },
    "leds": [
     "bay01",
@@ -396,6 +397,28 @@
     "switch"
    ],
    "depth": 0.2
+  },
+  {
+   "node": "kit_ups",
+   "type": "ups_2u",
+   "he": 2,
+   "ports": {
+    "01": "power",
+    "02": "power",
+    "03": "power",
+    "04": "power",
+    "psu": "power"
+   },
+   "leds": [
+    "batt",
+    "fault",
+    "line",
+    "load1",
+    "load2",
+    "load3",
+    "load4"
+   ],
+   "depth": 0.5
   },
   {
    "node": "kit_notebook",

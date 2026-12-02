@@ -60,7 +60,12 @@ export const FAULTS = {
   badusb: { name: 'Unbekannter USB-Stick', bonus: 200 },
   fire: { name: 'Brand im Rack', bonus: 250 },
   disk: { name: 'Festplatte defekt', bonus: 150 },
+  // Plan v9: Strom - kommen im Betrieb, enden von selbst; Praemie nur, wenn kein Dienst ausgefallen ist (ueberbrueckt)
+  pdu_fail: { name: 'Stromausfall PDU', bonus: 200 },
+  blackout: { name: 'Netzausfall (Blackout)', bonus: 300 },
 };
+/** Plan v9: so viele Betriebstakte dauert ein Stromausfall (Elektriker / Netz zurueck) */
+export const OUTAGE_TICKS = { pdu_fail: 3, blackout: 2 };
 export const CO2_ITEM = 'co2-loescher';
 export const DISK_ITEM = 'disk-2tb';
 const SLA_GRACE = 2; // Betrieb (Plan v5 J): so viele Takte darf ein Dienst ausfallen, danach SLA-Strafe
@@ -158,6 +163,7 @@ export class EmbeddedKern extends LocalKern {
     this.broken = new Set();
     this.disks = new Map();
     this.compromised = new Set();
+    this.outages = []; // Plan v9: Stromausfaelle { kind: 'pdu_fail'|'blackout', target, until (Betriebstakt) }
     this.puzzle = null; // Plan v9: Fehlersuche { seed, faults: [{ kind, t, shown }], hints: [Text] }
     this.hintsUsed = 0;
     this.betrieb = scenario?.betrieb ? { ticks: 0, income: 0, penalty: 0, bonus: 0,
@@ -236,7 +242,7 @@ export class EmbeddedKern extends LocalKern {
     for (const d of rows) {
       this._coreAdd(d);
       this._restore(d);
-      if (/^(kvm|srv)/.test(d.id) && !this.coreId.has(d.id)) { if (powered) { this.hardwired.add(d.id); this.powered.add(d.id); } continue; }
+      if (/^(kvm|srv|ups)/.test(d.id) && !this.coreId.has(d.id)) { if (powered) { this.hardwired.add(d.id); this.powered.add(d.id); } continue; }
       if (!NET_POWER.test(d.id) || !this.coreId.has(d.id)) continue;
       if (powered) { this.hardwired.add(d.id); this.powered.add(d.id); } else this._setPower(d.id, false, true);
     }
@@ -307,6 +313,37 @@ export class EmbeddedKern extends LocalKern {
     }
   }
 
+  // ---------- Plan v9: berechneter Strom (A/B-Speisung, USV) ----------
+  /** Steckdose liefert Strom? PDU/Pult-Leiste: Netz da und PDU nicht ausgefallen. USV-Ausgang: USV am Eingang
+   *  verkabelt (der Akku ueberbrueckt jeden Ausfall, der im Spiel vorkommt). */
+  _outletLive(ref, links = this.links) {
+    const dev = ref.split('/')[0];
+    if (dev.startsWith('ups')) return !this.broken.has(dev) && links.some((l) => l.power === dev);
+    if (this.outages.some((o) => o.kind === 'blackout' || (o.kind === 'pdu_fail' && o.target === dev))) return false;
+    return true;
+  }
+  /** USV am Netz (Eingang an einer lebenden Steckdose) - sonst laeuft sie auf Akku */
+  upsOnLine(id) { return this.links.some((l) => l.power === id && this._outletLive(l.outlet)); }
+
+  /** Alle Geraete mit Netzteil-Buchse neu bewerten: an, wenn fest verdrahtet oder ein Netzteil an einer lebenden
+   *  Steckdose steckt. extra: Kabel, das gerade dazukommt; skip: Kabel, das gerade wegfaellt. */
+  _powerSync(extra = null, skip = null) {
+    const links = [...this.links.filter((l) => l !== skip), ...(extra ? [extra] : [])];
+    const fed = new Set();
+    for (const l of links) if (l.power && l.outlet && this._outletLive(l.outlet, links)) fed.add(l.power);
+    const ids = new Set([...links.filter((l) => l.power).map((l) => l.power), ...this.powered]);
+    for (const id of ids) {
+      if (id.startsWith('nb') || !this.manifest.byId.has(id)) continue; // Notebooks: Akku + Einschaltknopf
+      const on = this.hardwired.has(id) || (id.startsWith('ups') ? links.some((l) => l.power === id) : fed.has(id));
+      if (on !== this.powered.has(id)) this._setPower(id, on);
+    }
+  }
+
+  /** Quellen, aus denen ein Geraet Strom bekommt (je PDU bzw. USV eine) */
+  powerSources(id) {
+    return new Set(this.links.filter((l) => l.power === id && l.outlet).map((l) => l.outlet.split('/')[0]));
+  }
+
   /** Netzgeraet hat Strom: fest verdrahtet oder Stromkabel an einer PDU-Steckdose */
   _hasPowerLink(id) {
     return this.hardwired.has(id) || this.links.some((l) => l.power === id);
@@ -316,8 +353,9 @@ export class EmbeddedKern extends LocalKern {
   _endpoint(ref) {
     const [dev, port] = ref.split('/');
     if (/^(pdu|sl)\d/.test(dev)) return { outlet: ref }; // PDU im Rack, Steckdosenleiste am Pult
-    // Plan v4: Strom fuer jedes Geraet mit Netzteil-Buchse (Netzgeraete, KVM, Server)
-    if (port === 'psu') return this.manifest.byId.get(dev)?.ports?.psu ? { psu: dev } : { error: { code: 'rule', reason: `${dev} braucht hier keinen Strom` } };
+    if (/^ups\d/.test(dev) && port !== 'psu') return { outlet: ref, ups: dev }; // Plan v9: USV-Ausgang
+    // Plan v4: Strom fuer jedes Geraet mit Netzteil-Buchse (Netzgeraete, KVM, Server); Plan v9: Server mit PSU2
+    if (port === 'psu' || port === 'psu2') return this.manifest.byId.get(dev)?.ports?.[port] ? { psu: dev } : { error: { code: 'rule', reason: `${dev} braucht hier keinen Strom` } };
     if (/^(pp|td)\d/.test(dev)) {
       const id = this.dosen.get(ref);
       if (id) return { device: id, iface: 0, via: ref };
@@ -362,8 +400,11 @@ export class EmbeddedKern extends LocalKern {
       // Stromkabel: PDU-Steckdose (C13) <-> Netzteil (C14) eines Geraets
       const psu = (a.psu ?? b.psu);
       if (!(a.outlet || b.outlet) || !psu) return { code: 'rule', reason: 'Stromkabel gehört zwischen eine PDU-Steckdose und das Netzteil (PSU) eines Geräts' };
+      const out = a.outlet ? a : b;
+      if (out.ups && psu.startsWith('ups')) return { code: 'rule', reason: 'USV nicht hintereinander schalten – der USV-Eingang gehört an eine PDU' };
       link.power = psu;
-      this._setPower(psu, true);
+      link.outlet = out.outlet;
+      this._powerSync(link);
       return null;
     }
     if (a.console || b.console) {
@@ -390,9 +431,8 @@ export class EmbeddedKern extends LocalKern {
 
   _applyUnlink(link) {
     if (link.power) {
-      // _remove ruft uns vor dem Entfernen aus this.links: andere Stromkabel desselben Geraets zaehlen
-      const other = this.hardwired.has(link.power) || this.links.some((l) => l !== link && l.power === link.power);
-      if (!other) this._setPower(link.power, false);
+      // _remove ruft uns vor dem Entfernen aus this.links: andere Stromkabel desselben Geraets (und hinter einer USV) zaehlen
+      this._powerSync(null, link);
       return;
     }
     // Trunk: wer ueber dieses Kabel verbunden war, verliert die Verbindung im Kern
@@ -430,6 +470,21 @@ export class EmbeddedKern extends LocalKern {
         }
       }
       if (this.broken.has(d.id)) for (const led of d.leds) if (/^(fault|health)$/.test(led)) leds[`${d.id}/led_${led}`] = 'off';
+    }
+    // Plan v9: USV - Netz (gruen) oder Akku (orange), Lastbalken = belegte Ausgaenge; PDU-LED aus bei Ausfall
+    for (const d of this.manifest.json.devices) {
+      if (d.id.startsWith('ups')) {
+        const on = this.powered.has(d.id);
+        const line = on && this.upsOnLine(d.id);
+        const load = this.links.filter((l) => l.outlet?.startsWith(`${d.id}/`)).length;
+        for (const led of d.leds) {
+          const m = /^load(\d)$/.exec(led);
+          leds[`${d.id}/led_${led}`] = m ? (on && Number(m[1]) <= load ? 'on' : 'off')
+            : led === 'line' ? (line ? 'on' : 'off') : led === 'batt' ? (on && !line ? 'act' : 'off') : 'off';
+        }
+      } else if (/^(pdu|sl)\d/.test(d.id)) {
+        for (const led of d.leds) if (led === 'ok' || led === 'switch') leds[`${d.id}/led_${led}`] = this._outletLive(`${d.id}/01`) ? 'on' : 'off';
+      }
     }
     return leds;
   }
@@ -586,6 +641,16 @@ export class EmbeddedKern extends LocalKern {
     const base = super.goals();
     return (this.scenario?.ziele ?? []).map((g, i) => {
       if (g.typ === 'power') return { id: g.id, text: g.text, done: g.devices.every((d) => this.powered.has(d)) };
+      // Plan v9: A/B-Speisung - jedes Geraet an zwei verschiedenen Quellen (zwei PDUs oder PDU + USV), und es laeuft
+      if (g.typ === 'redundant') {
+        const ok = g.devices.filter((d) => this.powered.has(d) && this.powerSources(d).size >= 2);
+        return { id: g.id, text: g.text, done: ok.length === g.devices.length, progress: `${ok.length} von ${g.devices.length}` };
+      }
+      // Plan v9: an der USV - mindestens ein Netzteil an einem USV-Ausgang, die USV selbst am Netz
+      if (g.typ === 'usv') {
+        const ok = g.devices.filter((d) => [...this.powerSources(d)].some((x) => x.startsWith('ups') && this.upsOnLine(x)));
+        return { id: g.id, text: g.text, done: ok.length === g.devices.length, progress: `${ok.length} von ${g.devices.length}` };
+      }
       if (g.typ === 'ssh_login') return { id: g.id, text: g.text, done: this.sshLogins.has(g.device) };
       if (g.typ === 'fiber_link') {
         // Glasfaser-Uplink zwischen zwei Geraeten, der im leyoNET-Kern auch wirklich "up" ist
@@ -634,7 +699,7 @@ export class EmbeddedKern extends LocalKern {
   /** Eingesetzte SFP-Module: { 'sw1/25': '1G-SX', ... } (aus dem leyoNET-Kern) */
   _extraState() {
     const power = {};
-    for (const d of this.manifest.json.devices) if (/^(nb|sw|cs|rt|fw|kvm|srv)/.test(d.id)) power[d.id] = this.powered.has(d.id) ? 'on' : 'off';
+    for (const d of this.manifest.json.devices) if (/^(nb|sw|cs|rt|fw|kvm|srv|ups)/.test(d.id)) power[d.id] = this.powered.has(d.id) ? 'on' : 'off';
     const sfp = {};
     for (const [id, coreId] of this.coreId) {
       const d = core.getDevice(this.t, coreId);
@@ -732,6 +797,12 @@ export class EmbeddedKern extends LocalKern {
     for (const [id, cid] of this.coreId) {
       if (core.getDevice(this.t, cid)?.webServer && this.powered.has(id)) out.push({ kind: 'webOff', target: id, about: [id] });
     }
+    // Plan v9: Stromausfaelle nur im Betrieb (sie enden mit den Takten): eine PDU, an der etwas haengt, oder das ganze Netz
+    if (this.betrieb) {
+      const fed = new Set(this.links.filter((l) => l.outlet && /^pdu\d/.test(l.outlet)).map((l) => l.outlet.split('/')[0]));
+      for (const p of fed) if (!this.outages.some((o) => o.target === p)) out.push({ kind: 'pdu_fail', target: p, about: [] });
+      if (fed.size && !this.outages.some((o) => o.kind === 'blackout')) out.push({ kind: 'blackout', target: 'netz', about: [] });
+    }
     // Plan v5 H: Stick (wenn keiner liegt und es ein Notebook gibt), Brand an einem Geraet mit Strom, Disk eines Servers
     if (!this.usb && [...this.coreId.keys()].some((id) => id.startsWith('nb'))) out.push({ kind: 'badusb', target: 'tisch', about: [] });
     for (const id of this.powered) {
@@ -758,6 +829,8 @@ export class EmbeddedKern extends LocalKern {
       const other = l ? (l.a === target ? l.b : l.a).split('/')[0] : target.split('/')[0];
       return `${up(other)} ist nicht mehr erreichbar. Kabel und Strom sind in Ordnung – hat jemand am Switch etwas geändert?`;
     }
+    if (kind === 'pdu_fail') return `Stromausfall: Die Sicherung von ${up(target)} hat ausgelöst. Der Elektriker ist unterwegs (ca. ${OUTAGE_TICKS.pdu_fail} Takte). Was nur an dieser PDU hängt, ist jetzt aus – zwei Netzteile an zwei PDUs hätten das überbrückt.`;
+    if (kind === 'blackout') return `Netzausfall im ganzen Gebäude! Nur was an der USV hängt, läuft weiter. Der Strom kommt in ca. ${OUTAGE_TICKS.blackout} Takten zurück.`;
     if (kind === 'badusb') return 'Auf dem Tisch liegt ein USB-Stick mit der Aufschrift «Lohnliste 2026 – vertraulich». Niemand weiss, wem er gehört.';
     if (kind === 'fire') return `Rauchmelder im Rack: Rauch an ${up(target)}! Sofort mit CO₂ löschen (kein Wasser, kein Pulver), sonst ist das Gerät verloren.`;
     if (kind === 'disk') return `${up(target)} meldet: RAID 1 degradiert, eine Festplatte ist ausgefallen. Der Server läuft noch – fällt die zweite aus, sind die Daten weg.`;
@@ -792,6 +865,11 @@ export class EmbeddedKern extends LocalKern {
       return {};
     }
     if (kind === 'badusb') { this.usb = { state: 'liegt' }; return {}; }
+    if (kind === 'pdu_fail' || kind === 'blackout') {
+      this.outages.push({ kind, target, until: (this.betrieb?.ticks ?? 0) + OUTAGE_TICKS[kind] });
+      this._powerSync();
+      return {};
+    }
     if (kind === 'fire') { this.fires.add(target); return {}; }
     if (kind === 'disk') {
       const d = this._disks(target);
@@ -822,6 +900,7 @@ export class EmbeddedKern extends LocalKern {
       const d = e.device && core.getDevice(this.t, e.device);
       return !!d && this.powered.has(t.target.split('/')[0]) && !d.interfaces[e.iface]?.shutdown;
     }
+    if (t.kind === 'pdu_fail' || t.kind === 'blackout') return !this.outages.some((o) => o.kind === t.kind && o.target === t.target);
     if (t.kind === 'badusb') return this.usb?.state === 'gemeldet' || (this.usb?.state === 'eingesteckt' && !this.compromised.has(this.usb.nb));
     if (t.kind === 'fire') return !this.fires.has(t.target) && !this.broken.has(t.target);
     if (t.kind === 'disk') return !this.disks.has(t.target) || this._disks(t.target).every((x) => x === 'ok');
@@ -839,6 +918,7 @@ export class EmbeddedKern extends LocalKern {
       if (t.kind === 'fire') { t.how = t.damage ? 'Gerät ersetzt' : 'rechtzeitig gelöscht'; if (t.damage) base = Math.round(base / 3); }
       t.solved = now;
       t.bonus = this.betrieb ? Math.max(Math.round(base / 2), base - 10 * (now - t.opened)) : base;
+      if (t.kind === 'pdu_fail' || t.kind === 'blackout') { t.how = t.hit ? 'Dienste ausgefallen' : 'überbrückt'; t.bonus = t.hit ? 0 : base; }
       if (!this.unlimited) this.budget = +(this.budget + t.bonus).toFixed(2);
       if (this.betrieb) this.betrieb.bonus += t.bonus;
       if (t.kind === 'badusb') this.usb = null; // erledigt: der naechste Stick kann kommen
@@ -859,6 +939,9 @@ export class EmbeddedKern extends LocalKern {
   _tick() {
     const b = this.betrieb;
     b.ticks++;
+    // Plan v9: Stromausfaelle enden (Sicherung wieder drin, Netz zurueck)
+    const ended = this.outages.filter((o) => o.until <= b.ticks);
+    if (ended.length) { this.outages = this.outages.filter((o) => o.until > b.ticks); this._powerSync(); }
     const net = this._simT();
     for (const x of b.services) {
       x.up = core.evaluateGoal(net, { id: 'svc', text: '', check: { type: 'http', from: x.from, url: x.url } }).passed;
@@ -869,6 +952,8 @@ export class EmbeddedKern extends LocalKern {
       }
       if (!this.unlimited) this.budget = +(this.budget + delta).toFixed(2);
     }
+    // Plan v9: faellt waehrend eines Stromausfalls ein Dienst aus, war er nicht ueberbrueckt
+    if (b.services.some((x) => !x.up)) for (const t of this.tickets) if (t.solved === null && /^(pdu_fail|blackout)$/.test(t.kind)) t.hit = true;
   }
 
   _handle(intent, seq) {

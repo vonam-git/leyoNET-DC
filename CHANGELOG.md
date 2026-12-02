@@ -15,6 +15,9 @@ Alle Versionen von leyoNET DC. Copyright © 2026 Mark v. A., AGPL-3.0-or-later.
 - Netzplan zeigt eigene Geräte-Etiketten, z. B. «Core Zürich (SW1)»
 - Verbundaufgaben zählen für den Rang: 150 XP je Stern, Abzeichen «Beim ersten Mal abgenommen» und «Im Zeitplan» (vergibt der Klassen-Server bei der Abnahme); im Profil und im Admin-Board (Rang, CSV)
 - Level 16 «Fremdes Rechenzentrum: Fehlersuche»: jedes Mal vier andere, zufällige Fehler aus acht Arten (vertauschte Etiketten, falsche Kabelfahne, Schleife ohne Spanning Tree, falsche IP, abgeschalteter Port, Webserver aus, defektes Kabel, fehlendes Stromkabel). Taste G gibt einen Hinweis, erst allgemein, dann genau; ohne Hinweis gibt es das Abzeichen «Spürnase»
+- Strom-Redundanz: Server haben zwei steckbare Netzteile (PSU1, PSU2); ein Gerät läuft, solange eines davon Strom bekommt. Neu im Shop: USV 2 HE mit Eingang und vier Ausgängen, LEDs zeigen Netz oder Akku
+- Neue Störungen im Betrieb: Stromausfall einer PDU und Netzausfall im ganzen Gebäude (auch für Lehrpersonen im Admin-Board). Ohne Dienstunterbruch überbrückt, gibt es eine Prämie
+- Level 17 «Strom-Redundanz: A/B-Speisung und USV»: das Rechenzentrum der Shop AG gegen PDU-Ausfall und Blackout absichern
 
 ## 1.4.0 – 2026-12-02
 

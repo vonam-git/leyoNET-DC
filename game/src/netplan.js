@@ -16,7 +16,7 @@ export const THEME = {
 const ROLE = {
   fw: ['firewall', '', 'routing', 0], rt: ['router', '', 'routing', 0], cs: ['l3switch', '', 'distribution', 1],
   sw: ['switch', '', 'distribution', 2], pp: ['patchpanel', '', 'passive', 3], nb: ['notebook', '', 'endpoint', 4],
-  srv: ['server', 'rack', 'endpoint', 4], kvm: ['pc', '', 'passive', 4], pdu: ['pdu', '', 'passive', 5], sl: ['pdu', '', 'passive', 5], td: ['patchpanel', '', 'passive', 3],
+  srv: ['server', 'rack', 'endpoint', 4], kvm: ['pc', '', 'passive', 4], pdu: ['pdu', '', 'passive', 5], ups: ['pdu', '', 'passive', 5], sl: ['pdu', '', 'passive', 5], td: ['patchpanel', '', 'passive', 3],
 };
 const roleOfId = (id) => /^[a-z]+/.exec(id)?.[0];
 const SP_X = 132; // Abstand der Geraete nebeneinander

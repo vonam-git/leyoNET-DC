@@ -664,6 +664,51 @@ async function secBase(id: string) {
   check('L16: Spuernase ohne Hinweis, nach einem Hinweis nicht', awardsFor(k, {}).includes('spuernase')
     && (await send({ action: 'hint' })).type === 'ack' && !awardsFor(k, {}).includes('spuernase'));
 }
+// --- L17 Strom-Redundanz (Plan v9): A/B-Speisung, USV, PDU-Ausfall, Blackout ---------------------------------------
+{
+  const { k, send, st, done } = await play('L17', false);
+  const up = () => st().betrieb.services.map((x: any) => x.up);
+  const until = async (kind: string) => { for (let i = 0; i < 6 && st().tickets.some((t: any) => t.kind === kind && t.solved === null); i++) await send({ action: 'betrieb_tick' }); };
+  await send({ action: 'host_http', device: 'nb1', url: '192.168.1.80' });
+  await send({ action: 'betrieb_tick' });
+  check('L17: Start - Dienste laufen, alles an PDU2', JSON.stringify(up()) === '[true,true]' && ['sw1', 'srv1', 'srv2', 'srv3'].every((d) => k.powered.has(d)), JSON.stringify(up()));
+  // ohne Redundanz: PDU2 faellt aus -> alles dunkel, Ticket nicht ueberbrueckt
+  let r = await send({ action: 'fault', kind: 'pdu_fail', target: 'pdu2' });
+  check('L17: PDU-Ausfall ohne Redundanz -> Server und Switch aus', r.type === 'ack' && !k.powered.has('srv1') && !k.powered.has('sw1'));
+  await until('pdu_fail');
+  const t1 = st().tickets.find((t: any) => t.kind === 'pdu_fail');
+  check('L17: nach dem Ausfall wieder an, Ticket «Dienste ausgefallen», keine Praemie', k.powered.has('srv1') && t1.solved !== null && t1.how === 'Dienste ausgefallen' && t1.bonus === 0, JSON.stringify(t1));
+  check('L17: Stromausfall nur im Betrieb moeglich (L16 ohne Betrieb)', !(await play('L16', false)).k.faultCandidates().some((c: any) => c.kind === 'pdu_fail'));
+  // umbauen: USV kaufen, einbauen, Eingang an PDU1, SW1 an die USV, PSU2 der Server an die USV
+  check('L17: USV kaufen', (await send({ action: 'buy', item: 'usv-2u', qty: 1 })).type === 'ack');
+  r = await send({ action: 'install', item: 'usv-2u', rack: 'rack_8', u: 30 });
+  check('L17: USV einbauen (2 HE, ups1)', r.type === 'ack' && st().devices.some((d: any) => d.id === 'ups1'), JSON.stringify(r));
+  await send({ action: 'buy', item: 'strom-c13-2.0', qty: 5 });
+  const L = (from: string, to: string) => send({ action: 'link', from, to, cable: { item: 'strom-c13-2.0' } });
+  check('L17: USV nicht hintereinander', (await L('ups1/psu', 'ups1/01')).type === 'reject');
+  check('L17: USV-Eingang an PDU1', (await L('ups1/psu', 'pdu1/01')).type === 'ack' && k.upsOnLine('ups1'));
+  await send({ action: 'unlink', port: 'sw1/psu' });
+  check('L17: Switch ohne Stromkabel aus', !k.powered.has('sw1'));
+  await L('sw1/psu', 'ups1/01');
+  for (const [d, o] of [['srv1', '02'], ['srv2', '03'], ['srv3', '04']]) await L(`${d}/psu2`, `ups1/${o}`);
+  const g = () => Object.fromEntries(st().goals.map((x: any) => [x.id, x.done]));
+  check('L17: A/B-Speisung + USV -> g1, g2', g().g1 && g().g2 && k.powered.has('sw1'), JSON.stringify(g()));
+  check('L17: USV-LEDs Netz an, Last 4', st().leds['ups1/led_line'] === 'on' && st().leds['ups1/led_load4'] === 'on' && st().leds['ups1/led_batt'] === 'off');
+  // PDU1 faellt aus -> USV auf Akku, alles laeuft
+  await send({ action: 'fault', kind: 'pdu_fail', target: 'pdu1' });
+  check('L17: PDU1 aus -> USV auf Akku (LED orange), alle an', st().leds['ups1/led_batt'] === 'act' && st().leds['ups1/led_line'] === 'off' && ['sw1', 'srv1', 'srv2', 'srv3'].every((d) => k.powered.has(d)));
+  await until('pdu_fail');
+  await send({ action: 'fault', kind: 'pdu_fail', target: 'pdu2' });
+  check('L17: PDU2 aus -> Server ueber PSU2 an der USV weiter an', ['sw1', 'srv1', 'srv2', 'srv3'].every((d) => k.powered.has(d)) && !k.powered.has('kvm1'));
+  await until('pdu_fail');
+  await send({ action: 'fault', kind: 'blackout', target: 'netz' });
+  check('L17: Blackout -> nur KVM aus, Dienste laufen', !k.powered.has('kvm1') && k.powered.has('sw1') && k.powered.has('srv2'));
+  await until('blackout');
+  const tk = st().tickets.filter((t: any) => /pdu_fail|blackout/.test(t.kind)).map((t: any) => `${t.kind}:${t.how}`);
+  check('L17: alle Ziele, Ausfaelle ueberbrueckt', done().every(Boolean) && tk.filter((x: string) => x.endsWith('überbrückt')).length === 3, JSON.stringify([g(), tk]));
+  await send({ action: 'unlink', port: 'ups1/psu' });
+  check('L17: USV-Eingang ab -> USV aus, SW1 aus, Server ueber PSU1 weiter an', !k.powered.has('ups1') && !k.powered.has('sw1') && k.powered.has('srv1') && st().leds['ups1/led_line'] === 'off');
+}
 // --- Geraete-Etiketten (Plan v9) ----------------------------------------------------------------
 {
   const { k, send, st } = await play('L2', false);

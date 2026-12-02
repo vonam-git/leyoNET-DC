@@ -906,7 +906,7 @@ export class GameUI {
         return el('div', { class: 'menu-grid' },
           btn('Weiterspielen', lv ? lv.title : 'zurück ins Rechenzentrum', () => { this.close(); actions.resume?.(); }, true),
           ...(vb ? [btn(`Verbundaufgabe ${'★'.repeat(vb.sterne)}`, this.settings.legacy(`${vb.titel} · Auftragsblatt (J)`), () => actions.openVerbund(), lv?.verbund !== true)] : []),
-          btn('Level wählen', 'Levels 1–16, freies Bauen, Demo-Rechenzentrum', () => actions.levels?.()),
+          btn('Level wählen', 'Levels 1–17, freies Bauen, Demo-Rechenzentrum', () => actions.levels?.()),
           ...(actions.restart && lv ? [btn('Level neu starten', 'alles zurück auf Anfang', () => { this.close(); actions.restart(); })] : []),
           btn('Spielstand speichern', actions.saveHint, () => actions.saves()),
           btn('Spielstand öffnen', 'vom Server oder aus einer Datei', () => actions.saves()),
