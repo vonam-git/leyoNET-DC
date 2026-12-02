@@ -72,6 +72,9 @@ export class RoomManifest {
 }
 
 /** Zustand + Delta -> neuer Zustand (rein, testbar). */
+/** Plan v8: Schritte, die das Spiel selbst schickt (zaehlen nicht als Fehlgriff) */
+export const AUTO_ACTIONS = new Set(['hello', 'fault', 'betrieb_tick', 'fire_damage', 'trip', 'attack']);
+
 export function reduceState(prev, msg) {
   if (msg.type === 'state') return msg;
   if (msg.type !== 'delta' || msg.rev <= (prev?.rev ?? -1)) return prev;
@@ -121,6 +124,9 @@ export class LocalKern {
     this.inventory = { ...(scenario?.inventar ?? {}) };
     this.unlimited = scenario?.budget === null || scenario?.budget === 'unbegrenzt'; // Sandbox
     this.budget = this.unlimited ? 0 : scenario?.budget ?? 0; // CHF, Shop (Intent buy)
+    this.spent = 0; // Plan v8: insgesamt im Shop ausgegeben
+    this.bought = {}; // Plan v8: gekaufte Stueckzahl je Artikel (Abzeichen «Sparfuchs»: nichts Unnoetiges uebrig)
+    this.rejects = 0; // Plan v8: vom Kern abgelehnte Schritte der Spielenden (Abzeichen «Ohne Fehlgriff»)
     this.links = []; // { id, a, b, length, color, item }
     this.rev = 0;
     this.seq = 0;
@@ -337,6 +343,13 @@ export class LocalKern {
   }
 
   async send(intent) {
+    const r = await this._send(intent);
+    // Plan v8: Fehlgriffe zaehlen - nicht die Schritte, die das Spiel selbst ausloest (Takt, Stoerung, Meldungen)
+    if (r?.type === 'reject' && !AUTO_ACTIONS.has(intent?.action)) this.rejects++;
+    return r;
+  }
+
+  async _send(intent) {
     const seq = intent.seq ?? ++this.seq;
     const reject = (code, reason) => ({ type: 'reject', seq, code, reason });
     if (intent.action === 'hello') {
@@ -385,6 +398,8 @@ export class LocalKern {
       if (!this.unlimited && cost > this.budget + 1e-9) return reject('budget', `Budget reicht nicht (CHF ${cost.toFixed(2)} > ${this.budget.toFixed(2)})`);
       const before = this._leds();
       if (!this.unlimited) this.budget = +(this.budget - cost).toFixed(2);
+      this.spent = +(this.spent + cost).toFixed(2);
+      this.bought[c.item] = (this.bought[c.item] ?? 0) + qty;
       this.inventory[c.item] = (this.inventory[c.item] ?? 0) + qty;
       this._delta(before, [], []);
     } else if (intent.action === 'install') {

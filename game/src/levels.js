@@ -408,6 +408,31 @@ export const LEVELS = [
     },
   },
   {
+    // Plan v8: Schleife und Spanning Tree (leyoNET-Kern: Broadcast-Sturm ohne STP, RSTP schaltet in Sekunden um)
+    id: 'L15', tags: ['Redundanz', 'Spanning Tree', 'RSTP', 'Ausfall'], title: 'Level 15 - Ring ohne Sturm (Spanning Tree)',
+    text: 'Ein einzelner Uplink ist ein Single Point of Failure. Baue oben ein Patchpanel (PP1), darunter drei Switches (SW1, SW2, SW3) '
+      + 'und eine KVM ins Rack, alle mit Strom. Patche Dose 07 auf SW1 und Dose 13 auf SW2. Verbinde die Switches im Ring: SW1–SW2, '
+      + 'SW2–SW3 und SW3–SW1. Achtung: Ohne Spanning Tree kreisen Broadcasts im Ring endlos (Broadcast-Sturm) und nichts geht mehr. '
+      + 'Schalte deshalb an jedem Switch Rapid Spanning Tree ein (KVM: enable, configure terminal, spanning-tree, spanning-tree mode '
+      + 'rapid-pvst) und sieh mit show spanning-tree nach, welcher Port blockiert. Fällt dann das Kabel SW1–SW2 aus, übernimmt der Weg '
+      + 'über SW3 in Sekunden – mit klassischem Spanning Tree dauert es zu lange. ' + BAU,
+    bauplan: { kaufen: { 'rack-42he': 1, 'patchpanel-24': 1, 'switch-24': 3, 'kvm-1u': 1, 'strom-c13-2.0': 4, 'patch-cat6-0.25-blau': 4, 'patch-cat6-0.5-blau': 1 },
+      einbau: [RACK, at('patchpanel-24', 42), at('switch-24', 41), at('switch-24', 40), at('switch-24', 39), at('kvm-1u', 37)] },
+    scenario: {
+      id: 'L15-stp', modus: 'katalog', budget: 4100, hardware_katalog: KATALOG, inventar: {}, dosen: DOSEN,
+      ziele: [
+        { id: 'gs', typ: 'power', devices: ['sw1', 'sw2', 'sw3', 'kvm1'], text: 'Switches und KVM mit Strom versorgen' },
+        { id: 'g1', typ: 'link', a: 'sw1/07', b: 'pp1/07', text: 'Dose 07 (PP1) an SW1 Port 07' },
+        { id: 'g2', typ: 'link_any', a: 'pp1/13', b_device: 'sw2', text: 'Dose 13 (PP1) an SW2' },
+        { id: 'g3', typ: 'core', text: 'AP07 erreicht AP13 (Ping)', check: { type: 'ping', from: 'AP07', to: 'AP13' } },
+        { id: 'g4', typ: 'core', text: 'Alle drei Switches mit Rapid Spanning Tree (spanning-tree mode rapid-pvst)', check: { type: 'rstp', devices: ['sw1', 'sw2', 'sw3'] } },
+        { id: 'g5', typ: 'core', text: 'Ausfallsicher: Fällt das Kabel SW1–SW2 aus, erreicht AP07 AP13 nach wenigen Sekunden über SW3', requires: 'g3',
+          check: { type: 'failover', from: 'AP07', to: 'AP13', a: 'sw1', b: 'sw2' } },
+        { id: 'g6', typ: 'core', text: 'Kein Broadcast-Sturm im Ring', requires: 'g5', check: { type: 'noStorm' } },
+      ],
+    },
+  },
+  {
     id: 'SB', tags: ['Sandbox', 'Budget ∞'], title: 'Sandbox - einfach drauflos bauen',
     text: 'Unbeschränktes Budget, leerer Raum: kaufe Racks, Switches, Router, Firewalls, Patchpanels, KVM und Notebooks '
       + 'und baue dein eigenes Netz. Keine Ziele - alles, was der leyoNET-Kern kann, funktioniert. ' + BAU,

@@ -5,6 +5,7 @@ import { EmbeddedKern } from '../src/embedded-kern.js';
 import { reduceState } from '../src/kern.js';
 import { LEVELS, levelById } from '../src/levels.js';
 import { READ_ONLY, replay } from '../src/server-kern.js';
+import { awardsFor } from '../src/awards.js';
 
 let ok = true;
 const check = (name: string, cond: boolean, extra = '') => { ok &&= cond; console.log(`${cond ? 'OK  ' : 'FAIL'} ${name} ${extra}`); };
@@ -130,7 +131,7 @@ const cable = (id: string) => ({ item: id, length: item(id).laenge, color: item(
   const b0 = st().budget;
   let r = await send({ action: 'trip', links: [id, 'L999', 42] });
   check('Stolperfalle: gemeldetes Kabel kostet CHF 50, Unbekanntes zaehlt nicht', r.type === 'ack' && r.fine === 50 && st().budget === b0 - 50
-    && JSON.stringify(st().trips) === JSON.stringify({ links: [id], fines: 50 }), `(CHF ${b0} -> ${st().budget}, ${JSON.stringify(st().trips)})`);
+    && JSON.stringify(st().trips) === JSON.stringify({ links: [id], fines: 50, watch: false }), `(CHF ${b0} -> ${st().budget}, ${JSON.stringify(st().trips)})`);
   r = await send({ action: 'trip', links: [id] });
   check('Stolperfalle: nochmals gemeldet -> keine zweite Busse', r.fine === 0 && st().budget === b0 - 50);
   await send({ action: 'trip', links: [] });
@@ -565,6 +566,32 @@ async function secBase(id: string) {
   const u = await send({ action: 'uninstall', device: 'srv1' });
   check('L14: Ausbau -> Schrott (nicht im Inventar), Ticket geloest', u.type === 'ack' && (st().inventory['server-1u'] ?? 0) === servers && !open('fire'), JSON.stringify([u.reason, st().tickets.at(-1)]));
   check('L14: alle Ziele', done().every(Boolean), JSON.stringify(done()));
+}
+// --- L15 Ring ohne Sturm (Plan v8) ---------------------------------------------------------------
+{
+  const { k, send, st, done, power } = await play('L15');
+  check('L15: Strom fuer alles', power() === true);
+  const L = [['sw1/07', 'pp1/07'], ['sw2/13', 'pp1/13'], ['sw1/23', 'sw2/23'], ['sw2/24', 'sw3/24'], ['sw3/23', 'sw1/24', 'patch-cat6-0.5-blau']];
+  for (const [a, b, c] of L) {
+    const r = await send({ action: 'link', from: a, to: b, cable: cable(c ?? 'patch-cat6-0.25-blau') });
+    if (r.type !== 'ack') check(`L15: Kabel ${a} -> ${b}`, false, `(${r.reason})`);
+  }
+  const goal = (id: string) => st().goals.find((g: any) => g.id === id);
+  check('L15: Ring ohne Spanning Tree -> Broadcast-Sturm, Ping scheitert', !goal('g3').done, JSON.stringify(goal('g3')));
+  const cfg = async (sw: string, lines: string[]) => {
+    const r = await send({ action: 'console_open', device: sw, from: 'kvm1' });
+    const out: string[] = [];
+    for (const line of ['enable', 'configure terminal', ...lines, 'end']) out.push(...((await send({ action: 'console', session: r.session, line })).lines ?? []));
+    return out.filter((l) => /%|invalid/i.test(l));
+  };
+  let errs: string[] = [];
+  for (const sw of ['sw1', 'sw2', 'sw3']) errs.push(...(await cfg(sw, ['spanning-tree'])));
+  check('L15: klassisches STP -> Ping geht, Ausfall zu langsam, kein RSTP', !errs.length && goal('g3').done && !goal('g4').done && !goal('g5').done,
+    JSON.stringify([errs, done()]));
+  errs = [];
+  for (const sw of ['sw1', 'sw2', 'sw3']) errs.push(...(await cfg(sw, ['spanning-tree mode rapid-pvst'])));
+  check('L15: RSTP auf allen -> alle Ziele (Ausfall in Sekunden, kein Sturm)', !errs.length && done().every(Boolean), JSON.stringify([errs, st().goals.map((g: any) => [g.id, g.done, g.reason])]));
+  check('L15: Abzeichen Loop-Killer', awardsFor(k, {}).includes('loopkiller'), JSON.stringify(awardsFor(k, {})));
 }
 // Plan v4 F: der Server spielt das Protokoll nach (server-kern.js) und muss zum selben Urteil kommen
 for (const id of new Set(runs.map((r) => r.id))) {

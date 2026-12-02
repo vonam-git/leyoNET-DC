@@ -3,10 +3,12 @@
 // uebernommen (User-Entscheid 2026-11-20). Angaben vom User (2026-11-24) -
 // hier werden KEINE Adressdaten erfunden. Der DC-Abschnitt beschreibt nur, was dieses Spiel wirklich speichert.
 
-export const VERSION = '1.2.0';
+export const VERSION = '1.3.0';
 
 /** Versionsliste (neueste zuerst) */
 export const CHANGES = [
+  { v: '1.3.0', date: '2026-12-02', items: ['Abzeichen je Level und Ränge vom Patch-Azubi bis zum RZ-Architekt (Menü → Profil)', 'Zertifikat je Level zum Drucken oder als PDF',
+    'Level 15: Ring ohne Sturm – Spanning Tree und Rapid Spanning Tree', 'Admin-Board: Rang und Abzeichen je Pseudonym, auch in der CSV'] },
   { v: '1.2.0', date: '2026-12-02', items: ['Team: bis zu 4 Personen bauen im selben Rechenzentrum (Esc → Team)', 'Sieben neue Levels (8–14): Load Balancer, VRRP, Härten, Angriff im LAN, Betrieb, zwei Standorte, physische Sicherheit',
     'Kabelphysik: Kabel hängen und liegen wie echte Kabel; Stolperfalle im Gang kostet CHF 50', 'Controller-Steuerung, Springen, Browser auf dem Notebook', 'Lehrpersonen: Live-Angriffe, Störungen als Tickets, Stolperfallen pro Klasse'] },
   { v: '1.1.0', date: '2026-11-24', items: ['Admin-Board: Statistik mit Spielern, Spielstarts, Levels, Verbundaufgaben und Klassen'] },
@@ -97,13 +99,13 @@ export const DATENSCHUTZ = [
     + 'ist. Deutschland bietet einen dem Schweizer Recht gleichwertigen Datenschutz.'),
   H('Das Spiel'),
   P('Das Spiel läuft vollständig in deinem Browser, auch der Netzwerk-Simulator. Es gibt kein Konto und keinen Namen. '
-    + 'Ohne Klasse werden nur deine geschafften Levels, deine Bestzeiten und ob der Timer eingeschaltet ist gespeichert – im Speicher deines '
-    + 'Browsers (localStorage, Einträge «leyonet-dc.won», «leyonet-dc.best», «leyonet-dc.timer», «leyonet-dc.settings» mit Tasten und Grafik, «leyonet-dc.frei» nach dem '
+    + 'Ohne Klasse werden nur deine geschafften Levels, deine Abzeichen, deine Bestzeiten und ob der Timer eingeschaltet ist gespeichert – im Speicher deines '
+    + 'Browsers (localStorage, Einträge «leyonet-dc.won», «leyonet-dc.awards», «leyonet-dc.best», «leyonet-dc.timer», «leyonet-dc.settings» mit Tasten und Grafik, «leyonet-dc.frei» nach dem '
     + 'Freischalten), nicht auf dem Server. Ein als Datei gespeicherter Spielstand liegt nur bei dir. Du kannst sie jederzeit '
-    + 'über die Browser-Einstellungen löschen.'),
+    + 'über die Browser-Einstellungen löschen. Ein Name, den du auf ein Zertifikat tippst, wird nur gedruckt und nirgends gespeichert.'),
   H('Klassen'),
   P('Wer mit einem Klassencode beitritt, erhält vom Server ein zufälliges Pseudonym; einen Namen kann man nicht eingeben. Gespeichert werden '
-    + 'Pseudonym, Klassenbezeichnung, bestätigte Levels mit Bestzeit, Anzahl und Datum sowie Prüfsummen der Zugangscodes. Welche Person hinter einem '
+    + 'Pseudonym, Klassenbezeichnung, bestätigte Levels mit Bestzeit, Anzahl, Datum und Abzeichen sowie Prüfsummen der Zugangscodes. Welche Person hinter einem '
     + 'Pseudonym steckt, weiss nur die Lehrperson; der Server erfährt es nicht. Zum Bestätigen schickt das Spiel die Spielschritte eines Levels an den '
     + 'Server; er prüft sie und behält sie nicht (ausser in einem Spielstand, den du selbst speicherst). Bitte in der Simulation keine echten Passwörter verwenden.'),
   P('Die Lehrperson sieht, wer online ist, welches Level läuft und wie viele Ziele erreicht sind, und kann deinen Netzplan live ansehen. Das Spiel zeigt '

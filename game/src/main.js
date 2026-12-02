@@ -24,6 +24,8 @@ import { RoomManifest, reduceState } from './kern.js';
 import { ATTACKS, EmbeddedKern, FAULTS } from './embedded-kern.js'; // leyoNET-Simulationskern (vendor/leyonet)
 import { verbundLevel } from './verbund.js';
 import { LEVELS, levelById, readyScenario } from './levels.js';
+import { awardsFor } from './awards.js';
+import { loadLocal, profileOf, recordRun } from './profile.js';
 import { GameUI, toast } from './ui.js';
 import { drawPlan, drawRoomMap, drawWall, fitView, planModel, roomMapScale, THEME } from './netplan.js';
 import { SpeedTimer } from './timer.js';
@@ -245,6 +247,12 @@ document.addEventListener('pointerlockchange', () => {
   if (document.pointerLockElement || !ui || ui.open || touch.active) return;
   openMenu();
 });
+/** Plan v8: eigenes Profil - in der Klasse vom Server bestaetigt, sonst aus diesem Browser */
+function myProfile() {
+  if (classroom.joined) return { ...profileOf(classroom.info.results ?? {}), source: `Klasse «${classroom.me.label}» als ${classroom.me.name}, vom Server bestätigt` };
+  return { ...profileOf(loadLocal()), source: 'Gespeichert in diesem Browser (ohne Klasse)' };
+}
+
 function openMenu() {
   openUi(() => ui.openMenu({
     resume: () => {},
@@ -256,6 +264,12 @@ function openMenu() {
     help: () => openHelp(ui, settings, { onBack: () => openMenu() }),
     timer,
     classroom,
+    profile: () => myProfile(),
+    certificate: (key) => {
+      const lv = levelById(key.replace('+', ''));
+      const result = myProfile().results[key];
+      if (lv && result) ui.openCertificate({ level: lv, ready: key.endsWith('+'), result, name: classroom.joined ? classroom.me.name : null, confirmed: classroom.joined });
+    },
     restart: currentLevel ? () => (currentLevel.verbund ? openVerbund(true) : startSession(currentLevel.id, currentReady)) : null,
     verbund: () => verbundInfo(),
     openVerbund: () => openVerbund(),
@@ -738,10 +752,21 @@ function renderGoals(st) {
     room.celebrated = true;
     if (currentLevel.verbund) { flash('Alle Ziele erfüllt – bereit für die Abnahme!', 5000, 'ok'); return; }
     const run = timer.stop();
-    const verdict = classroom.joined ? classroom.finish() : null; // Server spielt das Protokoll nach
+    // Plan v8: Abzeichen aus dem Kern-Endzustand; in der Klasse zaehlt das Nachspiel des Servers
+    const kern = room.kern;
+    const badges = typeof kern?.rejects === 'number' ? awardsFor(kern, { ms: run?.ms ?? null, resumed: !timer.counts, team: team.active }) : [];
+    const local = loadLocal();
+    const rec = recordRun(local, levelKey(currentLevel.id, currentReady), badges);
+    const classBefore = classroom.joined ? profileOf(classroom.info.results ?? {}) : null;
+    const verdict = classroom.joined ? classroom.finish().then((r) => (r && !r.error ? { ...r, profile: async () => {
+      await classroom.refresh();
+      const after = profileOf(classroom.info.results ?? {});
+      return { before: classBefore, after, xp: after.xp - classBefore.xp };
+    } } : r)) : null; // Server spielt das Protokoll nach
+    const awards = classroom.joined ? null : { badges, fresh: rec.fresh, xp: rec.xp, before: profileOf(local), after: profileOf(rec.results) };
     const k = LEVELS.indexOf(currentLevel);
     const bonus = autoAttack(run); // Plan v5 G: schnell fertig -> das Rechenzentrum wird angegriffen
-    setTimeout(() => openUi(() => ui.showDone(currentLevel, LEVELS[k + 1], timer.enabled ? run : null, verdict, bonus)), 600);
+    setTimeout(() => openUi(() => ui.showDone(currentLevel, LEVELS[k + 1], timer.enabled ? run : null, verdict, bonus, awards)), 600);
   }
 }
 
@@ -1042,10 +1067,13 @@ function showTrips(announce = false) {
   const reporter = !!room.kern && (!team.active || team.host);
   if (reporter) {
     const ids = [...now].filter((id) => typeof id === 'string').sort();
-    const key = ids.join(',');
-    if (key !== (room.kernState?.trips?.links ?? []).join(',') && key !== T.sent) {
+    // Plan v8: watch = Stolperfalle wirklich aktiv (an und mit Kabelphysik) -> Abzeichen «Ordentlich verkabelt»
+    const watch = tripOn() && room.cables.physics;
+    const key = `${watch}|${ids.join(',')}`;
+    const kt = room.kernState?.trips;
+    if (kt && key !== `${!!kt.watch}|${(kt.links ?? []).join(',')}` && key !== T.sent) {
       T.sent = key;
-      room.kern.send({ action: 'trip', links: ids }).then((r) => {
+      room.kern.send({ action: 'trip', links: ids, watch }).then((r) => {
         T.sent = null;
         if (r?.type === 'ack' && r.fresh?.length) say(r.fresh.length, room.kernState?.unlimited ? 0 : r.fine);
       }, () => { T.sent = null; });

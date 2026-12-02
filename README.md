@@ -29,7 +29,8 @@ von [leyoNET](https://github.com/vonam-git/leyoNET): Jeder Ping, jedes VLAN und 
 | ![Raum](docs/bilder/raum.webp) **Bauen** – leerer Raum, Budget, Shop und Inventar | ![Netzplan](docs/bilder/netzplan.webp) **Verstehen** – der Netzplan zeichnet mit |
 
 - **Team-Modus:** bis zu 4 Personen im selben Rechenzentrum
-- **14 Levels** vom ersten Kabel über VLAN-Routing auf dem Core-Switch bis zu Webservern mit Load Balancer, redundantem Gateway (VRRP), zwei Standorten, Abwehr von Angriffen nach STRIDE dem Betrieb mit Störungstickets und Einnahmen und physischen Vorfällen (BadUSB, Brand, defekte Festplatte), selbst gebaut oder fertig aufgebaut
+- **15 Levels** vom ersten Kabel über VLAN-Routing auf dem Core-Switch bis zu Webservern mit Load Balancer, redundantem Gateway (VRRP), zwei Standorten, Abwehr von Angriffen nach STRIDE, dem Betrieb mit Störungstickets und Einnahmen, physischen Vorfällen (BadUSB, Brand, defekte Festplatte) und einem Switch-Ring mit Spanning Tree, selbst gebaut oder fertig aufgebaut
+- **Abzeichen, Ränge und Zertifikate**: vom «Patch-Azubi» bis zum «RZ-Architekt», Zertifikat je Level zum Drucken
 - **5 Verbundaufgaben** (★ bis ★★★★★): Die Klasse baut gemeinsam ein Netz aus Rechenzentren, mit Dashboard und Abnahme
 - **Klassen** mit Pseudonymen, vom Server geprüfte Ergebnisse, Admin-Board für Lehrpersonen
 - **Spielstände** auf dem Server (mit Klasse) oder als Datei, frei belegbare Tasten, Grafikstufen, Touch-Bedienung

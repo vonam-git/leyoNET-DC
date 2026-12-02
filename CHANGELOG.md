@@ -2,6 +2,25 @@
 
 Alle Versionen von leyoNET DC. Copyright © 2026 Mark v. A., AGPL-3.0-or-later.
 
+## 1.3.0 – 2026-12-02
+
+Neue Funktionen; alte Spielstände und Ergebnisse bleiben gültig (Abzeichen gibt es ab dem nächsten geschafften Lauf).
+
+**Höhepunkte:** Abzeichen, Ränge vom «Patch-Azubi» bis zum «RZ-Architekt», Zertifikate zum Drucken und ein neues Level 15
+mit Spanning Tree.
+
+### Neues Level
+
+- Level 15 «Ring ohne Sturm (Spanning Tree)»: drei Switches im Ring. Ohne Spanning Tree legt ein Broadcast-Sturm das Netz lahm, mit klassischem STP dauert die Umschaltung nach einem Kabelausfall zu lange, mit Rapid Spanning Tree geht sie in Sekunden
+
+### Abzeichen, Ränge und Zertifikate
+
+- Abzeichen je Level: Ordentlich verkabelt (Stolperfallen an, keine Busse), Sparfuchs (nichts Unnötiges gekauft), Ohne Fehlgriff, Unter 10 Minuten, Teamarbeit, Störungen im Griff, Loop-Killer (Switch-Schleife mit Rapid Spanning Tree gesichert, in jedem Level). In einer Klasse vergibt sie der Server nach dem Nachspielen
+- Ränge von «Patch-Azubi» bis «RZ-Architekt»: XP für jedes geschaffte Level und jedes neue Abzeichen; Wiederholen bringt nur fehlende Abzeichen
+- Menü → Profil: Rang, XP und Abzeichen je Level; «Level geschafft» zeigt neue Abzeichen und den neuen Rang
+- Zertifikat je Level zum Drucken oder als PDF (mit Pseudonym; ohne Klasse mit einem Namen, der nur gedruckt wird)
+- Admin-Board: Rang je Pseudonym, Abzeichen in der Tabelle und in der CSV
+
 ## 1.2.0 – 2026-12-02
 
 Neue Funktionen; alte Spielstände bleiben gültig.
