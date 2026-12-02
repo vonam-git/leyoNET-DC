@@ -1,5 +1,13 @@
 # Status - Stand 2026-12-02 (1.5.0: Kabel-Etiketten, Fehlersuche L16, Strom-Redundanz L17; danach Logo)
 
+- 2026-12-02: Performance 1.5.1 - Levelstart ohne Haenger (Shader/Texturen hinter dem Ladeschirm, `warmShaders`;
+  `solveSag` Bisektion 0.5 mm/50 Stuetzstellen, 1.26 s -> 0.12 s), `/assets/` Cache-Header unter mod_headers.
+  Raum neu gebaut (room_v3.py, `textures.NORMAL_SIZE`): Normals 512 fuer PaintedMetal004, Plastic012A, Metal009,
+  Metal027, PaintedPlaster017 (Boden/Wand/Lochplatte bleiben 1K) -> room_v3.glb **12.70 -> 9.24 MB**, Erstaufruf
+  ~17.5 MB statt 21 MB. Nebenbei: props._part-Fix (01.12.) jetzt im Raum (Notausgang-Schild: label_white__props).
+  Ref-Vergleich (Regel 3): 1. Decke dunkel verputzt statt hell/Raster (offen, Punkt 4), 2. Waende roher Beton statt
+  weiss gestrichen, 3. keine Sprinkler-/Rohrleitungen an der Decke. Nicht umgesetzt (Auftrag war Ladegroesse) -> User.
+
 - 2026-12-02: 1.5.0 (PR #12, Tag v1.5.0) - Plan v9 fertig (docs/PLAN_V9.md): Kabelfahnen + Abzeichen Dokumentiert,
   L16 Fehlersuche (Zufallsfehler, Hinweise G, Spuernase), Verbund-Abzeichen + Verbund-XP, Strom-Redundanz (PSU2, USV 2 HE,
   pdu_fail/blackout, L17). Danach auf develop (unveroeffentlicht): Original-Logo mit Intro-Animation (logo.js/logo.css)
