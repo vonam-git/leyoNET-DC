@@ -93,3 +93,4 @@ html:has(body.admin), body.admin { height: auto; min-height: 100%; overflow: aut
 .adm-table td.adm-att.blocked { color: var(--ok); background: var(--ok-soft); }
 .adm-table td.adm-att.noTarget, .adm-table td.adm-att.wait { color: var(--muted); }
 .adm-attack select { max-width: 100%; }
+.adm-badges { display: block; font-size: 10.5px; letter-spacing: 1px; opacity: .85; }

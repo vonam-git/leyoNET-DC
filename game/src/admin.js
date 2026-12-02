@@ -7,6 +7,7 @@ import { statsPanel } from './admin-statistik.js';
 import { verbundPanel } from './admin-verbund.js';
 import { drawPlan, fitView, planModel, THEME } from './netplan.js';
 import { formatTime } from './timer.js';
+import { BADGE_BY_ID, rankFor, xpFrom } from './awards.js';
 import './style.css';
 import './admin.css';
 
@@ -269,15 +270,24 @@ async function classView() {
       const r = p.results[k];
       const now = p.online && p.level && `${p.level}${p.ready ? '+' : ''}` === k;
       const heat = r?.best ? Math.max(0.25, Math.min(1, best[k] / r.best)) : 0;
-      return el('td', { class: `heat ${now ? 'now' : ''}`, style: r ? `--h:${heat.toFixed(2)}` : null, title: r ? `${r.count}× gelöst, zuletzt ${day(r.day)}` : null },
-        now && p.total ? el('small', {}, `${p.done}/${p.total}`) : null, r ? (r.best ? formatTime(r.best) : '✓') : '');
+      const bs = (r?.badges ?? []).map((b) => BADGE_BY_ID.get(b)).filter(Boolean); // Plan v8
+      return el('td', { class: `heat ${now ? 'now' : ''}`, style: r ? `--h:${heat.toFixed(2)}` : null,
+        title: r ? `${r.count}× gelöst, zuletzt ${day(r.day)}${bs.length ? `\nAbzeichen: ${bs.map((b) => b.name).join(', ')}` : ''}` : null },
+        now && p.total ? el('small', {}, `${p.done}/${p.total}`) : null, r ? (r.best ? formatTime(r.best) : '✓') : '',
+        bs.length ? el('span', { class: 'adm-badges' }, bs.map((b) => b.icon).join('')) : null);
     };
-    table.replaceChildren(el('div', { class: 'adm-scroll' }, el('table', { class: 'adm-table' }, el('thead', {}, el('tr', {}, ['', 'Pseudonym', 'Status', 'Angriff', ...keys, 'zuletzt', ''].map((h) => el('th', {}, h)))),
+    table.replaceChildren(el('div', { class: 'adm-scroll' }, el('table', { class: 'adm-table' }, el('thead', {}, el('tr', {}, ['', 'Pseudonym', 'Rang', 'Status', 'Angriff', ...keys, 'zuletzt', ''].map((h) => el('th', {}, h)))),
       el('tbody', {}, c.table.map((p) => el('tr', { class: p.locked ? 'locked' : '' },
-        el('td', {}, el('i', { class: `dot ${p.online ? 'on' : ''}`, title: p.online ? 'online' : 'nicht online' })), el('td', {}, el('b', {}, p.name)),
+        el('td', {}, el('i', { class: `dot ${p.online ? 'on' : ''}`, title: p.online ? 'online' : 'nicht online' })), el('td', {}, el('b', {}, p.name)), rankCell(p),
         el('td', {}, p.locked ? 'gesperrt' : p.online ? (p.level ? `${p.level}${p.ready ? ' (fertig aufgebaut)' : ''}${p.since !== null ? ` · ${formatTime(p.since).replace(/\.\d$/, '')}` : ''}` : 'im Menü') : '–'),
         attackCell(p), ...keys.map((k) => cell(p, k)), el('td', {}, day(p.day)), el('td', {}, el('button', { class: 'adm-more', 'aria-label': `Aktionen für ${p.name}`, onclick: () => playerDialog(p) }, '⋯'))))))),
-    el('p', { class: 'muted' }, `${c.table.filter((p) => p.online).length} von ${c.table.length} online. Zeiten sind vom Server geprüft; dunkler = näher an der Bestzeit. «+» = fertig aufgebaut gestartet. Die Zahl x/y zeigt den laufenden Versuch.`));
+    el('p', { class: 'muted' }, `${c.table.filter((p) => p.online).length} von ${c.table.length} online. Zeiten sind vom Server geprüft; dunkler = näher an der Bestzeit. «+» = fertig aufgebaut gestartet. Die Zahl x/y zeigt den laufenden Versuch. Symbole = Abzeichen (Maus darüber: Namen).`));
+  };
+  /** Plan v8: Rang + XP (abgeleitet aus den vom Server geprueften Ergebnissen) */
+  const rankCell = (p) => {
+    const xp = xpFrom(p.results);
+    const n = Object.values(p.results).reduce((m, r) => m + (r.badges?.length ?? 0), 0);
+    return el('td', { title: `${xp} XP · ${n} Abzeichen` }, rankFor(xp).name);
   };
   /** Angriff: geschickt und/oder laufend (Rueckmeldung des Spiels: wirkt / abgewehrt / kein Ziel; «Bonus» = automatisch) */
   const attackCell = (p) => {

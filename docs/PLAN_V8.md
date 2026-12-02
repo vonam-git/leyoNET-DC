@@ -57,3 +57,7 @@ Patch-Azubi 0 · Kabel-Profi 500 · Netzwerk-Techniker 1500 · Systemtechniker 3
   A4, `@media print` blendet alles andere aus -> Browser «Als PDF speichern». Inhalt: Pseudonym (Klasse) bzw.
   Namensfeld (allein, nur gedruckt), Level, Themen-Tags, Abzeichen, Datum (Klasse: Tag des Ergebnisses), Bestzeit
   (Klasse), Vermerk «vom Klassen-Server bestätigt» bzw. «aus diesem Browser». Headless-PDF geprueft.
+- **Schritt 5 erledigt**: Admin-Board Spalte «Rang» (XP + Anzahl Abzeichen im Tooltip), Abzeichen-Symbole in den
+  Level-Zellen; CSV je Level Spalte «Abzeichen». Datenschutztext: «leyonet-dc.awards», Abzeichen in der Klasse,
+  Zertifikat-Name nur gedruckt. Admin-Board im Browser NICHT angesehen (Anmeldung mit TOTP), nur Build + Server-Test.
+- Offen / Ideen: «Loop-Killer» (Konzept) braucht ein Level mit Schleife (STP); Abzeichen fuer Verbundaufgaben.

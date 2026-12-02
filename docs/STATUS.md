@@ -1,5 +1,8 @@
 # Status - Stand 2026-12-02 (1.2.0 freigegeben, PR develop -> main)
 
+- 2026-12-02: Plan v8 Gamification fertig (docs/PLAN_V8.md): Abzeichen aus dem Kern (Spiel + Server-Nachspiel),
+  XP/Raenge, Profil, Zertifikat (Druckansicht/PDF), Admin-Board + CSV. Auf develop, noch nicht released.
+
 - 2026-12-02: Release 1.2.0 (User-Go): Version ueberall 1.2.0, CHANGELOG-Abschnitt datiert. Noch offen nach dem Release:
   Team-Modus auf Plesk + mit einer echten Klasse testen.
   Tags v1.2.0 (73e5e89, PR #9) und v1.1.0 nachgesetzt (5e96b10, PR #3 vom 2026-11-24); beide Releases als Entwurf

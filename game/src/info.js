@@ -97,13 +97,13 @@ export const DATENSCHUTZ = [
     + 'ist. Deutschland bietet einen dem Schweizer Recht gleichwertigen Datenschutz.'),
   H('Das Spiel'),
   P('Das Spiel läuft vollständig in deinem Browser, auch der Netzwerk-Simulator. Es gibt kein Konto und keinen Namen. '
-    + 'Ohne Klasse werden nur deine geschafften Levels, deine Bestzeiten und ob der Timer eingeschaltet ist gespeichert – im Speicher deines '
-    + 'Browsers (localStorage, Einträge «leyonet-dc.won», «leyonet-dc.best», «leyonet-dc.timer», «leyonet-dc.settings» mit Tasten und Grafik, «leyonet-dc.frei» nach dem '
+    + 'Ohne Klasse werden nur deine geschafften Levels, deine Abzeichen, deine Bestzeiten und ob der Timer eingeschaltet ist gespeichert – im Speicher deines '
+    + 'Browsers (localStorage, Einträge «leyonet-dc.won», «leyonet-dc.awards», «leyonet-dc.best», «leyonet-dc.timer», «leyonet-dc.settings» mit Tasten und Grafik, «leyonet-dc.frei» nach dem '
     + 'Freischalten), nicht auf dem Server. Ein als Datei gespeicherter Spielstand liegt nur bei dir. Du kannst sie jederzeit '
-    + 'über die Browser-Einstellungen löschen.'),
+    + 'über die Browser-Einstellungen löschen. Ein Name, den du auf ein Zertifikat tippst, wird nur gedruckt und nirgends gespeichert.'),
   H('Klassen'),
   P('Wer mit einem Klassencode beitritt, erhält vom Server ein zufälliges Pseudonym; einen Namen kann man nicht eingeben. Gespeichert werden '
-    + 'Pseudonym, Klassenbezeichnung, bestätigte Levels mit Bestzeit, Anzahl und Datum sowie Prüfsummen der Zugangscodes. Welche Person hinter einem '
+    + 'Pseudonym, Klassenbezeichnung, bestätigte Levels mit Bestzeit, Anzahl, Datum und Abzeichen sowie Prüfsummen der Zugangscodes. Welche Person hinter einem '
     + 'Pseudonym steckt, weiss nur die Lehrperson; der Server erfährt es nicht. Zum Bestätigen schickt das Spiel die Spielschritte eines Levels an den '
     + 'Server; er prüft sie und behält sie nicht (ausser in einem Spielstand, den du selbst speicherst). Bitte in der Simulation keine echten Passwörter verwenden.'),
   P('Die Lehrperson sieht, wer online ist, welches Level läuft und wie viele Ziele erreicht sind, und kann deinen Netzplan live ansehen. Das Spiel zeigt '

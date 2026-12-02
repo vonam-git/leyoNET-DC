@@ -2,6 +2,16 @@
 
 Alle Versionen von leyoNET DC. Copyright © 2026 Mark v. A., AGPL-3.0-or-later.
 
+## Unveröffentlicht
+
+### Abzeichen, Ränge und Zertifikate
+
+- Abzeichen je Level: Ordentlich verkabelt (Stolperfallen an, keine Busse), Sparfuchs (nichts Unnötiges gekauft), Ohne Fehlgriff, Unter 10 Minuten, Teamarbeit, Störungen im Griff. In einer Klasse vergibt sie der Server nach dem Nachspielen
+- Ränge von «Patch-Azubi» bis «RZ-Architekt»: XP für jedes geschaffte Level und jedes neue Abzeichen; Wiederholen bringt nur fehlende Abzeichen
+- Menü → Profil: Rang, XP und Abzeichen je Level; «Level geschafft» zeigt neue Abzeichen und den neuen Rang
+- Zertifikat je Level zum Drucken oder als PDF (mit Pseudonym; ohne Klasse mit einem Namen, der nur gedruckt wird)
+- Admin-Board: Rang je Pseudonym, Abzeichen in der Tabelle und in der CSV
+
 ## 1.2.0 – 2026-12-02
 
 Neue Funktionen; alte Spielstände bleiben gültig.

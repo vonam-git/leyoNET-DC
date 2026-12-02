@@ -325,6 +325,7 @@ test('CSV, neuer Code, Löschen auf Wunsch', async () => {
   const csv = await get(`/api/admin/classes/${ctx.cls.id}/csv`, ctx.lp1);
   assert.match(csv.headers.get('content-type'), /text\/csv/);
   assert.ok(csv.text.includes(`${ctx.p.name};2026-11-23`) && csv.text.includes('42.0;3'));
+  assert.ok(csv.text.includes('L1+ Abzeichen') && csv.text.includes('42.0;3;sparfuchs fehlerfrei schnell'), 'Plan v8: Abzeichen je Level in der CSV');
   const n = (await post(`/api/admin/classes/${ctx.cls.id}/players/${ctx.pid}`, { action: 'code' }, ctx.lp1)).json.code;
   assert.equal((await get('/api/me', ctx.p.token)).status, 401);
   ctx.p.token = (await post('/api/resume', { code: n })).json.token;

@@ -1107,9 +1107,9 @@ function createApp(opts = {}) {
     const lv = levels().filter((l) => l.goals);
     const cols = lv.flatMap((l) => (l.plan ? [l.id, `${l.id}+`] : [l.id]));
     const cell = (v) => { const s = String(v ?? ''); return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-    const rows = [['Pseudonym', 'zuletzt', ...cols.flatMap((k) => [`${k} Bestzeit s`, `${k} Anzahl`]), ...vbTasks().map((t) => `${t.id} Abnahme`)],
+    const rows = [['Pseudonym', 'zuletzt', ...cols.flatMap((k) => [`${k} Bestzeit s`, `${k} Anzahl`, `${k} Abzeichen`]), ...vbTasks().map((t) => `${t.id} Abnahme`)],
       ...Object.values(c.players).sort((x, y) => x.name.localeCompare(y.name, 'de')).map((p) => [p.name, p.day,
-        ...cols.flatMap((k) => (p.results[k] ? [p.results[k].best ? (p.results[k].best / 1000).toFixed(1) : '', p.results[k].count] : ['', ''])), ...vbTasks().map((t) => { const r = p.verbund?.[t.id]; return r ? `${r.done}/${r.total}` : ''; })])];
+        ...cols.flatMap((k) => (p.results[k] ? [p.results[k].best ? (p.results[k].best / 1000).toFixed(1) : '', p.results[k].count, (p.results[k].badges ?? []).join(' ')] : ['', '', ''])), ...vbTasks().map((t) => { const r = p.verbund?.[t.id]; return r ? `${r.done}/${r.total}` : ''; })])];
     audit(a.user, 'class.csv', c.label);
     return { raw: `﻿${rows.map((r) => r.map(cell).join(';')).join('\r\n')}\r\n`, type: 'text/csv; charset=utf-8' };
   });
