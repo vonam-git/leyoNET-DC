@@ -3,10 +3,13 @@
 // uebernommen (User-Entscheid 2026-11-20). Angaben vom User (2026-11-24) -
 // hier werden KEINE Adressdaten erfunden. Der DC-Abschnitt beschreibt nur, was dieses Spiel wirklich speichert.
 
-export const VERSION = '1.4.0';
+export const VERSION = '1.5.0';
 
 /** Versionsliste (neueste zuerst) */
 export const CHANGES = [
+  { v: '1.5.0', date: '2026-12-02', items: ['Level 16: Fehlersuche im fremden Rechenzentrum – jedes Mal andere Fehler, Taste G gibt Hinweise',
+    'Level 17: Strom-Redundanz mit zwei Netzteilen je Server und USV; Stromausfall und Blackout im Betrieb',
+    'Kabelfahnen und Abzeichen «Dokumentiert», «Spürnase»; Netzplan zeigt eigene Etiketten', 'Verbundaufgaben zählen für den Rang (XP, zwei Abzeichen)'] },
   { v: '1.4.0', date: '2026-12-02', items: ['Geräte-Etiketten: kaufen, Gerät anvisieren, beschriften – fertig aufgebaute Geräte sind schon beschriftet',
     'Zurück-Knopf oben in jedem Fenster', 'Kabel zwischen Notebooks laufen um das Gerät herum statt hindurch', 'Startmenü: Link zum Admin-Board für Lehrpersonen'] },
   { v: '1.3.0', date: '2026-12-02', items: ['Abzeichen je Level und Ränge vom Patch-Azubi bis zum RZ-Architekt (Menü → Profil)', 'Zertifikat je Level zum Drucken oder als PDF',
