@@ -26,6 +26,8 @@ export const HILFE = {
     H('Kabel'), P('Port anvisieren, {use}, zweiten Port anvisieren, {use}. {cancel} bricht ab. Nochmals {use} auf einen belegten Port zieht das Kabel ab. Auf «Auto» nimmt das Spiel das kürzeste passende Kabel.'),
     H('Strom'), P('Switch, Router, Firewall, KVM und Server brauchen ein Stromkabel von einer Steckdose der PDU (hinten im Rack) zum Netzteil. Notebooks haben einen Akku und werden am Bildschirm eingeschaltet.'),
     H('Glasfaser'), P('Zuerst auf beiden Seiten das gleiche SFP-Modul einsetzen, dann das Glasfaserkabel stecken.'),
+    H('Beschriften'), P('Damit man sieht, welches Gerät welches ist: Geräte-Etikett im Shop kaufen (Zubehör, CHF 1), in die Hand nehmen, Gerät anvisieren, {use} und Text eintippen. '
+      + 'Mit einem Etikett in der Hand lässt sich der Text später gratis ändern. Fertig aufgebaute Geräte sind schon mit ihrem Namen beschriftet.'),
   ],
   Konfigurieren: [
     H('Notebook'), P('{use} auf den Bildschirm. «Netzwerk» setzt IP-Adresse, Maske und Gateway (oder DHCP), «Terminal» kennt ping, ssh und curl. «Browser» öffnet Webseiten von Servern im Netz und zeigt Schritt für Schritt, was dabei passiert (DNS, TCP, HTTP).'),

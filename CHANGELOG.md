@@ -2,6 +2,18 @@
 
 Alle Versionen von leyoNET DC. Copyright © 2026 Mark v. A., AGPL-3.0-or-later.
 
+## Unveröffentlicht
+
+### Neu
+
+- Geräte-Etiketten: im Shop kaufen (Zubehör, CHF 1), Gerät anvisieren, E und Text eintippen. Das Etikett klebt vorne am Gerät (Rack-Geräte auf der Front, Notebooks auf der Handballenauflage); umschreiben ist gratis. Fertig aufgebaute Geräte sind schon mit ihrem Namen beschriftet
+- Zurück-Knopf oben links in jedem Fenster statt am Ende der Seite
+- Startmenü: Link «Für Lehrpersonen: Admin-Board» unten
+
+### Behoben
+
+- Kabel zwischen zwei Notebooks liefen durch das Gerät. Jetzt führen sie hinten herum, bei einem zu kurzen Kabel vorne herum
+
 ## 1.3.0 – 2026-12-02
 
 Neue Funktionen; alte Spielstände und Ergebnisse bleiben gültig (Abzeichen gibt es ab dem nächsten geschafften Lauf).

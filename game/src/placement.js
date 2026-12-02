@@ -132,6 +132,7 @@ export class Placement {
     this.scene.add(root);
     root.updateMatrixWorld(true);
     this.root = root;
+    this._labelSpots = this._measureLabelSpots(placed);
     // jetzt messen: batchRoom nimmt die Meshes gleich aus der Gruppe, danach waeren die Boxen leer
     this._rackRects = [...this.racks].filter(([node]) => node.startsWith('rack_')).map(([, r]) => {
       const b = new THREE.Box3().setFromObject(r);
@@ -148,6 +149,61 @@ export class Placement {
     c.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
     return c;
   }
+
+  /**
+   * Plan v9: Platz fuer das Geraete-Etikett je Knoten -> { matrix (Welt; Ebene XY, Normale +Z), w, h }.
+   * Rack-Geraet: links oben auf der Front (Rack-lokal +Z). Notebook: flach vorne rechts auf der Handballenauflage.
+   * Muss vor batchRoom gemessen werden (danach sind die Meshes aus der Gruppe genommen).
+   */
+  _measureLabelSpots(placed) {
+    const spots = new Map();
+    const boxIn = (obj, frameInv, skip = null) => {
+      const box = new THREE.Box3(), m = new THREE.Matrix4();
+      obj.traverse((o) => {
+        if (!o.isMesh || (skip && skip(o))) return;
+        const b = new THREE.Box3().setFromBufferAttribute(o.geometry.attributes.position);
+        box.union(b.applyMatrix4(m.multiplyMatrices(frameInv, o.matrixWorld)));
+      });
+      return box;
+    };
+    for (const p of placed) {
+      if (!p.ids?.length) continue;
+      if (p.rack) {
+        const rack = this.racks.get(p.rack);
+        const dev = rack?.getObjectByName(p.node);
+        if (!dev) continue;
+        const box = boxIn(dev, rack.matrixWorld.clone().invert());
+        if (box.isEmpty()) continue;
+        // Patchpanel: oben laeuft der Nummernstreifen ueber die ganze Breite -> kleineres Etikett unten links
+        const pp = /patchpanel/.test(p.node);
+        const h = pp ? 0.0075 : Math.min(0.012, (box.max.y - box.min.y) * 0.3), w = pp ? 0.036 : 0.05;
+        const y = pp ? box.min.y + 0.0025 + h / 2 : box.max.y - 0.004 - h / 2;
+        const local = new THREE.Matrix4().makeTranslation(box.min.x + 0.03 + w / 2, y, box.max.z + 0.0007);
+        spots.set(p.node, { matrix: rack.matrixWorld.clone().multiply(local), w, h });
+      } else if (p.slot && /notebook/.test(p.node)) {
+        const nb = this.root.getObjectByName(p.node);
+        if (!nb) continue;
+        const inv = nb.matrixWorld.clone().invert();
+        const isTop = (o) => { for (let q = o; q && q !== nb; q = q.parent) if (/_(lid|screen)$/.test(q.name)) return true; return false; };
+        const base = boxIn(nb, inv, isTop);
+        const top = boxIn(nb, inv, (o) => !isTop(o));
+        if (base.isEmpty() || top.isEmpty()) continue;
+        // hinten = Seite mit dem Bildschirm (lokal x oder z)
+        const c = base.getCenter(new THREE.Vector3()), t = top.getCenter(new THREE.Vector3()).sub(c);
+        const back = Math.abs(t.z) >= Math.abs(t.x) ? new THREE.Vector3(0, 0, Math.sign(t.z) || -1) : new THREE.Vector3(Math.sign(t.x), 0, 0);
+        const up = new THREE.Vector3(0, 1, 0), right = back.clone().cross(up);
+        const half = base.getSize(new THREE.Vector3()).multiplyScalar(0.5);
+        const hr = Math.abs(right.x) * half.x + Math.abs(right.z) * half.z, hd = Math.abs(back.x) * half.x + Math.abs(back.z) * half.z;
+        const w = 0.045, h = 0.011;
+        const pos = c.clone().setY(base.max.y + 0.0005).addScaledVector(right, hr - 0.02 - w / 2).addScaledVector(back, -(hd - 0.012 - h / 2));
+        const local = new THREE.Matrix4().makeBasis(right, back, up).setPosition(pos);
+        spots.set(p.node, { matrix: nb.matrixWorld.clone().multiply(local), w, h });
+      }
+    }
+    return spots;
+  }
+
+  labelSpots() { return this._labelSpots ?? new Map(); }
 
   /** Plan v5 H: Weltpunkt vor der Front eines eingebauten Geraets (Rauch beim Brand), sonst null */
   devicePoint(node) {

@@ -3,6 +3,7 @@ import { CHANGES, DATENSCHUTZ, IMPRESSUM, LINKS, UEBER, VERSION } from './info.j
 import { drawPlan, fitView, planModel, THEME } from './netplan.js';
 import { formatTime } from './timer.js';
 import { errorText } from './classroom.js';
+import { LABEL_MAX } from './kern.js';
 import { BADGES, BADGE_BY_ID, RANKS } from './awards.js';
 import QUELLEN from './herkunft.json'; // erzeugt von scripts/herkunft-bot.mjs
 import favicon from '../../vendor/leyonet/branding/favicon.svg?url';
@@ -312,6 +313,31 @@ export class GameUI {
   }
 
   /** Plan v5 H: gefundener USB-Stick - einstecken (BadUSB) oder melden */
+  /** Plan v9: Geraete-Etikett anbringen bzw. umschreiben. lb: { device, node, current, fresh, suggest } (main.labelHover) */
+  openLabel(lb) {
+    const msg = el('div', { class: 'ui-msg' });
+    const input = el('input', { type: 'text', maxlength: String(LABEL_MAX), value: lb.suggest, spellcheck: 'false', 'aria-label': 'Text auf dem Etikett' });
+    const save = async () => {
+      const r = await this.kern().send({ action: 'label', device: lb.device, text: input.value });
+      if (r.type !== 'ack') { msg.className = 'ui-msg err'; msg.textContent = r.reason; return; }
+      this.close();
+      toast(`Beschriftet: «${input.value.trim()}»`, 'ok', 2400);
+    };
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } });
+    const box = el('div', { class: 'ui-win done-box', style: 'height:auto' },
+      el('h2', {}, lb.fresh ? 'Etikett anbringen' : 'Etikett umschreiben'),
+      el('p', {}, lb.fresh ? `Ein Etikett aus dem Inventar kommt auf ${lb.device.toUpperCase()}. Was soll draufstehen?`
+        : 'Neuer Text auf demselben Etikett – kostet nichts.'),
+      el('label', { class: 'field' }, input),
+      el('p', { class: 'muted' }, `Bis ${LABEL_MAX} Zeichen: Buchstaben, Ziffern, Leerzeichen und . _ - / :`),
+      el('div', { class: 'actions' },
+        el('button', { class: 'btn', onclick: save }, lb.fresh ? 'Anbringen' : 'Speichern'),
+        el('button', { class: 'btn secondary', onclick: () => this.close() }, 'Abbrechen')),
+      msg);
+    this._show(box);
+    if (!document.documentElement.classList.contains('touch')) requestAnimationFrame(() => setTimeout(() => { input.focus(); input.select(); }, 0));
+  }
+
   openUsb() {
     const st = this.state() ?? {};
     const nbs = (st.power ? Object.entries(st.power).filter(([id, p]) => id.startsWith('nb') && p === 'on').map(([id]) => id) : []);
@@ -619,7 +645,7 @@ export class GameUI {
       const cards = have.map((c, i) => {
         const on = sel === c.item;
         const meta = c.typ === 'rack' ? 'auf einen Rack-Platz' : c.typ === 'geraet' ? `${c.he ?? 1} HE · ins Rack`
-        : c.typ === 'notebook' ? 'auf den Tisch' : c.typ === 'sfp' ? `${c.modul} · für SFP-Einschübe` : c.typ === 'werkzeug' ? 'E auf ein brennendes Gerät' : c.typ === 'ersatzteil' ? 'Server → Speicher → tauschen' : `${c.laenge} m · ${c.farbe_name}`;
+        : c.typ === 'notebook' ? 'auf den Tisch' : c.typ === 'sfp' ? `${c.modul} · für SFP-Einschübe` : c.typ === 'werkzeug' ? 'E auf ein brennendes Gerät' : c.typ === 'etikett' ? 'E auf ein Gerät: beschriften' : c.typ === 'ersatzteil' ? 'Server → Speicher → tauschen' : `${c.laenge} m · ${c.farbe_name}`;
         return el('div', { class: `card pick ${on ? 'on' : ''}`, onclick: () => pick(c.item), title: 'Anklicken: in die Hand nehmen' },
           el('span', { class: 'stock' }, on ? 'in der Hand' : `${st.inventory[c.item]}×`),
           this._art(c), el('div', { class: 'name' }, c.name),
@@ -646,6 +672,7 @@ export class GameUI {
       notebook: `<svg width="110" height="50" viewBox="0 0 110 50"><rect x="24" y="4" width="62" height="36" rx="3" fill="#3b4048"/><rect x="28" y="8" width="54" height="28" fill="#0f3b57"/><path d="M14 42 h82 l-6 6 h-70 z" fill="#4a4f58"/></svg>`,
       sfp: `<svg width="90" height="44" viewBox="0 0 90 44"><rect x="10" y="12" width="62" height="20" rx="2" fill="#b9c2cc"/><rect x="66" y="10" width="16" height="24" rx="3" fill="${col}"/><rect x="16" y="18" width="30" height="3" fill="#8b96a2"/></svg>`,
       werkzeug: `<svg width="60" height="56" viewBox="0 0 60 56"><rect x="22" y="12" width="16" height="40" rx="6" fill="${col}"/><rect x="22" y="40" width="16" height="3" fill="#8d96a0"/><rect x="27" y="5" width="6" height="8" fill="#b9c2cc"/><rect x="18" y="3" width="18" height="3" rx="1" fill="#2b2e33"/><path d="M33 8 C 46 10, 48 24, 44 30" fill="none" stroke="#2b2e33" stroke-width="2.5"/><path d="M41 30 l8 14 h-10 z" fill="#2b2e33"/></svg>`,
+      etikett: `<svg width="90" height="44" viewBox="0 0 90 44"><rect x="8" y="12" width="74" height="20" rx="2" fill="#f2f1ea" stroke="#c9ccd2"/><text x="45" y="27" font-family="monospace" font-weight="bold" font-size="13" text-anchor="middle" fill="#111">SW1</text></svg>`,
       ersatzteil: `<svg width="90" height="44" viewBox="0 0 90 44"><rect x="10" y="8" width="70" height="28" rx="3" fill="#8d96a0"/><rect x="14" y="12" width="44" height="20" rx="2" fill="#c9ced6"/><circle cx="68" cy="22" r="6" fill="#6b7480"/><rect x="62" y="30" width="14" height="3" fill="#2b2e33"/></svg>`,
     }[c.typ] ?? '';
     const art = el('div', { class: 'art' });
@@ -657,7 +684,7 @@ export class GameUI {
     const box = el('div');
     const FILTER = { Alle: () => true, Hardware: (c) => ['rack', 'geraet', 'notebook'].includes(c.typ), Kupfer: (c) => c.typ === 'patchkabel', Glasfaser: (c) => c.typ === 'glasfaser',
       Module: (c) => c.typ === 'sfp', Konsole: (c) => c.typ === 'konsolkabel', Strom: (c) => c.typ === 'stromkabel',
-      Sicherheit: (c) => ['werkzeug', 'ersatzteil'].includes(c.typ) };
+      Sicherheit: (c) => ['werkzeug', 'ersatzteil'].includes(c.typ), Zubehör: (c) => c.typ === 'etikett' };
     let filter = 'Alle';
     const render = () => {
       const st = this.state() ?? {};
@@ -677,6 +704,7 @@ export class GameUI {
         const meta = c.typ === 'rack' ? '42 HE · 2 PDUs · auf einen Rack-Platz'
           : c.typ === 'geraet' ? `${c.he ?? 1} HE · ins Rack` : c.typ === 'notebook' ? 'auf einen Platz am Tisch'
           : c.typ === 'sfp' ? `${c.modul} · für SFP-Einschübe` : c.typ === 'werkzeug' ? 'CO₂ löscht ohne Rückstände – nie Wasser oder Pulver an Elektronik'
+          : c.typ === 'etikett' ? 'Ein Etikett je Gerät: zeigt, welches Gerät welches ist'
           : c.typ === 'ersatzteil' ? 'Ersatz für eine defekte Disk im RAID (Server → Speicher)' : `${c.laenge} m · ${c.farbe_name}`
           + (c.klasse === 'console' ? ' · USB ↔ RJ45' : c.klasse === 'sfp' ? ' · LC-Duplex' : c.klasse === 'power' ? ' · PDU → Netzteil' : ' · RJ45');
         return el('div', { class: 'card' }, el('span', { class: `stock ${have ? '' : 'zero'}` }, `${have}× im Inventar`),

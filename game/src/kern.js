@@ -75,6 +75,13 @@ export class RoomManifest {
 /** Plan v8: Schritte, die das Spiel selbst schickt (zaehlen nicht als Fehlgriff) */
 export const AUTO_ACTIONS = new Set(['hello', 'fault', 'betrieb_tick', 'fire_damage', 'trip', 'attack']);
 
+/** Plan v9: Geraete-Etiketten */
+export const LABEL_ITEM = 'etikett-geraet';
+export const LABEL_MAX = 16;
+const LABEL_TEXT = new RegExp(`^[\\p{L}\\p{N} ._\\-/:]{1,${LABEL_MAX}}$`, 'u');
+/** Aufdruck ab Werk bzw. beim fertigen Aufbau: Kern-IDs gross, z. B. «SW1» */
+export const defaultLabel = (entry) => entry.ids.map((x) => x.toUpperCase()).join(' / ').slice(0, LABEL_MAX);
+
 export function reduceState(prev, msg) {
   if (msg.type === 'state') return msg;
   if (msg.type !== 'delta' || msg.rev <= (prev?.rev ?? -1)) return prev;
@@ -91,6 +98,7 @@ export function reduceState(prev, msg) {
     power: msg.power ?? prev.power,
     trunks: msg.trunks ?? prev.trunks,
     trips: msg.trips ?? prev.trips,
+    labels: msg.labels ?? prev.labels,
     plan: msg.plan ?? prev.plan,
     attack: msg.attack !== undefined ? msg.attack : prev.attack,
     tickets: msg.tickets ?? prev.tickets,
@@ -128,6 +136,7 @@ export class LocalKern {
     this.bought = {}; // Plan v8: gekaufte Stueckzahl je Artikel (Abzeichen «Sparfuchs»: nichts Unnoetiges uebrig)
     this.rejects = 0; // Plan v8: vom Kern abgelehnte Schritte der Spielenden (Abzeichen «Ohne Fehlgriff»)
     this.links = []; // { id, a, b, length, color, item }
+    this.labels = {}; // Plan v9: Geraete-Etiketten, Knoten -> Text (fertig aufgebaut: schon beschriftet)
     this.rev = 0;
     this.seq = 0;
     this.nextId = 1;
@@ -227,6 +236,7 @@ export class LocalKern {
     const rows = this.manifest.json.devices.filter((d) => ids.has(d.id));
     const broken = rows.some((d) => this.broken?.has(d.id)); // Plan v5 H: abgebranntes Geraet ist Schrott
     this._onUninstall(rows);
+    delete this.labels[entry.node]; // das Etikett geht mit dem Geraet
     this.placed.splice(this.placed.indexOf(entry), 1);
     this._setManifest({ ...this.manifest.json, devices: this.manifest.json.devices.filter((d) => !ids.has(d.id)) });
     if (!broken && entry.item && this.catalog.has(entry.item) && this.modus === 'katalog') this.inventory[entry.item] = (this.inventory[entry.item] ?? 0) + 1;
@@ -247,6 +257,8 @@ export class LocalKern {
     for (const a of this.scenario?.aufbau ?? []) {
       const r = this._install(a, { powered: a.strom !== false });
       if (r.error) console.warn('[kern] Aufbau', a, r.error.reason);
+      // Plan v9: bereits aufgebaut = bereits beschriftet (Name des Geraets, z. B. SW1)
+      else if (a.etikett !== false && r.entry.ids.length && !isFrame(r.entry)) this.labels[r.entry.node] = defaultLabel(r.entry);
     }
     for (const t of this.scenario?.trunks ?? []) {
       if (this.trunks) this.trunks.push({ id: `T${this.nextId++}`, a: t.a, b: t.b, item: t.item ?? null });
@@ -294,7 +306,7 @@ export class LocalKern {
   state() {
     return { type: 'state', rev: this.rev, links: this.links.map((l) => ({ ...l })), leds: this._leds(),
       goals: this.goals(), inventory: { ...this.inventory }, budget: this.budget, modus: this.modus, unlimited: this.unlimited,
-      placed: this.placed.map((p) => ({ ...p, ids: [...p.ids] })), devices: this.manifest.json.devices, ...this._extraState() };
+      placed: this.placed.map((p) => ({ ...p, ids: [...p.ids] })), devices: this.manifest.json.devices, labels: { ...this.labels }, ...this._extraState() };
   }
 
   /** Zusaetzliche Zustandsfelder (EmbeddedKern: eingesetzte SFP-Module). */
@@ -320,7 +332,7 @@ export class LocalKern {
     const leds = {};
     for (const [k, v] of Object.entries(after)) if (before[k] !== v) leds[k] = v;
     this._emit({ type: 'delta', rev: this.rev, links_add: add, links_remove: remove, leds,
-      goals: this.goals(), inventory: { ...this.inventory }, budget: this.budget, ...this._extraState() });
+      goals: this.goals(), inventory: { ...this.inventory }, budget: this.budget, labels: { ...this.labels }, ...this._extraState() });
   }
 
   // --- Hooks fuer EmbeddedKern (leyoNET-Kern): Standard = nichts tun ---------------------------
@@ -416,6 +428,18 @@ export class LocalKern {
       const e = this._uninstall(intent.device);
       if (e) return reject(e.code, e.reason);
       this._emitFull();
+    } else if (intent.action === 'label') {
+      // Plan v9: Geraet beschriften { device: 'sw1', text }. Neues Etikett braucht eins aus dem Inventar, umschreiben nicht.
+      const entry = this.placed.find((p) => p.ids.includes(intent.device) || p.node === intent.device);
+      if (!entry?.ids.length || isFrame(entry)) return reject('rule', 'hier lässt sich kein Etikett anbringen');
+      const text = String(intent.text ?? '').replace(/\s+/g, ' ').trim();
+      if (!LABEL_TEXT.test(text)) return reject('rule', `Etikett: 1–${LABEL_MAX} Zeichen, Buchstaben, Ziffern, Leerzeichen und . _ - / :`);
+      const fresh = !(entry.node in this.labels);
+      if (fresh && this.modus === 'katalog' && !(this.inventory[LABEL_ITEM] > 0)) return reject('budget', 'kein Geräte-Etikett im Inventar – im Shop kaufen (B)');
+      const before = this._leds();
+      if (fresh && this.modus === 'katalog') this.inventory[LABEL_ITEM]--;
+      this.labels[entry.node] = text;
+      this._delta(before, [], []);
     } else if (intent.action === 'unlink') {
       const l = this.linkAt(intent.port);
       if (!l) return reject('not_linked', 'kein Kabel an diesem Port');
