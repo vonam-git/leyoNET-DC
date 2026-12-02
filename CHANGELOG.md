@@ -2,11 +2,15 @@
 
 Alle Versionen von leyoNET DC. Copyright © 2026 Mark v. A., AGPL-3.0-or-later.
 
-## Unveröffentlicht
+## 1.5.1 – 2026-12-02
 
 ### Neu
 
 - Das Original-Logo von leyoNET mit Intro-Animation im Ladeschirm (Knoten, Linien, «NET» wird getippt), im Startmenü, in der Level-Auswahl, im Admin-Board, auf dem Zertifikat und auf dem Netzplan an der Wand
+
+### Schneller
+
+- Spiel-Dateien (Code, 3D-Modelle) bleiben ein Jahr im Browser-Cache; ab dem zweiten Start lädt der Browser nur noch, was sich geändert hat
 
 ## 1.5.0 – 2026-12-02
 
