@@ -38,6 +38,19 @@ Verlegte Kabel bleiben eingefroren (0 ms pro Frame); Ladezeit Demo-RZ (78 Kabel)
    Stolperfalle; Hinweis + optional Audit-Punkt; Schalter in Einstellungen und Admin-Board (pro Klasse)
 6. Entscheid: `?physik=1` als Standard oder weiter Flag
 
+## Stand
+
+- **Ebene 2 Rack erledigt** (2026-12-02): `rackWalls()` in cables.js (Seitenwaende, 4 Pfosten, Sockel, Dach mit
+  Kabeleinfuehrung als Loch, Masse aus devices.build_rack_42he), OBB im Rack-System (gedrehte Reihen stimmen),
+  `placement.rackFrames()`, nur mit `?physik=1`. rope.js: gedrehte Hindernisse + Broadphase pro Teilschritt,
+  Ruheschwelle 0.1 mm. Tests in check-cables (Wand gedreht, Dachloch, im Rack, Nachbar-Rack 1 m / 2 m).
+  Browser (Demo-RZ + 3 Kabel Rack 1 -> 2): Kabel haengen vor den Pfosten, nicht hindurch.
+- Gefunden + behoben (nur Physik): Seil nahm die kuerzeste passende Routen-Laenge statt der gekauften Laenge
+  (2-m-Kabel hing wie 1 m). **Offen, Standardmodus:** die analytische Kurve hat denselben Fehler (live) –
+  eigener Fix, braucht Entscheid, weil sich das Aussehen verlegter Kabel aendert.
+- Messung (Software-Renderer, headless): Stecken mit Physik +200..350 ms je Kabel; lange Kabel laufen bis 600
+  Teilschritte (~60-75 ms). Ladezeit-Budget mit Ebene 4 angehen.
+
 ## Regeln, die betroffen sind
 
 - Team-Modus: Seilform ist reine Optik und muss nicht synchron sein; die Stolperfalle als Regel schon -> deterministisch

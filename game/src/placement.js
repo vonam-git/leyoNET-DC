@@ -137,6 +137,8 @@ export class Placement {
       const b = new THREE.Box3().setFromObject(r);
       return { x0: b.min.x, x1: b.max.x, z0: b.min.z, z1: b.max.z };
     });
+    this._rackFrames = [...this.racks].filter(([node]) => node.startsWith('rack_'))
+      .map(([node, r]) => ({ name: node, matrix: r.matrixWorld.clone() }));
     return root;
   }
 
@@ -160,6 +162,11 @@ export class Placement {
   /** Kollisionsrechtecke (XZ) der aufgestellten Racks */
   rackColliders() {
     return this._rackRects ?? [];
+  }
+
+  /** Plan v7 Ebene 2: Weltmatrix je Rack (Ursprung Boden/Frontmitte) fuer die Kabel-Kollision. */
+  rackFrames() {
+    return this._rackFrames ?? [];
   }
 
   _occupied(rackNode, u, he) {

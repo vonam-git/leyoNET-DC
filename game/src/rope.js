@@ -22,6 +22,24 @@ export const ROPE = {
 const MAX_SUBSTEPS = 6;
 const SETTLE_DAMP = 0.9; // pro Frame (bei 10 fps nicht in Zeitlupe, aber begrenzt)
 
+const _p = new THREE.Vector3();
+const _q = new THREE.Vector3();
+const AX = ['x', 'y', 'z'];
+
+/** Punkt p (Vorgaenger q) aus der um c erweiterten Box b schieben (kleinste Eindringtiefe), mit Reibung. */
+function pushOut(p, q, b, c, fr) {
+  const x0 = b.min.x - c, x1 = b.max.x + c, y0 = b.min.y - c, y1 = b.max.y + c, z0 = b.min.z - c, z1 = b.max.z + c;
+  if (p.x <= x0 || p.x >= x1 || p.y <= y0 || p.y >= y1 || p.z <= z0 || p.z >= z1) return false;
+  const cand = [p.x - x0, x1 - p.x, p.y - y0, y1 - p.y, p.z - z0, z1 - p.z];
+  let m = 0;
+  for (let k = 1; k < 6; k++) if (cand[k] < cand[m]) m = k;
+  const axis = AX[m >> 1];
+  p[axis] = [x0, x1, y0, y1, z0, z1][m];
+  q[axis] = p[axis];
+  for (const t of AX) if (t !== axis) q[t] += (p[t] - q[t]) * fr;
+  return true;
+}
+
 export class Rope {
   /**
    * curve: Startform (THREE.Curve), length: Soll-Laenge in m.
@@ -57,7 +75,8 @@ export class Rope {
     }
     // Broadphase: nur Huellen in Reichweite (Seil kommt nie weiter als L/2 von einem Ende weg)
     const reach = new THREE.Box3().setFromPoints([this.pinA.pos, this.pinB.pos]).expandByScalar(this.length / 2 + this.clearance);
-    this.obstacles = this.allObstacles.filter((b) => b.intersectsBox(reach));
+    // Hindernis: Box3 (achsparallel) oder { box: Welt-AABB, local: Box3, inv, mat } (gedreht, z. B. Rack-Wand)
+    this.obstacles = this.allObstacles.filter((b) => (b.isBox3 ? b : b.box).intersectsBox(reach));
   }
 
   /** Echtzeit: dt in s (Vorschau). */
@@ -70,11 +89,12 @@ export class Rope {
   }
 
   /** Bis zur Ruhe simulieren (verlegte Kabel). Rueckgabe: Anzahl Teilschritte. */
-  settle(maxSteps = 600, tol = 1e-5) {
+  settle(maxSteps = 600, tol = 1e-4) {
     let i = 1;
     // statisches Ergebnis gesucht: starke Daempfung -> schneller in Ruhe (Form ist dieselbe)
     for (; i <= maxSteps; i++) if (this._substep(SETTLE_DAMP) < tol && i > 20) break;
     // Laenge nachziehen: nur Constraints + Kollision, ohne Schwerkraft (PBD dehnt unter Last leicht)
+    this._broad();
     for (let k = 0; k < 60; k++) this._project();
     for (const [j, p] of this.pos.entries()) this.prev[j].copy(p);
     return Math.min(i, maxSteps);
@@ -121,6 +141,7 @@ export class Rope {
       p.y += vy + g;
       p.z += vz;
     }
+    this._broad();
     for (let it = 0; it < ROPE.ITER; it++) {
       // abwechselnd vorwaerts/rueckwaerts: Korrektur laeuft schneller durch lange Seile
       if (it & 1) for (let i = n - 2; i >= 0; i--) this._dist(i, i + 1, this.seg, 1);
@@ -153,6 +174,25 @@ export class Rope {
     b.x -= dx * k * wb; b.y -= dy * k * wb; b.z -= dz * k * wb;
   }
 
+  /**
+   * Broadphase pro Teilschritt: je Partikel die Hindernisse, deren Welt-AABB es (plus Spielraum fuer
+   * die Bewegung in den Iterationen) beruehren koennte. Die 12 Iterationen pruefen nur diese.
+   */
+  _broad() {
+    const { n, pos, pinCount, obstacles } = this;
+    const m = this.clearance + 2 * this.seg;
+    this.near ??= [];
+    for (let i = pinCount; i < n - pinCount; i++) {
+      const p = pos[i];
+      const list = (this.near[i] ??= []);
+      list.length = 0;
+      for (const o of obstacles) {
+        const b = o.isBox3 ? o : o.box;
+        if (p.x > b.min.x - m && p.x < b.max.x + m && p.y > b.min.y - m && p.y < b.max.y + m && p.z > b.min.z - m && p.z < b.max.z + m) list.push(o);
+      }
+    }
+  }
+
   _collide() {
     const { n, pos, prev, pinCount, clearance: c } = this;
     const fr = ROPE.FRICTION;
@@ -165,17 +205,18 @@ export class Rope {
         q.x += (p.x - q.x) * fr;
         q.z += (p.z - q.z) * fr;
       }
-      for (const b of this.obstacles) {
-        const x0 = b.min.x - c, x1 = b.max.x + c, y0 = b.min.y - c, y1 = b.max.y + c, z0 = b.min.z - c, z1 = b.max.z + c;
-        if (p.x <= x0 || p.x >= x1 || p.y <= y0 || p.y >= y1 || p.z <= z0 || p.z >= z1) continue;
-        // kuerzester Weg hinaus (Flaeche mit kleinster Eindringtiefe)
-        const cand = [p.x - x0, x1 - p.x, p.y - y0, y1 - p.y, p.z - z0, z1 - p.z];
-        let m = 0;
-        for (let k = 1; k < 6; k++) if (cand[k] < cand[m]) m = k;
-        const axis = m >> 1 === 0 ? 'x' : m >> 1 === 1 ? 'y' : 'z';
-        p[axis] = [x0, x1, y0, y1, z0, z1][m];
-        q[axis] = p[axis];
-        for (const t of ['x', 'y', 'z']) if (t !== axis) q[t] += (p[t] - q[t]) * fr;
+      for (const o of this.near[i]) {
+        if (o.isBox3) {
+          pushOut(p, q, o, c, fr);
+        } else if (o.box.containsPoint(p) || o.box.distanceToPoint(p) < c) {
+          // gedreht: im lokalen System der Huelle aufloesen, dann zurueck in die Welt
+          _p.copy(p).applyMatrix4(o.inv);
+          _q.copy(q).applyMatrix4(o.inv);
+          if (pushOut(_p, _q, o.local, c, fr)) {
+            p.copy(_p.applyMatrix4(o.mat));
+            q.copy(_q.applyMatrix4(o.mat));
+          }
+        }
       }
     }
   }

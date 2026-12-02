@@ -16,7 +16,7 @@ import { batchRoom } from './batch.js';
 import { addGraffiti } from './graffiti.js';
 import { setOwnEnv } from './unify.js';
 import { PortInteraction } from './interact.js';
-import { CableManager, deviceHulls } from './cables.js';
+import { CableManager, deviceHulls, rackWalls } from './cables.js';
 import { HARDWARE, KIT_ENV, Placement } from './placement.js';
 import { addPortLabels } from './labels.js';
 import * as leyonet from '@leyonet/core'; // Simulationskern (vendor/leyonet, AGPL-3.0-or-later)
@@ -628,7 +628,7 @@ function rebuildDevices(placed) {
   room.interact?.dispose();
   room.batch = batchRoom(root);
   room.labels = addPortLabels(scene, room.batch);
-  room.cables.rebind(room.batch, hulls);
+  room.cables.rebind(room.batch, hulls, room.cables.physics ? rackWalls(room.placement.rackFrames()) : []);
   room.colliders = [...room.baseColliders, ...room.placement.rackColliders()];
   room.interact = new PortInteraction({
     scene, camera, batch: room.batch, occluders: [...room.static.merged, ...room.batch.merged],

@@ -55,6 +55,56 @@ function solveSag(pA, nA, pB, nB, length, extraOut) {
   return lo;
 }
 
+// Plan v7 Ebene 2: Rack-Gehaeuse als HOHLER Koerper (Front und Rueckseite offen). Masse aus
+// blender/lib/devices.py build_rack_42he, glTF-Koordinaten des Racks: Ursprung Boden/Frontmitte,
+// x quer (+-0.3), y hoch, z nach hinten negativ (0 .. -1). Duenne Bleche als mind. 2 cm dicke
+// Platte nach innen (Seilpunkte liegen bis ~6 cm auseinander). Seitenwand innen erst ab 0.28:
+// die 0U-PDU sitzt bei x = 0.273 (Stecker bleiben frei).
+const RACK_W = 0.3, RACK_D = 1.0, RACK_H = 2.0;
+const RACK_PARTS = [
+  // [name, x0, x1, y0, y1, z0, z1]
+  ['wand_L', -RACK_W - 0.0015, -0.28, 0.0, RACK_H + 0.0015, -RACK_D, 0],
+  ['wand_R', 0.28, RACK_W + 0.0015, 0.0, RACK_H + 0.0015, -RACK_D, 0],
+  ['pfosten_VL', -RACK_W, -0.26, 0.05, RACK_H, -0.04, 0],
+  ['pfosten_VR', 0.26, RACK_W, 0.05, RACK_H, -0.04, 0],
+  ['pfosten_HL', -RACK_W, -0.26, 0.05, RACK_H, -RACK_D, -RACK_D + 0.04],
+  ['pfosten_HR', 0.26, RACK_W, 0.05, RACK_H, -RACK_D, -RACK_D + 0.04],
+  ['sockel', -RACK_W, RACK_W, 0.0, 0.085, -RACK_D, 0],
+  // Dach mit Kabeleinfuehrung (Buerstenleiste x +-0.17, z -0.86 .. -0.70) als Loch: 4 Platten
+  ['dach_vorn', -RACK_W, RACK_W, 1.96, RACK_H + 0.0015, -0.70, 0],
+  ['dach_hinten', -RACK_W, RACK_W, 1.96, RACK_H + 0.0015, -RACK_D, -0.86],
+  ['dach_L', -RACK_W, -0.17, 1.96, RACK_H + 0.0015, -0.86, -0.70],
+  ['dach_R', 0.17, RACK_W, 1.96, RACK_H + 0.0015, -0.86, -0.70],
+];
+
+/**
+ * Kollider der Rack-Gehaeuse. frames: [{ name, matrix }] (Weltmatrix des Racks, Ursprung wie oben).
+ * Rueckgabe wie deviceHulls ({ name, box = Welt-AABB fuer Broadphase }) plus local/inv/mat (OBB).
+ */
+export function rackWalls(frames) {
+  const out = [];
+  for (const { name, matrix } of frames) {
+    const mat = matrix.clone();
+    const inv = mat.clone().invert();
+    for (const [part, x0, x1, y0, y1, z0, z1] of RACK_PARTS) {
+      const local = new THREE.Box3(new THREE.Vector3(x0, y0, z0), new THREE.Vector3(x1, y1, z1));
+      out.push({ name: `${name}_${part}`, local, inv, mat, box: local.clone().applyMatrix4(mat) });
+    }
+  }
+  return out;
+}
+
+const _lp = new THREE.Vector3();
+/** Punkt in Huelle (AABB oder OBB mit local/inv), um c erweitert? */
+export function inCollider(p, h, c) {
+  let q = p, b = h.box;
+  if (h.inv) {
+    q = _lp.copy(p).applyMatrix4(h.inv);
+    b = h.local;
+  }
+  return q.x > b.min.x - c && q.x < b.max.x + c && q.y > b.min.y - c && q.y < b.max.y + c && q.z > b.min.z - c && q.z < b.max.z + c;
+}
+
 /** Erster Kollisionspunkt der Kurve mit Huellen/Boden oder null. */
 export function cableCollision(curve, hulls) {
   const len = curve.getLength();
@@ -66,11 +116,7 @@ export function cableCollision(curve, hulls) {
     const p = pts[i];
     // Boden ist KEIN Hindernis: ueberschuessiges Kabel liegt auf (siehe CableManager._supported)
     for (const h of hulls) {
-      const b = h.box;
-      if (p.x > b.min.x - CLEARANCE && p.x < b.max.x + CLEARANCE && p.y > b.min.y - CLEARANCE
-        && p.y < b.max.y + CLEARANCE && p.z > b.min.z - CLEARANCE && p.z < b.max.z + CLEARANCE) {
-        return { point: p, hull: h.name };
-      }
+      if (inCollider(p, h, CLEARANCE)) return { point: p, hull: h.name };
     }
   }
   return null;
@@ -141,6 +187,7 @@ export class CableManager {
     this._live = null; // Vorschau-Seil { rope, key }
     this._t = 0;
     this.supports = supports; // Box3 der Tischplatten
+    this.walls = [];
     this.rev = -1; // zuletzt angewendeter Kern-Zustand
     this.manifest = null; // RoomManifest (E1), gesetzt nach hello
     this.modus = 'sandbox'; // E2
@@ -321,7 +368,7 @@ export class CableManager {
       if (r.blocked) r = routeCable(a.pos, a.normal, b.pos, b.normal); // Kern hat entschieden
       if (r.blocked) continue;
       const cable = { id: l.id, a: a.name, b: b.name, length: l.length ?? r.length,
-        color: l.color ? parseInt(l.color.slice(1), 16) : COLORS[0], curve: this._hang(a, b, r), out: +(r.out ?? 0).toFixed(2),
+        color: l.color ? parseInt(l.color.slice(1), 16) : COLORS[0], curve: this._hang(a, b, r, l.length), out: +(r.out ?? 0).toFixed(2),
         sag: +r.sag.toFixed(3) };
       this.cables.push(cable);
       this.byPort.set(a.name, cable);
@@ -376,9 +423,10 @@ export class CableManager {
   }
 
   /** Plan v3: neue Geraete-Gruppe (Ein-/Ausbau) - Ports/LEDs/Huellen neu, Zustand wird neu angewendet. */
-  rebind(batch, hulls) {
+  rebind(batch, hulls, walls = []) {
     this.batch = batch;
     this.hulls = hulls;
+    this.walls = walls; // Plan v7 Ebene 2: Rack-Gehaeuse (nur Kabelphysik; analytische Route wie bisher)
     this._routes.clear();
     this._ropes.clear();
     this.rev = -1;
@@ -438,20 +486,31 @@ export class CableManager {
 
   /** Hindernisse fuers Seil: Geraete-Huellen + Tischplatten (Boden macht das Seil selbst). */
   _obstacles() {
-    return [...this.hulls.map((h) => h.box), ...this.supports];
+    return [...this.hulls.map((h) => h.box), ...this.walls, ...this.supports];
   }
 
   /** Verlegtes Kabel: analytisch (Standard) oder physikalisch ausgehaengt (?physik=1, gecacht). */
-  _hang(a, b, r) {
+  _hang(a, b, r, length = r.length) {
     if (!this.physics) return this._supported(r.curve);
-    const key = `${a.name}|${b.name}|${r.length}|${r.out ?? 0}`;
+    const key = `${a.name}|${b.name}|${length}|${r.out ?? 0}`;
     if (!this._ropes.has(key)) {
-      const rope = new Rope(r.curve, r.length, { pinA: { pos: a.pos, normal: a.normal },
+      // Broadphase: das Kabel kommt nie weiter als length/2 von einem Ende weg
+      const reach = new THREE.Box3().setFromPoints([a.pos, b.pos]).expandByScalar(length / 2 + 0.05);
+      const near = (list) => list.filter((h) => h.box.intersectsBox(reach));
+      const hulls = near(this.hulls);
+      const solid = [...hulls, ...near(this.walls)];
+      // Laenge = gekauftes Kabel (Kern), nicht die kuerzeste passende Route: ein 2-m-Kabel haengt tiefer
+      // Startform: diese Laenge, auch um die Rack-Waende herum (sonst startet das Seil in der Wand)
+      let start = routeCable(a.pos, a.normal, b.pos, b.normal, solid, [length]);
+      if (start.blocked) start = routeCable(a.pos, a.normal, b.pos, b.normal, hulls, [length]);
+      if (start.blocked) start = length === r.length ? r : routeCable(a.pos, a.normal, b.pos, b.normal, [], [length]);
+      if (start.blocked) return this._supported(r.curve);
+      const rope = new Rope(start.curve, length, { pinA: { pos: a.pos, normal: a.normal },
         pinB: { pos: b.pos, normal: b.normal }, straight: STRAIGHT, obstacles: this._obstacles(), floorY: FLOOR_Y });
       rope.settle();
       const curve = rope.curve();
       // Sicherheitsnetz: schneidet die Seil-Kurve doch eine Huelle (Ecke), bleibt die analytische Route
-      this._ropes.set(key, cableCollision(curve, this.hulls) ? this._supported(r.curve) : curve);
+      this._ropes.set(key, cableCollision(curve, solid) ? this._supported(r.curve) : curve);
     }
     return this._ropes.get(key);
   }

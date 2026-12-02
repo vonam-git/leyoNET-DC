@@ -4,7 +4,7 @@ const THREE = await import('three');
 import { existsSync, readFileSync } from 'node:fs';
 globalThis.self = globalThis;
 globalThis.createImageBitmap = async () => ({ width: 1, height: 1, close() {} });
-const { routeCable, LENGTHS, cableCollision, tiePositions, deviceHulls } = await import('../src/cables.js');
+const { routeCable, LENGTHS, cableCollision, tiePositions, deviceHulls, rackWalls, inCollider } = await import('../src/cables.js');
 const { quadMatrix } = await import('../src/batch.js');
 const { Rope } = await import('../src/rope.js');
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -83,6 +83,48 @@ for (const [label, a, b] of [
   }
   check('Seil Vorschau: 120 Frames mit bewegtem Ende stabil', fine && Math.abs(live.arcLength() - r.length) / r.length < 0.05,
     `(${live.arcLength().toFixed(3)} m von ${r.length} m)`);
+}
+
+// --- Plan v7 Ebene 2: Rack-Gehaeuse hohl (Seitenwaende, Pfosten, Dach mit Einfuehrung, Sockel) ---
+{
+  // Reihe A wie im Raum v3: Racks 1 + 2 nebeneinander (0.6 m), yaw 180 Grad -> Front zeigt nach -z
+  const frame = (x, yaw) => new THREE.Matrix4().compose(V(x, 0, -2.0), new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), yaw), V(1, 1, 1));
+  const racks = [{ name: 'rack_1', matrix: frame(1.9, Math.PI) }, { name: 'rack_2', matrix: frame(2.5, Math.PI) }];
+  const walls = rackWalls(racks);
+  const toWorld = (r, x, y, z) => V(x, y, z).applyMatrix4(racks[r].matrix);
+  const hit = (p) => walls.find((w) => inCollider(p, w, 0))?.name ?? null;
+  check('Rack-Waende: Seitenwand gedreht richtig (Welt)', /rack_1_wand_[LR]/.test(hit(toWorld(0, 0.29, 1, -0.5)) ?? '')
+    && hit(toWorld(0, 0, 1, -0.5)) === null && hit(toWorld(0, 0, 1, 0.05)) === null,
+    `(Wand ${hit(toWorld(0, 0.29, 1, -0.5))}, Mitte frei, vor der Front frei)`);
+  check('Rack-Waende: Dach hat Kabeleinfuehrung', hit(toWorld(0, 0, 1.98, -0.78)) === null && /dach/.test(hit(toWorld(0, 0, 1.98, -0.3)) ?? ''));
+  const nF = V(0, 0, 1).transformDirection(racks[0].matrix); // Front-Normale in Welt
+  const port = (r, x, y) => toWorld(r, x, y, -0.095);
+  const hangW = (a, b, len, label) => {
+    const r = routeCable(a, nF, b, nF, walls, [len]);
+    const start = r.blocked ? routeCable(a, nF, b, nF, [], [len]) : r;
+    const rope = new Rope(start.curve, len, { pinA: { pos: a, normal: nF }, pinB: { pos: b, normal: nF }, obstacles: walls });
+    const t0 = performance.now();
+    rope.settle();
+    const ms = performance.now() - t0;
+    const c = cableCollision(rope.curve(), walls);
+    const err = Math.abs(rope.arcLength() - len) / len;
+    check(`${label}: nicht durch das Gehaeuse`, !c, `(${c ? c.hull : 'frei'}, Start ${r.blocked ? 'ohne Waende' : 'um Waende'}, ${ms.toFixed(0)} ms)`);
+    check(`${label}: Laenge erhalten`, err < 0.01, `(${rope.arcLength().toFixed(3)} von ${len} m)`);
+    return rope;
+  };
+  // im selben Rack: Switch U41 -> Patchpanel U42, aussen am Rand (Port 1 = links)
+  hangW(port(0, -0.2, 1.87), port(0, -0.2, 1.915), 0.5, 'Rack-Seil im Rack U41 -> U42');
+  // Nachbar-Rack: Rack 1 -> Rack 2, die einander zugewandten Seiten (yaw 180: lokales x gespiegelt), ueber die Seitenwaende hinweg
+  hangW(port(0, -0.2, 1.5), port(1, 0.2, 1.5), 1, 'Rack-Seil Rack 1 -> Rack 2 (1 m)');
+  hangW(port(0, -0.2, 1.2), port(1, 0.2, 1.6), 2, 'Rack-Seil Rack 1 -> Rack 2 (2 m, haengt tief)');
+  // ohne Waende geht ein langes Seil zwischen Nachbarn durch die Seitenwaende (Grund fuer Ebene 2)
+  {
+    const a = port(0, -0.2, 1.2), b = port(1, 0.2, 1.6);
+    const r = routeCable(a, nF, b, nF, [], [2]);
+    const naive = new Rope(r.curve, 2, { pinA: { pos: a, normal: nF }, pinB: { pos: b, normal: nF } });
+    naive.settle();
+    console.log(`     ohne Rack-Waende: ${cableCollision(naive.curve(), walls)?.hull ?? 'frei'}`);
+  }
 }
 
 // --- Kollision im echten Rack (Roh-GLB): alle Switch -> Patchpanel-Paare -----------------------
