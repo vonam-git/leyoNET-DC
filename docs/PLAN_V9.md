@@ -1,0 +1,30 @@
+# Plan v9 – Beschriftung, Fehlersuche, Strom-Redundanz, Verbund-Abzeichen (Stand 2026-12-02)
+
+Auftrag (User 2026-12-02, nach Release 1.4.0): «1 + 2, 3 und 5» aus den Update-Ideen:
+Kabel-Etiketten + Abzeichen «Dokumentiert», Level «Fremdes Rechenzentrum – Fehlersuche», Strom-Redundanz/USV,
+Abzeichen für Verbundaufgaben.
+
+## Grundsatz
+
+- Wie die Geräte-Etiketten (1.4.0): der Kern hält die Beschriftung, das Spiel zeichnet sie nur. Nachspiel auf dem
+  Server bleibt gleich (Absichten im Protokoll).
+- Bereits aufgebaut = bereits beschriftet (Geräte und Kabel des Szenario-Aufbaus).
+
+## Schritte
+
+1. **Kabel-Etiketten**: Artikel `etikett-kabel` (Kabelfahne, Paar, CHF 1), Kern-Aktion `cable_label { link, text }`
+   (neu = 1 Fahne aus dem Inventar, umschreiben gratis, geht mit dem Kabel weg), Zustand `cableLabels`. Spiel: Fahne
+   in der Hand + gesteckter Port anvisiert -> E -> Text (Vorschlag «SW1/07-PP1/07»). Fahnen an beiden Enden, ca. 6 cm
+   vom Stecker. Netzplan zeigt Geräte-Etiketten.
+2. **Abzeichen «Dokumentiert»**: alle eingebauten Geräte (ohne Racks) und alle Datenkabel (Kupfer, Glasfaser; ohne
+   Strom und Konsole) beschriftet, mindestens ein Kabel.
+3. **Level 16 «Fremdes Rechenzentrum – Fehlersuche»**: fertiges RZ, Etiketten teils falsch (Szenario-Aufbau mit
+   eigenem Etikett-Text), ein Kabel im falschen Port, eine falsche IP. Ziele: Erreichbarkeit + «Etiketten stimmen».
+4. **Abzeichen für Verbundaufgaben** (offen aus Plan v8).
+5. **Strom-Redundanz / USV** (Level 17): braucht neue Assets (Server mit zwei Netzteilen, USV 2 HE) über die
+   Blender-Pipeline (Bevel, PBR, Polycount, bake.py, gltf-transform) und Kern-Strom «an, wenn ein Netzteil gespeist».
+   Zuletzt, weil am grössten.
+
+## Stand
+
+- (leer)
