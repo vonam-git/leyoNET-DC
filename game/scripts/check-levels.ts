@@ -6,6 +6,7 @@ import { reduceState } from '../src/kern.js';
 import { LEVELS, levelById, readyScenario } from '../src/levels.js';
 import { READ_ONLY, replay } from '../src/server-kern.js';
 import { awardsFor } from '../src/awards.js';
+import { puzzleFixed } from '../src/fehlersuche.js';
 
 let ok = true;
 const check = (name: string, cond: boolean, extra = '') => { ok &&= cond; console.log(`${cond ? 'OK  ' : 'FAIL'} ${name} ${extra}`); };
@@ -593,25 +594,75 @@ async function secBase(id: string) {
   check('L15: RSTP auf allen -> alle Ziele (Ausfall in Sekunden, kein Sturm)', !errs.length && done().every(Boolean), JSON.stringify([errs, st().goals.map((g: any) => [g.id, g.done, g.reason])]));
   check('L15: Abzeichen Loop-Killer', awardsFor(k, {}).includes('loopkiller'), JSON.stringify(awardsFor(k, {})));
 }
-// --- L16 Fehlersuche (Plan v9) -------------------------------------------------------------------
+// --- L16 Fehlersuche (Plan v9): zufaellige Fehler aus einem Startwert, Hinweise, jede Mischung loesbar -------
 {
-  const { k, send, st, done } = await play('L16', false);
-  const g = () => Object.fromEntries(st().goals.map((x: any) => [x.id, x.done]));
-  check('L16: Anfang - Sturm, kein Ping, keine Webseite, Etiketten und Fahnen falsch', Object.values(g()).every((x) => !x), JSON.stringify(g()));
-  const sw1 = st().placed.find((p: any) => p.ids.includes('sw1'));
-  check('L16: SW1 traegt das Etikett «SW2» (vertauscht)', st().labels[sw1.node] === 'SW2', JSON.stringify(st().labels));
-  let r = await send({ action: 'unlink', port: 'sw2/23' });
-  check('L16: zweiter Uplink gezogen -> kein Sturm (Ping scheitert noch an der IP)', r.type === 'ack' && g().g1 && !g().g2, JSON.stringify(g()));
-  r = await send({ action: 'set_ip', device: 'srv1', ip: '192.168.1.80', mask: '255.255.255.0', gateway: '' });
-  const web = await send({ action: 'host_http', device: 'nb1', url: '192.168.1.80' });
-  check('L16: richtige IP an SRV1 -> Ping und Webseite', g().g2 && g().g3, JSON.stringify([r.type, g(), web.ok, web.steps?.slice(-3)]));
-  for (const [d, t] of [['sw1', 'SW1'], ['sw2', 'SW2 Server']]) await send({ action: 'label', device: d, text: t });
-  check('L16: Geraete-Etiketten stimmen (umschreiben gratis)', g().g4 && !g().g5 && st().inventory['etikett-geraet'] === 1, JSON.stringify([g(), st().inventory]));
-  r = await send({ action: 'cable_label', port: 'srv1/01', text: 'SRV1/01-SW1/01 alt' });
-  check('L16: Fahne nennt noch SW1 -> falsch', !g().g5);
-  await send({ action: 'cable_label', port: 'srv1/01', text: 'SRV1/01-SW2/01' });
-  check('L16: alle Ziele', done().every(Boolean), JSON.stringify(g()));
-  check('L16: ohne Kauf -> Dokumentiert nicht (nichts selbst angebracht)', !awardsFor(k, {}).includes('dokumentiert'), JSON.stringify(awardsFor(k, {})));
+  const kindsSeen = new Map<string, number>();
+  let solved = 0, tried = 0;
+  const SEEDS = Array.from({ length: 40 }, (_, i) => (i * 2654435761) >>> 0);
+  for (const seed of SEEDS) {
+    const { k, send, st, done } = await play('L16', false);
+    const g = () => Object.fromEntries(st().goals.map((x: any) => [x.id, x.done]));
+    const before = JSON.stringify(g());
+    const r = await send({ action: 'puzzle', seed });
+    if (r.type !== 'ack' || r.count !== 4) { check(`L16 Startwert ${seed}: 4 Fehler verteilt`, false, JSON.stringify(r)); continue; }
+    if (k.puzzle.faults.some((f: any) => puzzleFixed(k, f))) check(`L16 Startwert ${seed}: kein Fehler schon behoben`, false, JSON.stringify(k.puzzle.faults.map((f: any) => f.kind)));
+    const faults = k.puzzle.faults.map((f: any) => ({ kind: f.kind, t: structuredClone(f.t) }));
+    faults.forEach((f: any) => kindsSeen.set(f.kind, (kindsSeen.get(f.kind) ?? 0) + 1));
+    if (seed === SEEDS[0]) {
+      check('L16: vor den Fehlern alles in Ordnung (sauberer Grundaufbau)', !before.includes('false') || JSON.parse(before).g3 === false, before);
+      check('L16: nach den Fehlern ist etwas kaputt', Object.values(g()).some((x) => !x), JSON.stringify(g()));
+      const again = await send({ action: 'puzzle', seed: 1 });
+      check('L16: Fehler nur einmal verteilen', again.type === 'reject');
+      const h1 = await send({ action: 'hint' }), h2 = await send({ action: 'hint' });
+      check('L16: Hinweise erst allgemein, dann genau', h1.type === 'ack' && h2.type === 'ack' && h1.hint !== h2.hint && st().puzzle.hints.length === 2, JSON.stringify([h1.hint, h2.hint]));
+      // derselbe Startwert in einem zweiten Kern -> dieselben Fehler
+      const k2 = (await play('L16', false));
+      await k2.send({ action: 'puzzle', seed });
+      check('L16: gleicher Startwert -> gleiche Fehler', JSON.stringify(k2.k.puzzle.faults.map((f: any) => [f.kind, f.t])) === JSON.stringify(k.puzzle.faults.map((f: any) => [f.kind, f.t])));
+    }
+    // reparieren, je Art
+    for (const f of faults) {
+      const t = f.t;
+      if (f.kind === 'swap') for (const n of [t.a, t.b]) { const p = st().placed.find((x: any) => x.node === n); await send({ action: 'label', device: p.ids[0], text: p.ids[0].toUpperCase() }); }
+      if (f.kind === 'loop') await send({ action: 'unlink', port: t.a });
+      if (f.kind === 'ip') await send({ action: 'set_ip', device: t.device, ip: t.ip, mask: '255.255.255.0', gateway: t.device === 'nb1' ? '192.168.1.1' : '' });
+      if (f.kind === 'web') await send({ action: 'server_web', device: t.device, enabled: true, file: { path: '/index.html', content: '<h1>Praxis Meier</h1>' } });
+      if (f.kind === 'shutdown') {
+        const [sw, n] = t.port.split('/');
+        const c = await send({ action: 'console_open', device: sw, from: 'kvm1' });
+        for (const line of ['enable', 'configure terminal', `interface port${Number(n)}`, 'no shutdown', 'end']) await send({ action: 'console', session: c.session, line });
+      }
+      if (f.kind === 'power') {
+        for (const o of ['pdu2/05', 'pdu2/06', 'pdu2/07', 'pdu2/08', 'pdu1/01']) { const q = await send({ action: 'link', from: `${t.device}/psu`, to: o, cable: { item: 'strom-c13-2.0' } }); if (q.type === 'ack') break; }
+      }
+      if (f.kind === 'cable') {
+        const item = k.links.find((l: any) => l.id === t.link)?.item;
+        await send({ action: 'unlink', port: t.ports[0] });
+        await send({ action: 'buy', item, qty: 1 });
+        await send({ action: 'link', from: t.ports[0], to: t.ports[1], cable: { item } });
+      }
+    }
+    // Fahnen zuletzt (ersetzte Kabel brauchen eine neue), Text aus den echten Enden
+    for (const l of k.links) {
+      if (!['patchkabel', 'glasfaser'].includes(k.catalog.get(l.item)?.typ ?? 'patchkabel')) continue;
+      const want = `${l.a}-${l.b}`.toUpperCase();
+      if (st().cableLabels[l.id] !== want) {
+        if (!(l.id in st().cableLabels)) await send({ action: 'buy', item: 'etikett-kabel', qty: 1 });
+        await send({ action: 'cable_label', port: l.a, text: want });
+      }
+    }
+    await send({ action: 'host_http', device: 'nb1', url: '192.168.1.80' });
+    tried++;
+    const open = k.puzzle.faults.filter((f: any) => !puzzleFixed(k, f)).length;
+    if (done().every(Boolean) && open === 0) solved++;
+    else check(`L16 Startwert ${seed}: geloest`, false, JSON.stringify([faults.map((f: any) => f.kind), g(), open]));
+  }
+  check(`L16: alle ${tried} Zufallsmischungen loesbar`, solved === tried && tried === SEEDS.length, `(${solved}/${tried})`);
+  check('L16: alle 8 Fehler-Arten kommen vor', kindsSeen.size === 8, JSON.stringify(Object.fromEntries(kindsSeen)));
+  const { k, send } = await play('L16', false);
+  await send({ action: 'puzzle', seed: 7 });
+  check('L16: Spuernase ohne Hinweis, nach einem Hinweis nicht', awardsFor(k, {}).includes('spuernase')
+    && (await send({ action: 'hint' })).type === 'ack' && !awardsFor(k, {}).includes('spuernase'));
 }
 // --- Geraete-Etiketten (Plan v9) ----------------------------------------------------------------
 {
@@ -665,6 +716,10 @@ async function secBase(id: string) {
     check('Kabelfahne: Szenario-Datenkabel beschriftet, Stromkabel nicht', data.length > 0 && data.every((l: any) => s12.cableLabels[l.id])
       && s12.links.filter((l: any) => !data.includes(l)).every((l: any) => !s12.cableLabels[l.id]), `(${data.length} Datenkabel, z. B. ${Object.values(s12.cableLabels)[0]})`);
     check('Dokumentiert: fertig beschriftetes Level 12 allein -> nein', !awardsFor(k12, {}).includes('dokumentiert'));
+    const nbLink = s12.links.find((l: any) => l.a.startsWith('nb1') || l.b.startsWith('nb1'));
+    const budget = k12.budget;
+    const tr: any = await k12.send({ action: 'trip', links: [nbLink.id], watch: true });
+    check('Stolperfalle: vom Szenario verlegtes Kabel kostet keine Busse', tr.type === 'ack' && tr.fine === 0 && k12.budget === budget, JSON.stringify([tr, budget, k12.budget]));
   }
   const rk = new EmbeddedKern({ manifest, scenario: readyScenario(levelById('L2')), kit });
   let rs: any = null;

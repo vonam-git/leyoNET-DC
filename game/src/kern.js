@@ -73,7 +73,7 @@ export class RoomManifest {
 
 /** Zustand + Delta -> neuer Zustand (rein, testbar). */
 /** Plan v8: Schritte, die das Spiel selbst schickt (zaehlen nicht als Fehlgriff) */
-export const AUTO_ACTIONS = new Set(['hello', 'fault', 'betrieb_tick', 'fire_damage', 'trip', 'attack']);
+export const AUTO_ACTIONS = new Set(['hello', 'fault', 'betrieb_tick', 'fire_damage', 'trip', 'attack', 'puzzle']);
 
 /** Plan v9: Geraete-Etiketten */
 export const LABEL_ITEM = 'etikett-geraet';
@@ -97,21 +97,29 @@ const tokens = (text) => new Set(String(text ?? '').toUpperCase().split(/[^\p{L}
  * beiden Endgeraeten und keinem dritten. kern: Kern (placed, labels, links, cableLabels, catalog).
  */
 export function labelsTrue(kern, { cables = false } = {}) {
-  const foreign = (tk, own) => [...tk].some((t) => ID_LIKE.test(t) && !own.has(t));
   for (const p of kern.placed ?? []) {
     if (!p.ids?.length || p.fixed || isFrame(p)) continue;
-    const tk = tokens(kern.labels?.[p.node]);
-    const own = new Set(p.ids.map((x) => x.toUpperCase()));
-    if (![...own].some((x) => tk.has(x)) || foreign(tk, own)) return false;
+    if (!labelOk(kern, p)) return false;
   }
   if (!cables) return true;
   for (const l of kern.links ?? []) {
     if (!DATA_CABLE.has(kern.catalog?.get(l.item)?.typ ?? 'patchkabel')) continue;
-    const tk = tokens(kern.cableLabels?.[l.id]);
-    const own = new Set([l.a, l.b].map((r) => r.split('/')[0].toUpperCase()));
-    if (![...own].every((x) => tk.has(x)) || foreign(tk, own)) return false;
+    if (!flagOk(kern, l)) return false;
   }
   return true;
+}
+const foreignId = (tk, own) => [...tk].some((t) => ID_LIKE.test(t) && !own.has(t));
+/** Etikett eines Geraets (Eintrag aus placed) nennt eine seiner IDs und keine fremde */
+export function labelOk(kern, p) {
+  const tk = tokens(kern.labels?.[p.node]);
+  const own = new Set(p.ids.map((x) => x.toUpperCase()));
+  return [...own].some((x) => tk.has(x)) && !foreignId(tk, own);
+}
+/** Fahne eines Kabels nennt beide Endgeraete und kein drittes */
+export function flagOk(kern, l) {
+  const tk = tokens(kern.cableLabels?.[l.id]);
+  const own = new Set([l.a, l.b].map((r) => r.split('/')[0].toUpperCase()));
+  return [...own].every((x) => tk.has(x)) && !foreignId(tk, own);
 }
 
 export function reduceState(prev, msg) {
@@ -130,6 +138,7 @@ export function reduceState(prev, msg) {
     power: msg.power ?? prev.power,
     trunks: msg.trunks ?? prev.trunks,
     trips: msg.trips ?? prev.trips,
+    puzzle: msg.puzzle !== undefined ? msg.puzzle : prev.puzzle,
     labels: msg.labels ?? prev.labels,
     cableLabels: msg.cableLabels ?? prev.cableLabels,
     plan: msg.plan ?? prev.plan,
@@ -304,7 +313,7 @@ export class LocalKern {
       const b = this.ports.get(k.to);
       if (!a || !b || this.linkAt(a.ref) || this.linkAt(b.ref)) { console.warn('[kern] Kabel', k.from, k.to, 'uebersprungen'); continue; }
       const c = this.catalog.get(k.item) ?? {};
-      const link = { id: `L${this.nextId++}`, a: a.ref, b: b.ref, length: c.laenge ?? k.laenge ?? null, color: c.farbe ?? k.farbe ?? null, item: k.item ?? null };
+      const link = { id: `L${this.nextId++}`, a: a.ref, b: b.ref, length: c.laenge ?? k.laenge ?? null, color: c.farbe ?? k.farbe ?? null, item: k.item ?? null, preset: true };
       const e = this._applyLink(link);
       if (e) { console.warn('[kern] Kabel', k.from, k.to, e.reason); continue; }
       this.links.push(link);

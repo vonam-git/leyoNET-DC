@@ -20,6 +20,7 @@
 import * as core from '../../vendor/leyonet/src/core/index.ts';
 import { LocalKern } from './kern.js';
 import { UEBERGABE, partnerGoal, verbundTopology } from './verbund.js';
+import { nextHint, puzzleFixed, rollPuzzle } from './fehlersuche.js';
 
 const SIM_BOOT_MS = 10_000; // wie leyoNET tasks.ts: Netz hochfahren (STP, DHCP, OSPF/BGP), dann die Aktion
 const SIM_ACTION_MS = 15_000;
@@ -157,6 +158,8 @@ export class EmbeddedKern extends LocalKern {
     this.broken = new Set();
     this.disks = new Map();
     this.compromised = new Set();
+    this.puzzle = null; // Plan v9: Fehlersuche { seed, faults: [{ kind, t, shown }], hints: [Text] }
+    this.hintsUsed = 0;
     this.betrieb = scenario?.betrieb ? { ticks: 0, income: 0, penalty: 0, bonus: 0,
       services: scenario.betrieb.dienste.map((d) => ({ ...d, up: null, down: 0, upTicks: 0 })) } : null;
     // Strom: eingeschaltete Geraete (Kern-IDs). Notebooks per Einschaltknopf (Akku), Netzgeraete
@@ -639,6 +642,7 @@ export class EmbeddedKern extends LocalKern {
     }
     return { sfp, power, trunks: this.trunks.map((t) => ({ ...t })), trips: { links: [...this.trips], fines: this.tripFines, watch: this.tripState.on }, plan: this._plan(), attack: this.attack ?? null,
       tickets: this.tickets.map((t) => ({ ...t })),
+      puzzle: this.puzzle ? { count: this.puzzle.faults.length, open: this.puzzle.faults.filter((f) => !puzzleFixed(this, f)).length, hints: [...this.puzzle.hints] } : null,
       incidents: { usb: this.usb ? { ...this.usb } : null, fires: [...this.fires], broken: [...this.broken], disks: Object.fromEntries(this.disks),
         compromised: [...this.compromised] }, betrieb: this.betrieb ? { ...this.betrieb, takt_s: this.scenario.betrieb.takt_s,
         services: this.betrieb.services.map((x) => ({ ...x })) } : null };
@@ -875,7 +879,9 @@ export class EmbeddedKern extends LocalKern {
       if (!Array.isArray(intent.links) || intent.links.length > 500) return reject('rule', 'ungueltige Meldung');
       const known = new Set(this.links.map((l) => l.id));
       const links = [...new Set(intent.links.filter((id) => typeof id === 'string' && known.has(id)))].sort();
-      const fresh = links.filter((id) => !this.tripFined.has(id));
+      // vom Szenario verlegte Kabel (fertiges RZ) kosten keine Busse - die hat nicht der Spieler hingelegt
+      const preset = new Set(this.links.filter((l) => l.preset).map((l) => l.id));
+      const fresh = links.filter((id) => !this.tripFined.has(id) && !preset.has(id));
       for (const id of fresh) this.tripFined.add(id);
       const fine = fresh.length * TRIP_FINE;
       this.tripFines += fine;
@@ -888,6 +894,28 @@ export class EmbeddedKern extends LocalKern {
       }
       this._delta(this._leds(), [], []);
       return { type: 'ack', seq, rev: this.rev, fine, fresh };
+    }
+    // ---------- Plan v9: Fehlersuche (zufaellige Fehler + Hinweise) ----------
+    if (intent.action === 'puzzle') {
+      const n = this.scenario?.fehlersuche?.anzahl;
+      if (!n) return reject('rule', 'hier gibt es keine Fehlersuche');
+      if (this.puzzle) return reject('rule', 'die Fehler sind schon verteilt');
+      const seed = Number(intent.seed) >>> 0;
+      const before = this._leds();
+      const { faults, add } = rollPuzzle(this, seed, n);
+      this.puzzle = { seed, faults, hints: [] };
+      this._delta(before, add, []);
+      return { type: 'ack', seq, rev: this.rev, count: faults.length };
+    }
+    if (intent.action === 'hint') {
+      if (!this.puzzle) return reject('rule', 'hier gibt es keine Hinweise');
+      const text = nextHint(this, this.puzzle);
+      if (!text) return reject('rule', 'Alle Fehler sind behoben – prüfe die Ziele oben links.');
+      const before = this._leds();
+      this.puzzle.hints.push(text);
+      this.hintsUsed++;
+      this._delta(before, [], []);
+      return { type: 'ack', seq, rev: this.rev, hint: text };
     }
     if (intent.action === 'fault') {
       // Plan v5 I: Stoerung (vom Spiel im Betrieb oder von der Lehrperson ausgeloest) -> Ticket. Nur, was im Aufbau moeglich ist.

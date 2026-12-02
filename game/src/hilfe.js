@@ -30,6 +30,7 @@ export const HILFE = {
       + 'Mit einem Etikett in der Hand lässt sich der Text später gratis ändern. Fertig aufgebaute Geräte sind schon mit ihrem Namen beschriftet. '
       + 'Kabel bekommen eine Kabelfahne (Zubehör, CHF 1): Fahne in die Hand, einen gesteckten Port anvisieren, {use} – sie hängt an beiden Enden, üblich ist «SW1/07-PP1/07». '
       + 'Der Netzplan an der Wand zeigt deine Etiketten. Alles beschriftet ergibt das Abzeichen «Dokumentiert».'),
+    H('Fehlersuche'), P('In Level 16 stecken jedes Mal andere Fehler. Nicht weiter? {clue} zeigt einen Hinweis zum nächsten offenen Fehler – erst allgemein, beim zweiten Mal genau. Wer ohne Hinweis durchkommt, bekommt das Abzeichen «Spürnase».'),
   ],
   Konfigurieren: [
     H('Notebook'), P('{use} auf den Bildschirm. «Netzwerk» setzt IP-Adresse, Maske und Gateway (oder DHCP), «Terminal» kennt ping, ssh und curl. «Browser» öffnet Webseiten von Servern im Netz und zeigt Schritt für Schritt, was dabei passiert (DNS, TCP, HTTP).'),

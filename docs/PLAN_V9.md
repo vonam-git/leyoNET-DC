@@ -39,6 +39,13 @@ Abzeichen für Verbundaufgaben.
   Fahne nennt beide Endgeraete, kein drittes). Befund: Kern-Check `noStorm` loest Broadcasts nur ueber Pings an eine
   fremde Adresse aus - ohne Gateway sendet kein Host -> NB1 hat Gateway .1. Ebenso schwach in L15 g6 (AP07/AP13 ohne
   Gateway); dort entscheidet der Ausfalltest (ohne RSTP rot). Selbstschleife (Kabel SW2->SW2) zaehlt der Kern nicht.
+- **Schritt 3b (User 2026-12-02: «immer andere Fehler, Hilfe anfordern»)**: `fehlersuche.js` - Kern-Absicht
+  `puzzle { seed }` (Spiel schickt sie einmal beim Start, Startwert im Protokoll -> Server-Nachspiel gleich, AUTO_ACTION),
+  mulberry32, 4 Fehler: 1-2 Dokumentation (swap, flag) + Netz (loop, ip, shutdown, web, cable, power), Schleife zuletzt,
+  nie zweimal dasselbe Ziel. Je Fehler `fixed()` und 2 Hinweise; `hint` -> naechster offener Fehler, erst allgemein, dann
+  genau (Taste G, Ziel-Panel «noch x von 4 offen»). Abzeichen `spuernase` (ohne Hinweis). L16-Grundaufbau jetzt sauber.
+  Test: 40 Startwerte, alle 8 Arten, jede Mischung mit Reparaturen geloest, gleicher Startwert = gleiche Fehler.
+  Nebenbei: vom Szenario verlegte Kabel (`preset`) kosten keine Stolperfallen-Busse (L12-14 zogen beim Start CHF 50 ab).
 - **Schritt 4 erledigt**: Verbund-Abzeichen `erstabnahme` (bestanden ohne vorher gescheiterte Abnahme), `imzeitplan`
   (ms <= dauer), XP 150 je Stern (`verbundXp`), «einmal bestanden» bleibt (`ever`). Server: Abnahme ruft
   `verbundAwards` (server-kern-Export), speichert `badges`, `ever`; `/api/me` und Admin-Tabelle liefern

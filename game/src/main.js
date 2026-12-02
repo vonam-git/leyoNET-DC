@@ -173,6 +173,7 @@ const WINDOW_ACTIONS = {
   map: () => nextMap(),
   timer: () => { timer.toggle(); flash(timer.enabled ? 'Speedrun-Timer ein' : 'Speedrun-Timer aus', 1400); },
   help: () => openUi(() => openHelp(ui, settings)),
+  clue: () => askClue(),
   hints: () => { settings.set('hints', !settings.hints); flash(settings.hints ? 'Tastenhinweise ein' : `Tastenhinweise aus – ${settings.key('hints')} blendet sie wieder ein`, 2200); },
 };
 addEventListener('wheel', (e) => {
@@ -727,6 +728,20 @@ function getHand() {
 
 const goalsEl = document.getElementById('goals');
 
+/** Plan v9: Fehlersuche - Hinweis anfordern (Taste G) */
+function askClue() {
+  if (!room?.kernState?.puzzle) { flash('Hinweise gibt es nur in der Fehlersuche (Level 16).', 2200); return; }
+  room.kern.send({ action: 'hint' }).then((r) => flash(r.type === 'ack' ? `Hinweis: ${r.hint}` : r.reason, r.type === 'ack' ? 9000 : 3000, r.type === 'ack' ? '' : 'ok'));
+}
+
+/** Plan v9: Fehlersuche im Ziel-Panel - offene Fehler, bisherige Hinweise, Taste G */
+function puzzleHtml(st) {
+  const p = st.puzzle;
+  if (!p) return '';
+  const hints = p.hints.map((h, i) => `<div class="goal"><span class="tick hint">${i + 1}</span><span><small>${esc(h)}</small></span></div>`).join('');
+  return `<div class="hud-sub">Fehler: noch ${p.open} von ${p.count} offen · <kbd>${esc(settings.key('clue'))}</kbd> Hinweis${p.hints.length ? ` (${p.hints.length} genutzt)` : ''}</div>${hints}`;
+}
+
 function renderGoals(st) {
   const goals = st.goals ?? [];
   const done = goals.filter((g) => g.done).length;
@@ -747,7 +762,7 @@ function renderGoals(st) {
   noteTickets(st);
   goalsEl.innerHTML = teamHtml() + attackHtml() + opsHtml(st) + `<div class="hud-level"><div class="hud-badge">${num}</div><div><div class="hud-title">${esc(title)}</div>`
     + `<div class="hud-sub">${done} von ${goals.length} Zielen · ${currentLevel.verbund ? `<kbd>${esc(settings.key('verbund'))}</kbd> Auftrag` : `<kbd>${esc(settings.key('levels'))}</kbd> Level`}</div></div></div>`
-    + `<div class="hud-progress"><i style="width:${goals.length ? (100 * done) / goals.length : 0}%"></i></div>${rows}${rest > 0 ? `<div class="hud-sub">… und ${rest} weitere</div>` : ''}${chips}`;
+    + `<div class="hud-progress"><i style="width:${goals.length ? (100 * done) / goals.length : 0}%"></i></div>${rows}${puzzleHtml(st)}${rest > 0 ? `<div class="hud-sub">… und ${rest} weitere</div>` : ''}${chips}`;
   // alle Ziele erfuellt -> einmal pro Sitzung feiern
   if (goals.length && done === goals.length && !room.celebrated) {
     room.celebrated = true;
@@ -1031,6 +1046,10 @@ async function startSession(levelId, ready = false, verbund = null, load = null,
   flash(currentLevel.title, 3000);
   for (const t of room.kernState?.tickets ?? []) seenTickets.set(t.id, t.solved !== null); // aus dem Spielstand: nicht neu melden
   startOps();
+  // Plan v9: Fehlersuche - Fehler einmal zufaellig verteilen (Startwert steht im Protokoll; aus Spielstand/Team schon da)
+  if (currentLevel.scenario.fehlersuche && !room.kernState?.puzzle && (!team.active || team.host)) {
+    await room.kern.send({ action: 'puzzle', seed: crypto.getRandomValues(new Uint32Array(1))[0] });
+  }
   if (currentLevel.scenario.ziele?.length && classroom.joined && !verbund && !load) classroom.startRun(currentLevel.id, !!ready, !!opts.team).then((e) => e && flash(e, 5000, 'err'));
   if (currentLevel.scenario.ziele?.length && !verbund) timer.start(levelKey(currentLevel.id, ready), load ? { ms: load.save.ms, counts: false } : {});
   log(`[kern] hello ok (${currentLevel.id}): ${res.manifest.devices.length} Geraete, Modus ${res.modus}, `

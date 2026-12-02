@@ -12,6 +12,7 @@ export const BADGES = [
   { id: 'tickets', name: 'Störungen im Griff', icon: '⚑', text: 'Alle Störungstickets gelöst.' },
   { id: 'dokumentiert', name: 'Dokumentiert', icon: '✎', text: 'Jedes Gerät mit Etikett und jedes Datenkabel mit Kabelfahne – mindestens eins selbst angebracht.' },
   { id: 'loopkiller', name: 'Loop-Killer', icon: '∞', text: 'Redundante Switch-Verbindungen (Schleife) gebaut und mit Rapid Spanning Tree gesichert.' },
+  { id: 'spuernase', name: 'Spürnase', icon: '⌕', text: 'Fehlersuche ohne einen einzigen Hinweis geschafft.' },
   // Plan v9: Verbundaufgaben (vergibt der Klassen-Server bei der Abnahme)
   { id: 'erstabnahme', name: 'Beim ersten Mal abgenommen', icon: '①', text: 'Verbundaufgabe: gleich bei der ersten Abnahme bestanden.', verbund: true },
   { id: 'imzeitplan', name: 'Im Zeitplan', icon: '⌛', text: 'Verbundaufgabe: innerhalb der vorgesehenen Dauer fertig.', verbund: true },
@@ -59,6 +60,7 @@ export function awardsFor(kern, { ms = null, resumed = false, team = false } = {
   if (tickets.length && tickets.every((x) => x.solved !== null)) out.add('tickets');
   if (loopGuarded(kern.t) === true) out.add('loopkiller');
   if (documented(kern)) out.add('dokumentiert');
+  if (kern.puzzle && !(kern.hintsUsed > 0)) out.add('spuernase');
   return BADGES.map((b) => b.id).filter((id) => out.has(id));
 }
 

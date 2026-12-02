@@ -4,13 +4,17 @@ Alle Versionen von leyoNET DC. Copyright © 2026 Mark v. A., AGPL-3.0-or-later.
 
 ## Unveröffentlicht
 
+### Behoben
+
+- Level 12–14: Das vom Szenario verlegte Notebook-Kabel kostete beim Start CHF 50 Stolperfallen-Busse. Vom Szenario verlegte Kabel kosten keine Busse mehr
+
 ### Neu
 
 - Kabelfahnen: im Shop (Zubehör, CHF 1), Fahne in die Hand, gesteckten Port anvisieren, E und Text eintippen (Vorschlag «SW1/07-PP1/07»). Die Fahne hängt an beiden Kabelenden; fertig verlegte Datenkabel tragen schon eine
 - Abzeichen «Dokumentiert»: jedes Gerät mit Etikett, jedes Datenkabel mit Fahne, mindestens eins selbst angebracht
 - Netzplan zeigt eigene Geräte-Etiketten, z. B. «Core Zürich (SW1)»
 - Verbundaufgaben zählen für den Rang: 150 XP je Stern, Abzeichen «Beim ersten Mal abgenommen» und «Im Zeitplan» (vergibt der Klassen-Server bei der Abnahme); im Profil und im Admin-Board (Rang, CSV)
-- Level 16 «Fremdes Rechenzentrum: Fehlersuche»: vertauschte Etiketten, eine falsche Kabelfahne, ein zweiter Uplink ohne Spanning Tree (Broadcast-Sturm) und eine falsche Server-IP finden und beheben
+- Level 16 «Fremdes Rechenzentrum: Fehlersuche»: jedes Mal vier andere, zufällige Fehler aus acht Arten (vertauschte Etiketten, falsche Kabelfahne, Schleife ohne Spanning Tree, falsche IP, abgeschalteter Port, Webserver aus, defektes Kabel, fehlendes Stromkabel). Taste G gibt einen Hinweis, erst allgemein, dann genau; ohne Hinweis gibt es das Abzeichen «Spürnase»
 
 ## 1.4.0 – 2026-12-02
 
