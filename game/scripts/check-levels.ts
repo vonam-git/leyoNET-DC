@@ -6,6 +6,7 @@ import { reduceState } from '../src/kern.js';
 import { LEVELS, levelById, readyScenario } from '../src/levels.js';
 import { READ_ONLY, replay } from '../src/server-kern.js';
 import { awardsFor } from '../src/awards.js';
+import { puzzleFixed } from '../src/fehlersuche.js';
 
 let ok = true;
 const check = (name: string, cond: boolean, extra = '') => { ok &&= cond; console.log(`${cond ? 'OK  ' : 'FAIL'} ${name} ${extra}`); };
@@ -593,6 +594,121 @@ async function secBase(id: string) {
   check('L15: RSTP auf allen -> alle Ziele (Ausfall in Sekunden, kein Sturm)', !errs.length && done().every(Boolean), JSON.stringify([errs, st().goals.map((g: any) => [g.id, g.done, g.reason])]));
   check('L15: Abzeichen Loop-Killer', awardsFor(k, {}).includes('loopkiller'), JSON.stringify(awardsFor(k, {})));
 }
+// --- L16 Fehlersuche (Plan v9): zufaellige Fehler aus einem Startwert, Hinweise, jede Mischung loesbar -------
+{
+  const kindsSeen = new Map<string, number>();
+  let solved = 0, tried = 0;
+  const SEEDS = Array.from({ length: 40 }, (_, i) => (i * 2654435761) >>> 0);
+  for (const seed of SEEDS) {
+    const { k, send, st, done } = await play('L16', false);
+    const g = () => Object.fromEntries(st().goals.map((x: any) => [x.id, x.done]));
+    const before = JSON.stringify(g());
+    const r = await send({ action: 'puzzle', seed });
+    if (r.type !== 'ack' || r.count !== 4) { check(`L16 Startwert ${seed}: 4 Fehler verteilt`, false, JSON.stringify(r)); continue; }
+    if (k.puzzle.faults.some((f: any) => puzzleFixed(k, f))) check(`L16 Startwert ${seed}: kein Fehler schon behoben`, false, JSON.stringify(k.puzzle.faults.map((f: any) => f.kind)));
+    const faults = k.puzzle.faults.map((f: any) => ({ kind: f.kind, t: structuredClone(f.t) }));
+    faults.forEach((f: any) => kindsSeen.set(f.kind, (kindsSeen.get(f.kind) ?? 0) + 1));
+    if (seed === SEEDS[0]) {
+      check('L16: vor den Fehlern alles in Ordnung (sauberer Grundaufbau)', !before.includes('false') || JSON.parse(before).g3 === false, before);
+      check('L16: nach den Fehlern ist etwas kaputt', Object.values(g()).some((x) => !x), JSON.stringify(g()));
+      const again = await send({ action: 'puzzle', seed: 1 });
+      check('L16: Fehler nur einmal verteilen', again.type === 'reject');
+      const h1 = await send({ action: 'hint' }), h2 = await send({ action: 'hint' });
+      check('L16: Hinweise erst allgemein, dann genau', h1.type === 'ack' && h2.type === 'ack' && h1.hint !== h2.hint && st().puzzle.hints.length === 2, JSON.stringify([h1.hint, h2.hint]));
+      // derselbe Startwert in einem zweiten Kern -> dieselben Fehler
+      const k2 = (await play('L16', false));
+      await k2.send({ action: 'puzzle', seed });
+      check('L16: gleicher Startwert -> gleiche Fehler', JSON.stringify(k2.k.puzzle.faults.map((f: any) => [f.kind, f.t])) === JSON.stringify(k.puzzle.faults.map((f: any) => [f.kind, f.t])));
+    }
+    // reparieren, je Art
+    for (const f of faults) {
+      const t = f.t;
+      if (f.kind === 'swap') for (const n of [t.a, t.b]) { const p = st().placed.find((x: any) => x.node === n); await send({ action: 'label', device: p.ids[0], text: p.ids[0].toUpperCase() }); }
+      if (f.kind === 'loop') await send({ action: 'unlink', port: t.a });
+      if (f.kind === 'ip') await send({ action: 'set_ip', device: t.device, ip: t.ip, mask: '255.255.255.0', gateway: t.device === 'nb1' ? '192.168.1.1' : '' });
+      if (f.kind === 'web') await send({ action: 'server_web', device: t.device, enabled: true, file: { path: '/index.html', content: '<h1>Praxis Meier</h1>' } });
+      if (f.kind === 'shutdown') {
+        const [sw, n] = t.port.split('/');
+        const c = await send({ action: 'console_open', device: sw, from: 'kvm1' });
+        for (const line of ['enable', 'configure terminal', `interface port${Number(n)}`, 'no shutdown', 'end']) await send({ action: 'console', session: c.session, line });
+      }
+      if (f.kind === 'power') {
+        for (const o of ['pdu2/05', 'pdu2/06', 'pdu2/07', 'pdu2/08', 'pdu1/01']) { const q = await send({ action: 'link', from: `${t.device}/psu`, to: o, cable: { item: 'strom-c13-2.0' } }); if (q.type === 'ack') break; }
+      }
+      if (f.kind === 'cable') {
+        const item = k.links.find((l: any) => l.id === t.link)?.item;
+        await send({ action: 'unlink', port: t.ports[0] });
+        await send({ action: 'buy', item, qty: 1 });
+        await send({ action: 'link', from: t.ports[0], to: t.ports[1], cable: { item } });
+      }
+    }
+    // Fahnen zuletzt (ersetzte Kabel brauchen eine neue), Text aus den echten Enden
+    for (const l of k.links) {
+      if (!['patchkabel', 'glasfaser'].includes(k.catalog.get(l.item)?.typ ?? 'patchkabel')) continue;
+      const want = `${l.a}-${l.b}`.toUpperCase();
+      if (st().cableLabels[l.id] !== want) {
+        if (!(l.id in st().cableLabels)) await send({ action: 'buy', item: 'etikett-kabel', qty: 1 });
+        await send({ action: 'cable_label', port: l.a, text: want });
+      }
+    }
+    await send({ action: 'host_http', device: 'nb1', url: '192.168.1.80' });
+    tried++;
+    const open = k.puzzle.faults.filter((f: any) => !puzzleFixed(k, f)).length;
+    if (done().every(Boolean) && open === 0) solved++;
+    else check(`L16 Startwert ${seed}: geloest`, false, JSON.stringify([faults.map((f: any) => f.kind), g(), open]));
+  }
+  check(`L16: alle ${tried} Zufallsmischungen loesbar`, solved === tried && tried === SEEDS.length, `(${solved}/${tried})`);
+  check('L16: alle 8 Fehler-Arten kommen vor', kindsSeen.size === 8, JSON.stringify(Object.fromEntries(kindsSeen)));
+  const { k, send } = await play('L16', false);
+  await send({ action: 'puzzle', seed: 7 });
+  check('L16: Spuernase ohne Hinweis, nach einem Hinweis nicht', awardsFor(k, {}).includes('spuernase')
+    && (await send({ action: 'hint' })).type === 'ack' && !awardsFor(k, {}).includes('spuernase'));
+}
+// --- L17 Strom-Redundanz (Plan v9): A/B-Speisung, USV, PDU-Ausfall, Blackout ---------------------------------------
+{
+  const { k, send, st, done } = await play('L17', false);
+  const up = () => st().betrieb.services.map((x: any) => x.up);
+  const until = async (kind: string) => { for (let i = 0; i < 6 && st().tickets.some((t: any) => t.kind === kind && t.solved === null); i++) await send({ action: 'betrieb_tick' }); };
+  await send({ action: 'host_http', device: 'nb1', url: '192.168.1.80' });
+  await send({ action: 'betrieb_tick' });
+  check('L17: Start - Dienste laufen, alles an PDU2', JSON.stringify(up()) === '[true,true]' && ['sw1', 'srv1', 'srv2', 'srv3'].every((d) => k.powered.has(d)), JSON.stringify(up()));
+  // ohne Redundanz: PDU2 faellt aus -> alles dunkel, Ticket nicht ueberbrueckt
+  let r = await send({ action: 'fault', kind: 'pdu_fail', target: 'pdu2' });
+  check('L17: PDU-Ausfall ohne Redundanz -> Server und Switch aus', r.type === 'ack' && !k.powered.has('srv1') && !k.powered.has('sw1'));
+  await until('pdu_fail');
+  const t1 = st().tickets.find((t: any) => t.kind === 'pdu_fail');
+  check('L17: nach dem Ausfall wieder an, Ticket «Dienste ausgefallen», keine Praemie', k.powered.has('srv1') && t1.solved !== null && t1.how === 'Dienste ausgefallen' && t1.bonus === 0, JSON.stringify(t1));
+  check('L17: Stromausfall nur im Betrieb moeglich (L16 ohne Betrieb)', !(await play('L16', false)).k.faultCandidates().some((c: any) => c.kind === 'pdu_fail'));
+  // umbauen: USV kaufen, einbauen, Eingang an PDU1, SW1 an die USV, PSU2 der Server an die USV
+  check('L17: USV kaufen', (await send({ action: 'buy', item: 'usv-2u', qty: 1 })).type === 'ack');
+  r = await send({ action: 'install', item: 'usv-2u', rack: 'rack_8', u: 30 });
+  check('L17: USV einbauen (2 HE, ups1)', r.type === 'ack' && st().devices.some((d: any) => d.id === 'ups1'), JSON.stringify(r));
+  await send({ action: 'buy', item: 'strom-c13-2.0', qty: 5 });
+  const L = (from: string, to: string) => send({ action: 'link', from, to, cable: { item: 'strom-c13-2.0' } });
+  check('L17: USV nicht hintereinander', (await L('ups1/psu', 'ups1/01')).type === 'reject');
+  check('L17: USV-Eingang an PDU1', (await L('ups1/psu', 'pdu1/01')).type === 'ack' && k.upsOnLine('ups1'));
+  await send({ action: 'unlink', port: 'sw1/psu' });
+  check('L17: Switch ohne Stromkabel aus', !k.powered.has('sw1'));
+  await L('sw1/psu', 'ups1/01');
+  for (const [d, o] of [['srv1', '02'], ['srv2', '03'], ['srv3', '04']]) await L(`${d}/psu2`, `ups1/${o}`);
+  const g = () => Object.fromEntries(st().goals.map((x: any) => [x.id, x.done]));
+  check('L17: A/B-Speisung + USV -> g1, g2', g().g1 && g().g2 && k.powered.has('sw1'), JSON.stringify(g()));
+  check('L17: USV-LEDs Netz an, Last 4', st().leds['ups1/led_line'] === 'on' && st().leds['ups1/led_load4'] === 'on' && st().leds['ups1/led_batt'] === 'off');
+  // PDU1 faellt aus -> USV auf Akku, alles laeuft
+  await send({ action: 'fault', kind: 'pdu_fail', target: 'pdu1' });
+  check('L17: PDU1 aus -> USV auf Akku (LED orange), alle an', st().leds['ups1/led_batt'] === 'act' && st().leds['ups1/led_line'] === 'off' && ['sw1', 'srv1', 'srv2', 'srv3'].every((d) => k.powered.has(d)));
+  await until('pdu_fail');
+  await send({ action: 'fault', kind: 'pdu_fail', target: 'pdu2' });
+  check('L17: PDU2 aus -> Server ueber PSU2 an der USV weiter an', ['sw1', 'srv1', 'srv2', 'srv3'].every((d) => k.powered.has(d)) && !k.powered.has('kvm1'));
+  await until('pdu_fail');
+  await send({ action: 'fault', kind: 'blackout', target: 'netz' });
+  check('L17: Blackout -> nur KVM aus, Dienste laufen', !k.powered.has('kvm1') && k.powered.has('sw1') && k.powered.has('srv2'));
+  await until('blackout');
+  const tk = st().tickets.filter((t: any) => /pdu_fail|blackout/.test(t.kind)).map((t: any) => `${t.kind}:${t.how}`);
+  check('L17: alle Ziele, Ausfaelle ueberbrueckt', done().every(Boolean) && tk.filter((x: string) => x.endsWith('überbrückt')).length === 3, JSON.stringify([g(), tk]));
+  await send({ action: 'unlink', port: 'ups1/psu' });
+  check('L17: USV-Eingang ab -> USV aus, SW1 aus, Server ueber PSU1 weiter an', !k.powered.has('ups1') && !k.powered.has('sw1') && k.powered.has('srv1') && st().leds['ups1/led_line'] === 'off');
+}
 // --- Geraete-Etiketten (Plan v9) ----------------------------------------------------------------
 {
   const { k, send, st } = await play('L2', false);
@@ -613,6 +729,43 @@ async function secBase(id: string) {
   r = await send({ action: 'uninstall', device: 'sw1' });
   check('Etikett: geht mit dem ausgebauten Geraet weg', r.type === 'ack' && !(sw.node in st().labels), JSON.stringify(st().labels));
   check('Etikett: abgelehnte Schritte zaehlen als Fehlgriff (3)', k.rejects === 3, `(${k.rejects})`);
+  // Kabelfahnen + «Dokumentiert»
+  {
+    const g = await play('L1', false);
+    const it = 'patch-cat6-1.0-gelb';
+    await g.send({ action: 'buy', item: it, qty: 1 });
+    await g.send({ action: 'link', from: 'nb1/01', to: 'nb2/01', cable: { item: it } });
+    let q = await g.send({ action: 'cable_label', port: 'nb1/01', text: 'NB1-NB2' });
+    check('Kabelfahne: ohne Fahne im Inventar abgelehnt', q.type === 'reject', q.reason);
+    await g.send({ action: 'buy', item: 'etikett-kabel', qty: 1 });
+    await g.send({ action: 'buy', item: 'etikett-geraet', qty: 2 });
+    q = await g.send({ action: 'cable_label', port: 'nb2/01', text: 'NB1/01-NB2/01' });
+    const lid = g.st().links[0].id;
+    check('Kabelfahne: angebracht (von beiden Enden aus erreichbar), eine verbraucht', q.type === 'ack' && g.st().cableLabels[lid] === 'NB1/01-NB2/01' && !g.st().inventory['etikett-kabel'], q.reason);
+    check('Dokumentiert: Kabel ja, Geraete noch nicht -> nein', !awardsFor(g.k, {}).includes('dokumentiert'));
+    await g.send({ action: 'label', device: 'nb1', text: 'NB1' });
+    await g.send({ action: 'label', device: 'nb2', text: 'NB2' });
+    check('Dokumentiert: alle Geraete + Datenkabel beschriftet -> ja', awardsFor(g.k, {}).includes('dokumentiert'), JSON.stringify(awardsFor(g.k, {})));
+    q = await g.send({ action: 'cable_label', port: 'nb1/02', text: 'x' });
+    check('Kabelfahne: leerer Port abgelehnt', q.type === 'reject', q.reason);
+    await g.send({ action: 'unlink', port: 'nb1/01' });
+    check('Kabelfahne: geht mit dem abgezogenen Kabel weg', !(lid in g.st().cableLabels), JSON.stringify(g.st().cableLabels));
+  }
+  {
+    // fertig verlegte Datenkabel tragen schon ihre Fahne (Level 12: laufendes RZ)
+    const k12 = new EmbeddedKern({ manifest, scenario: levelById('L12').scenario, kit });
+    let s12: any = null;
+    k12.onMessage((m: any) => { s12 = reduceState(s12, m); });
+    await k12.send({ action: 'hello' });
+    const data = s12.links.filter((l: any) => ['patchkabel', 'glasfaser'].includes(k12.catalog.get(l.item)?.typ ?? 'patchkabel'));
+    check('Kabelfahne: Szenario-Datenkabel beschriftet, Stromkabel nicht', data.length > 0 && data.every((l: any) => s12.cableLabels[l.id])
+      && s12.links.filter((l: any) => !data.includes(l)).every((l: any) => !s12.cableLabels[l.id]), `(${data.length} Datenkabel, z. B. ${Object.values(s12.cableLabels)[0]})`);
+    check('Dokumentiert: fertig beschriftetes Level 12 allein -> nein', !awardsFor(k12, {}).includes('dokumentiert'));
+    const nbLink = s12.links.find((l: any) => l.a.startsWith('nb1') || l.b.startsWith('nb1'));
+    const budget = k12.budget;
+    const tr: any = await k12.send({ action: 'trip', links: [nbLink.id], watch: true });
+    check('Stolperfalle: vom Szenario verlegtes Kabel kostet keine Busse', tr.type === 'ack' && tr.fine === 0 && k12.budget === budget, JSON.stringify([tr, budget, k12.budget]));
+  }
   const rk = new EmbeddedKern({ manifest, scenario: readyScenario(levelById('L2')), kit });
   let rs: any = null;
   rk.onMessage((m: any) => { rs = reduceState(rs, m); });

@@ -1,6 +1,6 @@
 // Plan v8: eigene Ergebnisse mit Abzeichen. Allein: in diesem Browser (localStorage «leyonet-dc.awards»);
 // in einer Klasse zaehlt, was der Server nachgespielt hat (classroom.info.results). Ohne DOM (testbar).
-import { BADGE_XP, levelXp, mergeBadges, rankFor, xpFrom } from './awards.js';
+import { BADGE_XP, levelXp, mergeBadges, rankFor, verbundXp, xpFrom } from './awards.js';
 
 const KEY = 'leyonet-dc.awards';
 const store = () => { try { return globalThis.localStorage ?? null; } catch { return null; } };
@@ -27,8 +27,8 @@ export function recordRun(results, key, badges, storage = store()) {
   return { fresh, first, xp: (first ? levelXp(key) : 0) + fresh.length * BADGE_XP, results: next };
 }
 
-/** Profil-Zusammenfassung: { xp, rank, results } */
-export function profileOf(results) {
-  const xp = xpFrom(results);
-  return { xp, rank: rankFor(xp), results };
+/** Profil-Zusammenfassung: { xp, rank, results, verbund } (verbund: Ergebnisse der Verbundaufgaben, nur in der Klasse) */
+export function profileOf(results, verbund = {}) {
+  const xp = xpFrom(results) + verbundXp(verbund);
+  return { xp, rank: rankFor(xp), results, verbund };
 }

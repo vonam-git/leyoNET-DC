@@ -21,10 +21,12 @@ const HARDWARE_KATALOG = [
   { item: 'blank-1u', name: 'Blindplatte 1 HE', kurz: 'Blind 1 HE', typ: 'geraet', vorlage: 'kit_blank_1u', he: 1, farbe: '#2b2e33', preis: 8 },
   { item: 'blank-2u', name: 'Blindplatte 2 HE', kurz: 'Blind 2 HE', typ: 'geraet', vorlage: 'kit_blank_2u', he: 2, farbe: '#2b2e33', preis: 12 },
   { item: 'pdu-1u', name: 'Stromleiste 1 HE (8 × C13)', kurz: 'Stromleiste', typ: 'geraet', vorlage: 'kit_pdu_1u', he: 1, farbe: '#c0262d', preis: 90 },
+  { item: 'usv-2u', name: 'USV 2 HE (Online, 4 Ausgänge C13)', kurz: 'USV', typ: 'geraet', vorlage: 'kit_ups', he: 2, farbe: '#3c8c5a', preis: 900 },
   { item: 'trunk-cat6-24', name: 'Trunk-Kabel 24 × Cat 6 (Rack ↔ Rack, über die Gitterrinne)', kurz: 'Trunk', typ: 'trunk', klasse: 'trunk', farbe: '#1f4fa8', farbe_name: 'blau', preis: 180 },
   // Plan v5 H: Werkzeug und Ersatzteile fuer physische Vorfaelle (kein Einbau, werden beim Benutzen verbraucht)
   { item: 'co2-loescher', name: 'CO₂-Feuerlöscher 2 kg (für Elektrik)', kurz: 'CO₂-Löscher', typ: 'werkzeug', vorlage_prop: 'kit_co2', farbe: '#c8202a', preis: 120 },
   { item: 'etikett-geraet', name: 'Geräte-Etikett (Beschriftungsband)', kurz: 'Etikett', typ: 'etikett', farbe: '#f2f1ea', preis: 1 },
+  { item: 'etikett-kabel', name: 'Kabelfahne (Paar, beide Enden)', kurz: 'Kabelfahne', typ: 'kabeletikett', farbe: '#f5d33b', preis: 1 },
   { item: 'disk-2tb', name: 'Festplatte 2 TB (Hot-Swap, Server)', kurz: 'Disk 2 TB', typ: 'ersatzteil', farbe: '#8d96a0', preis: 140 },
   { item: 'notebook', name: 'Notebook (Admin/Client)', kurz: 'Notebook', typ: 'notebook', vorlage: 'kit_notebook', farbe: '#4a4f58', preis: 950 },
 ];
@@ -430,6 +432,64 @@ export const LEVELS = [
         { id: 'g5', typ: 'core', text: 'Ausfallsicher: Fällt das Kabel SW1–SW2 aus, erreicht AP07 AP13 nach wenigen Sekunden über SW3', requires: 'g3',
           check: { type: 'failover', from: 'AP07', to: 'AP13', a: 'sw1', b: 'sw2' } },
         { id: 'g6', typ: 'core', text: 'Kein Broadcast-Sturm im Ring', requires: 'g5', check: { type: 'noStorm' } },
+      ],
+    },
+  },
+  {
+    // Plan v9: uebernommenes RZ mit Fehlern - Etiketten/Fahnen vergleichen statt glauben
+    id: 'L16', tags: ['Fehlersuche', 'Dokumentation', 'Etiketten', 'Broadcast-Sturm'], title: 'Level 16 - Fremdes Rechenzentrum: Fehlersuche',
+    text: 'Du übernimmst das Rechenzentrum der Praxis Meier. Dein Vorgänger hat schnell gearbeitet und schlecht dokumentiert – '
+      + 'seit gestern geht gar nichts mehr. Glaub keinem Etikett: Vergleiche, was draufsteht, mit dem, was wirklich steckt '
+      + '(Ports anvisieren, Netzplan an der Wand, KVM: show mac address-table, show interfaces). Vier Dinge stimmen nicht – jedes Mal andere. '
+      + 'Am Schluss soll jedes Gerät ein Etikett mit seinem Namen tragen (z. B. «SW1» oder «SW1 Server») und jedes Datenkabel eine Fahne mit '
+      + 'seinen beiden Endgeräten (z. B. «SW1/07-PP1/07»). Etiketten umschreiben ist gratis: Etikett bzw. Kabelfahne in die Hand, E. '
+      + 'Richtig ist: Netz 192.168.1.0/24, SRV1 = .80 mit Webseite, NB1 = .10. Nicht weiter? G zeigt einen Hinweis (ohne Hinweis gibt es das Abzeichen «Spürnase»).',
+    scenario: {
+      id: 'L16-fehlersuche', modus: 'katalog', budget: 120, hardware_katalog: KATALOG, inventar: { 'etikett-geraet': 1, 'etikett-kabel': 1 }, dosen: DOSEN,
+      fehlersuche: { anzahl: 4 }, // Plan v9: das Spiel schickt { action: 'puzzle', seed } -> 4 zufaellige Fehler
+      aufbau: [{ vorlage: 'kit_rack', slot: 'slot_rack_8' }, { vorlage: 'kit_patchpanel', rack: 'rack_8', u: 42 },
+        { vorlage: 'kit_switch', rack: 'rack_8', u: 41, strom: false }, { vorlage: 'kit_switch', rack: 'rack_8', u: 40, strom: false },
+        { vorlage: 'kit_server', rack: 'rack_8', u: 38, strom: false }, { vorlage: 'kit_kvm', rack: 'rack_8', u: 36, strom: false },
+        { vorlage: 'kit_notebook', slot: 'slot_nb_1' }],
+      kabel: [...['sw1', 'sw2', 'srv1', 'kvm1'].map((d, k) => ({ from: `${d}/psu`, to: `pdu2/0${k + 1}`, item: 'strom-c13-2.0' })),
+        { from: 'pp1/07', to: 'sw1/07', item: 'patch-cat6-0.25-blau' },
+        { from: 'sw1/24', to: 'sw2/24', item: 'patch-cat6-0.25-blau' },
+        { from: 'srv1/01', to: 'sw2/01', item: 'patch-cat6-0.5-blau' },
+        { from: 'nb1/01', to: 'sw1/10', item: 'patch-cat6-5.0-grau' }],
+      konfig: [
+        { action: 'power', device: 'nb1', on: true },
+        { action: 'set_ip', device: 'nb1', ip: '192.168.1.10', mask: '255.255.255.0', gateway: '192.168.1.1' },
+        { action: 'set_ip', device: 'srv1', ip: '192.168.1.80', mask: '255.255.255.0', gateway: '' },
+        { action: 'server_web', device: 'srv1', enabled: true, file: { path: '/index.html', content: '<h1>Praxis Meier</h1><p>Terminbuchung online</p>' } },
+      ],
+      ziele: [
+        { id: 'g1', typ: 'core', text: 'Kein Broadcast-Sturm mehr', check: { type: 'noStorm' } },
+        { id: 'g2', typ: 'core', text: 'AP07 erreicht SRV1 (Ping)', check: { type: 'ping', from: 'AP07', to: 'srv1' } },
+        { id: 'g3', typ: 'core', text: 'NB1 lädt die Praxis-Webseite (Browser: 192.168.1.80)', check: { type: 'http', from: 'nb1', url: 'http://192.168.1.80/' } },
+        { id: 'g4', typ: 'etiketten', text: 'Jedes Gerät trägt ein Etikett mit seinem richtigen Namen' },
+        { id: 'g5', typ: 'etiketten', kabel: true, text: 'Jede Kabelfahne nennt die beiden Geräte, die das Kabel wirklich verbindet' },
+      ],
+    },
+  },
+  {
+    // Plan v9: Strom-Redundanz - Server mit zwei Netzteilen (A/B-Speisung), USV; Stromausfaelle im Betrieb
+    id: 'L17', tags: ['Strom', 'Redundanz', 'USV', 'Betrieb'], title: 'Level 17 - Strom-Redundanz: A/B-Speisung und USV',
+    text: 'Das laufende Rechenzentrum der Shop AG hängt ganz an einer PDU (rechts im Rack). Fällt sie aus, ist alles dunkel. '
+      + 'Die Server haben zwei Netzteile (hinten PSU1 und PSU2) – ein zweites Stromkabel an eine andere Quelle, und eine Seite darf '
+      + 'ausfallen. Kaufe eine USV (Shop, 2 HE), baue sie ins Rack, stecke ihren Eingang (IN) an eine PDU und häng den Switch SW1 '
+      + 'an einen der vier USV-Ausgänge – ebenso je ein Netzteil der drei Server. Bald löst die Sicherung einer PDU aus, später '
+      + 'fällt das Netz im ganzen Gebäude aus. Laufen beide Webseiten weiter, ist der Ausfall überbrückt (Prämie). '
+      + 'Sonst kommt eine Minute später der nächste. Stromkabel gibt es im Shop.',
+    scenario: {
+      id: 'L17-strom', modus: 'katalog', budget: 1200, hardware_katalog: KATALOG, inventar: {},
+      ...BETRIEB_RZ,
+      betrieb: { takt_s: 15, stoerung_alle: 0, dienste: DIENSTE, nochmal: ['pdu_fail', 'blackout'],
+        vorfaelle: [{ tick: 8, kind: 'pdu_fail', target: 'pdu2' }, { tick: 14, kind: 'blackout', target: 'netz' }] },
+      ziele: [
+        { id: 'g1', typ: 'redundant', devices: ['srv1', 'srv2', 'srv3'], text: 'Jeder Server an zwei Stromquellen (PSU1 und PSU2 an verschiedenen PDUs bzw. an der USV)' },
+        { id: 'g2', typ: 'usv', devices: ['sw1'], text: 'Switch SW1 hängt an der USV, die USV selbst an einer PDU' },
+        { id: 'g3', typ: 'tickets', kind: 'pdu_fail', how: 'überbrückt', min: 1, text: 'Ausfall einer PDU ohne Unterbruch überstanden' },
+        { id: 'g4', typ: 'tickets', kind: 'blackout', how: 'überbrückt', min: 1, text: 'Netzausfall im ganzen Gebäude ohne Unterbruch überstanden' },
       ],
     },
   },

@@ -27,7 +27,11 @@ export const HILFE = {
     H('Strom'), P('Switch, Router, Firewall, KVM und Server brauchen ein Stromkabel von einer Steckdose der PDU (hinten im Rack) zum Netzteil. Notebooks haben einen Akku und werden am Bildschirm eingeschaltet.'),
     H('Glasfaser'), P('Zuerst auf beiden Seiten das gleiche SFP-Modul einsetzen, dann das Glasfaserkabel stecken.'),
     H('Beschriften'), P('Damit man sieht, welches Gerät welches ist: Geräte-Etikett im Shop kaufen (Zubehör, CHF 1), in die Hand nehmen, Gerät anvisieren, {use} und Text eintippen. '
-      + 'Mit einem Etikett in der Hand lässt sich der Text später gratis ändern. Fertig aufgebaute Geräte sind schon mit ihrem Namen beschriftet.'),
+      + 'Mit einem Etikett in der Hand lässt sich der Text später gratis ändern. Fertig aufgebaute Geräte sind schon mit ihrem Namen beschriftet. '
+      + 'Kabel bekommen eine Kabelfahne (Zubehör, CHF 1): Fahne in die Hand, einen gesteckten Port anvisieren, {use} – sie hängt an beiden Enden, üblich ist «SW1/07-PP1/07». '
+      + 'Der Netzplan an der Wand zeigt deine Etiketten. Alles beschriftet ergibt das Abzeichen «Dokumentiert».'),
+    H('Strom-Redundanz'), P('Server haben zwei Netzteile (PSU1, PSU2): an zwei verschiedene PDUs gesteckt, darf eine Seite ausfallen. Eine USV (Shop, 2 HE) hat einen Eingang (IN, an eine PDU) und vier Ausgänge; fällt der Strom aus, laufen die Geräte an ihren Ausgängen auf Akku weiter (LED orange). Stromausfälle gibt es nur im Betrieb (Level 17).'),
+    H('Fehlersuche'), P('In Level 16 stecken jedes Mal andere Fehler. Nicht weiter? {clue} zeigt einen Hinweis zum nächsten offenen Fehler – erst allgemein, beim zweiten Mal genau. Wer ohne Hinweis durchkommt, bekommt das Abzeichen «Spürnase».'),
   ],
   Konfigurieren: [
     H('Notebook'), P('{use} auf den Bildschirm. «Netzwerk» setzt IP-Adresse, Maske und Gateway (oder DHCP), «Terminal» kennt ping, ssh und curl. «Browser» öffnet Webseiten von Servern im Netz und zeigt Schritt für Schritt, was dabei passiert (DNS, TCP, HTTP).'),
@@ -62,5 +66,5 @@ export const HILFE = {
 export const FREI = {
   titel: 'Freies Bauen',
   text: 'Freies Bauen mit unbegrenztem Budget gibt es auch: kein Ziel, kein Limit, dein eigenes Rechenzentrum. Dafür braucht es einen Zugangscode.',
-  woher: 'Wer leyoNET auf Patreon unterstützt, kann dort nach dem Code fragen. Die Levels 1–15 und die Verbundaufgaben bleiben für alle kostenlos.',
+  woher: 'Wer leyoNET auf Patreon unterstützt, kann dort nach dem Code fragen. Die Levels 1–17 und die Verbundaufgaben bleiben für alle kostenlos.',
 };

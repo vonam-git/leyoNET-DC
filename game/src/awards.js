@@ -1,6 +1,7 @@
 // Plan v8: Abzeichen, XP und Raenge. Ohne DOM: laeuft im Spiel (allein) und auf dem Server beim Nachspielen
 // (server-kern.js replay) - beide rechnen mit demselben Kern-Endzustand dasselbe aus.
 import { LEVELS } from './levels.js';
+import { DATA_CABLE, isFrame } from './kern.js';
 
 export const BADGES = [
   { id: 'sauber', name: 'Ordentlich verkabelt', icon: '▦', text: 'Stolperfallen eingeschaltet, kein Kabel im Gang liegen gelassen.' },
@@ -9,7 +10,12 @@ export const BADGES = [
   { id: 'schnell', name: 'Unter 10 Minuten', icon: '⏱', text: 'In unter 10 Minuten geschafft, am Stück.' },
   { id: 'team', name: 'Teamarbeit', icon: '◎', text: 'Im Team geschafft.' },
   { id: 'tickets', name: 'Störungen im Griff', icon: '⚑', text: 'Alle Störungstickets gelöst.' },
+  { id: 'dokumentiert', name: 'Dokumentiert', icon: '✎', text: 'Jedes Gerät mit Etikett und jedes Datenkabel mit Kabelfahne – mindestens eins selbst angebracht.' },
   { id: 'loopkiller', name: 'Loop-Killer', icon: '∞', text: 'Redundante Switch-Verbindungen (Schleife) gebaut und mit Rapid Spanning Tree gesichert.' },
+  { id: 'spuernase', name: 'Spürnase', icon: '⌕', text: 'Fehlersuche ohne einen einzigen Hinweis geschafft.' },
+  // Plan v9: Verbundaufgaben (vergibt der Klassen-Server bei der Abnahme)
+  { id: 'erstabnahme', name: 'Beim ersten Mal abgenommen', icon: '①', text: 'Verbundaufgabe: gleich bei der ersten Abnahme bestanden.', verbund: true },
+  { id: 'imzeitplan', name: 'Im Zeitplan', icon: '⌛', text: 'Verbundaufgabe: innerhalb der vorgesehenen Dauer fertig.', verbund: true },
 ];
 export const BADGE_BY_ID = new Map(BADGES.map((b) => [b.id, b]));
 export const BADGE_XP = 25;
@@ -53,7 +59,17 @@ export function awardsFor(kern, { ms = null, resumed = false, team = false } = {
   const tickets = kern.tickets ?? [];
   if (tickets.length && tickets.every((x) => x.solved !== null)) out.add('tickets');
   if (loopGuarded(kern.t) === true) out.add('loopkiller');
+  if (documented(kern)) out.add('dokumentiert');
+  if (kern.puzzle && !(kern.hintsUsed > 0)) out.add('spuernase');
   return BADGES.map((b) => b.id).filter((id) => out.has(id));
+}
+
+/** Plan v9: alle eingebauten Geraete (ohne Racks, ohne feste Pult-Teile) beschriftet, alle Datenkabel mit Fahne, eines davon selbst */
+export function documented(kern) {
+  const devices = (kern.placed ?? []).filter((p) => p.ids?.length && !p.fixed && !isFrame(p));
+  const cables = (kern.links ?? []).filter((l) => DATA_CABLE.has(kern.catalog?.get(l.item)?.typ ?? 'patchkabel'));
+  // mindestens ein eigenes Etikett: ein fertig beschriftetes RZ allein verdient das Abzeichen nicht
+  return kern.labelsMade > 0 && cables.length > 0 && devices.every((p) => p.node in (kern.labels ?? {})) && cables.every((l) => l.id in (kern.cableLabels ?? {}));
 }
 
 const BRIDGES = new Set(['switch', 'l3switch', 'modem', 'accesspoint']);
@@ -81,6 +97,33 @@ export function loopGuarded(t) {
   const loops = [...nodes].filter(([r, ns]) => (count.get(r) ?? 0) >= ns.length);
   if (!loops.length) return null;
   return loops.every(([, ns]) => ns.every((id) => { const d = dev.get(id); return SWITCHES.has(d.type) && d.stp && d.stpMode === 'rstp'; }));
+}
+
+/** Plan v9: XP je Stern einer bestandenen Verbundaufgabe (V1 = 150 ... V5 = 750) */
+export const VERBUND_XP = 150;
+
+/**
+ * Plan v9: Abnahme einer Verbundaufgabe -> { badges, ever } fuer das Ergebnis des Pseudonyms.
+ * prev: bisheriges Ergebnis (oder undefined), run: { passed, ms, dauer (Minuten) }. Einmal bestanden bleibt bestanden (ever),
+ * Abzeichen bleiben (Vereinigung). «Beim ersten Mal»: bestanden ohne vorher gescheiterte Abnahme.
+ */
+export function verbundAwards(prev, { passed, ms = null, dauer = null }) {
+  const out = new Set(prev?.badges ?? []);
+  if (passed) {
+    if (!prev || prev.passed || prev.ever) out.add('erstabnahme');
+    if (ms !== null && dauer && ms <= dauer * 60_000) out.add('imzeitplan');
+  }
+  return { badges: BADGES.map((b) => b.id).filter((id) => out.has(id)), ever: !!(passed || prev?.ever || prev?.passed) };
+}
+
+/** Plan v9: XP aus Verbund-Ergebnissen { V1: { passed, ever, sterne, badges }, ... } */
+export function verbundXp(verbund) {
+  let xp = 0;
+  for (const r of Object.values(verbund ?? {})) {
+    if (!r || !(r.passed || r.ever)) continue;
+    xp += (r.sterne ?? 1) * VERBUND_XP + new Set((r.badges ?? []).filter((b) => BADGE_BY_ID.has(b))).size * BADGE_XP;
+  }
+  return xp;
 }
 
 /** XP einer Level-Variante («L4» bzw. «L4+»); unbekannte Schluessel 0 */

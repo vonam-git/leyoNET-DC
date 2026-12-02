@@ -102,10 +102,35 @@ export function addPortLabels(scene, batch) {
   return mesh;
 }
 
+/** Plan v9: Etikett-Textur (Beschriftungsband: helles Band, schwarze Schrift), Seitenverhaeltnis w:h */
+function tapeTexture(text, w, h, bg = '#f2f1ea') {
+  const W = 512, H = Math.max(16, Math.round((W * h) / w));
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const x = c.getContext('2d');
+  x.fillStyle = bg;
+  x.fillRect(0, 0, W, H);
+  x.fillStyle = '#111';
+  x.textAlign = 'center';
+  x.textBaseline = 'middle';
+  let px = Math.floor(H * 0.72);
+  const font = (n) => `bold ${n}px ui-monospace, 'DejaVu Sans Mono', monospace`;
+  x.font = font(px);
+  while (px > 10 && x.measureText(text).width > W * 0.92) x.font = font(--px);
+  x.fillText(text, W / 2, H / 2 + 2);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+const tapeMaterial = (text, w, h, bg) => new THREE.MeshStandardMaterial({ map: tapeTexture(text, w, h, bg), roughness: 0.55, metalness: 0,
+  polygonOffset: true, polygonOffsetFactor: -2 });
+
 /**
- * Plan v9: Geraete-Etiketten (Beschriftungsband: weiss, schwarze Schrift). spots: Map Knoten -> { matrix, w, h }
- * (placement.labelSpots), labels: { Knoten: Text } aus dem Kern. Rueckgabe Gruppe (der Aufrufer haengt sie ein
- * und gibt sie mit disposeDeviceLabels frei). Wenige Stueck je Raum -> je Etikett eine kleine Canvas-Textur.
+ * Plan v9: Geraete-Etiketten. spots: Map Knoten -> { matrix, w, h } (placement.labelSpots), labels: { Knoten: Text }
+ * aus dem Kern. Rueckgabe Gruppe (Aufrufer haengt sie ein, gibt sie mit disposeDeviceLabels frei).
  */
 export function deviceLabels(spots, labels) {
   const g = new THREE.Group();
@@ -113,26 +138,7 @@ export function deviceLabels(spots, labels) {
   for (const [node, text] of Object.entries(labels ?? {})) {
     const s = spots.get(node);
     if (!s || !text) continue;
-    const W = 512, H = Math.round((W * s.h) / s.w);
-    const c = document.createElement('canvas');
-    c.width = W;
-    c.height = H;
-    const x = c.getContext('2d');
-    x.fillStyle = '#f2f1ea';
-    x.fillRect(0, 0, W, H);
-    x.fillStyle = '#111';
-    x.textAlign = 'center';
-    x.textBaseline = 'middle';
-    let px = Math.floor(H * 0.72);
-    const font = (n) => `bold ${n}px ui-monospace, 'DejaVu Sans Mono', monospace`;
-    x.font = font(px);
-    while (px > 10 && x.measureText(text).width > W * 0.9) x.font = font(--px);
-    x.fillText(text, W / 2, H / 2 + 2);
-    const tex = new THREE.CanvasTexture(c);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = 8;
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(s.w, s.h),
-      new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2 }));
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(s.w, s.h), tapeMaterial(text, s.w, s.h));
     m.name = `label_${node}`;
     m.matrixAutoUpdate = false;
     m.matrix.copy(s.matrix);
@@ -142,7 +148,45 @@ export function deviceLabels(spots, labels) {
   return g;
 }
 
+const FLAG_W = 0.04, FLAG_H = 0.011, FLAG_AT = 0.07; // m: Fahne 4 x 1.1 cm, 7 cm hinter dem Stecker
+/**
+ * Plan v9: Kabelfahnen an beiden Enden. cables: [{ id, curve }] (CableManager.cables), labels: { Link-ID: Text }.
+ * Die Fahne steht seitlich vom Kabel ab (quer zur Kabelrichtung, moeglichst waagrecht), Text auf beiden Seiten lesbar.
+ */
+export function cableFlags(cables, labels) {
+  const g = new THREE.Group();
+  g.name = 'cable_flags';
+  const up = new THREE.Vector3(0, 1, 0);
+  for (const c of cables ?? []) {
+    const text = labels?.[c.id];
+    if (!text || !c.curve) continue;
+    const len = c.curve.getLength();
+    if (len < 2 * FLAG_AT) continue;
+    const mat = tapeMaterial(text, FLAG_W, FLAG_H, '#f5f3e6');
+    for (const u of [FLAG_AT / len, 1 - FLAG_AT / len]) {
+      const p = c.curve.getPointAt(u), t = c.curve.getTangentAt(u).normalize();
+      // seitlich: quer zum Kabel und zur Senkrechten; haengt das Kabel senkrecht, quer zur Blickrichtung x
+      let side = t.clone().cross(up);
+      if (side.lengthSq() < 1e-4) side = t.clone().cross(new THREE.Vector3(1, 0, 0));
+      side.normalize();
+      const normal = side.clone().cross(t).normalize();
+      // Schrift-Oberkante = Kabelrichtung; an beiden Enden nach oben (sonst steht eine Fahne auf dem Kopf)
+      const turn = t.y < -1e-3 || (Math.abs(t.y) <= 1e-3 && t.x + t.z < 0) ? -1 : 1;
+      for (const flip of [1, -1]) { // Vorder- und Rueckseite (Text nie gespiegelt)
+        const x = side.clone().multiplyScalar(flip * turn), n = normal.clone().multiplyScalar(flip);
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(FLAG_W, FLAG_H), mat);
+        m.matrixAutoUpdate = false;
+        m.matrix.makeBasis(x, n.clone().cross(x), n).setPosition(p.clone().addScaledVector(side, FLAG_W / 2 + 0.003).addScaledVector(n, 0.0004));
+        m.name = `flag_${c.id}`;
+        g.add(m);
+      }
+    }
+  }
+  return g;
+}
 export function disposeDeviceLabels(g) {
   g?.removeFromParent();
-  g?.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.map?.dispose(); o.material.dispose(); } });
+  const mats = new Set();
+  g?.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); mats.add(o.material); } });
+  for (const m of mats) { m.map?.dispose(); m.dispose(); }
 }

@@ -137,6 +137,7 @@ test('Ergebnis zählt nur, wenn das Protokoll das Level löst; Zeit misst der Se
   assert.ok(!again.awards.includes('fehlerfrei'), 'abgelehnte Schritte -> kein «Ohne Fehlgriff»');
   assert.deepEqual(again.fresh, [], 'nichts Neues');
   assert.deepEqual((await get('/api/me', ctx.p.token)).json.results['L1+'].badges, ['sparfuchs', 'fehlerfrei', 'schnell'], 'einmal erreicht bleibt');
+  assert.deepEqual((await get('/api/me', ctx.p.token)).json.verbundResults, {}, 'Plan v9: Verbund-Ergebnisse fuer Profil/Rang (noch keine)');
   assert.equal((await post('/api/run', { level: 'L1"; DROP', ready: true }, ctx.p.token)).status, 400);
 });
 

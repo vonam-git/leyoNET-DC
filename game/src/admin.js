@@ -7,7 +7,7 @@ import { statsPanel } from './admin-statistik.js';
 import { verbundPanel } from './admin-verbund.js';
 import { drawPlan, fitView, planModel, THEME } from './netplan.js';
 import { formatTime } from './timer.js';
-import { BADGE_BY_ID, rankFor, xpFrom } from './awards.js';
+import { BADGE_BY_ID, rankFor, verbundXp, xpFrom } from './awards.js';
 import './style.css';
 import './admin.css';
 
@@ -31,7 +31,8 @@ const EFFECT = { effective: 'wirkt', blocked: 'abgewehrt', noTarget: 'kein Ziel'
 const attackSelect = () => el('select', { 'aria-label': 'Angriff' }, ATTACKS.map(([k, x, t]) => el('option', { value: k }, `${x} · ${t}`)));
 // Plan v5 I: Stoerungen (das Spiel waehlt das Ziel im Aufbau der Person und meldet ein Ticket)
 const FAULTS = [['any', 'Störung: zufällig'], ['cable', 'Kabel defekt'], ['power', 'Stromkabel herausgezogen'], ['shutdown', 'Port abgeschaltet'], ['webOff', 'Webdienst gestoppt'],
-  ['badusb', 'USB-Stick auf dem Tisch (BadUSB)'], ['fire', 'Brand an einem Gerät'], ['disk', 'Festplatte defekt (RAID)']];
+  ['badusb', 'USB-Stick auf dem Tisch (BadUSB)'], ['fire', 'Brand an einem Gerät'], ['disk', 'Festplatte defekt (RAID)'],
+  ['pdu_fail', 'Stromausfall einer PDU (nur Betrieb)'], ['blackout', 'Netzausfall, nur die USV hält (nur Betrieb)']];
 const faultSelect = () => el('select', { 'aria-label': 'Störung' }, FAULTS.map(([k, t]) => el('option', { value: k }, t)));
 const errText = (e) => ERR[e.message] ?? `Fehler (${e.message})`;
 
@@ -283,10 +284,10 @@ async function classView() {
         attackCell(p), ...keys.map((k) => cell(p, k)), el('td', {}, day(p.day)), el('td', {}, el('button', { class: 'adm-more', 'aria-label': `Aktionen für ${p.name}`, onclick: () => playerDialog(p) }, '⋯'))))))),
     el('p', { class: 'muted' }, `${c.table.filter((p) => p.online).length} von ${c.table.length} online. Zeiten sind vom Server geprüft; dunkler = näher an der Bestzeit. «+» = fertig aufgebaut gestartet. Die Zahl x/y zeigt den laufenden Versuch. Symbole = Abzeichen (Maus darüber: Namen).`));
   };
-  /** Plan v8: Rang + XP (abgeleitet aus den vom Server geprueften Ergebnissen) */
+  /** Plan v8: Rang + XP (abgeleitet aus den vom Server geprueften Ergebnissen, Plan v9: mit Verbundaufgaben) */
   const rankCell = (p) => {
-    const xp = xpFrom(p.results);
-    const n = Object.values(p.results).reduce((m, r) => m + (r.badges?.length ?? 0), 0);
+    const xp = xpFrom(p.results) + verbundXp(p.verbundResults);
+    const n = [...Object.values(p.results), ...Object.values(p.verbundResults ?? {})].reduce((m, r) => m + (r.badges?.length ?? 0), 0);
     return el('td', { title: `${xp} XP · ${n} Abzeichen` }, rankFor(xp).name);
   };
   /** Angriff: geschickt und/oder laufend (Rueckmeldung des Spiels: wirkt / abgewehrt / kein Ziel; «Bonus» = automatisch) */

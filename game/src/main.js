@@ -18,9 +18,9 @@ import { setOwnEnv } from './unify.js';
 import { PortInteraction } from './interact.js';
 import { CableManager, deviceHulls, rackWalls, roomObstacles } from './cables.js';
 import { HARDWARE, KIT_ENV, Placement } from './placement.js';
-import { addPortLabels, deviceLabels, disposeDeviceLabels } from './labels.js';
+import { addPortLabels, cableFlags, deviceLabels, disposeDeviceLabels } from './labels.js';
 import * as leyonet from '@leyonet/core'; // Simulationskern (vendor/leyonet, AGPL-3.0-or-later)
-import { RoomManifest, defaultLabel, reduceState } from './kern.js';
+import { RoomManifest, defaultCableLabel, defaultLabel, reduceState } from './kern.js';
 import { ATTACKS, EmbeddedKern, FAULTS } from './embedded-kern.js'; // leyoNET-Simulationskern (vendor/leyonet)
 import { verbundLevel } from './verbund.js';
 import { LEVELS, levelById, readyScenario } from './levels.js';
@@ -173,6 +173,7 @@ const WINDOW_ACTIONS = {
   map: () => nextMap(),
   timer: () => { timer.toggle(); flash(timer.enabled ? 'Speedrun-Timer ein' : 'Speedrun-Timer aus', 1400); },
   help: () => openUi(() => openHelp(ui, settings)),
+  clue: () => askClue(),
   hints: () => { settings.set('hints', !settings.hints); flash(settings.hints ? 'Tastenhinweise ein' : `Tastenhinweise aus – ${settings.key('hints')} blendet sie wieder ein`, 2200); },
 };
 addEventListener('wheel', (e) => {
@@ -249,7 +250,7 @@ document.addEventListener('pointerlockchange', () => {
 });
 /** Plan v8: eigenes Profil - in der Klasse vom Server bestaetigt, sonst aus diesem Browser */
 function myProfile() {
-  if (classroom.joined) return { ...profileOf(classroom.info.results ?? {}), source: `Klasse «${classroom.me.label}» als ${classroom.me.name}, vom Server bestätigt` };
+  if (classroom.joined) return { ...profileOf(classroom.info.results ?? {}, classroom.info.verbundResults ?? {}), source: `Klasse «${classroom.me.label}» als ${classroom.me.name}, vom Server bestätigt` };
   return { ...profileOf(loadLocal()), source: 'Gespeichert in diesem Browser (ohne Klasse)' };
 }
 
@@ -727,6 +728,20 @@ function getHand() {
 
 const goalsEl = document.getElementById('goals');
 
+/** Plan v9: Fehlersuche - Hinweis anfordern (Taste G) */
+function askClue() {
+  if (!room?.kernState?.puzzle) { flash('Hinweise gibt es nur in der Fehlersuche (Level 16).', 2200); return; }
+  room.kern.send({ action: 'hint' }).then((r) => flash(r.type === 'ack' ? `Hinweis: ${r.hint}` : r.reason, r.type === 'ack' ? 9000 : 3000, r.type === 'ack' ? '' : 'ok'));
+}
+
+/** Plan v9: Fehlersuche im Ziel-Panel - offene Fehler, bisherige Hinweise, Taste G */
+function puzzleHtml(st) {
+  const p = st.puzzle;
+  if (!p) return '';
+  const hints = p.hints.map((h, i) => `<div class="goal"><span class="tick hint">${i + 1}</span><span><small>${esc(h)}</small></span></div>`).join('');
+  return `<div class="hud-sub">Fehler: noch ${p.open} von ${p.count} offen · <kbd>${esc(settings.key('clue'))}</kbd> Hinweis${p.hints.length ? ` (${p.hints.length} genutzt)` : ''}</div>${hints}`;
+}
+
 function renderGoals(st) {
   const goals = st.goals ?? [];
   const done = goals.filter((g) => g.done).length;
@@ -747,7 +762,7 @@ function renderGoals(st) {
   noteTickets(st);
   goalsEl.innerHTML = teamHtml() + attackHtml() + opsHtml(st) + `<div class="hud-level"><div class="hud-badge">${num}</div><div><div class="hud-title">${esc(title)}</div>`
     + `<div class="hud-sub">${done} von ${goals.length} Zielen · ${currentLevel.verbund ? `<kbd>${esc(settings.key('verbund'))}</kbd> Auftrag` : `<kbd>${esc(settings.key('levels'))}</kbd> Level`}</div></div></div>`
-    + `<div class="hud-progress"><i style="width:${goals.length ? (100 * done) / goals.length : 0}%"></i></div>${rows}${rest > 0 ? `<div class="hud-sub">… und ${rest} weitere</div>` : ''}${chips}`;
+    + `<div class="hud-progress"><i style="width:${goals.length ? (100 * done) / goals.length : 0}%"></i></div>${rows}${puzzleHtml(st)}${rest > 0 ? `<div class="hud-sub">… und ${rest} weitere</div>` : ''}${chips}`;
   // alle Ziele erfuellt -> einmal pro Sitzung feiern
   if (goals.length && done === goals.length && !room.celebrated) {
     room.celebrated = true;
@@ -994,7 +1009,9 @@ async function startSession(levelId, ready = false, verbund = null, load = null,
       room.cables.manifest = new RoomManifest({ ...roomManifest, devices: msg.devices ?? [] });
       if (key !== room.placedKey) rebuildDevices(msg.placed);
     }
-    if (room.cables.applyState(next)) showTrips(true);
+    const relaid = room.cables.applyState(next);
+    if (relaid) showTrips(true);
+    syncCableFlags(next, relaid);
     const tk = JSON.stringify(next.trunks ?? []);
     if (tk !== room.trunkKey || msg.type === 'state') {
       room.trunkKey = tk;
@@ -1029,6 +1046,10 @@ async function startSession(levelId, ready = false, verbund = null, load = null,
   flash(currentLevel.title, 3000);
   for (const t of room.kernState?.tickets ?? []) seenTickets.set(t.id, t.solved !== null); // aus dem Spielstand: nicht neu melden
   startOps();
+  // Plan v9: Fehlersuche - Fehler einmal zufaellig verteilen (Startwert steht im Protokoll; aus Spielstand/Team schon da)
+  if (currentLevel.scenario.fehlersuche && !room.kernState?.puzzle && (!team.active || team.host)) {
+    await room.kern.send({ action: 'puzzle', seed: crypto.getRandomValues(new Uint32Array(1))[0] });
+  }
   if (currentLevel.scenario.ziele?.length && classroom.joined && !verbund && !load) classroom.startRun(currentLevel.id, !!ready, !!opts.team).then((e) => e && flash(e, 5000, 'err'));
   if (currentLevel.scenario.ziele?.length && !verbund) timer.start(levelKey(currentLevel.id, ready), load ? { ms: load.save.ms, counts: false } : {});
   log(`[kern] hello ok (${currentLevel.id}): ${res.manifest.devices.length} Geraete, Modus ${res.modus}, `
@@ -1107,8 +1128,8 @@ function useTarget() {
   }
   const hand = room.cables.catalog.find((c) => c.item === room.cables.selected);
   if (hand?.typ === 'trunk') { useTrunk(hand); return; }
-  // Plan v9: Etikett in der Hand -> anvisiertes Geraet beschriften
-  const lb = labelHover();
+  // Plan v9: Etikett bzw. Kabelfahne in der Hand -> anvisiertes Geraet / Kabel beschriften
+  const lb = cableLabelHover() ?? labelHover();
   if (lb) { openUi(() => ui.openLabel(lb)); return; }
   // Plan v5 H: Brand loeschen, gefundenen Stick untersuchen
   const fire = fireHover();
@@ -1199,6 +1220,28 @@ function labelHover() {
   if (!e?.ids?.length || /^kit_(rack|bench)$/.test(e.vorlage)) return null;
   const current = room.kernState?.labels?.[e.node];
   return { device: e.ids[0], node: e.node, current: current ?? null, fresh: current === undefined, suggest: current ?? defaultLabel(e) };
+}
+
+/** Plan v9: Kabelfahnen nachfuehren (neue Texte oder neu verlegte Kabel) */
+function syncCableFlags(st, relaid) {
+  const key = JSON.stringify(st.cableLabels ?? {});
+  if (!relaid && key === room.cableFlagKey) return;
+  room.cableFlagKey = key;
+  disposeDeviceLabels(room.cableFlags);
+  room.cableFlags = cableFlags(room.cables.cables, st.cableLabels);
+  scene.add(room.cableFlags);
+}
+
+/** Plan v9: Kabelfahne in der Hand + Port mit Kabel anvisiert -> { kind: 'cable', port, current, fresh, suggest } */
+function cableLabelHover() {
+  const hand = room?.cables?.catalog.find((c) => c.item === room.cables.selected);
+  const h = room?.interact?.hover;
+  if (hand?.typ !== 'kabeletikett' || !h) return null;
+  const port = room.cables.manifest?.portRef(h.name);
+  const link = port && room.kernState?.links.find((l) => l.a === port || l.b === port);
+  if (!link) return null;
+  const current = room.kernState.cableLabels?.[link.id];
+  return { kind: 'cable', port, current: current ?? null, fresh: current === undefined, suggest: current ?? defaultCableLabel(link) };
 }
 
 /** Plan v9: Etiketten-Schilder nachfuehren (neue Texte oder neu aufgebaute Geraete) */
@@ -1313,7 +1356,7 @@ function cancelCable() {
 }
 
 const KIND = { switch: 'Switch', coreswitch: 'Core-Switch', patchpanel: 'Patchpanel', router: 'Router', firewall: 'Firewall',
-  notebook: 'Notebook', kvm: 'KVM', server: 'Server', blank: 'Blindplatte', pdu: 'Stromleiste' };
+  notebook: 'Notebook', kvm: 'KVM', server: 'Server', blank: 'Blindplatte', pdu: 'Stromleiste', ups: 'USV' };
 /** "r1_switch_U41" -> "Switch U41", "t1_notebook_1" -> "Notebook NB1" */
 function niceDevice(node) {
   const id = room?.cables?.manifest?.byNode.get(node)?.id;
@@ -1373,6 +1416,8 @@ function updatePrompt() {
   const a = pend ? room.cables.port(pend.index) : null;
   const head = a ? `Kabel von ${niceDevice(a.info.device)} ${a.info.id} → ` : '';
   crosshairEl.classList.toggle('on', !!(h || it?.screenHover));
+  const cl = !a && cableLabelHover();
+  if (cl) { setPrompt(`Kabel an ${cl.port.toUpperCase()} — E: ${cl.fresh ? 'Kabelfahne anbringen und beschriften' : `Kabelfahne «${cl.current}» umschreiben`}`); return; }
   const lb = !a && labelHover();
   if (lb) { setPrompt(`${niceDevice(lb.node)} — E: ${lb.fresh ? 'Etikett anbringen und beschriften' : `Etikett «${lb.current}» umschreiben`}`); return; }
   if (!h) {
@@ -1393,7 +1438,9 @@ function updatePrompt() {
   }
   const { device, id, kind } = h.info;
   const what = room.cables.preview_text(h);
-  const portName = kind === 'power' ? (id === 'psu' ? 'Netzteil (C14)' : `Steckdose ${Number(id)}`)
+  const ups = /_ups_U\d+$/.test(device);
+  const portName = kind === 'power' ? (ups ? (id === 'psu' ? 'Eingang (C14)' : `Ausgang ${Number(id)}`)
+    : id === 'psu' ? 'Netzteil (C14)' : id === 'psu2' ? 'Netzteil 2 (C14)' : `Steckdose ${Number(id)}`)
     : /^\d+$/.test(id) ? `Port ${Number(id)} ${kind}` : `${id} ${kind}`;
   const line = fixedLineText(room.cables.manifest?.portRef(h.name));
   const extra = device === 't1_outlet_1' && !a && !line ? ' · R: auf ein Patchpanel auflegen' : '';

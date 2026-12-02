@@ -13,10 +13,10 @@ export const PORT_CLASS = { rj45: 'copper', keystone: 'copper', sfp: 'sfp', cons
 
 // Plan v3: Kern-Rolle je Geraetetyp (wie blender/lib/bake.py ROLE) und Node-Name je Bausatz-Vorlage
 export const ROLE = [['coreswitch', 'cs'], ['switch', 'sw'], ['patchpanel', 'pp'], ['server', 'srv'], ['pdu', 'pdu'],
-  ['notebook', 'nb'], ['router', 'rt'], ['firewall', 'fw'], ['kvm', 'kvm'], ['desk_strip', 'sl'], ['table_outlet', 'td']];
+  ['notebook', 'nb'], ['router', 'rt'], ['firewall', 'fw'], ['kvm', 'kvm'], ['desk_strip', 'sl'], ['table_outlet', 'td'], ['ups', 'ups']];
 export const roleOf = (type) => ROLE.find(([k]) => String(type).startsWith(k))?.[1] ?? null;
 const NODE_KIND = { kit_switch: 'switch', kit_coreswitch: 'coreswitch', kit_patchpanel: 'patchpanel', kit_server: 'server',
-  kit_router: 'router', kit_firewall: 'firewall', kit_kvm: 'kvm', kit_blank_1u: 'blank', kit_blank_2u: 'blank', kit_pdu_1u: 'pdu' };
+  kit_router: 'router', kit_firewall: 'firewall', kit_kvm: 'kvm', kit_blank_1u: 'blank', kit_blank_2u: 'blank', kit_pdu_1u: 'pdu', kit_ups: 'ups' };
 // Plan v4 D: feste Einrichtung des Pults (Raum-Manifest slots kind 'fixed'): Node-Name je Vorlage
 const FIXED_NODE = { kit_bench: 'bench_1', kit_desk_strip: 't1_strip_1', kit_table_outlet: 't1_outlet_1' };
 /** Einbau-Gestell mit Hoeheneinheiten: Rack oder 19-Zoll-Gestell auf dem Pult */
@@ -73,14 +73,54 @@ export class RoomManifest {
 
 /** Zustand + Delta -> neuer Zustand (rein, testbar). */
 /** Plan v8: Schritte, die das Spiel selbst schickt (zaehlen nicht als Fehlgriff) */
-export const AUTO_ACTIONS = new Set(['hello', 'fault', 'betrieb_tick', 'fire_damage', 'trip', 'attack']);
+export const AUTO_ACTIONS = new Set(['hello', 'fault', 'betrieb_tick', 'fire_damage', 'trip', 'attack', 'puzzle']);
 
 /** Plan v9: Geraete-Etiketten */
 export const LABEL_ITEM = 'etikett-geraet';
 export const LABEL_MAX = 16;
 const LABEL_TEXT = new RegExp(`^[\\p{L}\\p{N} ._\\-/:]{1,${LABEL_MAX}}$`, 'u');
+export const CABLE_LABEL_ITEM = 'etikett-kabel';
+export const CABLE_LABEL_MAX = 20;
+const CABLE_LABEL_TEXT = new RegExp(`^[\\p{L}\\p{N} ._\\-/:]{1,${CABLE_LABEL_MAX}}$`, 'u');
+/** Datenkabel (zaehlen fuer «Dokumentiert», bekommen beim fertigen Aufbau eine Fahne) */
+export const DATA_CABLE = new Set(['patchkabel', 'glasfaser']);
+/** Vorschlag fuer eine Kabelfahne: beide Enden, z. B. «SW1/07-PP1/07» */
+export const defaultCableLabel = (l) => `${l.a}-${l.b}`.toUpperCase().slice(0, CABLE_LABEL_MAX);
 /** Aufdruck ab Werk bzw. beim fertigen Aufbau: Kern-IDs gross, z. B. «SW1» */
 export const defaultLabel = (entry) => entry.ids.map((x) => x.toUpperCase()).join(' / ').slice(0, LABEL_MAX);
+
+const ID_LIKE = /^[A-Z]{2,4}\d+$/;
+const tokens = (text) => new Set(String(text ?? '').toUpperCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean));
+/**
+ * Plan v9 (Level Fehlersuche): stimmen die Etiketten? Jedes eingebaute Geraet (ohne Racks, feste Pult-Teile) traegt
+ * ein Etikett, das eine seiner IDs nennt und keine andere Geraete-ID; mit cables jedes Datenkabel eine Fahne mit
+ * beiden Endgeraeten und keinem dritten. kern: Kern (placed, labels, links, cableLabels, catalog).
+ */
+export function labelsTrue(kern, { cables = false } = {}) {
+  for (const p of kern.placed ?? []) {
+    if (!p.ids?.length || p.fixed || isFrame(p)) continue;
+    if (!labelOk(kern, p)) return false;
+  }
+  if (!cables) return true;
+  for (const l of kern.links ?? []) {
+    if (!DATA_CABLE.has(kern.catalog?.get(l.item)?.typ ?? 'patchkabel')) continue;
+    if (!flagOk(kern, l)) return false;
+  }
+  return true;
+}
+const foreignId = (tk, own) => [...tk].some((t) => ID_LIKE.test(t) && !own.has(t));
+/** Etikett eines Geraets (Eintrag aus placed) nennt eine seiner IDs und keine fremde */
+export function labelOk(kern, p) {
+  const tk = tokens(kern.labels?.[p.node]);
+  const own = new Set(p.ids.map((x) => x.toUpperCase()));
+  return [...own].some((x) => tk.has(x)) && !foreignId(tk, own);
+}
+/** Fahne eines Kabels nennt beide Endgeraete und kein drittes */
+export function flagOk(kern, l) {
+  const tk = tokens(kern.cableLabels?.[l.id]);
+  const own = new Set([l.a, l.b].map((r) => r.split('/')[0].toUpperCase()));
+  return [...own].every((x) => tk.has(x)) && !foreignId(tk, own);
+}
 
 export function reduceState(prev, msg) {
   if (msg.type === 'state') return msg;
@@ -98,7 +138,9 @@ export function reduceState(prev, msg) {
     power: msg.power ?? prev.power,
     trunks: msg.trunks ?? prev.trunks,
     trips: msg.trips ?? prev.trips,
+    puzzle: msg.puzzle !== undefined ? msg.puzzle : prev.puzzle,
     labels: msg.labels ?? prev.labels,
+    cableLabels: msg.cableLabels ?? prev.cableLabels,
     plan: msg.plan ?? prev.plan,
     attack: msg.attack !== undefined ? msg.attack : prev.attack,
     tickets: msg.tickets ?? prev.tickets,
@@ -137,6 +179,8 @@ export class LocalKern {
     this.rejects = 0; // Plan v8: vom Kern abgelehnte Schritte der Spielenden (Abzeichen «Ohne Fehlgriff»)
     this.links = []; // { id, a, b, length, color, item }
     this.labels = {}; // Plan v9: Geraete-Etiketten, Knoten -> Text (fertig aufgebaut: schon beschriftet)
+    this.cableLabels = {}; // Plan v9: Kabelfahnen, Link-ID -> Text
+    this.labelsMade = 0; // Plan v9: selbst angebrachte Etiketten + Fahnen (Abzeichen «Dokumentiert»)
     this.rev = 0;
     this.seq = 0;
     this.nextId = 1;
@@ -258,7 +302,8 @@ export class LocalKern {
       const r = this._install(a, { powered: a.strom !== false });
       if (r.error) console.warn('[kern] Aufbau', a, r.error.reason);
       // Plan v9: bereits aufgebaut = bereits beschriftet (Name des Geraets, z. B. SW1)
-      else if (a.etikett !== false && r.entry.ids.length && !isFrame(r.entry)) this.labels[r.entry.node] = defaultLabel(r.entry);
+      // eigener Text (a.etikett: 'SW2') z. B. fuer das Level Fehlersuche, false = unbeschriftet
+      else if (a.etikett !== false && r.entry.ids.length && !isFrame(r.entry)) this.labels[r.entry.node] = typeof a.etikett === 'string' ? a.etikett : defaultLabel(r.entry);
     }
     for (const t of this.scenario?.trunks ?? []) {
       if (this.trunks) this.trunks.push({ id: `T${this.nextId++}`, a: t.a, b: t.b, item: t.item ?? null });
@@ -268,10 +313,12 @@ export class LocalKern {
       const b = this.ports.get(k.to);
       if (!a || !b || this.linkAt(a.ref) || this.linkAt(b.ref)) { console.warn('[kern] Kabel', k.from, k.to, 'uebersprungen'); continue; }
       const c = this.catalog.get(k.item) ?? {};
-      const link = { id: `L${this.nextId++}`, a: a.ref, b: b.ref, length: c.laenge ?? k.laenge ?? null, color: c.farbe ?? k.farbe ?? null, item: k.item ?? null };
+      const link = { id: `L${this.nextId++}`, a: a.ref, b: b.ref, length: c.laenge ?? k.laenge ?? null, color: c.farbe ?? k.farbe ?? null, item: k.item ?? null, preset: true };
       const e = this._applyLink(link);
       if (e) { console.warn('[kern] Kabel', k.from, k.to, e.reason); continue; }
       this.links.push(link);
+      // Plan v9: fertig verlegte Datenkabel tragen schon ihre Fahne (eigener Text: k.etikett, false = keine)
+      if (k.etikett !== false && DATA_CABLE.has(c.typ ?? 'patchkabel')) this.cableLabels[link.id] = k.etikett || defaultCableLabel(link);
     }
   }
 
@@ -306,7 +353,7 @@ export class LocalKern {
   state() {
     return { type: 'state', rev: this.rev, links: this.links.map((l) => ({ ...l })), leds: this._leds(),
       goals: this.goals(), inventory: { ...this.inventory }, budget: this.budget, modus: this.modus, unlimited: this.unlimited,
-      placed: this.placed.map((p) => ({ ...p, ids: [...p.ids] })), devices: this.manifest.json.devices, labels: { ...this.labels }, ...this._extraState() };
+      placed: this.placed.map((p) => ({ ...p, ids: [...p.ids] })), devices: this.manifest.json.devices, labels: { ...this.labels }, cableLabels: { ...this.cableLabels }, ...this._extraState() };
   }
 
   /** Zusaetzliche Zustandsfelder (EmbeddedKern: eingesetzte SFP-Module). */
@@ -321,6 +368,7 @@ export class LocalKern {
         const other = l && (l.a === g.a ? l.b : l.a);
         done = !!other && other.split('/')[0] === g.b_device;
       }
+      if (g.typ === 'etiketten') done = labelsTrue(this, { cables: !!g.kabel });
       return { id: g.id, text: g.text, done };
     });
   }
@@ -332,7 +380,7 @@ export class LocalKern {
     const leds = {};
     for (const [k, v] of Object.entries(after)) if (before[k] !== v) leds[k] = v;
     this._emit({ type: 'delta', rev: this.rev, links_add: add, links_remove: remove, leds,
-      goals: this.goals(), inventory: { ...this.inventory }, budget: this.budget, labels: { ...this.labels }, ...this._extraState() });
+      goals: this.goals(), inventory: { ...this.inventory }, budget: this.budget, labels: { ...this.labels }, cableLabels: { ...this.cableLabels }, ...this._extraState() });
   }
 
   // --- Hooks fuer EmbeddedKern (leyoNET-Kern): Standard = nichts tun ---------------------------
@@ -347,6 +395,7 @@ export class LocalKern {
     const before = this._leds();
     this._applyUnlink(link);
     this.links.splice(this.links.indexOf(link), 1);
+    delete this.cableLabels[link.id]; // die Fahne geht mit dem Kabel
     // nur abgezogene Kabel zurueck ins Inventar; defekte (fault) / vom Kern entzogene nicht
     if (by === 'player' && link.item && !link.defekt && this.catalog.has(link.item)) { // defektes Kabel: Abfall
       this.inventory[link.item] = (this.inventory[link.item] ?? 0) + 1;
@@ -439,6 +488,20 @@ export class LocalKern {
       const before = this._leds();
       if (fresh && this.modus === 'katalog') this.inventory[LABEL_ITEM]--;
       this.labels[entry.node] = text;
+      if (fresh) this.labelsMade++;
+      this._delta(before, [], []);
+    } else if (intent.action === 'cable_label') {
+      // Plan v9: Kabelfahne { port: 'sw1/07', text } - am Kabel, das in diesem Port steckt
+      const l = this.linkAt(intent.port);
+      if (!l) return reject('not_linked', 'an diesem Port steckt kein Kabel');
+      const text = String(intent.text ?? '').replace(/\s+/g, ' ').trim();
+      if (!CABLE_LABEL_TEXT.test(text)) return reject('rule', `Kabelfahne: 1–${CABLE_LABEL_MAX} Zeichen, Buchstaben, Ziffern, Leerzeichen und . _ - / :`);
+      const fresh = !(l.id in this.cableLabels);
+      if (fresh && this.modus === 'katalog' && !(this.inventory[CABLE_LABEL_ITEM] > 0)) return reject('budget', 'keine Kabelfahne im Inventar – im Shop kaufen (B)');
+      const before = this._leds();
+      if (fresh && this.modus === 'katalog') this.inventory[CABLE_LABEL_ITEM]--;
+      this.cableLabels[l.id] = text;
+      if (fresh) this.labelsMade++;
       this._delta(before, [], []);
     } else if (intent.action === 'unlink') {
       const l = this.linkAt(intent.port);

@@ -2,6 +2,23 @@
 
 Alle Versionen von leyoNET DC. Copyright © 2026 Mark v. A., AGPL-3.0-or-later.
 
+## 1.5.0 – 2026-12-02
+
+### Behoben
+
+- Level 12–14: Das vom Szenario verlegte Notebook-Kabel kostete beim Start CHF 50 Stolperfallen-Busse. Vom Szenario verlegte Kabel kosten keine Busse mehr
+
+### Neu
+
+- Kabelfahnen: im Shop (Zubehör, CHF 1), Fahne in die Hand, gesteckten Port anvisieren, E und Text eintippen (Vorschlag «SW1/07-PP1/07»). Die Fahne hängt an beiden Kabelenden; fertig verlegte Datenkabel tragen schon eine
+- Abzeichen «Dokumentiert»: jedes Gerät mit Etikett, jedes Datenkabel mit Fahne, mindestens eins selbst angebracht
+- Netzplan zeigt eigene Geräte-Etiketten, z. B. «Core Zürich (SW1)»
+- Verbundaufgaben zählen für den Rang: 150 XP je Stern, Abzeichen «Beim ersten Mal abgenommen» und «Im Zeitplan» (vergibt der Klassen-Server bei der Abnahme); im Profil und im Admin-Board (Rang, CSV)
+- Level 16 «Fremdes Rechenzentrum: Fehlersuche»: jedes Mal vier andere, zufällige Fehler aus acht Arten (vertauschte Etiketten, falsche Kabelfahne, Schleife ohne Spanning Tree, falsche IP, abgeschalteter Port, Webserver aus, defektes Kabel, fehlendes Stromkabel). Taste G gibt einen Hinweis, erst allgemein, dann genau; ohne Hinweis gibt es das Abzeichen «Spürnase»
+- Strom-Redundanz: Server haben zwei steckbare Netzteile (PSU1, PSU2); ein Gerät läuft, solange eines davon Strom bekommt. Neu im Shop: USV 2 HE mit Eingang und vier Ausgängen, LEDs zeigen Netz oder Akku
+- Neue Störungen im Betrieb: Stromausfall einer PDU und Netzausfall im ganzen Gebäude (auch für Lehrpersonen im Admin-Board). Ohne Dienstunterbruch überbrückt, gibt es eine Prämie
+- Level 17 «Strom-Redundanz: A/B-Speisung und USV»: das Rechenzentrum der Shop AG gegen PDU-Ausfall und Blackout absichern
+
 ## 1.4.0 – 2026-12-02
 
 Neue Funktionen; alte Spielstände und Ergebnisse bleiben gültig.
