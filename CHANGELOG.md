@@ -2,7 +2,12 @@
 
 Alle Versionen von leyoNET DC. Copyright © 2026 Mark v. A., AGPL-3.0-or-later.
 
-## Unveröffentlicht
+## 1.3.0 – 2026-12-02
+
+Neue Funktionen; alte Spielstände und Ergebnisse bleiben gültig (Abzeichen gibt es ab dem nächsten geschafften Lauf).
+
+**Höhepunkte:** Abzeichen, Ränge vom «Patch-Azubi» bis zum «RZ-Architekt», Zertifikate zum Drucken und ein neues Level 15
+mit Spanning Tree.
 
 ### Neues Level
 

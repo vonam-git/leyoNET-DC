@@ -1,7 +1,7 @@
-# Status - Stand 2026-12-02 (1.2.0 freigegeben, PR develop -> main)
+# Status - Stand 2026-12-02 (1.3.0: Abzeichen, Raenge, Zertifikate, Level 15)
 
 - 2026-12-02: Plan v8 Gamification fertig (docs/PLAN_V8.md): Abzeichen aus dem Kern (Spiel + Server-Nachspiel),
-  XP/Raenge, Profil, Zertifikat (Druckansicht/PDF), Admin-Board + CSV. Auf develop, noch nicht released.
+  XP/Raenge, Profil, Zertifikat (Druckansicht/PDF), Admin-Board + CSV, Level 15 STP + Loop-Killer. Release 1.3.0 (User-Go).
 
 - 2026-12-02: Release 1.2.0 (User-Go): Version ueberall 1.2.0, CHANGELOG-Abschnitt datiert. Noch offen nach dem Release:
   Team-Modus auf Plesk + mit einer echten Klasse testen.

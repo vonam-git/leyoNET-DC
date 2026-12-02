@@ -3,10 +3,12 @@
 // uebernommen (User-Entscheid 2026-11-20). Angaben vom User (2026-11-24) -
 // hier werden KEINE Adressdaten erfunden. Der DC-Abschnitt beschreibt nur, was dieses Spiel wirklich speichert.
 
-export const VERSION = '1.2.0';
+export const VERSION = '1.3.0';
 
 /** Versionsliste (neueste zuerst) */
 export const CHANGES = [
+  { v: '1.3.0', date: '2026-12-02', items: ['Abzeichen je Level und Ränge vom Patch-Azubi bis zum RZ-Architekt (Menü → Profil)', 'Zertifikat je Level zum Drucken oder als PDF',
+    'Level 15: Ring ohne Sturm – Spanning Tree und Rapid Spanning Tree', 'Admin-Board: Rang und Abzeichen je Pseudonym, auch in der CSV'] },
   { v: '1.2.0', date: '2026-12-02', items: ['Team: bis zu 4 Personen bauen im selben Rechenzentrum (Esc → Team)', 'Sieben neue Levels (8–14): Load Balancer, VRRP, Härten, Angriff im LAN, Betrieb, zwei Standorte, physische Sicherheit',
     'Kabelphysik: Kabel hängen und liegen wie echte Kabel; Stolperfalle im Gang kostet CHF 50', 'Controller-Steuerung, Springen, Browser auf dem Notebook', 'Lehrpersonen: Live-Angriffe, Störungen als Tickets, Stolperfallen pro Klasse'] },
   { v: '1.1.0', date: '2026-11-24', items: ['Admin-Board: Statistik mit Spielern, Spielstarts, Levels, Verbundaufgaben und Klassen'] },
