@@ -1,4 +1,9 @@
-# Status - Stand 2026-12-02 (1.4.0: Geraete-Etiketten, Zurueck oben, Notebook-Kabel)
+# Status - Stand 2026-12-02 (1.5.0: Kabel-Etiketten, Fehlersuche L16, Strom-Redundanz L17; danach Logo)
+
+- 2026-12-02: 1.5.0 (PR #12, Tag v1.5.0) - Plan v9 fertig (docs/PLAN_V9.md): Kabelfahnen + Abzeichen Dokumentiert,
+  L16 Fehlersuche (Zufallsfehler, Hinweise G, Spuernase), Verbund-Abzeichen + Verbund-XP, Strom-Redundanz (PSU2, USV 2 HE,
+  pdu_fail/blackout, L17). Danach auf develop (unveroeffentlicht): Original-Logo mit Intro-Animation (logo.js/logo.css)
+  in Ladeschirm, Menues, Admin, Zertifikat, Netzplan.
 
 - 2026-12-02: 1.4.0 - Geraete-Etiketten (Kern-Aktion label, Artikel etikett-geraet, Aufbau beschriftet), Zurueck-Knopf im
   Fensterkopf, Admin-Board-Link im Startmenue, Notebook-Huellen (Kabel hinten/vorne herum). Danach (User): Plan v9 =
