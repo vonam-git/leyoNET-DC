@@ -45,3 +45,10 @@ Abzeichen für Verbundaufgaben.
   `verbundResults` (ohne Runde/fehlende Ziele), CSV-Verbundspalte mit Abzeichen. Profil: Tabelle Verbundaufgaben,
   Rang inkl. Verbund; Admin-Rang ebenso. Tests: check-awards (4), Server `/api/me` liefert `verbundResults`.
   Nicht getestet: Abnahme-Durchlauf (Server-Tests dazu brauchen die Musterloesungen, nicht im Repo).
+- **Schritt 5 – Entwurf** (vor dem Bau): Bestand: `build_server_1u` hat schon 2 Hot-Swap-PSUs im Modell, nur PSU1 ist
+  Port `psu` -> PSU2 als Port `psu2` ergaenzen. Neu: USV 2 HE (`build_ups_2u`: Front mit Display/LEDs, hinten
+  Eingang `psu` + 4 Ausgaenge als Steckdosen). Kern: Strom heute ereignisbasiert (Kabel an PSU = an) -> berechnet:
+  Geraet an, wenn irgendein Netzteil an einer lebenden Steckdose haengt; PDU-Steckdose lebt, wenn ihre PDU nicht
+  ausgefallen ist; USV-Ausgang lebt, wenn die USV gespeist ist oder ihr Akku reicht. Neue Vorfaelle `pdu_fail` (eine
+  Seite aus) und `blackout` (Netz aus, nur USV). Level 17: Server mit A/B-Speisung, Core an der USV, beide Vorfaelle
+  ueberstehen. Betrifft alle Levels (Strommodell) -> volle Testsuite + Kit neu (bake.py, gltf-transform Run C).
