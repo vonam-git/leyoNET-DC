@@ -3,6 +3,7 @@ import { CHANGES, DATENSCHUTZ, IMPRESSUM, LINKS, UEBER, VERSION } from './info.j
 import { drawPlan, fitView, planModel, THEME } from './netplan.js';
 import { formatTime } from './timer.js';
 import { errorText } from './classroom.js';
+import { BADGES, BADGE_BY_ID, RANKS } from './awards.js';
 import QUELLEN from './herkunft.json'; // erzeugt von scripts/herkunft-bot.mjs
 import favicon from '../../vendor/leyonet/branding/favicon.svg?url';
 
@@ -871,6 +872,7 @@ export class GameUI {
           btn('Spielstand speichern', actions.saveHint, () => actions.saves()),
           btn('Spielstand öffnen', 'vom Server oder aus einer Datei', () => actions.saves()),
           ...(actions.timer ? [timerBtn()] : []),
+          ...(actions.profile ? [btn('Profil', (() => { const p = actions.profile(); return `${p.rank.name} · ${p.xp} XP · Abzeichen und Zertifikate`; })(), () => w.select('Profil'))] : []),
           btn('Einstellungen', 'Tasten, Grafik, Anzeige', () => actions.settings()),
           btn('Hilfe', 'kurze Anleitungen', () => actions.help()),
           btn('Netzplan', 'Geräte und Verbindungen als Plan', () => actions.plan?.()),
@@ -895,6 +897,7 @@ export class GameUI {
           el('p', {}, 'Geprüft und erzeugt vom Herkunfts-Bot (scripts/herkunft-bot.mjs).'),
           el('div', { class: 'row' }, ext('Lizenztexte', './lizenzen.txt')));
       },
+      ...(actions.profile ? { Profil: () => this._profileTab(actions.profile(), actions.certificate) } : {}),
       Klasse: () => this._classTab(actions.classroom),
       ...(actions.team ? { Team: () => this._teamTab(actions.team) } : {}),
       Admin: () => el('div', { class: 'ui-doc' }, el('h3', {}, 'Admin-Board'),
@@ -959,8 +962,31 @@ export class GameUI {
       box.className = `verdict ${r.error ? 'err' : 'ok'}`;
       box.replaceChildren(r.error ?? `Vom Server bestätigt: ${formatTime(r.ms)}${r.resumed ? ' – aus einem Spielstand, ohne Bestzeit' : r.record ? ' – deine Bestzeit' : `, deine Bestzeit ${formatTime(r.best)}`}`);
       if (r.top?.length) box.after(el('ol', {}, ...r.top.map((t) => el('li', {}, `${t.name} · ${formatTime(t.ms)}`))));
+      // Plan v8: Abzeichen vom Server (Nachspiel); XP/Rang rechnet main.js nach dem Auffrischen (r.profile)
+      if (!r.error && r.awards) Promise.resolve(r.profile?.()).then((p) => box.after(awardsBox({ badges: r.awards, fresh: r.fresh ?? [], ...(p ?? {}) })));
     });
     return box;
+  }
+
+  /** Plan v8: Reiter «Profil» - Rang, XP, Abzeichen je Level, Zertifikate. p: { xp, rank, results, source } */
+  _profileTab(p, certificate = null) {
+    const r = p.rank;
+    const bar = el('div', { class: 'xp-bar' }, el('div', { style: `width:${Math.round(r.progress * 100)}%` }));
+    const head = el('div', { class: 'profile-head' }, el('div', { class: 'rank-badge' }, String(r.index + 1)),
+      el('div', {}, el('b', {}, r.name), el('span', {}, r.next ? `${p.xp} XP – noch ${r.next.xp - p.xp} bis «${r.next.name}»` : `${p.xp} XP – höchster Rang`), bar));
+    const chips = (key) => {
+      const res = p.results[key];
+      if (!(res?.count > 0)) return el('td', { class: 'muted' }, '–');
+      return el('td', {}, ...(res.badges ?? []).map((b) => BADGE_BY_ID.get(b)).filter(Boolean).map((b) => el('span', { class: 'chip', title: `${b.name}: ${b.text}` }, b.icon)),
+        ...(certificate ? [el('button', { class: 'link', title: 'Zertifikat drucken oder als PDF speichern', onclick: () => certificate(key) }, 'Zertifikat')] : []));
+    };
+    const levels = this.levels.filter((l) => /^L\d+$/.test(l.id));
+    const table = el('table', { class: 'profile-table' }, el('thead', {}, el('tr', {}, el('th', {}, 'Level'), el('th', {}, 'selbst aufgebaut'), el('th', {}, 'fertig aufgebaut'))),
+      el('tbody', {}, ...levels.map((l) => el('tr', {}, el('td', {}, l.title.replace(/ - .*/, '')), chips(l.id), chips(`${l.id}+`)))));
+    const legend = el('ul', { class: 'badge-legend' }, ...BADGES.map((b) => el('li', {}, el('span', { class: 'chip' }, b.icon), el('b', {}, b.name), ` – ${b.text}`)));
+    return el('div', { class: 'ui-doc' }, head, table,
+      el('p', { class: 'muted' }, `${p.source}. Je Level gibt es XP beim ersten Mal und für jedes neue Abzeichen (25 XP). Ränge: ${RANKS.map((x) => x.name).join(' → ')}.`),
+      el('h3', {}, 'Abzeichen'), legend);
   }
 
   /** Reiter «Klasse» im Menue */
@@ -1067,12 +1093,14 @@ export class GameUI {
   }
 
   /** "Level geschafft"-Dialog */
-  showDone(level, next, run = null, verdict = null, bonus = null) {
+  /** awards (Plan v8): { badges, fresh, xp, before, after } allein; in der Klasse kommt es mit dem Urteil des Servers */
+  showDone(level, next, run = null, verdict = null, bonus = null, awards = null) {
     markWon(level.id);
     const box = el('div', { class: 'ui-win done-box', style: 'height:auto' },
       el('div', { class: 'check' }), el('h2', {}, 'Level geschafft!'), el('p', {}, level.title),
       run ? el('div', { class: 'time' }, el('b', {}, formatTime(run.ms)), el('span', {}, run.record ? (run.best === null ? 'erste Bestzeit!' : `neue Bestzeit! bisher ${formatTime(run.best)}`) : run.best === null ? 'aus einem Spielstand, ohne Bestzeit' : `Bestzeit ${formatTime(run.best)}`)) : '',
       ...(verdict ? [this._verdict(verdict)] : []),
+      ...(awards ? [awardsBox(awards)] : []),
       // Plan v5 G: schnell fertig -> Bonus-Angriff auf das eben gebaute Rechenzentrum
       ...(bonus ? [el('div', { class: 'bonus-attack' }, el('b', {}, `Bonus: Dein Rechenzentrum wird angegriffen – ${bonus.name} (STRIDE ${bonus.stride})`),
         el('span', {}, `Das ging schnell! Bleib im Level und wehre den Angriff ab. Tipp: ${bonus.defense}.`))] : []),
@@ -1162,6 +1190,18 @@ export class GameUI {
 }
 
 // geschaffte Level nur im Browser dieses Spielers (kein Konto, keine Personendaten)
+/** Plan v8: Abzeichen eines geschafften Laufs + XP/Rang (awards: { badges, fresh, xp?, before?, after? }) */
+function awardsBox({ badges = [], fresh = [], xp = null, before = null, after = null }) {
+  const isNew = new Set(fresh);
+  const list = badges.map((b) => BADGE_BY_ID.get(b)).filter(Boolean);
+  const up = before && after && after.rank.index > before.rank.index;
+  return el('div', { class: 'awards' },
+    list.length ? el('div', { class: 'chips' }, ...list.map((b) => el('span', { class: `chip ${isNew.has(b.id) ? 'new' : ''}`, title: b.text }, `${b.icon} ${b.name}${isNew.has(b.id) ? ' – neu!' : ''}`)))
+      : el('span', { class: 'muted' }, 'Keine Abzeichen in diesem Lauf – im Profil steht, wofür es welche gibt.'),
+    ...(after ? [el('div', { class: 'xp-line' }, up ? el('b', {}, `Neuer Rang: ${after.rank.name}!`) : el('span', {}, `Rang: ${after.rank.name}`),
+      el('span', {}, ` · ${after.xp} XP${xp ? ` (+${xp})` : ''}`))] : []));
+}
+
 function loadWon() {
   try { return new Set(JSON.parse(localStorage.getItem('leyonet-dc.won') ?? '[]')); } catch { return new Set(); }
 }

@@ -49,3 +49,7 @@ Patch-Azubi 0 · Kabel-Profi 500 · Netzwerk-Techniker 1500 · Systemtechniker 3
 - **Schritt 2 erledigt**: `/api/finish` gibt `ms`, `resumed`, `team` ans Nachspiel, speichert `results[key].badges`
   (Vereinigung, einmal erreicht bleibt), Antwort `awards` (dieser Lauf) + `fresh` (neu). `/api/me` und Admin-Liste
   liefern `results` samt `badges`. Server-Tests: erster Lauf 3 Abzeichen, zweiter mit Fehlgriffen nichts Neues.
+- **Schritt 3 erledigt**: `profile.js` (localStorage «leyonet-dc.awards», `recordRun`, `profileOf`). «Level geschafft»
+  zeigt Abzeichen (neu markiert), Rang, XP (+neu); in der Klasse erst nach dem Urteil des Servers (danach `/api/me`
+  neu). Menue: Knopf + Reiter «Profil» (Rang, XP-Balken, Tabelle Level x selbst/fertig aufgebaut, Legende).
+  Spiel meldet `trip` mit `watch` (Stolperfalle an + Kabelphysik). Browser: L1+ allein -> 4 Abzeichen, 150 XP.
