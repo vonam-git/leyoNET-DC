@@ -133,6 +133,10 @@ SETS = {
 
 
 SIZE_DEFAULT = 1024
+# Normal-Map-Groesse je ambientCG-Set fuer EINEN Build (z.B. room_v3: kleine Teile 512, Ladegroesse).
+# Pro Set, nicht pro Material: alle Materialien eines Sets teilen ein Normal-Bild - eine Ausnahme fuer nur
+# ein Material legte ein zweites Bild ins GLB. Geht vor `nsize`; vor dem ersten get() setzen.
+NORMAL_SIZE = {}
 ORM_SIZE = 1024          # Run C: ORM 1K everywhere (also floor/wall)
 JPEG_QUALITY = 90
 
@@ -385,7 +389,7 @@ def get(name):
         nt.links.new(sep.outputs[ch], mul.inputs[0])
         mul.inputs[1].default_value = f
         nt.links.new(mul.outputs[0], bsdf.inputs[sock])
-    nrm = tex(_sized(d["asset"], "NormalGL", d.get("nsize", size)), "Non-Color")   # nsize: Normal-Map kleiner
+    nrm = tex(_sized(d["asset"], "NormalGL", NORMAL_SIZE.get(d["asset"], d.get("nsize", size))), "Non-Color")
     nm = nt.nodes.new("ShaderNodeNormalMap")
     nm.uv_map = "UVMap"
     nt.links.new(nrm.outputs["Color"], nm.inputs["Color"])
