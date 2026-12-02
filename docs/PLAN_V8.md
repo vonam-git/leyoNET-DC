@@ -23,6 +23,7 @@ Badges, Zertifikat-PDF pro Szenario).
 | schnell | Unter 10 Minuten | Lauf unter 10 min, nicht aus einem Spielstand fortgesetzt |
 | team | Teamarbeit | im Team geschafft |
 | tickets | Störungen im Griff | mind. 1 Ticket, am Ende alle gelöst |
+| loopkiller | Loop-Killer | Schleife zwischen Switches, jede nur aus Switches mit RSTP (Level 15 Pflicht, sonst freiwillig) |
 
 Verworfen: «Farbcode-Sauber» – die Kabelfarbe hängt im Katalog an der Länge, keine freie Wahl.
 Sparfuchs als Prozent-Rest: nach dem Bauplan bleiben nur 3–12 % (gemessen), die Regel wäre Zufall. Sparfuchs «nicht mehr
@@ -60,4 +61,9 @@ Patch-Azubi 0 · Kabel-Profi 500 · Netzwerk-Techniker 1500 · Systemtechniker 3
 - **Schritt 5 erledigt**: Admin-Board Spalte «Rang» (XP + Anzahl Abzeichen im Tooltip), Abzeichen-Symbole in den
   Level-Zellen; CSV je Level Spalte «Abzeichen». Datenschutztext: «leyonet-dc.awards», Abzeichen in der Klasse,
   Zertifikat-Name nur gedruckt. Admin-Board im Browser NICHT angesehen (Anmeldung mit TOTP), nur Build + Server-Test.
-- Offen / Ideen: «Loop-Killer» (Konzept) braucht ein Level mit Schleife (STP); Abzeichen fuer Verbundaufgaben.
+- **Level 15 + Loop-Killer** (2026-12-02): Level 15 «Ring ohne Sturm» (3 Switches im Ring, KVM, Dosen 07/13; Ziele Ping,
+  RSTP auf allen, Ausfall SW1-SW2 ueber SW3 in 5 s, kein Sturm). Test: Ring ohne STP -> Sturm, Ping scheitert; klassisches
+  STP -> Ping ja, Ausfall zu langsam (Sim: Max Age 6 s + 2 x 2 s); RSTP -> 7/7, Server-Nachspiel gleich. Abzeichen
+  `loopkiller` allgemein (`loopGuarded(kern.t)`: Bruecken-Teilnetz mit >= so vielen Kabeln wie Geraeten = Schleife; jede
+  Schleife nur Switches mit RSTP). Grenze: LAG (channel-group) zaehlt als Schleife - mit RSTP trotzdem gesichert.
+- Offen / Ideen: Abzeichen fuer Verbundaufgaben.

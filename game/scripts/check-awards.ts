@@ -5,7 +5,7 @@ import { EmbeddedKern } from '../src/embedded-kern.js';
 import { reduceState } from '../src/kern.js';
 import { levelById } from '../src/levels.js';
 import { replay } from '../src/server-kern.js';
-import { BADGES, SPARE_CHF, awardsFor, levelXp, mergeBadges, rankFor, unusedValue, xpFrom } from '../src/awards.js';
+import { BADGES, SPARE_CHF, awardsFor, levelXp, loopGuarded, mergeBadges, rankFor, unusedValue, xpFrom } from '../src/awards.js';
 
 let ok = true;
 const check = (name: string, cond: boolean, extra = '') => { ok &&= cond; console.log(`${cond ? 'OK  ' : 'FAIL'} ${name} ${extra}`); };
@@ -68,5 +68,16 @@ async function l1({ extraBuy = false, spare = 0, wrong = false, trip = 'watch' a
   const fine = awardsFor((await l1({ trip: 'fine' })).k, { level: 'L1' });
   check('Stolperfalle ausgeschaltet oder Busse -> nicht «sauber»', !off.includes('sauber') && !fine.includes('sauber'), JSON.stringify([off, fine]));
   check('Stolperfalle: automatische Meldung zaehlt nicht als Fehlgriff', fine.includes('fehlerfrei'));
+}
+// ---------- Loop-Killer: Schleife zwischen Switches ----------
+{
+  const sw = (id: string, stp = false, mode?: string) => ({ id, type: 'switch', stp, ...(mode ? { stpMode: mode } : {}) });
+  const cab = (a: string, b: string) => ({ id: `${a}-${b}`, a: { device: a }, b: { device: b } });
+  const T = (devices: any[], cables: any[]) => ({ devices: [...devices, { id: 'pc1', type: 'pc' }], cables });
+  check('Loop: Kette ohne Schleife -> null', loopGuarded(T([sw('s1'), sw('s2'), sw('s3')], [cab('s1', 's2'), cab('s2', 's3'), cab('s3', 'pc1'), cab('s1', 'pc1')])) === null);
+  check('Loop: Ring ohne STP -> false', loopGuarded(T([sw('s1'), sw('s2'), sw('s3')], [cab('s1', 's2'), cab('s2', 's3'), cab('s3', 's1')])) === false);
+  check('Loop: Ring mit klassischem STP -> false', loopGuarded(T([sw('s1', true), sw('s2', true), sw('s3', true)], [cab('s1', 's2'), cab('s2', 's3'), cab('s3', 's1')])) === false);
+  check('Loop: doppelte Verbindung mit RSTP -> true', loopGuarded(T([sw('s1', true, 'rstp'), sw('s2', true, 'rstp')], [cab('s1', 's2'), cab('s2', 's1')])) === true);
+  check('Loop: ein Switch im Ring ohne RSTP -> false', loopGuarded(T([sw('s1', true, 'rstp'), sw('s2', true, 'rstp'), sw('s3', true)], [cab('s1', 's2'), cab('s2', 's3'), cab('s3', 's1')])) === false);
 }
 process.exit(ok ? 0 : 1);

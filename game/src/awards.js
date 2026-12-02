@@ -9,6 +9,7 @@ export const BADGES = [
   { id: 'schnell', name: 'Unter 10 Minuten', icon: '⏱', text: 'In unter 10 Minuten geschafft, am Stück.' },
   { id: 'team', name: 'Teamarbeit', icon: '◎', text: 'Im Team geschafft.' },
   { id: 'tickets', name: 'Störungen im Griff', icon: '⚑', text: 'Alle Störungstickets gelöst.' },
+  { id: 'loopkiller', name: 'Loop-Killer', icon: '∞', text: 'Redundante Switch-Verbindungen (Schleife) gebaut und mit Rapid Spanning Tree gesichert.' },
 ];
 export const BADGE_BY_ID = new Map(BADGES.map((b) => [b.id, b]));
 export const BADGE_XP = 25;
@@ -51,7 +52,35 @@ export function awardsFor(kern, { ms = null, resumed = false, team = false } = {
   if (team) out.add('team');
   const tickets = kern.tickets ?? [];
   if (tickets.length && tickets.every((x) => x.solved !== null)) out.add('tickets');
+  if (loopGuarded(kern.t) === true) out.add('loopkiller');
   return BADGES.map((b) => b.id).filter((id) => out.has(id));
+}
+
+const BRIDGES = new Set(['switch', 'l3switch', 'modem', 'accesspoint']);
+const SWITCHES = new Set(['switch', 'l3switch']);
+/**
+ * Schleife zwischen Switches (leyoNET-Topologie t)? null = keine; true = jede Schleife nur aus Switches mit RSTP;
+ * false = ungesichert (oder klassisches STP). Schleife = Teilnetz aus Bruecken mit mindestens so vielen Kabeln wie Geraeten.
+ */
+export function loopGuarded(t) {
+  const dev = new Map((t?.devices ?? []).map((d) => [d.id, d]));
+  const bridge = (id) => BRIDGES.has(dev.get(id)?.type);
+  const parent = new Map();
+  const find = (x) => { while (parent.get(x) !== x) { parent.set(x, parent.get(parent.get(x))); x = parent.get(x); } return x; };
+  const edges = [];
+  for (const c of t?.cables ?? []) {
+    const a = c.a?.device, b = c.b?.device;
+    if (a === b || !bridge(a) || !bridge(b)) continue;
+    for (const x of [a, b]) if (!parent.has(x)) parent.set(x, x);
+    edges.push([a, b]);
+    parent.set(find(a), find(b));
+  }
+  const nodes = new Map(), count = new Map();
+  for (const x of parent.keys()) { const r = find(x); (nodes.get(r) ?? nodes.set(r, []).get(r)).push(x); }
+  for (const [a] of edges) { const r = find(a); count.set(r, (count.get(r) ?? 0) + 1); }
+  const loops = [...nodes].filter(([r, ns]) => (count.get(r) ?? 0) >= ns.length);
+  if (!loops.length) return null;
+  return loops.every(([, ns]) => ns.every((id) => { const d = dev.get(id); return SWITCHES.has(d.type) && d.stp && d.stpMode === 'rstp'; }));
 }
 
 /** XP einer Level-Variante («L4» bzw. «L4+»); unbekannte Schluessel 0 */
