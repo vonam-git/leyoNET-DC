@@ -435,6 +435,42 @@ export const LEVELS = [
     },
   },
   {
+    // Plan v9: uebernommenes RZ mit Fehlern - Etiketten/Fahnen vergleichen statt glauben
+    id: 'L16', tags: ['Fehlersuche', 'Dokumentation', 'Etiketten', 'Broadcast-Sturm'], title: 'Level 16 - Fremdes Rechenzentrum: Fehlersuche',
+    text: 'Du übernimmst das Rechenzentrum der Praxis Meier. Dein Vorgänger hat schnell gearbeitet und schlecht dokumentiert – '
+      + 'seit gestern geht gar nichts mehr. Glaub keinem Etikett: Vergleiche, was draufsteht, mit dem, was wirklich steckt '
+      + '(Ports anvisieren, Netzplan an der Wand, KVM: show mac address-table, show interfaces). Mindestens vier Dinge stimmen nicht. '
+      + 'Am Schluss soll jedes Gerät ein Etikett mit seinem Namen tragen (z. B. «SW1» oder «SW1 Server») und jedes Datenkabel eine Fahne mit '
+      + 'seinen beiden Endgeräten (z. B. «SW1/07-PP1/07»). Etiketten umschreiben ist gratis: Etikett bzw. Kabelfahne in die Hand, E. '
+      + 'SRV1 soll 192.168.1.80/24 haben (E auf den Server → Netzwerk).',
+    scenario: {
+      id: 'L16-fehlersuche', modus: 'katalog', budget: 120, hardware_katalog: KATALOG, inventar: { 'etikett-geraet': 1, 'etikett-kabel': 1 }, dosen: DOSEN,
+      aufbau: [{ vorlage: 'kit_rack', slot: 'slot_rack_8' }, { vorlage: 'kit_patchpanel', rack: 'rack_8', u: 42 },
+        { vorlage: 'kit_switch', rack: 'rack_8', u: 41, strom: false, etikett: 'SW2' }, { vorlage: 'kit_switch', rack: 'rack_8', u: 40, strom: false, etikett: 'SW1' },
+        { vorlage: 'kit_server', rack: 'rack_8', u: 38, strom: false }, { vorlage: 'kit_kvm', rack: 'rack_8', u: 36, strom: false },
+        { vorlage: 'kit_notebook', slot: 'slot_nb_1' }],
+      kabel: [...['sw1', 'sw2', 'srv1', 'kvm1'].map((d, k) => ({ from: `${d}/psu`, to: `pdu2/0${k + 1}`, item: 'strom-c13-2.0' })),
+        { from: 'pp1/07', to: 'sw1/07', item: 'patch-cat6-0.25-blau' },
+        { from: 'sw1/24', to: 'sw2/24', item: 'patch-cat6-0.25-blau' },
+        { from: 'srv1/01', to: 'sw2/01', item: 'patch-cat6-0.5-blau', etikett: 'SRV1/01-SW1/01' },
+        { from: 'sw1/23', to: 'sw2/23', item: 'patch-cat6-0.25-blau', etikett: 'Uplink SW2-SW3' },
+        { from: 'nb1/01', to: 'sw1/10', item: 'patch-cat6-5.0-grau' }],
+      konfig: [
+        { action: 'power', device: 'nb1', on: true },
+        { action: 'set_ip', device: 'nb1', ip: '192.168.1.10', mask: '255.255.255.0', gateway: '192.168.1.1' },
+        { action: 'set_ip', device: 'srv1', ip: '192.168.10.80', mask: '255.255.255.0', gateway: '' },
+        { action: 'server_web', device: 'srv1', enabled: true, file: { path: '/index.html', content: '<h1>Praxis Meier</h1><p>Terminbuchung online</p>' } },
+      ],
+      ziele: [
+        { id: 'g1', typ: 'core', text: 'Kein Broadcast-Sturm mehr', check: { type: 'noStorm' } },
+        { id: 'g2', typ: 'core', text: 'AP07 erreicht SRV1 (Ping)', check: { type: 'ping', from: 'AP07', to: 'srv1' } },
+        { id: 'g3', typ: 'core', text: 'NB1 lädt die Praxis-Webseite (Browser: 192.168.1.80)', check: { type: 'http', from: 'nb1', url: 'http://192.168.1.80/' } },
+        { id: 'g4', typ: 'etiketten', text: 'Jedes Gerät trägt ein Etikett mit seinem richtigen Namen' },
+        { id: 'g5', typ: 'etiketten', kabel: true, text: 'Jede Kabelfahne nennt die beiden Geräte, die das Kabel wirklich verbindet' },
+      ],
+    },
+  },
+  {
     id: 'SB', tags: ['Sandbox', 'Budget ∞'], title: 'Sandbox - einfach drauflos bauen',
     text: 'Unbeschränktes Budget, leerer Raum: kaufe Racks, Switches, Router, Firewalls, Patchpanels, KVM und Notebooks '
       + 'und baue dein eigenes Netz. Keine Ziele - alles, was der leyoNET-Kern kann, funktioniert. ' + BAU,

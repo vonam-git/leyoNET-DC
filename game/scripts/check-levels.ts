@@ -593,6 +593,26 @@ async function secBase(id: string) {
   check('L15: RSTP auf allen -> alle Ziele (Ausfall in Sekunden, kein Sturm)', !errs.length && done().every(Boolean), JSON.stringify([errs, st().goals.map((g: any) => [g.id, g.done, g.reason])]));
   check('L15: Abzeichen Loop-Killer', awardsFor(k, {}).includes('loopkiller'), JSON.stringify(awardsFor(k, {})));
 }
+// --- L16 Fehlersuche (Plan v9) -------------------------------------------------------------------
+{
+  const { k, send, st, done } = await play('L16', false);
+  const g = () => Object.fromEntries(st().goals.map((x: any) => [x.id, x.done]));
+  check('L16: Anfang - Sturm, kein Ping, keine Webseite, Etiketten und Fahnen falsch', Object.values(g()).every((x) => !x), JSON.stringify(g()));
+  const sw1 = st().placed.find((p: any) => p.ids.includes('sw1'));
+  check('L16: SW1 traegt das Etikett «SW2» (vertauscht)', st().labels[sw1.node] === 'SW2', JSON.stringify(st().labels));
+  let r = await send({ action: 'unlink', port: 'sw2/23' });
+  check('L16: zweiter Uplink gezogen -> kein Sturm (Ping scheitert noch an der IP)', r.type === 'ack' && g().g1 && !g().g2, JSON.stringify(g()));
+  r = await send({ action: 'set_ip', device: 'srv1', ip: '192.168.1.80', mask: '255.255.255.0', gateway: '' });
+  const web = await send({ action: 'host_http', device: 'nb1', url: '192.168.1.80' });
+  check('L16: richtige IP an SRV1 -> Ping und Webseite', g().g2 && g().g3, JSON.stringify([r.type, g(), web.ok, web.steps?.slice(-3)]));
+  for (const [d, t] of [['sw1', 'SW1'], ['sw2', 'SW2 Server']]) await send({ action: 'label', device: d, text: t });
+  check('L16: Geraete-Etiketten stimmen (umschreiben gratis)', g().g4 && !g().g5 && st().inventory['etikett-geraet'] === 1, JSON.stringify([g(), st().inventory]));
+  r = await send({ action: 'cable_label', port: 'srv1/01', text: 'SRV1/01-SW1/01 alt' });
+  check('L16: Fahne nennt noch SW1 -> falsch', !g().g5);
+  await send({ action: 'cable_label', port: 'srv1/01', text: 'SRV1/01-SW2/01' });
+  check('L16: alle Ziele', done().every(Boolean), JSON.stringify(g()));
+  check('L16: ohne Kauf -> Dokumentiert nicht (nichts selbst angebracht)', !awardsFor(k, {}).includes('dokumentiert'), JSON.stringify(awardsFor(k, {})));
+}
 // --- Geraete-Etiketten (Plan v9) ----------------------------------------------------------------
 {
   const { k, send, st } = await play('L2', false);

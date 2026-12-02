@@ -64,5 +64,5 @@ export const HILFE = {
 export const FREI = {
   titel: 'Freies Bauen',
   text: 'Freies Bauen mit unbegrenztem Budget gibt es auch: kein Ziel, kein Limit, dein eigenes Rechenzentrum. Dafür braucht es einen Zugangscode.',
-  woher: 'Wer leyoNET auf Patreon unterstützt, kann dort nach dem Code fragen. Die Levels 1–15 und die Verbundaufgaben bleiben für alle kostenlos.',
+  woher: 'Wer leyoNET auf Patreon unterstützt, kann dort nach dem Code fragen. Die Levels 1–16 und die Verbundaufgaben bleiben für alle kostenlos.',
 };

@@ -89,6 +89,31 @@ export const defaultCableLabel = (l) => `${l.a}-${l.b}`.toUpperCase().slice(0, C
 /** Aufdruck ab Werk bzw. beim fertigen Aufbau: Kern-IDs gross, z. B. «SW1» */
 export const defaultLabel = (entry) => entry.ids.map((x) => x.toUpperCase()).join(' / ').slice(0, LABEL_MAX);
 
+const ID_LIKE = /^[A-Z]{2,4}\d+$/;
+const tokens = (text) => new Set(String(text ?? '').toUpperCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean));
+/**
+ * Plan v9 (Level Fehlersuche): stimmen die Etiketten? Jedes eingebaute Geraet (ohne Racks, feste Pult-Teile) traegt
+ * ein Etikett, das eine seiner IDs nennt und keine andere Geraete-ID; mit cables jedes Datenkabel eine Fahne mit
+ * beiden Endgeraeten und keinem dritten. kern: Kern (placed, labels, links, cableLabels, catalog).
+ */
+export function labelsTrue(kern, { cables = false } = {}) {
+  const foreign = (tk, own) => [...tk].some((t) => ID_LIKE.test(t) && !own.has(t));
+  for (const p of kern.placed ?? []) {
+    if (!p.ids?.length || p.fixed || isFrame(p)) continue;
+    const tk = tokens(kern.labels?.[p.node]);
+    const own = new Set(p.ids.map((x) => x.toUpperCase()));
+    if (![...own].some((x) => tk.has(x)) || foreign(tk, own)) return false;
+  }
+  if (!cables) return true;
+  for (const l of kern.links ?? []) {
+    if (!DATA_CABLE.has(kern.catalog?.get(l.item)?.typ ?? 'patchkabel')) continue;
+    const tk = tokens(kern.cableLabels?.[l.id]);
+    const own = new Set([l.a, l.b].map((r) => r.split('/')[0].toUpperCase()));
+    if (![...own].every((x) => tk.has(x)) || foreign(tk, own)) return false;
+  }
+  return true;
+}
+
 export function reduceState(prev, msg) {
   if (msg.type === 'state') return msg;
   if (msg.type !== 'delta' || msg.rev <= (prev?.rev ?? -1)) return prev;
@@ -268,7 +293,8 @@ export class LocalKern {
       const r = this._install(a, { powered: a.strom !== false });
       if (r.error) console.warn('[kern] Aufbau', a, r.error.reason);
       // Plan v9: bereits aufgebaut = bereits beschriftet (Name des Geraets, z. B. SW1)
-      else if (a.etikett !== false && r.entry.ids.length && !isFrame(r.entry)) this.labels[r.entry.node] = defaultLabel(r.entry);
+      // eigener Text (a.etikett: 'SW2') z. B. fuer das Level Fehlersuche, false = unbeschriftet
+      else if (a.etikett !== false && r.entry.ids.length && !isFrame(r.entry)) this.labels[r.entry.node] = typeof a.etikett === 'string' ? a.etikett : defaultLabel(r.entry);
     }
     for (const t of this.scenario?.trunks ?? []) {
       if (this.trunks) this.trunks.push({ id: `T${this.nextId++}`, a: t.a, b: t.b, item: t.item ?? null });
@@ -333,6 +359,7 @@ export class LocalKern {
         const other = l && (l.a === g.a ? l.b : l.a);
         done = !!other && other.split('/')[0] === g.b_device;
       }
+      if (g.typ === 'etiketten') done = labelsTrue(this, { cables: !!g.kabel });
       return { id: g.id, text: g.text, done };
     });
   }

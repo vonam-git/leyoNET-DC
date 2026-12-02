@@ -33,3 +33,9 @@ Abzeichen für Verbundaufgaben.
   hinter jedem Stecker, beidseitig, Schrift immer aufrecht. Netzplan: «Etikett (ID)». Abzeichen `dokumentiert`:
   Geraete ohne Racks/feste Pult-Teile + Datenkabel beschriftet, `labelsMade > 0` (fertig beschriftetes L12 allein
   zaehlt nicht). Tests check-levels (Fahnen, Abzeichen, L12).
+- **Schritt 3 erledigt**: Level 16 «Fremdes Rechenzentrum: Fehlersuche» (PP1, SW1, SW2, SRV1, KVM, NB1; Etiketten SW1/SW2
+  vertauscht via `aufbau[].etikett`, Fahne SRV1 nennt SW1 statt SW2, zweiter Uplink SW1/23-SW2/23 = Sturm, SRV1
+  192.168.10.80). Ziel-Art `etiketten` (Kern `labelsTrue`: Etikett nennt eigene ID und keine fremde; `kabel: true`
+  Fahne nennt beide Endgeraete, kein drittes). Befund: Kern-Check `noStorm` loest Broadcasts nur ueber Pings an eine
+  fremde Adresse aus - ohne Gateway sendet kein Host -> NB1 hat Gateway .1. Ebenso schwach in L15 g6 (AP07/AP13 ohne
+  Gateway); dort entscheidet der Ausfalltest (ohne RSTP rot). Selbstschleife (Kabel SW2->SW2) zaehlt der Kern nicht.
