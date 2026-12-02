@@ -365,6 +365,14 @@ export class CableManager {
       const a = this.port(ia);
       const b = this.port(ib);
       let r = this.route(a, b);
+      // Form mit der Laenge des gesteckten Kabels (Kern), nicht der kuerzesten passenden: ein 2-m-Kabel
+      // haengt tiefer als ein 1-m-Kabel zwischen denselben Ports
+      if (l.length && l.length !== r.length) {
+        const key = `${a.name}|${b.name}|=${l.length}`;
+        if (!this._routes.has(key)) this._routes.set(key, routeCable(a.pos, a.normal, b.pos, b.normal, this.hulls, [l.length]));
+        const fixed = this._routes.get(key);
+        if (!fixed.blocked) r = fixed;
+      }
       if (r.blocked) r = routeCable(a.pos, a.normal, b.pos, b.normal); // Kern hat entschieden
       if (r.blocked) continue;
       const cable = { id: l.id, a: a.name, b: b.name, length: l.length ?? r.length,

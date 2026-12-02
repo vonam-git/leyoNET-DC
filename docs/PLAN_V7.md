@@ -46,8 +46,8 @@ Verlegte Kabel bleiben eingefroren (0 ms pro Frame); Ladezeit Demo-RZ (78 Kabel)
   Ruheschwelle 0.1 mm. Tests in check-cables (Wand gedreht, Dachloch, im Rack, Nachbar-Rack 1 m / 2 m).
   Browser (Demo-RZ + 3 Kabel Rack 1 -> 2): Kabel haengen vor den Pfosten, nicht hindurch.
 - Gefunden + behoben (nur Physik): Seil nahm die kuerzeste passende Routen-Laenge statt der gekauften Laenge
-  (2-m-Kabel hing wie 1 m). **Offen, Standardmodus:** die analytische Kurve hat denselben Fehler (live) –
-  eigener Fix, braucht Entscheid, weil sich das Aussehen verlegter Kabel aendert.
+  (2-m-Kabel hing wie 1 m). Standardmodus (analytisch, live) hatte denselben Fehler – behoben nach User-OK
+  (CableManager.apply: Route mit der Laenge des Kern-Links, gecacht pro Paar + Laenge).
 - Messung (Software-Renderer, headless): Stecken mit Physik +200..350 ms je Kabel; lange Kabel laufen bis 600
   Teilschritte (~60-75 ms). Ladezeit-Budget mit Ebene 4 angehen.
 
