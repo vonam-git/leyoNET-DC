@@ -159,8 +159,13 @@ export function routeCable(pA, nA, pB, nB, hulls = [], lengths = LENGTHS) {
  * 1. kuerzester freier analytischer Weg ueber dem Boden; 2. Bogen: gerader Auslauf, hoch, hinueber, hinunter
  * (Stecker auf dem Tisch -> ueber die Kante). Rueckgabe Kurve oder null.
  */
-export function ropeStart(pA, nA, pB, nB, length, obstacles) {
+export function ropeStart(pA, nA, pB, nB, length, obstacles, back = null) {
   const solid = [...obstacles, FLOOR_HULL];
+  // Notebook-Ports seitlich: der Weg zum Nachbargeraet fuehrt um das Geraet herum, bevorzugt hinten (User 2026-12-02)
+  if (back) {
+    const around = aroundCurve(pA, nA, pB, nB, length, obstacles, back, solid);
+    if (around) return around;
+  }
   const r = routeCable(pA, nA, pB, nB, solid, [...LENGTHS.filter((l) => l < length), length]);
   if (!r.blocked) return r.curve;
   const a2 = pA.clone().addScaledVector(nA, STRAIGHT), b2 = pB.clone().addScaledVector(nB, STRAIGHT);
@@ -176,6 +181,38 @@ export function ropeStart(pA, nA, pB, nB, length, obstacles) {
         new THREE.Vector3(b3.x, y, b3.z), ...(out ? [b3] : []), b2, pB.clone().addScaledVector(nB, STRAIGHT * 0.5), pB];
       const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
       // Kabelradius genuegt: den Abstand stellt das Seil selbst her (Notebook-Port liegt nur 9 mm ueber der Platte)
+      if (curve.getLength() <= length && !cableCollision(curve, solid, ROPE_TOUCH)) return curve;
+    }
+  }
+  return null;
+}
+
+/**
+ * Umweg in Port-Hoehe: Auslauf, dann seitlich hinter (back) bzw. vor (-back) die Geraete an den Ports, hinueber, zurueck.
+ * Nur wenn der gerade Weg versperrt ist. Hinten zuerst; vorne nur, wenn das Kabel fuer hinten zu kurz ist.
+ */
+export function aroundCurve(pA, nA, pB, nB, length, obstacles, back, solid) {
+  const straight = new THREE.CatmullRomCurve3([pA, pA.clone().addScaledVector(nA, STRAIGHT), pB.clone().addScaledVector(nB, STRAIGHT), pB]);
+  if (!cableCollision(straight, solid, ROPE_TOUCH)) return null;
+  const a2 = pA.clone().addScaledVector(nA, STRAIGHT), b2 = pB.clone().addScaledVector(nB, STRAIGHT);
+  // nur Geraete-Huellen (r1_/b1_/t1_), nicht Waende/Raum-Hindernisse, die den Port auch enthalten koennen
+  const at = (p) => obstacles.filter((o) => DEVICE_HULL.test(o.name ?? '') && o.box.clone().expandByScalar(0.02).containsPoint(p));
+  const own = [...at(pA), ...at(pB)];
+  if (!own.length) return null;
+  for (const dir of [back, back.clone().negate()]) {
+    // so weit hinaus, dass das Kabel hinter allen Geraeten an den Ports vorbeigeht (+3 cm)
+    let reach = -Infinity;
+    for (const o of own) {
+      const b = o.box ?? o;
+      for (const x of [b.min.x, b.max.x]) for (const z of [b.min.z, b.max.z]) reach = Math.max(reach, x * dir.x + z * dir.z);
+    }
+    for (const extra of [0.03, 0.06]) {
+      const ka = reach + extra - (a2.x * dir.x + a2.z * dir.z), kb = reach + extra - (b2.x * dir.x + b2.z * dir.z);
+      const lift = 0.004; // knapp ueber der Platte, das Seil legt sich selbst ab
+      const a3 = a2.clone().addScaledVector(dir, ka).setY(a2.y + lift), b3 = b2.clone().addScaledVector(dir, kb).setY(b2.y + lift);
+      const pts = [pA, pA.clone().addScaledVector(nA, STRAIGHT * 0.5), a2, a2.clone().lerp(a3, 0.5), a3, b3, b2.clone().lerp(b3, 0.5), b2,
+        pB.clone().addScaledVector(nB, STRAIGHT * 0.5), pB];
+      const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
       if (curve.getLength() <= length && !cableCollision(curve, solid, ROPE_TOUCH)) return curve;
     }
   }
@@ -288,22 +325,34 @@ export function tripHazards(cables, { bounds, keepOut = [] }) {
 }
 
 /** Geraete-Huellen aus dem Raum-GLB (vor dem Buendeln, Original-Meshes). */
+const DEVICE_HULL = /^([rbt]\d+_|rack_\d+_blank_)/; // r3_ = Rack 3, b1_ = Gestell auf dem Pult, t1_ = Notebook auf Tisch 1
 export function deviceHulls(root) {
   const byDev = new Map();
   // Geraet = HOECHSTER Vorfahre mit Geraete-Praefix (flach: Gruppe r1_switch_U41 -> Primitive
   // r1_switch_U41_1..; roh: rack_1 > r1_switch_U41). rack_1 selbst (Gehaeuse) ist keine Huelle.
-  const devRe = /^([rb]\d+_|rack_\d+_blank_)/; // r3_ = Rack 3, b1_ = Gestell auf dem Pult
+  const devRe = DEVICE_HULL;
+  const screens = new Map();
   root.updateMatrixWorld(true);
   root.traverse((o) => {
-    if (!o.isMesh || o.userData.leyonet_overlay) return;
+    if (!o.isMesh) return;
     let dev = null;
     for (let q = o; q; q = q.parent) if (devRe.test(q.name)) dev = q.name;
     if (!dev) return;
     const box = new THREE.Box3().setFromBufferAttribute(o.geometry.attributes.position).applyMatrix4(o.matrixWorld);
+    // Bildschirm (auch als Overlay markiert) nur fuer die Richtung «hinten»
+    for (let q = o; q && q.name !== dev; q = q.parent) {
+      if (q.name === `${dev}_screen`) { (screens.get(dev) ?? screens.set(dev, new THREE.Box3()).get(dev)).union(box); break; }
+    }
+    if (o.userData.leyonet_overlay) return;
     if (!byDev.has(dev)) byDev.set(dev, new THREE.Box3());
     byDev.get(dev).union(box);
   });
-  return [...byDev].map(([name, box]) => ({ name, box }));
+  // Notebook: der aufgeklappte Bildschirm steht hinten -> Richtung «hinten» (waagrecht) fuer die Kabelfuehrung
+  return [...byDev].map(([name, box]) => {
+    const s = screens.get(name)?.getCenter(new THREE.Vector3());
+    const back = s ? s.sub(box.getCenter(new THREE.Vector3())).setY(0) : null;
+    return back && back.lengthSq() > 1e-6 ? { name, box, back: back.normalize() } : { name, box };
+  });
 }
 
 export class CableManager {
@@ -676,7 +725,8 @@ export class CableManager {
       // Ebene 3: freie Startform (ropeStart), das Seil waechst daraus auf seine Laenge und legt sich von oben
       // ueber Hindernisse. Rueckfaelle unten nur, wenn keine freie Startform existiert.
       const tables = this.supports.filter((t) => t.intersectsBox(reach)).map((box) => ({ name: 'tisch', box }));
-      const free = ropeStart(a.pos, a.normal, b.pos, b.normal, length, [...solid, ...tables]);
+      const backOf = (p) => hulls.find((h) => h.back && h.box.clone().expandByScalar(0.02).containsPoint(p))?.back ?? null;
+      const free = ropeStart(a.pos, a.normal, b.pos, b.normal, length, [...solid, ...tables], backOf(a.pos) ?? backOf(b.pos));
       let start = free ? { curve: free } : routeCable(a.pos, a.normal, b.pos, b.normal, solid, [length]);
       if (start.blocked) start = routeCable(a.pos, a.normal, b.pos, b.normal, hulls, [length]);
       if (start.blocked) start = length === r.length ? r : routeCable(a.pos, a.normal, b.pos, b.normal, [], [length]);

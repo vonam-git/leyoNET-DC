@@ -24,6 +24,7 @@ const HARDWARE_KATALOG = [
   { item: 'trunk-cat6-24', name: 'Trunk-Kabel 24 × Cat 6 (Rack ↔ Rack, über die Gitterrinne)', kurz: 'Trunk', typ: 'trunk', klasse: 'trunk', farbe: '#1f4fa8', farbe_name: 'blau', preis: 180 },
   // Plan v5 H: Werkzeug und Ersatzteile fuer physische Vorfaelle (kein Einbau, werden beim Benutzen verbraucht)
   { item: 'co2-loescher', name: 'CO₂-Feuerlöscher 2 kg (für Elektrik)', kurz: 'CO₂-Löscher', typ: 'werkzeug', vorlage_prop: 'kit_co2', farbe: '#c8202a', preis: 120 },
+  { item: 'etikett-geraet', name: 'Geräte-Etikett (Beschriftungsband)', kurz: 'Etikett', typ: 'etikett', farbe: '#f2f1ea', preis: 1 },
   { item: 'disk-2tb', name: 'Festplatte 2 TB (Hot-Swap, Server)', kurz: 'Disk 2 TB', typ: 'ersatzteil', farbe: '#8d96a0', preis: 140 },
   { item: 'notebook', name: 'Notebook (Admin/Client)', kurz: 'Notebook', typ: 'notebook', vorlage: 'kit_notebook', farbe: '#4a4f58', preis: 950 },
 ];

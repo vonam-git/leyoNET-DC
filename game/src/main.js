@@ -18,9 +18,9 @@ import { setOwnEnv } from './unify.js';
 import { PortInteraction } from './interact.js';
 import { CableManager, deviceHulls, rackWalls, roomObstacles } from './cables.js';
 import { HARDWARE, KIT_ENV, Placement } from './placement.js';
-import { addPortLabels } from './labels.js';
+import { addPortLabels, deviceLabels, disposeDeviceLabels } from './labels.js';
 import * as leyonet from '@leyonet/core'; // Simulationskern (vendor/leyonet, AGPL-3.0-or-later)
-import { RoomManifest, reduceState } from './kern.js';
+import { RoomManifest, defaultLabel, reduceState } from './kern.js';
 import { ATTACKS, EmbeddedKern, FAULTS } from './embedded-kern.js'; // leyoNET-Simulationskern (vendor/leyonet)
 import { verbundLevel } from './verbund.js';
 import { LEVELS, levelById, readyScenario } from './levels.js';
@@ -657,6 +657,7 @@ function rebuildDevices(placed) {
   room.interact?.dispose();
   room.batch = batchRoom(root);
   room.labels = addPortLabels(scene, room.batch);
+  room.deviceLabelKey = null; // Etiketten an die neuen Geraete-Plaetze
   room.cables.rebind(room.batch, hulls, rackWalls(room.placement.rackFrames()));
   // Plan v7 Stolperfalle: Gehbereich = Boden ohne Rack-Grundrisse (+5 cm) und ohne Tischbereich (+5 cm)
   const pad = (r, d) => ({ x0: r.x0 - d, x1: r.x1 + d, z0: r.z0 - d, z1: r.z1 + d });
@@ -999,6 +1000,7 @@ async function startSession(levelId, ready = false, verbund = null, load = null,
       room.trunkKey = tk;
       room.placement.drawTrunks(next.trunks, (id) => room.cables.manifest?.byId.get(id)?.node);
     }
+    syncDeviceLabels(next);
     updatePlan(next);
     room.incidents?.sync(next);
     if (liveAttack) refreshAttack();
@@ -1105,6 +1107,9 @@ function useTarget() {
   }
   const hand = room.cables.catalog.find((c) => c.item === room.cables.selected);
   if (hand?.typ === 'trunk') { useTrunk(hand); return; }
+  // Plan v9: Etikett in der Hand -> anvisiertes Geraet beschriften
+  const lb = labelHover();
+  if (lb) { openUi(() => ui.openLabel(lb)); return; }
   // Plan v5 H: Brand loeschen, gefundenen Stick untersuchen
   const fire = fireHover();
   if (fire) {
@@ -1184,6 +1189,27 @@ function deviceHover() {
   return (e && room.cables.manifest?.byNode.get(e.node)?.id) ?? null;
 }
 const fireHover = () => { const id = deviceHover(); return id && room.incidents?.burning(id) ? id : null; };
+/** Plan v9: Etikett in der Hand + Geraet anvisiert -> { device, node, current, fresh } */
+function labelHover() {
+  const hand = room?.cables?.catalog.find((c) => c.item === room.cables.selected);
+  if (hand?.typ !== 'etikett') return null;
+  const h = room.interact?.lastHit;
+  if (!h || h.distance > 2.4) return null;
+  const e = room.placement.entryOf(h.name);
+  if (!e?.ids?.length || /^kit_(rack|bench)$/.test(e.vorlage)) return null;
+  const current = room.kernState?.labels?.[e.node];
+  return { device: e.ids[0], node: e.node, current: current ?? null, fresh: current === undefined, suggest: current ?? defaultLabel(e) };
+}
+
+/** Plan v9: Etiketten-Schilder nachfuehren (neue Texte oder neu aufgebaute Geraete) */
+function syncDeviceLabels(st) {
+  const key = JSON.stringify(st.labels ?? {});
+  if (key === room.deviceLabelKey) return;
+  room.deviceLabelKey = key;
+  disposeDeviceLabels(room.deviceLabels);
+  room.deviceLabels = deviceLabels(room.placement.labelSpots(), st.labels);
+  scene.add(room.deviceLabels);
+}
 function stickHover() {
   if (!room?.incidents?.stick) return false;
   ray.setFromCamera(new THREE.Vector2(0, 0), camera);
@@ -1347,6 +1373,8 @@ function updatePrompt() {
   const a = pend ? room.cables.port(pend.index) : null;
   const head = a ? `Kabel von ${niceDevice(a.info.device)} ${a.info.id} → ` : '';
   crosshairEl.classList.toggle('on', !!(h || it?.screenHover));
+  const lb = !a && labelHover();
+  if (lb) { setPrompt(`${niceDevice(lb.node)} — E: ${lb.fresh ? 'Etikett anbringen und beschriften' : `Etikett «${lb.current}» umschreiben`}`); return; }
   if (!h) {
     const node = it?.screenHover;
     const id = node && room.cables.manifest?.byNode.get(node)?.id;

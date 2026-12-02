@@ -1,4 +1,8 @@
-# Status - Stand 2026-12-02 (1.3.0: Abzeichen, Raenge, Zertifikate, Level 15)
+# Status - Stand 2026-12-02 (1.4.0: Geraete-Etiketten, Zurueck oben, Notebook-Kabel)
+
+- 2026-12-02: 1.4.0 - Geraete-Etiketten (Kern-Aktion label, Artikel etikett-geraet, Aufbau beschriftet), Zurueck-Knopf im
+  Fensterkopf, Admin-Board-Link im Startmenue, Notebook-Huellen (Kabel hinten/vorne herum). Danach (User): Plan v9 =
+  Kabel-Etiketten + Dokumentiert-Abzeichen, Level Fehlersuche, Strom-Redundanz/USV, Verbund-Abzeichen.
 
 - 2026-12-02: Plan v8 Gamification fertig (docs/PLAN_V8.md): Abzeichen aus dem Kern (Spiel + Server-Nachspiel),
   XP/Raenge, Profil, Zertifikat (Druckansicht/PDF), Admin-Board + CSV, Level 15 STP + Loop-Killer. Release 1.3.0 (User-Go).

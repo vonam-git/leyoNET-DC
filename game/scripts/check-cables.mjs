@@ -300,4 +300,17 @@ if (!existsSync(url)) {
   const g = trips.find((t) => t.cable.id === 'gang');
   check('Stolperfalle: Markierung auf dem liegenden Stueck', g && Math.abs(g.point.y) < 0.02 && g.length > 1.5, g ? `(y ${g.point.y.toFixed(3)}, ${g.length} m)` : '');
 }
+// --- Notebooks: Port seitlich, Kabel zum Nachbarn um das Geraet herum (hinten, sonst vorne), nie hindurch ---
+{
+  const B = (x0, x1) => ({ name: `t1_notebook_${x0}`, box: new THREE.Box3(V(x0, 0.74, -4.858), V(x1, 0.96, -4.555)) });
+  const nb1 = B(5.334, 5.666), nb2 = B(5.834, 6.166);
+  const desk = { name: 'tisch', box: new THREE.Box3(V(4.5, 0.70, -5.1), V(7, 0.74, -4.2)) };
+  const pA = V(5.334, 0.749, -4.638), pB = V(5.834, 0.749, -4.638), nx = V(-1, 0, 0), back = V(0, 0, -1);
+  const obst = [nb1, nb2, desk];
+  const zr = (c) => { const z = c.getSpacedPoints(60).map((q) => q.z); return [Math.min(...z), Math.max(...z)]; };
+  const long = ropeStart(pA, nx, pB, nx, 2.0, obst, back);
+  const short = ropeStart(pA, nx, pB, nx, 1.0, obst, back);
+  check('Notebooks: 2 m Kabel hinten herum, nicht durch NB1', !!long && zr(long)[0] < -4.858 && !cableCollision(long, [nb1, nb2], ROPE_TOUCH), long ? `(z ${zr(long).map((z) => z.toFixed(2))})` : '');
+  check('Notebooks: 1 m reicht hinten nicht -> vorne herum', !!short && zr(short)[1] > -4.555 && !cableCollision(short, [nb1, nb2], ROPE_TOUCH), short ? `(z ${zr(short).map((z) => z.toFixed(2))})` : '');
+}
 process.exit(ok ? 0 : 1);

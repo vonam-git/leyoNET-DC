@@ -101,3 +101,48 @@ export function addPortLabels(scene, batch) {
   scene.add(mesh);
   return mesh;
 }
+
+/**
+ * Plan v9: Geraete-Etiketten (Beschriftungsband: weiss, schwarze Schrift). spots: Map Knoten -> { matrix, w, h }
+ * (placement.labelSpots), labels: { Knoten: Text } aus dem Kern. Rueckgabe Gruppe (der Aufrufer haengt sie ein
+ * und gibt sie mit disposeDeviceLabels frei). Wenige Stueck je Raum -> je Etikett eine kleine Canvas-Textur.
+ */
+export function deviceLabels(spots, labels) {
+  const g = new THREE.Group();
+  g.name = 'device_labels';
+  for (const [node, text] of Object.entries(labels ?? {})) {
+    const s = spots.get(node);
+    if (!s || !text) continue;
+    const W = 512, H = Math.round((W * s.h) / s.w);
+    const c = document.createElement('canvas');
+    c.width = W;
+    c.height = H;
+    const x = c.getContext('2d');
+    x.fillStyle = '#f2f1ea';
+    x.fillRect(0, 0, W, H);
+    x.fillStyle = '#111';
+    x.textAlign = 'center';
+    x.textBaseline = 'middle';
+    let px = Math.floor(H * 0.72);
+    const font = (n) => `bold ${n}px ui-monospace, 'DejaVu Sans Mono', monospace`;
+    x.font = font(px);
+    while (px > 10 && x.measureText(text).width > W * 0.9) x.font = font(--px);
+    x.fillText(text, W / 2, H / 2 + 2);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 8;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(s.w, s.h),
+      new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2 }));
+    m.name = `label_${node}`;
+    m.matrixAutoUpdate = false;
+    m.matrix.copy(s.matrix);
+    m.receiveShadow = true;
+    g.add(m);
+  }
+  return g;
+}
+
+export function disposeDeviceLabels(g) {
+  g?.removeFromParent();
+  g?.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.map?.dispose(); o.material.dispose(); } });
+}

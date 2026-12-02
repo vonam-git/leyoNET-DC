@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { EmbeddedKern } from '../src/embedded-kern.js';
 import { reduceState } from '../src/kern.js';
-import { LEVELS, levelById } from '../src/levels.js';
+import { LEVELS, levelById, readyScenario } from '../src/levels.js';
 import { READ_ONLY, replay } from '../src/server-kern.js';
 import { awardsFor } from '../src/awards.js';
 
@@ -592,6 +592,33 @@ async function secBase(id: string) {
   for (const sw of ['sw1', 'sw2', 'sw3']) errs.push(...(await cfg(sw, ['spanning-tree mode rapid-pvst'])));
   check('L15: RSTP auf allen -> alle Ziele (Ausfall in Sekunden, kein Sturm)', !errs.length && done().every(Boolean), JSON.stringify([errs, st().goals.map((g: any) => [g.id, g.done, g.reason])]));
   check('L15: Abzeichen Loop-Killer', awardsFor(k, {}).includes('loopkiller'), JSON.stringify(awardsFor(k, {})));
+}
+// --- Geraete-Etiketten (Plan v9) ----------------------------------------------------------------
+{
+  const { k, send, st } = await play('L2', false);
+  const sw = st().placed.find((p: any) => p.ids.includes('sw1'));
+  check('Etikett: selbst gebaut = unbeschriftet', !st().labels?.[sw.node], JSON.stringify(st().labels));
+  let r = await send({ action: 'label', device: 'sw1', text: 'Core' });
+  check('Etikett: ohne Etikett im Inventar abgelehnt', r.type === 'reject', r.reason);
+  await send({ action: 'buy', item: 'etikett-geraet', qty: 1 });
+  r = await send({ action: 'label', device: 'sw1', text: 'a<b>' });
+  check('Etikett: unerlaubte Zeichen abgelehnt', r.type === 'reject' && st().inventory['etikett-geraet'] === 1, r.reason);
+  r = await send({ action: 'label', device: 'sw1', text: '  Zugang  Stock 2 ' });
+  check('Etikett: angebracht (Leerzeichen bereinigt), eins verbraucht', r.type === 'ack' && st().labels[sw.node] === 'Zugang Stock 2' && !st().inventory['etikett-geraet'],
+    JSON.stringify([st().labels, st().inventory]));
+  r = await send({ action: 'label', device: 'sw1', text: 'SW1 Zugang' });
+  check('Etikett: umschreiben kostet nichts', r.type === 'ack' && st().labels[sw.node] === 'SW1 Zugang', r.reason);
+  r = await send({ action: 'label', device: 'sw2', text: 'x'.repeat(17) });
+  check('Etikett: hoechstens 16 Zeichen', r.type === 'reject');
+  r = await send({ action: 'uninstall', device: 'sw1' });
+  check('Etikett: geht mit dem ausgebauten Geraet weg', r.type === 'ack' && !(sw.node in st().labels), JSON.stringify(st().labels));
+  check('Etikett: abgelehnte Schritte zaehlen als Fehlgriff (3)', k.rejects === 3, `(${k.rejects})`);
+  const rk = new EmbeddedKern({ manifest, scenario: readyScenario(levelById('L2')), kit });
+  let rs: any = null;
+  rk.onMessage((m: any) => { rs = reduceState(rs, m); });
+  await rk.send({ action: 'hello' });
+  const names = Object.values(rs.labels ?? {}).sort();
+  check('Etikett: fertig aufgebaut = schon beschriftet (PP1, SW1, SW2)', JSON.stringify(names) === JSON.stringify(['PP1', 'SW1', 'SW2']), JSON.stringify(rs.labels));
 }
 // Plan v4 F: der Server spielt das Protokoll nach (server-kern.js) und muss zum selben Urteil kommen
 for (const id of new Set(runs.map((r) => r.id))) {
