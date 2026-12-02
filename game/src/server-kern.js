@@ -7,13 +7,14 @@ import { HUB_IP, TASK_LIST, auftragsblatt, partnerSeat, seatPlan, taskById, verb
 import { createLoesungen } from './loesungen.js';
 import manifest from '../../assets/out/room_v3.manifest.json';
 import kit from '../../assets/out/kit.kit.json';
+import { awardsFor } from './awards.js';
 
 /** Absichten, die am Zustand nichts aendern, gehoeren nicht ins Protokoll (auch im Spiel: classroom.js). */
 export const READ_ONLY = new Set(['device_info', 'console_complete']);
 export const LEVEL_LIST = LEVELS.map((l) => ({ id: l.id, title: l.title, goals: l.scenario.ziele?.length ?? 0, plan: !!l.bauplan }));
 
 /** Protokoll eines Levels nachspielen -> { done, total } nach dem Urteil des Kerns. */
-export async function replay({ level, ready = false, intents }) {
+export async function replay({ level, ready = false, intents, ms = null, resumed = false, team = false }) {
   const lv = LEVELS.find((l) => l.id === level);
   if (!lv || !lv.scenario.ziele?.length) throw new Error('levelUnknown');
   const kern = new EmbeddedKern({ manifest, scenario: ready ? readyScenario(lv) : lv.scenario, kit });
@@ -27,7 +28,9 @@ export async function replay({ level, ready = false, intents }) {
   const goals = kern.goals();
   // Plan v5 J: Betriebstakte kommen vom Spiel im Takt - so lange muss der Lauf mindestens gedauert haben
   const minMs = kern.betrieb ? Math.max(0, kern.betrieb.ticks - 2) * lv.scenario.betrieb.takt_s * 1000 : 0;
-  return { done: goals.filter((g) => g.done).length, total: goals.length, minMs };
+  // Plan v8: Abzeichen aus dem nachgespielten Endzustand (Zeit/Team/Spielstand weiss nur der Server)
+  const awards = awardsFor(kern, { ms, resumed, team });
+  return { done: goals.filter((g) => g.done).length, total: goals.length, minMs, awards };
 }
 
 // ---------- Verbundsaufgaben ----------

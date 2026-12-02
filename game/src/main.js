@@ -1042,10 +1042,13 @@ function showTrips(announce = false) {
   const reporter = !!room.kern && (!team.active || team.host);
   if (reporter) {
     const ids = [...now].filter((id) => typeof id === 'string').sort();
-    const key = ids.join(',');
-    if (key !== (room.kernState?.trips?.links ?? []).join(',') && key !== T.sent) {
+    // Plan v8: watch = Stolperfalle wirklich aktiv (an und mit Kabelphysik) -> Abzeichen «Ordentlich verkabelt»
+    const watch = tripOn() && room.cables.physics;
+    const key = `${watch}|${ids.join(',')}`;
+    const kt = room.kernState?.trips;
+    if (kt && key !== `${!!kt.watch}|${(kt.links ?? []).join(',')}` && key !== T.sent) {
       T.sent = key;
-      room.kern.send({ action: 'trip', links: ids }).then((r) => {
+      room.kern.send({ action: 'trip', links: ids, watch }).then((r) => {
         T.sent = null;
         if (r?.type === 'ack' && r.fresh?.length) say(r.fresh.length, room.kernState?.unlimited ? 0 : r.fine);
       }, () => { T.sent = null; });

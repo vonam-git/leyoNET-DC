@@ -130,7 +130,7 @@ const cable = (id: string) => ({ item: id, length: item(id).laenge, color: item(
   const b0 = st().budget;
   let r = await send({ action: 'trip', links: [id, 'L999', 42] });
   check('Stolperfalle: gemeldetes Kabel kostet CHF 50, Unbekanntes zaehlt nicht', r.type === 'ack' && r.fine === 50 && st().budget === b0 - 50
-    && JSON.stringify(st().trips) === JSON.stringify({ links: [id], fines: 50 }), `(CHF ${b0} -> ${st().budget}, ${JSON.stringify(st().trips)})`);
+    && JSON.stringify(st().trips) === JSON.stringify({ links: [id], fines: 50, watch: false }), `(CHF ${b0} -> ${st().budget}, ${JSON.stringify(st().trips)})`);
   r = await send({ action: 'trip', links: [id] });
   check('Stolperfalle: nochmals gemeldet -> keine zweite Busse', r.fine === 0 && st().budget === b0 - 50);
   await send({ action: 'trip', links: [] });

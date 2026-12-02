@@ -148,6 +148,8 @@ export class EmbeddedKern extends LocalKern {
     this.trips = [];
     this.tripFined = new Set();
     this.tripFines = 0;
+    // Plan v8: Stolperfalle beobachtet? on = jetzt, watched = je eingeschaltet, off = je ausgeschaltet (Abzeichen «sauber»)
+    this.tripState = { on: false, watched: false, off: false };
     // Plan v5 H: Stick auf dem Tisch (null | { state: 'liegt'|'gemeldet'|'eingesteckt', nb }), Braende (Geraet -> true),
     // abgebrannte Geraete (nicht mehr einschaltbar, Ausbau = Schrott), RAID 1 je Server ['ok'|'defekt', ...]
     this.usb = null;
@@ -635,7 +637,7 @@ export class EmbeddedKern extends LocalKern {
       const d = core.getDevice(this.t, coreId);
       d?.interfaces.forEach((i, k) => { if (i.sfpSlot && i.sfp) sfp[`${id}/${String(k + 1).padStart(2, '0')}`] = i.sfp; });
     }
-    return { sfp, power, trunks: this.trunks.map((t) => ({ ...t })), trips: { links: [...this.trips], fines: this.tripFines }, plan: this._plan(), attack: this.attack ?? null,
+    return { sfp, power, trunks: this.trunks.map((t) => ({ ...t })), trips: { links: [...this.trips], fines: this.tripFines, watch: this.tripState.on }, plan: this._plan(), attack: this.attack ?? null,
       tickets: this.tickets.map((t) => ({ ...t })),
       incidents: { usb: this.usb ? { ...this.usb } : null, fires: [...this.fires], broken: [...this.broken], disks: Object.fromEntries(this.disks),
         compromised: [...this.compromised] }, betrieb: this.betrieb ? { ...this.betrieb, takt_s: this.scenario.betrieb.takt_s,
@@ -880,6 +882,10 @@ export class EmbeddedKern extends LocalKern {
       if (fine && !this.unlimited) this.budget = +(this.budget - fine).toFixed(2);
       if (fine && this.betrieb) this.betrieb.penalty += fine;
       this.trips = links;
+      if (typeof intent.watch === 'boolean') {
+        this.tripState.on = intent.watch;
+        if (intent.watch) this.tripState.watched = true; else if (this.tripState.watched) this.tripState.off = true;
+      }
       this._delta(this._leds(), [], []);
       return { type: 'ack', seq, rev: this.rev, fine, fresh };
     }
