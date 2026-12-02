@@ -2,10 +2,9 @@
 
 Alle Versionen von leyoNET DC. Copyright © 2026 Mark v. A., AGPL-3.0-or-later.
 
-## Unveröffentlicht
+## 1.2.0 – 2026-12-02
 
-Geplant als **1.2.0** (neue Funktionen, alte Spielstände bleiben gültig). Beim Release wird diese Überschrift zu
-`## 1.2.0 – <Datum>`; die Schritte stehen in CONTRIBUTING.md unter «Neue Version».
+Neue Funktionen; alte Spielstände bleiben gültig.
 
 **Höhepunkte:** Mehrspieler im selben Rechenzentrum, sieben neue Levels (8–14) mit Servern, Redundanz, Sicherheit,
 Betrieb und physischen Vorfällen, Kabelphysik mit Stolperfallen, Controller-Steuerung und ein Browser auf dem Notebook.
@@ -42,22 +41,17 @@ Betrieb und physischen Vorfällen, Kabelphysik mit Stolperfallen, Controller-Ste
 - Shop: Filter, Budget und Meldung bleiben beim Scrollen oben sichtbar
 - Inventar: Artikel anklicken nimmt ihn in die Hand und schliesst das Fenster direkt
 
+### Kabelphysik
+
+- Kabel hängen wie echte Kabel durch und liegen auf dem Boden, auf dem Tisch und übereinander. Sie gehen nicht durch Rack-Wände, Geräte, Raumwände, Tischbeine oder andere Kabel. Standard ist an; abschalten unter Einstellungen → Grafik («Kabelphysik»), dann lädt ein volles Rechenzentrum schneller
+- Stolperfalle: Liegt ein Kabel im Gang auf dem Boden, markiert ein gelber Ring die Stelle, und es kostet eine Busse von CHF 50 (einmal je gestecktem Kabel). Ein Hinweis schlägt ein kürzeres Kabel oder den Weg über Patchpanel und Trunk vor. Abschaltbar unter Einstellungen → Anzeige; die Lehrperson kann es im Admin-Board pro Klasse für alle ein- oder ausschalten («für alle ein» schaltet auch die Kabelphysik ein)
+
 ### Korrekturen
 
 - Kabel: ein gestecktes Kabel zeigt seine echte Länge – ein 2-m-Kabel hängt tiefer als ein 1-m-Kabel zwischen denselben Ports (vorher immer die kürzeste passende Länge). Kabel ändern ihre Form nicht mehr, wenn anderswo eines abgezogen wird (vorher hing die Form vom Inventar ab)
 - Ping-Ziele von Notebooks zählen erst, wenn der Ping auch ausgeführt wurde; vorher steht das Ziel auf «bereit» mit Hinweis. Webseiten-Ziele zählen erst, wenn die Seite im Browser des Notebooks geöffnet wurde
 - Server-Tests: Level 1 im Test pingt jetzt
 - Herkunfts-Bot: Adressen im simulierten Netz (privat, Dokumentation) brauchen keinen Registereintrag
-
-### Kabelphysik
-
-- Kabel hängen wie echte Kabel durch und liegen auf dem Boden, auf dem Tisch und übereinander. Sie gehen nicht durch Rack-Wände, Geräte, Raumwände, Tischbeine oder andere Kabel. Standard ist an; abschalten unter Einstellungen → Grafik («Kabelphysik»), dann lädt ein volles Rechenzentrum schneller
-- Stolperfalle: Liegt ein Kabel im Gang auf dem Boden, markiert ein gelber Ring die Stelle, und es kostet eine Busse von CHF 50 (einmal je gestecktem Kabel). Ein Hinweis schlägt ein kürzeres Kabel oder den Weg über Patchpanel und Trunk vor. Abschaltbar unter Einstellungen → Anzeige; die Lehrperson kann es im Admin-Board pro Klasse für alle ein- oder ausschalten («für alle ein» schaltet auch die Kabelphysik ein)
-
-### Vor dem Release offen
-
-- Team-Modus auf dem Live-Server (Plesk) und mit einer echten Klasse testen
-- Tag `v1.1.0` fehlt auf GitHub (nur `v1.0.0` gesetzt) – nachholen oder bewusst auslassen
 
 ## 1.1.0 – 2026-11-24
 
