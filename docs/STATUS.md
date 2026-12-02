@@ -1,7 +1,9 @@
 # Status - Stand 2026-12-02 (1.2.0 freigegeben, PR develop -> main)
 
 - 2026-12-02: Release 1.2.0 (User-Go): Version ueberall 1.2.0, CHANGELOG-Abschnitt datiert. Noch offen nach dem Release:
-  Team-Modus auf Plesk + mit einer echten Klasse testen; Tag v1.1.0 fehlt auf GitHub (nachholen oder auslassen).
+  Team-Modus auf Plesk + mit einer echten Klasse testen.
+  Tags v1.2.0 (73e5e89, PR #9) und v1.1.0 nachgesetzt (5e96b10, PR #3 vom 2026-11-24); beide Releases als Entwurf
+  auf GitHub (User veroeffentlicht). Plesk-Pull hatte 1.2.0 um 11:00 noch nicht geholt (live a8d69a6).
 
 - 2026-12-02: Release-Texte fuer 1.2.0 im CHANGELOG (Abschnitt «Unveroeffentlicht», gegliedert). Versionsnummer wird erst
   beim Release erhoeht (check-version). Inhalt: Plan v5 (Levels 8-14, Controller, Browser, Sicherheit, Betrieb, Vorfaelle)
