@@ -3,6 +3,7 @@ import { el } from './ui.js';
 import { ACTIONS, QUALITY, assignable } from './settings.js';
 import { FREI, HILFE, WILLKOMMEN } from './hilfe.js';
 import { LINKS, VERSION } from './info.js';
+import { logoEl } from './logo.js';
 import { saveDate } from './saves.js';
 import { formatTime } from './timer.js';
 
@@ -25,8 +26,7 @@ function toggle(label, help, value, onChange) {
 // ---------- Willkommen ----------
 export function openWelcome(ui, { settings, levels, open, openSettings, openHelp }) {
   const W = WILLKOMMEN;
-  const hero = el('div', { class: 'menu-hero' }, el('h1'), el('p', {}, W.titel));
-  hero.firstChild.innerHTML = 'leyo<span>NET</span> DC';
+  const hero = el('div', { class: 'menu-hero' }, logoEl({ intro: true }), el('p', {}, W.titel));
   const body = () => el('div', { class: 'ui-doc welcome' }, hero,
     el('p', { class: 'lead' }, W.lead), el('p', {}, W.text),
     el('div', { class: 'menu-grid' }, btn('Level wählen', 'loslegen', levels, true), btn('Spielstand öffnen', 'dort weiter, wo du aufgehört hast', open),

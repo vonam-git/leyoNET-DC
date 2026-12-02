@@ -46,13 +46,22 @@ function curveFor(pA, nA, pB, nB, sag, extraOut = 0) {
 }
 
 /** Durchhang so loesen, dass die Kurve `length` lang ist. null = zu kurz fuer diese Form. */
+// Performance (Levelstart: ~60 % der Kabelzeit lag hier): Bisektion bis 0.5 mm statt 24 Schritte (~0.1 um),
+// Laenge mit 50 statt 200 Stuetzstellen (Sehnenfehler < 0.2 %, Test erlaubt 1 %).
+const SAG_TOL = 0.0005;
+const SAG_DIVISIONS = 50;
 function solveSag(pA, nA, pB, nB, length, extraOut) {
-  if (curveFor(pA, nA, pB, nB, 0, extraOut).getLength() > length) return null;
+  const lenAt = (sag) => {
+    const c = curveFor(pA, nA, pB, nB, sag, extraOut);
+    c.arcLengthDivisions = SAG_DIVISIONS;
+    return c.getLength();
+  };
+  if (lenAt(0) > length) return null;
   let lo = 0;
   let hi = length / 2;
-  for (let i = 0; i < 24; i++) {
+  while (hi - lo > SAG_TOL) {
     const mid = (lo + hi) / 2;
-    if (curveFor(pA, nA, pB, nB, mid, extraOut).getLength() < length) lo = mid;
+    if (lenAt(mid) < length) lo = mid;
     else hi = mid;
   }
   return lo;

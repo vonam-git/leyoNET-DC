@@ -7,6 +7,7 @@ import { CABLE_LABEL_MAX, LABEL_MAX } from './kern.js';
 import { BADGES, BADGE_BY_ID, RANKS } from './awards.js';
 import QUELLEN from './herkunft.json'; // erzeugt von scripts/herkunft-bot.mjs
 import favicon from '../../vendor/leyonet/branding/favicon.svg?url';
+import { logoEl } from './logo.js';
 
 // Bedienoberflaeche (Plan v2): Notebook-Fenster (Netzwerk / Terminal / Konsole), Shop + Inventar,
 // Level-Menue, Bildschirm-Texturen der Notebooks. Alles spricht nur ueber Kern-Intents
@@ -967,8 +968,7 @@ export class GameUI {
         el('div', { class: 'tags' }, ...(this.codeOpen(l) ? [] : [el('span', { class: 'lock' }, '🔒 mit Zugangscode')]), ...(l.tags ?? []).map((t) => el('span', {}, t))));
       grid.append(card);
     });
-    const hero = el('div', { class: 'menu-hero' }, el('h1'), el('p', {}, 'Serverraum bauen, verkabeln und konfigurieren – mit dem leyoNET-Simulationskern.'));
-    hero.firstChild.innerHTML = 'leyo<span>NET</span> DC';
+    const hero = el('div', { class: 'menu-hero' }, logoEl(), el('p', {}, 'Serverraum bauen, verkabeln und konfigurieren – mit dem leyoNET-Simulationskern.'));
     const w = this._win('Level wählen', { Level: () => el('div', {}, hero, grid) }, { icon: 'DC', onBack: this.onHome ? () => this.onHome() : null, backLabel: 'Startbildschirm', sub: `${won.size} von ${this.levels.filter((l) => !l.sandbox).length} geschafft · freies Bauen + Demo-RZ unten` });
     this._show(w.win);
     w.select('Level');
@@ -1025,7 +1025,7 @@ export class GameUI {
       el('div', { class: 'cert-tools' }, el('button', { class: 'btn', onclick: () => { document.activeElement?.blur(); print(); } }, 'Drucken / als PDF speichern'),
         el('button', { class: 'btn secondary', onclick: close }, 'Schliessen')),
       el('div', { class: 'cert-page' },
-        el('div', { class: 'cert-brand' }, el('img', { src: favicon, alt: '' }), el('span', {}, 'leyoNET DC · Datacenter Simulator')),
+        el('div', { class: 'cert-brand' }, logoEl({ size: 's' }), el('span', {}, 'Datacenter-Simulator')),
         el('div', { class: 'cert-title' }, 'Zertifikat'),
         el('p', {}, 'Hiermit wird bestätigt, dass'), nameEl,
         el('p', {}, `das Level ${c.ready ? '(fertig aufgebaut) ' : ''}erfolgreich abgeschlossen hat:`),

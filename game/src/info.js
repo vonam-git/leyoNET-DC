@@ -3,10 +3,11 @@
 // uebernommen (User-Entscheid 2026-11-20). Angaben vom User (2026-11-24) -
 // hier werden KEINE Adressdaten erfunden. Der DC-Abschnitt beschreibt nur, was dieses Spiel wirklich speichert.
 
-export const VERSION = '1.5.0';
+export const VERSION = '1.5.1';
 
 /** Versionsliste (neueste zuerst) */
 export const CHANGES = [
+  { v: '1.5.1', date: '2026-12-02', items: ['Original-Logo von leyoNET mit Intro-Animation im Ladeschirm, in den Menüs, im Admin-Board, auf Zertifikat und Netzplan', 'Schneller: Spiel-Dateien bleiben im Browser-Cache, Levelstart ohne Stocken'] },
   { v: '1.5.0', date: '2026-12-02', items: ['Level 16: Fehlersuche im fremden Rechenzentrum – jedes Mal andere Fehler, Taste G gibt Hinweise',
     'Level 17: Strom-Redundanz mit zwei Netzteilen je Server und USV; Stromausfall und Blackout im Betrieb',
     'Kabelfahnen und Abzeichen «Dokumentiert», «Spürnase»; Netzplan zeigt eigene Etiketten', 'Verbundaufgaben zählen für den Rang (XP, zwei Abzeichen)'] },

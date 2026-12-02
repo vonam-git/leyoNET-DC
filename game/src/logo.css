@@ -1,0 +1,37 @@
+/* Ladeschirm + Original-Logo: in index.html direkt verlinkt, damit beides vor dem Spiel-Skript steht */
+#loading { position: fixed; inset: 0; display: grid; place-items: center; z-index: 40; background-color: var(--canvas, #f5f7fa);
+  background-image: radial-gradient(var(--grid, #cfd6df) 1.1px, transparent 1.2px); background-size: 18px 18px; }
+@keyframes load { 0% { transform: translateX(-100%); } 100% { transform: translateX(260%); } }
+#loading .box { text-align: center; font-family: system-ui, sans-serif; }
+#loading .tagline { margin-top: 2px; color: var(--muted, #55606f); font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0; animation: ly-fade 0.5s 2s ease-out forwards; }
+#loading .bar { width: 220px; height: 4px; margin: 20px auto 10px; border-radius: 99px; background: var(--line, #d9dee5); overflow: hidden; }
+#loading .bar i { display: block; width: 40%; height: 100%; background: var(--ink, #000000); animation: load 1.2s ease-in-out infinite; }
+#loading .hint { color: var(--muted, #55606f); font-size: 13px; }
+/* ---------- Original-Logo leyoNET (src/logo.js, vendor/leyonet/branding/leyoNET.svg) ---------- */
+.ly-logo { position: relative; display: block; container-type: inline-size; line-height: 0; }
+.ly-logo svg { display: block; width: 100%; height: auto; overflow: visible; }
+.ly-logo.ly-l { width: min(420px, 82vw); margin: 0 auto; }
+.ly-logo.ly-m { width: 300px; max-width: 100%; margin-left: -22px; }
+.ly-logo.ly-s { width: 170px; }
+.ly-sub { position: absolute; left: 74%; bottom: 33.4%; font: 700 10cqw/0.74 var(--mono, 'Courier New', monospace); letter-spacing: -0.04em; color: var(--graphite, #8a8f98); }
+.ly-logo.intro svg > g:nth-of-type(1) path, .ly-logo.intro svg > g:nth-of-type(3) path {
+  stroke-dasharray: 130; stroke-dashoffset: 130; animation: ly-draw 0.6s ease-out forwards; }
+.ly-logo.intro svg > g:nth-of-type(3) path { animation-delay: 0.35s; }
+.ly-logo.intro svg circle { transform-box: fill-box; transform-origin: center; transform: scale(0); animation: ly-pop 0.35s cubic-bezier(.3,1.6,.5,1) forwards; }
+.ly-logo.intro svg > g:nth-of-type(1) circle:nth-of-type(1) { animation-delay: 0s; }
+.ly-logo.intro svg > g:nth-of-type(1) circle:nth-of-type(2) { animation-delay: 0.45s; }
+.ly-logo.intro svg > g:nth-of-type(4) circle:nth-of-type(1) { animation-delay: 0.3s; }
+.ly-logo.intro svg > g:nth-of-type(4) circle:nth-of-type(2) { animation-delay: 0.4s; }
+.ly-logo.intro svg > g:nth-of-type(4) circle:nth-of-type(3) { animation-delay: 0.85s; }
+.ly-logo.intro svg > g:nth-of-type(2) text { opacity: 0; animation: ly-fade 0.45s ease-out forwards; }
+.ly-logo.intro svg > g:nth-of-type(2) text:nth-of-type(1) { animation-delay: 0.7s; }
+.ly-logo.intro svg > g:nth-of-type(2) text:nth-of-type(2) { animation-delay: 0.85s; }
+.ly-logo.intro svg > text { clip-path: inset(0 100% 0 0); animation: ly-type 0.6s steps(3, end) 1.15s forwards; }
+.ly-logo.intro .ly-sub { opacity: 0; animation: ly-fade 0.4s ease-out 1.85s forwards; }
+@keyframes ly-draw { to { stroke-dashoffset: 0; } }
+@keyframes ly-pop { to { transform: scale(1); } }
+@keyframes ly-fade { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+@keyframes ly-type { to { clip-path: inset(0 0 0 0); } }
+@media (prefers-reduced-motion: reduce) {
+  .ly-logo.intro *, #loading .tagline { animation-duration: 0.01s !important; animation-delay: 0s !important; }
+}

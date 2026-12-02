@@ -14,9 +14,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import bpy  # noqa: E402
 
 import check_mesh  # noqa: E402
-from lib import bake, render, room_v3  # noqa: E402
+from lib import bake, render, room_v3, textures  # noqa: E402
 
 NAME = "room_v3"
+# Ladegroesse (2026-12-02, GLB 12.7 MB, ~60 % Normal-Maps): Normals 512 fuer kleine Teile und die Decke
+# (Loescher, Kunststoff, Alu/Stahl, Tuer/Moebel; Decke >= 2 m entfernt). Boden, Wand, Lochplatten bleiben 1K.
+textures.NORMAL_SIZE.update({"PaintedMetal004": 512, "Plastic012A": 512, "Metal009": 512, "Metal027": 512,
+                             "PaintedPlaster017": 512})
 LM_RES = {"room": 2048, "desk_1": 512, "outside": 512, "props": 512}
 
 render.reset_scene()

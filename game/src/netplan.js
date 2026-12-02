@@ -3,6 +3,10 @@
 // Rollenfarben (farben.css). Reine Funktion des Kern-Zustands (state.devices/links/trunks/power/plan).
 import { iconShapes } from '../../vendor/leyonet/src/ui/deviceIcons.ts';
 
+// Original-Logo fuer den Wand-Netzplan (Canvas), vom Spiel gesetzt (logo.js); bis dahin Schrift als Ersatz
+let logoImg = null;
+export function setWallLogo(img) { logoImg = img; }
+
 export const THEME = {
   light: { paper: '#ffffff', canvas: '#f5f7fa', grid: '#cfd6df', ink: '#000000', text: '#18212c', muted: '#55606f', cable: '#4a5566',
     port: '#16a34a', down: '#c0262d', ip: '#1d5fd6', power: '#c27c0e', fiber: '#0e7490', console: '#7c3aed', trunk: '#1f4fa8',
@@ -249,11 +253,18 @@ export function drawWall(g, plan, { w, h, title }) {
   g.fillStyle = t.paper; g.fillRect(0, 0, w, top);
   g.fillStyle = t.grid; g.fillRect(0, top - 2, w, 2);
   g.textAlign = 'left';
-  g.font = `400 44px ${MONO}`;
-  g.fillStyle = '#8a8f98'; g.fillText('leyo', 32, 52);
-  const x = 32 + g.measureText('leyo').width;
-  g.font = `700 44px ${MONO}`;
-  g.fillStyle = t.ink; g.fillText('NET', x, 52);
+  let x;
+  if (logoImg?.complete && logoImg.naturalWidth) {
+    g.drawImage(logoImg, 0, -8, 286, 83); // 620 x 180 -> NET endet bei x ~ 205
+    x = 120;
+    g.font = `700 44px ${MONO}`;
+  } else {
+    g.font = `400 44px ${MONO}`;
+    g.fillStyle = '#8a8f98'; g.fillText('leyo', 32, 52);
+    x = 32 + g.measureText('leyo').width;
+    g.font = `700 44px ${MONO}`;
+    g.fillStyle = t.ink; g.fillText('NET', x, 52);
+  }
   g.font = '500 26px system-ui, sans-serif';
   g.fillStyle = t.muted;
   g.fillText(title, x + g.measureText('NET').width + 110, 49);
