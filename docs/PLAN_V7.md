@@ -79,8 +79,14 @@ Verlegte Kabel bleiben eingefroren (0 ms pro Frame); Ladezeit Demo-RZ (78 Kabel)
 - Gefunden + behoben (auch Standardmodus, live): Form eines gesteckten Kabels hing vom Inventar ab (route() nimmt
   die kuerzeste Laenge IM INVENTAR) - nach dem Abziehen wurden 0.25-m-Kabel als 2 m gezeichnet. Jetzt: Kern-Laenge,
   sonst naechste freie Standardlaenge darueber.
-- Offen: Startform beachtet liegende Kabel nicht (ein neues Kabel kann theoretisch durch eine Schlaufe starten);
-  Rest-Zittern an Kanten (wenige mm) begrenzt die Ruhe-Erkennung.
+- Nachgemessen (2026-12-02): Demo-RZ + 11 Kabel ueber die Oberflaechen-Logik (route/itemFor) quer durch Rack 1-7,
+  alle 89 Kabel paarweise: 2 Paare unter 4.5 mm Achsabstand (bis 0.7 mm), beide 10-13 cm hinter dem Port, wo ein
+  neues Kabel direkt am Switch an der 0.25-m-Patchschlaufe eines Nachbarports vorbei muss (gepinnte gerade
+  Auslaeufe, Biegung reicht auf 2 cm nicht). Im Bild nicht sichtbar. Versuch «Startform meidet liegende Kabel +
+  Boegen nach unten» brachte nichts -> verworfen. Sonst keine Durchdringung.
+  Hinweis: Der Kern prueft keine Kabellaenge (keine Geometrie) - nur die Oberflaeche waehlt sie; direkt gesendete
+  Links mit zu kurzem Kabel fallen auf die analytische Kurve zurueck (ohne Kabel-Kollision).
+- Offen: Rest-Zittern an Kanten (wenige mm) begrenzt die Ruhe-Erkennung (lange Kabel laufen bis 420 Teilschritte).
 - Messung (Software-Renderer, headless): Stecken mit Physik +200..350 ms je Kabel; lange Kabel laufen bis 600
   Teilschritte (~60-75 ms). Ladezeit-Budget mit Ebene 4 angehen.
 

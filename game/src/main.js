@@ -1033,7 +1033,7 @@ function showTrips(announce = false) {
   const fresh = [...now].filter((k) => !T.seen.has(k));
   T.seen = now;
   if (announce && fresh.length) {
-    flash(`Stolperfalle: ${fresh.length === 1 ? 'ein Kabel liegt' : `${fresh.length} Kabel liegen`} im Gang auf dem Boden. Kürzeres Kabel nehmen oder über die Kabeltrasse führen.`, 5200, 'warn');
+    flash(`Stolperfalle: ${fresh.length === 1 ? 'ein Kabel liegt' : `${fresh.length} Kabel liegen`} im Gang auf dem Boden. Kürzeres Kabel nehmen – zwischen Racks über Patchpanel und Trunk-Kabel (Gitterrinne).`, 5200, 'warn');
   }
 }
 

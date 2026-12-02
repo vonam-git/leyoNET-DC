@@ -52,7 +52,7 @@ Betrieb und physischen Vorfällen, Kabelphysik mit Stolperfallen, Controller-Ste
 ### Kabelphysik
 
 - Kabel hängen wie echte Kabel durch und liegen auf dem Boden, auf dem Tisch und übereinander. Sie gehen nicht durch Rack-Wände, Geräte, Raumwände, Tischbeine oder andere Kabel. Standard ist an; abschalten unter Einstellungen → Grafik («Kabelphysik»), dann lädt ein volles Rechenzentrum schneller
-- Stolperfalle: Liegt ein Kabel im Gang auf dem Boden, markiert ein gelber Ring die Stelle, und ein Hinweis schlägt ein kürzeres Kabel oder die Kabeltrasse vor. Abschaltbar unter Einstellungen → Anzeige; die Lehrperson kann es im Admin-Board pro Klasse für alle ein- oder ausschalten
+- Stolperfalle: Liegt ein Kabel im Gang auf dem Boden, markiert ein gelber Ring die Stelle, und ein Hinweis schlägt ein kürzeres Kabel oder den Weg über Patchpanel und Trunk vor. Abschaltbar unter Einstellungen → Anzeige; die Lehrperson kann es im Admin-Board pro Klasse für alle ein- oder ausschalten
 
 ### Vor dem Release offen
 
