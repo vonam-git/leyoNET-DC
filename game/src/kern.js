@@ -79,6 +79,13 @@ export const AUTO_ACTIONS = new Set(['hello', 'fault', 'betrieb_tick', 'fire_dam
 export const LABEL_ITEM = 'etikett-geraet';
 export const LABEL_MAX = 16;
 const LABEL_TEXT = new RegExp(`^[\\p{L}\\p{N} ._\\-/:]{1,${LABEL_MAX}}$`, 'u');
+export const CABLE_LABEL_ITEM = 'etikett-kabel';
+export const CABLE_LABEL_MAX = 20;
+const CABLE_LABEL_TEXT = new RegExp(`^[\\p{L}\\p{N} ._\\-/:]{1,${CABLE_LABEL_MAX}}$`, 'u');
+/** Datenkabel (zaehlen fuer «Dokumentiert», bekommen beim fertigen Aufbau eine Fahne) */
+export const DATA_CABLE = new Set(['patchkabel', 'glasfaser']);
+/** Vorschlag fuer eine Kabelfahne: beide Enden, z. B. «SW1/07-PP1/07» */
+export const defaultCableLabel = (l) => `${l.a}-${l.b}`.toUpperCase().slice(0, CABLE_LABEL_MAX);
 /** Aufdruck ab Werk bzw. beim fertigen Aufbau: Kern-IDs gross, z. B. «SW1» */
 export const defaultLabel = (entry) => entry.ids.map((x) => x.toUpperCase()).join(' / ').slice(0, LABEL_MAX);
 
@@ -99,6 +106,7 @@ export function reduceState(prev, msg) {
     trunks: msg.trunks ?? prev.trunks,
     trips: msg.trips ?? prev.trips,
     labels: msg.labels ?? prev.labels,
+    cableLabels: msg.cableLabels ?? prev.cableLabels,
     plan: msg.plan ?? prev.plan,
     attack: msg.attack !== undefined ? msg.attack : prev.attack,
     tickets: msg.tickets ?? prev.tickets,
@@ -137,6 +145,8 @@ export class LocalKern {
     this.rejects = 0; // Plan v8: vom Kern abgelehnte Schritte der Spielenden (Abzeichen «Ohne Fehlgriff»)
     this.links = []; // { id, a, b, length, color, item }
     this.labels = {}; // Plan v9: Geraete-Etiketten, Knoten -> Text (fertig aufgebaut: schon beschriftet)
+    this.cableLabels = {}; // Plan v9: Kabelfahnen, Link-ID -> Text
+    this.labelsMade = 0; // Plan v9: selbst angebrachte Etiketten + Fahnen (Abzeichen «Dokumentiert»)
     this.rev = 0;
     this.seq = 0;
     this.nextId = 1;
@@ -272,6 +282,8 @@ export class LocalKern {
       const e = this._applyLink(link);
       if (e) { console.warn('[kern] Kabel', k.from, k.to, e.reason); continue; }
       this.links.push(link);
+      // Plan v9: fertig verlegte Datenkabel tragen schon ihre Fahne (eigener Text: k.etikett, false = keine)
+      if (k.etikett !== false && DATA_CABLE.has(c.typ ?? 'patchkabel')) this.cableLabels[link.id] = k.etikett || defaultCableLabel(link);
     }
   }
 
@@ -306,7 +318,7 @@ export class LocalKern {
   state() {
     return { type: 'state', rev: this.rev, links: this.links.map((l) => ({ ...l })), leds: this._leds(),
       goals: this.goals(), inventory: { ...this.inventory }, budget: this.budget, modus: this.modus, unlimited: this.unlimited,
-      placed: this.placed.map((p) => ({ ...p, ids: [...p.ids] })), devices: this.manifest.json.devices, labels: { ...this.labels }, ...this._extraState() };
+      placed: this.placed.map((p) => ({ ...p, ids: [...p.ids] })), devices: this.manifest.json.devices, labels: { ...this.labels }, cableLabels: { ...this.cableLabels }, ...this._extraState() };
   }
 
   /** Zusaetzliche Zustandsfelder (EmbeddedKern: eingesetzte SFP-Module). */
@@ -332,7 +344,7 @@ export class LocalKern {
     const leds = {};
     for (const [k, v] of Object.entries(after)) if (before[k] !== v) leds[k] = v;
     this._emit({ type: 'delta', rev: this.rev, links_add: add, links_remove: remove, leds,
-      goals: this.goals(), inventory: { ...this.inventory }, budget: this.budget, labels: { ...this.labels }, ...this._extraState() });
+      goals: this.goals(), inventory: { ...this.inventory }, budget: this.budget, labels: { ...this.labels }, cableLabels: { ...this.cableLabels }, ...this._extraState() });
   }
 
   // --- Hooks fuer EmbeddedKern (leyoNET-Kern): Standard = nichts tun ---------------------------
@@ -347,6 +359,7 @@ export class LocalKern {
     const before = this._leds();
     this._applyUnlink(link);
     this.links.splice(this.links.indexOf(link), 1);
+    delete this.cableLabels[link.id]; // die Fahne geht mit dem Kabel
     // nur abgezogene Kabel zurueck ins Inventar; defekte (fault) / vom Kern entzogene nicht
     if (by === 'player' && link.item && !link.defekt && this.catalog.has(link.item)) { // defektes Kabel: Abfall
       this.inventory[link.item] = (this.inventory[link.item] ?? 0) + 1;
@@ -439,6 +452,20 @@ export class LocalKern {
       const before = this._leds();
       if (fresh && this.modus === 'katalog') this.inventory[LABEL_ITEM]--;
       this.labels[entry.node] = text;
+      if (fresh) this.labelsMade++;
+      this._delta(before, [], []);
+    } else if (intent.action === 'cable_label') {
+      // Plan v9: Kabelfahne { port: 'sw1/07', text } - am Kabel, das in diesem Port steckt
+      const l = this.linkAt(intent.port);
+      if (!l) return reject('not_linked', 'an diesem Port steckt kein Kabel');
+      const text = String(intent.text ?? '').replace(/\s+/g, ' ').trim();
+      if (!CABLE_LABEL_TEXT.test(text)) return reject('rule', `Kabelfahne: 1–${CABLE_LABEL_MAX} Zeichen, Buchstaben, Ziffern, Leerzeichen und . _ - / :`);
+      const fresh = !(l.id in this.cableLabels);
+      if (fresh && this.modus === 'katalog' && !(this.inventory[CABLE_LABEL_ITEM] > 0)) return reject('budget', 'keine Kabelfahne im Inventar – im Shop kaufen (B)');
+      const before = this._leds();
+      if (fresh && this.modus === 'katalog') this.inventory[CABLE_LABEL_ITEM]--;
+      this.cableLabels[l.id] = text;
+      if (fresh) this.labelsMade++;
       this._delta(before, [], []);
     } else if (intent.action === 'unlink') {
       const l = this.linkAt(intent.port);

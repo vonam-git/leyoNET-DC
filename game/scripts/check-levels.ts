@@ -613,6 +613,39 @@ async function secBase(id: string) {
   r = await send({ action: 'uninstall', device: 'sw1' });
   check('Etikett: geht mit dem ausgebauten Geraet weg', r.type === 'ack' && !(sw.node in st().labels), JSON.stringify(st().labels));
   check('Etikett: abgelehnte Schritte zaehlen als Fehlgriff (3)', k.rejects === 3, `(${k.rejects})`);
+  // Kabelfahnen + «Dokumentiert»
+  {
+    const g = await play('L1', false);
+    const it = 'patch-cat6-1.0-gelb';
+    await g.send({ action: 'buy', item: it, qty: 1 });
+    await g.send({ action: 'link', from: 'nb1/01', to: 'nb2/01', cable: { item: it } });
+    let q = await g.send({ action: 'cable_label', port: 'nb1/01', text: 'NB1-NB2' });
+    check('Kabelfahne: ohne Fahne im Inventar abgelehnt', q.type === 'reject', q.reason);
+    await g.send({ action: 'buy', item: 'etikett-kabel', qty: 1 });
+    await g.send({ action: 'buy', item: 'etikett-geraet', qty: 2 });
+    q = await g.send({ action: 'cable_label', port: 'nb2/01', text: 'NB1/01-NB2/01' });
+    const lid = g.st().links[0].id;
+    check('Kabelfahne: angebracht (von beiden Enden aus erreichbar), eine verbraucht', q.type === 'ack' && g.st().cableLabels[lid] === 'NB1/01-NB2/01' && !g.st().inventory['etikett-kabel'], q.reason);
+    check('Dokumentiert: Kabel ja, Geraete noch nicht -> nein', !awardsFor(g.k, {}).includes('dokumentiert'));
+    await g.send({ action: 'label', device: 'nb1', text: 'NB1' });
+    await g.send({ action: 'label', device: 'nb2', text: 'NB2' });
+    check('Dokumentiert: alle Geraete + Datenkabel beschriftet -> ja', awardsFor(g.k, {}).includes('dokumentiert'), JSON.stringify(awardsFor(g.k, {})));
+    q = await g.send({ action: 'cable_label', port: 'nb1/02', text: 'x' });
+    check('Kabelfahne: leerer Port abgelehnt', q.type === 'reject', q.reason);
+    await g.send({ action: 'unlink', port: 'nb1/01' });
+    check('Kabelfahne: geht mit dem abgezogenen Kabel weg', !(lid in g.st().cableLabels), JSON.stringify(g.st().cableLabels));
+  }
+  {
+    // fertig verlegte Datenkabel tragen schon ihre Fahne (Level 12: laufendes RZ)
+    const k12 = new EmbeddedKern({ manifest, scenario: levelById('L12').scenario, kit });
+    let s12: any = null;
+    k12.onMessage((m: any) => { s12 = reduceState(s12, m); });
+    await k12.send({ action: 'hello' });
+    const data = s12.links.filter((l: any) => ['patchkabel', 'glasfaser'].includes(k12.catalog.get(l.item)?.typ ?? 'patchkabel'));
+    check('Kabelfahne: Szenario-Datenkabel beschriftet, Stromkabel nicht', data.length > 0 && data.every((l: any) => s12.cableLabels[l.id])
+      && s12.links.filter((l: any) => !data.includes(l)).every((l: any) => !s12.cableLabels[l.id]), `(${data.length} Datenkabel, z. B. ${Object.values(s12.cableLabels)[0]})`);
+    check('Dokumentiert: fertig beschriftetes Level 12 allein -> nein', !awardsFor(k12, {}).includes('dokumentiert'));
+  }
   const rk = new EmbeddedKern({ manifest, scenario: readyScenario(levelById('L2')), kit });
   let rs: any = null;
   rk.onMessage((m: any) => { rs = reduceState(rs, m); });

@@ -31,8 +31,13 @@ export function planModel(st, { power = false } = {}) {
     const r = ROLE[roleOfId(d.id)];
     if (!r || (r[0] === 'pdu' && !power)) continue;
     const ips = st.plan?.ips?.[d.id] ?? [];
-    nodes.set(d.id, { id: d.id, type: r[0], variant: r[1], role: r[2], tier: r[3], label: { td: 'Tischdose', sl: 'Pult-Leiste' }[roleOfId(d.id)] ?? d.id.toUpperCase(),
-      sub: ips.slice(0, 2).join(' · ') + (ips.length > 2 ? ' …' : ''), on: st.power?.[d.id] !== 'off' });
+    const name = { td: 'Tischdose', sl: 'Pult-Leiste' }[roleOfId(d.id)] ?? d.id.toUpperCase();
+    // Plan v9: eigenes Etikett, die Kern-ID in Klammern (nur wenn das Etikett etwas anderes sagt)
+    const tag = st.labels?.[d.node];
+    const own = tag && tag !== name ? tag : null;
+    const sub = ips.slice(0, 2).join(' · ') + (ips.length > 2 ? ' …' : '');
+    nodes.set(d.id, { id: d.id, type: r[0], variant: r[1], role: r[2], tier: r[3], label: own ? `${own} (${name})` : name,
+      sub, on: st.power?.[d.id] !== 'off' });
   }
   const kinds = new Map((st?.devices ?? []).map((d) => [d.id, d.ports]));
   const add = (a, b, kind, up, pa = '', pb = '') => {

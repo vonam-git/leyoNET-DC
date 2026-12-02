@@ -18,9 +18,9 @@ import { setOwnEnv } from './unify.js';
 import { PortInteraction } from './interact.js';
 import { CableManager, deviceHulls, rackWalls, roomObstacles } from './cables.js';
 import { HARDWARE, KIT_ENV, Placement } from './placement.js';
-import { addPortLabels, deviceLabels, disposeDeviceLabels } from './labels.js';
+import { addPortLabels, cableFlags, deviceLabels, disposeDeviceLabels } from './labels.js';
 import * as leyonet from '@leyonet/core'; // Simulationskern (vendor/leyonet, AGPL-3.0-or-later)
-import { RoomManifest, defaultLabel, reduceState } from './kern.js';
+import { RoomManifest, defaultCableLabel, defaultLabel, reduceState } from './kern.js';
 import { ATTACKS, EmbeddedKern, FAULTS } from './embedded-kern.js'; // leyoNET-Simulationskern (vendor/leyonet)
 import { verbundLevel } from './verbund.js';
 import { LEVELS, levelById, readyScenario } from './levels.js';
@@ -994,7 +994,9 @@ async function startSession(levelId, ready = false, verbund = null, load = null,
       room.cables.manifest = new RoomManifest({ ...roomManifest, devices: msg.devices ?? [] });
       if (key !== room.placedKey) rebuildDevices(msg.placed);
     }
-    if (room.cables.applyState(next)) showTrips(true);
+    const relaid = room.cables.applyState(next);
+    if (relaid) showTrips(true);
+    syncCableFlags(next, relaid);
     const tk = JSON.stringify(next.trunks ?? []);
     if (tk !== room.trunkKey || msg.type === 'state') {
       room.trunkKey = tk;
@@ -1107,8 +1109,8 @@ function useTarget() {
   }
   const hand = room.cables.catalog.find((c) => c.item === room.cables.selected);
   if (hand?.typ === 'trunk') { useTrunk(hand); return; }
-  // Plan v9: Etikett in der Hand -> anvisiertes Geraet beschriften
-  const lb = labelHover();
+  // Plan v9: Etikett bzw. Kabelfahne in der Hand -> anvisiertes Geraet / Kabel beschriften
+  const lb = cableLabelHover() ?? labelHover();
   if (lb) { openUi(() => ui.openLabel(lb)); return; }
   // Plan v5 H: Brand loeschen, gefundenen Stick untersuchen
   const fire = fireHover();
@@ -1199,6 +1201,28 @@ function labelHover() {
   if (!e?.ids?.length || /^kit_(rack|bench)$/.test(e.vorlage)) return null;
   const current = room.kernState?.labels?.[e.node];
   return { device: e.ids[0], node: e.node, current: current ?? null, fresh: current === undefined, suggest: current ?? defaultLabel(e) };
+}
+
+/** Plan v9: Kabelfahnen nachfuehren (neue Texte oder neu verlegte Kabel) */
+function syncCableFlags(st, relaid) {
+  const key = JSON.stringify(st.cableLabels ?? {});
+  if (!relaid && key === room.cableFlagKey) return;
+  room.cableFlagKey = key;
+  disposeDeviceLabels(room.cableFlags);
+  room.cableFlags = cableFlags(room.cables.cables, st.cableLabels);
+  scene.add(room.cableFlags);
+}
+
+/** Plan v9: Kabelfahne in der Hand + Port mit Kabel anvisiert -> { kind: 'cable', port, current, fresh, suggest } */
+function cableLabelHover() {
+  const hand = room?.cables?.catalog.find((c) => c.item === room.cables.selected);
+  const h = room?.interact?.hover;
+  if (hand?.typ !== 'kabeletikett' || !h) return null;
+  const port = room.cables.manifest?.portRef(h.name);
+  const link = port && room.kernState?.links.find((l) => l.a === port || l.b === port);
+  if (!link) return null;
+  const current = room.kernState.cableLabels?.[link.id];
+  return { kind: 'cable', port, current: current ?? null, fresh: current === undefined, suggest: current ?? defaultCableLabel(link) };
 }
 
 /** Plan v9: Etiketten-Schilder nachfuehren (neue Texte oder neu aufgebaute Geraete) */
@@ -1373,6 +1397,8 @@ function updatePrompt() {
   const a = pend ? room.cables.port(pend.index) : null;
   const head = a ? `Kabel von ${niceDevice(a.info.device)} ${a.info.id} → ` : '';
   crosshairEl.classList.toggle('on', !!(h || it?.screenHover));
+  const cl = !a && cableLabelHover();
+  if (cl) { setPrompt(`Kabel an ${cl.port.toUpperCase()} — E: ${cl.fresh ? 'Kabelfahne anbringen und beschriften' : `Kabelfahne «${cl.current}» umschreiben`}`); return; }
   const lb = !a && labelHover();
   if (lb) { setPrompt(`${niceDevice(lb.node)} — E: ${lb.fresh ? 'Etikett anbringen und beschriften' : `Etikett «${lb.current}» umschreiben`}`); return; }
   if (!h) {

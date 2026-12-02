@@ -1,6 +1,7 @@
 // Plan v8: Abzeichen, XP und Raenge. Ohne DOM: laeuft im Spiel (allein) und auf dem Server beim Nachspielen
 // (server-kern.js replay) - beide rechnen mit demselben Kern-Endzustand dasselbe aus.
 import { LEVELS } from './levels.js';
+import { DATA_CABLE, isFrame } from './kern.js';
 
 export const BADGES = [
   { id: 'sauber', name: 'Ordentlich verkabelt', icon: '▦', text: 'Stolperfallen eingeschaltet, kein Kabel im Gang liegen gelassen.' },
@@ -9,6 +10,7 @@ export const BADGES = [
   { id: 'schnell', name: 'Unter 10 Minuten', icon: '⏱', text: 'In unter 10 Minuten geschafft, am Stück.' },
   { id: 'team', name: 'Teamarbeit', icon: '◎', text: 'Im Team geschafft.' },
   { id: 'tickets', name: 'Störungen im Griff', icon: '⚑', text: 'Alle Störungstickets gelöst.' },
+  { id: 'dokumentiert', name: 'Dokumentiert', icon: '✎', text: 'Jedes Gerät mit Etikett und jedes Datenkabel mit Kabelfahne – mindestens eins selbst angebracht.' },
   { id: 'loopkiller', name: 'Loop-Killer', icon: '∞', text: 'Redundante Switch-Verbindungen (Schleife) gebaut und mit Rapid Spanning Tree gesichert.' },
 ];
 export const BADGE_BY_ID = new Map(BADGES.map((b) => [b.id, b]));
@@ -53,7 +55,16 @@ export function awardsFor(kern, { ms = null, resumed = false, team = false } = {
   const tickets = kern.tickets ?? [];
   if (tickets.length && tickets.every((x) => x.solved !== null)) out.add('tickets');
   if (loopGuarded(kern.t) === true) out.add('loopkiller');
+  if (documented(kern)) out.add('dokumentiert');
   return BADGES.map((b) => b.id).filter((id) => out.has(id));
+}
+
+/** Plan v9: alle eingebauten Geraete (ohne Racks, ohne feste Pult-Teile) beschriftet, alle Datenkabel mit Fahne, eines davon selbst */
+export function documented(kern) {
+  const devices = (kern.placed ?? []).filter((p) => p.ids?.length && !p.fixed && !isFrame(p));
+  const cables = (kern.links ?? []).filter((l) => DATA_CABLE.has(kern.catalog?.get(l.item)?.typ ?? 'patchkabel'));
+  // mindestens ein eigenes Etikett: ein fertig beschriftetes RZ allein verdient das Abzeichen nicht
+  return kern.labelsMade > 0 && cables.length > 0 && devices.every((p) => p.node in (kern.labels ?? {})) && cables.every((l) => l.id in (kern.cableLabels ?? {}));
 }
 
 const BRIDGES = new Set(['switch', 'l3switch', 'modem', 'accesspoint']);

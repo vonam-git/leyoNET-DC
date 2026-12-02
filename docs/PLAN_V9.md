@@ -27,4 +27,9 @@ Abzeichen für Verbundaufgaben.
 
 ## Stand
 
-- (leer)
+- **Schritte 1 + 2 erledigt** (2026-12-02): `etikett-kabel` (typ `kabeletikett`), Kern `cable_label { port, text }`
+  (max. 20 Zeichen, Fahne geht mit dem Kabel), `cableLabels` im Zustand, Szenario-Datenkabel (`kabel`, typ patchkabel/
+  glasfaser) mit Vorschlag `A-B` beschriftet (`etikett: false|Text` je Kabel). Fahnen `cableFlags` (labels.js) 7 cm
+  hinter jedem Stecker, beidseitig, Schrift immer aufrecht. Netzplan: «Etikett (ID)». Abzeichen `dokumentiert`:
+  Geraete ohne Racks/feste Pult-Teile + Datenkabel beschriftet, `labelsMade > 0` (fertig beschriftetes L12 allein
+  zaehlt nicht). Tests check-levels (Fahnen, Abzeichen, L12).

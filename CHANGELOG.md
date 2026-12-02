@@ -2,6 +2,14 @@
 
 Alle Versionen von leyoNET DC. Copyright © 2026 Mark v. A., AGPL-3.0-or-later.
 
+## Unveröffentlicht
+
+### Neu
+
+- Kabelfahnen: im Shop (Zubehör, CHF 1), Fahne in die Hand, gesteckten Port anvisieren, E und Text eintippen (Vorschlag «SW1/07-PP1/07»). Die Fahne hängt an beiden Kabelenden; fertig verlegte Datenkabel tragen schon eine
+- Abzeichen «Dokumentiert»: jedes Gerät mit Etikett, jedes Datenkabel mit Fahne, mindestens eins selbst angebracht
+- Netzplan zeigt eigene Geräte-Etiketten, z. B. «Core Zürich (SW1)»
+
 ## 1.4.0 – 2026-12-02
 
 Neue Funktionen; alte Spielstände und Ergebnisse bleiben gültig.
