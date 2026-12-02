@@ -265,6 +265,11 @@ function openMenu() {
     timer,
     classroom,
     profile: () => myProfile(),
+    certificate: (key) => {
+      const lv = levelById(key.replace('+', ''));
+      const result = myProfile().results[key];
+      if (lv && result) ui.openCertificate({ level: lv, ready: key.endsWith('+'), result, name: classroom.joined ? classroom.me.name : null, confirmed: classroom.joined });
+    },
     restart: currentLevel ? () => (currentLevel.verbund ? openVerbund(true) : startSession(currentLevel.id, currentReady)) : null,
     verbund: () => verbundInfo(),
     openVerbund: () => openVerbund(),

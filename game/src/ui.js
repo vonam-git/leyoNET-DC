@@ -968,6 +968,40 @@ export class GameUI {
     return box;
   }
 
+  /**
+   * Plan v8: Zertifikat als Druckansicht (Browser: Drucken -> «Als PDF speichern»). Ohne Popup, ohne fremde Quellen.
+   * c: { level, ready, result: { count, badges, best?, day? }, name (Pseudonym) | null, confirmed }
+   * Ohne Klasse: Name nur hier eintippen - er wird gedruckt, nirgends gespeichert oder gesendet.
+   */
+  openCertificate(c) {
+    document.getElementById('cert')?.remove();
+    const day = c.result.day ? new Date(`${c.result.day}T12:00:00`) : new Date();
+    const date = day.toLocaleDateString('de-CH', { day: 'numeric', month: 'long', year: 'numeric' });
+    const nameEl = c.name ? el('div', { class: 'cert-name' }, c.name)
+      : el('input', { class: 'cert-name', placeholder: 'Name eintippen (wird nur gedruckt, nicht gespeichert)', maxlength: 60, 'aria-label': 'Name auf dem Zertifikat' });
+    const badges = (c.result.badges ?? []).map((b) => BADGE_BY_ID.get(b)).filter(Boolean);
+    const close = () => { sheet.remove(); removeEventListener('keydown', esc, true); };
+    const esc = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+    addEventListener('keydown', esc, true);
+    const sheet = el('div', { id: 'cert' },
+      el('div', { class: 'cert-tools' }, el('button', { class: 'btn', onclick: () => { document.activeElement?.blur(); print(); } }, 'Drucken / als PDF speichern'),
+        el('button', { class: 'btn secondary', onclick: close }, 'Schliessen')),
+      el('div', { class: 'cert-page' },
+        el('div', { class: 'cert-brand' }, el('img', { src: favicon, alt: '' }), el('span', {}, 'leyoNET DC · Datacenter Simulator')),
+        el('div', { class: 'cert-title' }, 'Zertifikat'),
+        el('p', {}, 'Hiermit wird bestätigt, dass'), nameEl,
+        el('p', {}, `das Level ${c.ready ? '(fertig aufgebaut) ' : ''}erfolgreich abgeschlossen hat:`),
+        el('div', { class: 'cert-level' }, c.level.title.replace(/^Level (\d+) - /, 'Level $1 – ')),
+        el('div', { class: 'cert-tags' }, ...(c.level.tags ?? []).map((t) => el('span', {}, t))),
+        badges.length ? el('div', { class: 'cert-badges' }, el('b', {}, 'Abzeichen'), ...badges.map((b) => el('div', {}, `${b.icon} ${b.name} – ${b.text}`))) : '',
+        el('div', { class: 'cert-foot' },
+          el('div', {}, el('b', {}, date), el('span', {}, c.result.best ? `Bestzeit ${formatTime(c.result.best)}` : '')),
+          el('div', {}, el('span', {}, c.confirmed ? 'Vom Klassen-Server bestätigt: Der Lauf wurde im leyoNET-Simulationskern nachgespielt.'
+            : 'Ohne Klasse gespielt: Ergebnis aus diesem Browser, nicht vom Server bestätigt.')))));
+    document.body.append(sheet);
+    (c.name ? sheet.querySelector('.cert-tools .btn') : nameEl).focus();
+  }
+
   /** Plan v8: Reiter «Profil» - Rang, XP, Abzeichen je Level, Zertifikate. p: { xp, rank, results, source } */
   _profileTab(p, certificate = null) {
     const r = p.rank;

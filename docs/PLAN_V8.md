@@ -53,3 +53,7 @@ Patch-Azubi 0 · Kabel-Profi 500 · Netzwerk-Techniker 1500 · Systemtechniker 3
   zeigt Abzeichen (neu markiert), Rang, XP (+neu); in der Klasse erst nach dem Urteil des Servers (danach `/api/me`
   neu). Menue: Knopf + Reiter «Profil» (Rang, XP-Balken, Tabelle Level x selbst/fertig aufgebaut, Legende).
   Spiel meldet `trip` mit `watch` (Stolperfalle an + Kabelphysik). Browser: L1+ allein -> 4 Abzeichen, 150 XP.
+- **Schritt 4 erledigt**: Zertifikat je geschaffter Variante (Profil -> «Zertifikat»): Druckansicht `#cert` im Spiel,
+  A4, `@media print` blendet alles andere aus -> Browser «Als PDF speichern». Inhalt: Pseudonym (Klasse) bzw.
+  Namensfeld (allein, nur gedruckt), Level, Themen-Tags, Abzeichen, Datum (Klasse: Tag des Ergebnisses), Bestzeit
+  (Klasse), Vermerk «vom Klassen-Server bestätigt» bzw. «aus diesem Browser». Headless-PDF geprueft.
