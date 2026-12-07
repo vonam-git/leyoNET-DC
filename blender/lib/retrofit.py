@@ -142,6 +142,10 @@ WEAR = {
     "pdu_1u":        [dict(src=FINGER, rect=(0.02, 0.12, 0.10, 0.90), scale=0.10, k=-0.5)],  # Schalter
     "desk_strip":    [dict(src=FINGER, rect=(0.02, 0.14, 0.10, 0.95), scale=0.10, k=-0.5),   # Schalter
                       dict(src=SCUFF, rect=(0.15, 1.00, 0.00, 1.00), scale=0.25, k=0.05)],
+    # Plan v10 B1: In-Row-Kuehler - Griff rechts, Tasten am Bedienfeld, Fussabtritt unten
+    "inrow_cooler":  [dict(src=FINGER, rect=(0.86, 0.98, 0.44, 0.62), scale=0.12, k=-0.5),
+                      dict(src=FINGER, rect=(0.62, 0.86, 0.85, 0.95), scale=0.12, k=-0.4),
+                      dict(src=SCUFF, rect=(0.00, 1.00, 0.00, 0.07), scale=0.30, k=0.06)],
     "table_outlet":  [dict(src=FINGER, rect=(0.05, 0.95, 0.05, 0.60), scale=0.12, k=-0.4)],   # Patch-Feld
     "pdu_0u":        [dict(src=FINGER, rect=(0.00, 1.00, 0.86, 0.97), scale=0.10, k=-0.45),  # Breaker
                       dict(src=SCUFF, rect=(0.00, 1.00, 0.05, 0.80), scale=0.40, k=0.05)],   # Dosenfeld

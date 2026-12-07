@@ -648,6 +648,121 @@ def build_ups_2u(name="ups_2u", depth=0.50, collection=None):
     return retrofit.finish_device("ups_2u", mb, lb, "device", 2, depth, collection, rear_y=depth)
 
 
+def build_inrow_cooler(name="inrow_cooler", width=0.600, depth=1.000, height=2.000, collection=None):
+    """Plan v10 B1: In-Row-Kuehler (Umluft-Klimageraet zwischen den Racks, 600 x 1000 x 2000 mm, steht auf einem
+    Rack-Platz). Origin wie das Rack: Boden, Vorderkante, Mitte in x; Front -y blaest kalte Luft in den Kaltgang.
+    Front: Lochtuer (Ansaugung/Ausblas), Bedienfeld oben (Display-Feld, LEDs run/alarm, Typenschild), Griff.
+    Hinten: 3 Luefter, Stromeingang C14 (Port _port_psu). Display-Feld fuer die Temperatur zeichnet das Spiel."""
+    hw = width / 2
+    mb = MeshBuilder(f"{name}__high")
+    mb.box(-hw, hw, 0.0, depth, 0.050, height, "rack_powder")
+    mb.box(-hw + 0.010, hw - 0.010, 0.010, depth - 0.010, 0.0, 0.050, "rack_plinth")
+    yd = -0.004                                                                    # Tuer vor der Front
+    mb.front(-hw + 0.005, hw - 0.005, 0.060, height - 0.010, 0.0, 0.004, "rack_powder")
+    # Lochfeld (Sechseck-Raster aus Rechtecken), 2 Felder: unten Ansaugung, Mitte Ausblas
+    for (zb, zt) in ((0.120, 0.760), (0.840, 1.560)):
+        rows = int((zt - zb) / 0.016)
+        for r in range(rows):
+            zc = zb + r * 0.016
+            off = 0.0 if r % 2 == 0 else 0.009
+            x = -hw + 0.050 + off
+            while x < hw - 0.058:
+                mb.quad_front(x, x + 0.009, zc, zc + 0.009, yd - 0.0001, "port_black")
+                x += 0.018
+    # Bedienfeld oben
+    zp0, zp1 = 1.620, 1.940
+    mb.front(-0.180, 0.180, zp0, zp1, yd, 0.006, "plastic_black")
+    yp = yd - 0.006
+    mb.front(-0.120, 0.060, 1.760, 1.880, yp, 0.0006, "display_glass")           # Temperatur-Display
+    mb.led("run", 0.090, 0.100, 1.850, 1.860, yp - 0.0003, "led_green")
+    mb.led("alarm", 0.120, 0.130, 1.850, 1.860, yp - 0.0003, "led_off")
+    for k in range(3):                                                               # Tasten
+        mb.cyl_y(0.095 + k * 0.025, 1.800, 0.007, yp - 0.0020, 0.0020, "plastic_grey", seg=12)
+    mb.front(-0.120, 0.000, 1.660, 1.720, yp, 0.0003, "label_white")               # Typenschild
+    mb.front(0.050, 0.160, 1.680, 1.700, yp, 0.0003, "label_white")                # Warnschild
+    # Griff rechts, Scharniere links
+    mb.front(hw - 0.050, hw - 0.030, 0.900, 1.200, yd, 0.025, "steel_zinc")
+    for zc in (0.300, 1.000, 1.700):
+        mb.front(-hw + 0.008, -hw + 0.022, zc, zc + 0.070, yd, 0.008, "steel_zinc")
+    # Rueckseite: Luefter, Stromeingang
+    yr = depth
+    for k in range(3):
+        zc = 0.500 + k * 0.480
+        mb.rear(-0.210, 0.210, zc - 0.210, zc + 0.210, yr, 0.004, "steel_zinc")
+        for j in range(13):
+            sz = zc - 0.180 + j * 0.030
+            mb.rear(-0.180, 0.180, sz, sz + 0.012, yr + 0.004, 0.0003, "port_black")
+        mb.cyl_y(0.0, zc, 0.040, yr + 0.004, 0.006, "plastic_black", seg=16, cap="back")
+    mb.rear(-0.230, -0.180, 0.120, 0.170, yr, 0.004, "plastic_black")               # C14
+    mb.rear(-0.220, -0.190, 0.130, 0.160, yr + 0.004, 0.0003, "port_black")
+    mb.port("psu", "power", -0.220, -0.190, 0.130, 0.160, yr + 0.0043, facing=1, label="IN")
+    mb.rear(0.120, 0.240, 0.110, 0.180, yr, 0.0003, "label_white")
+    lb = MeshBuilder(name)
+    lb.box(-hw, hw, 0.0, depth, 0.0, height, "rack_powder")
+    lb.box(-hw + 0.005, hw - 0.005, yd, 0.0, 0.060, height - 0.010, "rack_powder", skip=("+y",))
+    # hochkant: lange Atlas-Seite = Hoehe (sonst 1024 x 8192)
+    obj = retrofit.finish_device("inrow_cooler", mb, lb, "cooler", 0, depth, collection, rear_y=depth, transpose=True)
+    obj["width"] = width
+    obj["height"] = height
+    return obj
+
+
+def build_containment(name="containment", length=2.400, width=1.200, height=2.000, collection=None):
+    """Plan v10 B1: Kaltgang-Einhausung - je Ende eine Schiebetuer (2 Fluegel, Glas in Alu-Rahmen) und ein Dach aus
+    Polycarbonat ueber dem Gang (liegt auf den Racks). Origin: Mitte des Gangs am Boden, x = Ganglaenge,
+    y = quer. Tuerfluegel sind eigene Kinder <name>_door_<1..4> (das Spiel schiebt sie auf).
+    Grosses Objekt: Bevel 2 mm / 3 Segmente (Realismus-Regel 1)."""
+    hl, hw = length / 2, width / 2
+    p = 0.040                                                       # Profil
+    mb = MeshBuilder(name)
+    for sx in (-1, 1):                                              # Tuerrahmen je Ende
+        x0, x1 = sx * hl - p / 2, sx * hl + p / 2
+        for sy in (-1, 1):
+            mb.box(x0, x1, sy * hw - (p if sy > 0 else 0), sy * hw + (0 if sy > 0 else p), 0.0, height, "alu")
+        mb.box(x0, x1, -hw, hw, height - 0.120, height, "alu")      # Sturz mit Laufschiene
+        mb.box(x0 - 0.002, x1 + 0.002, -0.200, 0.200, height - 0.100, height - 0.060, "label_white")  # Schild
+    # Dach: Rahmen + 4 Felder Polycarbonat
+    zr = height + 0.006
+    mb.box(-hl, hl, -hw, -hw + p, height, zr + 0.030, "alu")
+    mb.box(-hl, hl, hw - p, hw, height, zr + 0.030, "alu")
+    n = 4
+    for k in range(n + 1):
+        xc = -hl + k * length / n
+        mb.box(xc - p / 2, xc + p / 2, -hw, hw, height, zr + 0.030, "alu")
+    mb.box(-hl, hl, -hw + p, hw - p, zr + 0.010, zr + 0.016, "polycarbonate")
+    obj = mb.finish("containment", collection=collection)
+    _bevel_big(obj)
+    obj["length"], obj["width"], obj["height"] = length, width, height
+    # Tuerfluegel (geschlossen); das Spiel schiebt sie entlang y zur Seite
+    k = 0
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            k += 1
+            dm = MeshBuilder(f"{name}_door_{k}")
+            ya, yb = sorted((0.0, sy * (hw - p)))                   # Fluegel von der Mitte bis zum Pfosten
+            xa, xb = sx * hl - 0.012, sx * hl + 0.012
+            dm.box(xa, xb, ya, yb, 0.010, height - 0.125, "alu")
+            gi = 0.030
+            dm.box(xa - 0.001, xb + 0.001, ya + gi, yb - gi, 0.010 + gi, height - 0.125 - gi, "glass")
+            hy0, hy1 = sorted((sy * 0.030, sy * 0.060))             # Griffmulde nahe der Mitte
+            dm.box(xa - 0.025, xb + 0.025, hy0, hy1, 0.950, 1.150, "steel_zinc")
+            d = dm.finish("containment_door", collection=collection)
+            _bevel_big(d)
+            d.parent = obj
+            d["leyonet_overlay"] = "door"
+    return obj
+
+
+def _bevel_big(obj):
+    """Realismus-Regel 1, Raeume/grosse Objekte: 2 mm, 3 Segmente."""
+    m = obj.modifiers.new("Bevel", "BEVEL")
+    m.width, m.segments = 0.002, 3
+    m.limit_method = "ANGLE"
+    m.angle_limit = 0.5236
+    m.use_clamp_overlap = True
+    return m
+
+
 def build_desk_strip(name="desk_strip", collection=None):
     """Plan v4 D: Steckdosenleiste am Pult, 8x C13, beleuchteter Schalter, Aluprofil. Origin: Mitte, Boden,
     Vorderseite y = 0 (Dosen -y). Ports _port_01..08 (power), LEDs _led_switch, _led_ok."""
