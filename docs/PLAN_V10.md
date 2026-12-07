@@ -41,7 +41,8 @@ Stand 2026-12-07 nach core 1.15.0 (in DC eingebunden): Punkte 1, 2, 3, 4 und 6 s
 2. ~~Datensicherung~~ – erledigt (Sicherungsjob, Sicherungsserver TCP 873, «Jetzt sichern», Wiederherstellen).
 3. ~~Konfig extern sichern~~ – erledigt (TFTP, `copy running-config tftp://…` und zurück).
 4. ~~SNMP~~ – erledigt (SNMPv2c, Manager-Dienst «Überwachung», Traps coldStart/linkDown/linkUp/authenticationFailure).
-5. **Umgebungswerte – offen** (Kann, Schritt B1 Kühlung): `show environment` (Temperatur ein/aus, Lüfter, Netzteile),
+5. **Umgebungswerte – offener Punkt, vorerst nicht in core bauen** (User 2026-12-07; B1 Kühlung zeigt die Temperatur
+   bis dahin nur im 3D-Raum: Display, Monitoring-Tab). Später: `show environment` (Temperatur ein/aus, Lüfter, Netzteile),
    Werte von aussen setzbar (DC liefert Temperatur und Netzteil-Zustand aus der Raum-Physik), dazu Syslog-Meldung
    bzw. SNMP-Trap «TEMP» ab Schwelle. Ersatz: Temperatur nur im 3D-Raum (Display, Monitoring-Tab).
 6. ~~NTP~~ – erledigt (NTPv4, Dienst «Zeitserver», `ntp server`, `show clock`/`show ntp`).
@@ -114,8 +115,12 @@ Je Thema ein Level (Nummern ab 18 nach Reihenfolge der Fertigstellung), Musterl�
 
 ## Offene Entscheidungen (User)
 
-- core-Punkt 5 (Umgebungswerte): in core bauen oder Temperatur nur im 3D-Raum zeigen.
 - Level-Editor: dürfen Lehrpersonen Levels mit anderen Schulen teilen (öffentliche Sammlung) oder nur Datei-Export?
+
+## Offene Punkte (später)
+
+- core-Punkt 5 `show environment` (User 2026-12-07: vorgemerkt, aktuell nicht in core bauen).
+- P3 Sprachen FR/IT/EN (vorgemerkt).
 
 ## Regeln, die betroffen sind
 
