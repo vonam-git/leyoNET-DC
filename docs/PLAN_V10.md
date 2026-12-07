@@ -115,7 +115,7 @@ Je Thema ein Level (Nummern ab 18 nach Reihenfolge der Fertigstellung), Musterl�
 
 ## Offene Entscheidungen (User)
 
-- Level-Editor: dürfen Lehrpersonen Levels mit anderen Schulen teilen (öffentliche Sammlung) oder nur Datei-Export?
+- ~~Level-Editor teilen~~: entschieden 2026-12-07 - nur als Datei (Export/Import), keine öffentliche Sammlung.
 
 ## Offene Punkte (später)
 
@@ -138,3 +138,8 @@ Je Thema ein Level (Nummern ab 18 nach Reihenfolge der Fertigstellung), Musterl�
   laden -> Spiel startet. Offen: PNG-Icon für iOS (Startbildschirm nimmt sonst ein Bildschirmfoto).
 - 2026-12-07: leyoNET core 2e8d863 -> 1.15.0 (9638a50): NTP, SNMP, TFTP, Datensicherung, VPN im CLI. `npm run check`
   570 OK, Server-Tests 28 OK, Herkunft in Ordnung. Damit sind N4, N5, N6 und B4 (TFTP) nicht mehr blockiert.
+- 2026-12-07: **P2 Touch erledigt**: Knöpfe Hüpfen, Hilfe, Tipp (nur mit `puzzle`), Q nur mit angefangenem Kabel/Trunk
+  (`can.*` in touch.js, Prüfung erst nach dem ersten Touch - vorher gibt es `room` noch nicht), Hilfe-Reiter «Tablet»,
+  Willkommenstext ergänzt, PNG-Icons 180/192/512 aus branding/favicon.svg (Manifest + apple-touch-icon, Herkunft).
+  Browser-Test mit Touch-Emulation (1180x820): Knöpfe je Kontext, Hüpfen hebt die Figur, Tipp zeigt den Hinweis in
+  L16, Hilfe öffnet, 0 Fehler. Hand-Leiste per Tippen nicht geprüft (L1 hat zu Beginn nur «Auto»).

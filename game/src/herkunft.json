@@ -37,6 +37,12 @@
    "lizenz": "Marke leyoNET, nicht Teil der AGPL"
   },
   {
+   "was": "App-Icons (PNG)",
+   "zweck": "",
+   "quelle": "leyoNET, branding/favicon.svg (eigene Gestaltung von Mark), als PNG gerendert",
+   "lizenz": "Marke leyoNET, nicht Teil der AGPL"
+  },
+  {
    "was": "Web-App-Manifest (Offline, installierbar)",
    "zweck": "",
    "quelle": "eigener Code (Plan v10 P1)",

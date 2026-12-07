@@ -10,7 +10,7 @@ export const WILLKOMMEN = {
   schritte: ['Level wählen. Level 1 braucht nur zwei Notebooks und ein Kabel.', 'In den Raum klicken: Die Maus schaut jetzt um dich herum, mit {forward} {left} {back} {right} gehst du.',
     'Mit {shop} einkaufen, mit {use} oder Linksklick einbauen und einstecken.', 'Links oben stehen die Ziele. Esc öffnet jederzeit das Menü mit Speichern, Einstellungen und Hilfe.'],
   hinweis: 'Unten im Bild zeigt eine Leiste die wichtigsten Tasten. Sie lässt sich mit {hints} aus- und wieder einblenden. Was {use} gerade tun würde, steht immer beim Fadenkreuz.',
-  touch: 'Auf dem Tablet: links mit dem Daumen gehen, rechts wischen zum Umsehen, antippen zum Benutzen. Ein Controller (Xbox, PlayStation) geht auch: siehe Hilfe → Controller.',
+  touch: 'Auf dem Tablet: links mit dem Daumen gehen, rechts wischen zum Umsehen, antippen zum Benutzen, Daumen ganz nach vorn = rennen. Knöpfe: Hüpfen, C ducken, R ausbauen, Q abbrechen (nur mit angefangenem Kabel), Tipp (nur in der Fehlersuche). In der Hand-Leiste unten antippen, was du in die Hand nehmen willst. Über das Teilen-Menü des Browsers «Zum Home-Bildschirm» installieren, dann läuft das Spiel auch offline. Ein Controller (Xbox, PlayStation) geht auch: siehe Hilfe → Controller.',
 };
 
 export const HILFE = {
@@ -49,6 +49,15 @@ export const HILFE = {
       + 'LB/RB oder Steuerkreuz links/rechts wechseln den Artikel in der Hand. Linker Trigger halten: zoomen. Steuerkreuz hoch Shop, runter Karte, Ansicht-Taste Netzplan, Menü-Taste Menü.'),
     H('In Fenstern'), P('Steuerkreuz oder linker Stick wählt einen Knopf, A drückt ihn, B schliesst das Fenster. LB/RB wechselt den Reiter, rechter Stick scrollt. '
       + 'IP-Adressen und Befehle tippst du weiterhin mit der Tastatur.'),
+  ],
+  Tablet: [
+    H('Im Raum'), P('Links mit dem Daumen gehen (ganz nach vorn = rennen), rechts wischen zum Umsehen, kurz antippen = benutzen. '
+      + 'Rechts unten: E benutzen, R ausbauen, Zoom, Hüpfen, C ducken; Q (abbrechen) erscheint nur, wenn ein Kabel oder Trunk angefangen ist. '
+      + 'Oben: Menü, Shop, Inventar, Netzplan, Hilfe; «Tipp» erscheint nur in der Fehlersuche. Die Minikarte antippen wechselt Raum/Netzplan/aus.'),
+    H('Hand-Leiste'), P('Unten antippen, was du in die Hand nehmen willst; die Leiste lässt sich seitwärts wischen.'),
+    H('Eintippen'), P('IP-Adressen, Etiketten und Befehle: ins Feld tippen, dann erscheint die Bildschirmtastatur. An der Konsole gibt es Knöpfe für Tab (ergänzen) und Pfeil hoch/runter (frühere Befehle).'),
+    H('Installieren und offline'), P('Im Browser «Teilen» → «Zum Home-Bildschirm» (iPad) bzw. «App installieren» (Android, Chrome). Nach dem ersten Start läuft das Spiel auch ohne Netz; '
+      + 'Klasse, Team und Verbundaufgaben brauchen den Server. Speichern geht offline als Datei.'),
   ],
   Spielstand: [
     H('Speichern'), P('Im Menü (Esc) «Spielstand speichern». Mit Klasse liegt er auf dem Server, bis zu fünf Stück. Ohne Klasse, ohne Server oder wenn er zu gross ist (über 128 KB), wird er als Datei heruntergeladen.'),

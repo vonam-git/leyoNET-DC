@@ -327,6 +327,12 @@ const touch = initTouch(renderer.domElement, {
   shop: () => ui && WINDOW_ACTIONS.shop(),
   inventory: () => ui && WINDOW_ACTIONS.inventory(),
   plan: () => ui && WINDOW_ACTIONS.plan(),
+  help: () => ui && WINDOW_ACTIONS.help(),
+  clue: () => ui && WINDOW_ACTIONS.clue(),
+  can: {
+    cancel: () => !ui?.open && !!(room?.trunkFrom || room?.cables?.pending),
+    clue: () => !!room?.kernState?.puzzle,
+  },
 });
 
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));

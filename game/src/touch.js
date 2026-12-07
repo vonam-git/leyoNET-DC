@@ -1,11 +1,13 @@
 // Touch-Steuerung (Plan v4 J, iPad): links Daumen-Joystick, rechts wischen = umsehen, Tippen = benutzen (E),
-// Knoepfe fuer Shop, Inventar, Netzplan, Zoom, Ducken, Abbrechen, Ausbauen, Menue. Erscheint beim ersten Touch.
+// Knoepfe fuer Shop, Inventar, Netzplan, Hilfe, Zoom, Springen, Ducken, Abbrechen, Ausbauen, Menue. Erscheint beim ersten Touch.
+// Plan v10 P2: Knoepfe nach Kontext (Abbrechen nur mit angefangenem Kabel/Trunk, Tipp nur in der Fehlersuche).
 const STICK = 56; // Auslenkung in px = volles Tempo
 const TAP_MS = 260;
 const TAP_PX = 12;
 
 /**
- * surface: Canvas des Renderers; on: { look(dx, dy), use(), shop(), inventory(), plan(), zoom(on), crouch(), cancel(), remove(), menu() }
+ * surface: Canvas des Renderers; on: { look(dx, dy), use(), shop(), inventory(), plan(), help(), clue(), zoom(on), jump(), crouch(), cancel(), remove(), menu(),
+ *   can: { cancel(), clue() } } - can.* entscheidet, ob der Knopf gerade sichtbar ist
  * Rueckgabe { move: { x, y } (x rechts, y vor; -1..1), active }
  */
 export function initTouch(surface, on) {
@@ -18,7 +20,8 @@ export function initTouch(surface, on) {
   ui.innerHTML = '<div class="stick"><i></i></div><div class="pad right"></div><div class="pad top"></div>';
   const stickEl = ui.querySelector('.stick');
   const knob = stickEl.querySelector('i');
-  const button = (host, label, title, fn) => {
+  const shown = []; // [Knopf, Bedingung]
+  const button = (host, label, title, fn, when) => {
     const b = document.createElement('button');
     b.className = 'tbtn';
     b.textContent = label;
@@ -26,22 +29,30 @@ export function initTouch(surface, on) {
     b.setAttribute('aria-label', title);
     b.addEventListener('click', (e) => { e.stopPropagation(); fn(b); });
     ui.querySelector(host).append(b);
+    if (when) shown.push([b, when]);
   };
   button('.right', 'E', 'Benutzen', () => on.use());
-  button('.right', 'Q', 'Abbrechen', () => on.cancel());
+  button('.right', 'Q', 'Abbrechen', () => on.cancel(), () => on.can?.cancel?.());
   button('.right', 'R', 'Ausbauen', () => on.remove());
   button('.right', 'Zoom', 'Zoomen', (b) => { zoomed = !zoomed; b.classList.toggle('on', zoomed); on.zoom(zoomed); });
+  button('.right', 'Hüpfen', 'Springen', () => on.jump());
   button('.right', 'C', 'Ducken', () => on.crouch());
   button('.top', 'Menü', 'Menü', () => on.menu());
   button('.top', 'Shop', 'Shop', () => on.shop());
   button('.top', 'Inventar', 'Inventar', () => on.inventory());
   button('.top', 'Plan', 'Netzplan', () => on.plan());
+  button('.top', 'Tipp', 'Hinweis zur Fehlersuche', () => on.clue(), () => on.can?.clue?.());
+  button('.top', 'Hilfe', 'Hilfe', () => on.help());
+  // erst nach dem ersten Touch pruefen: die Bedingungen lesen Spielzustand, der beim Aufruf noch nicht existiert
+  const refresh = () => { for (const [b, when] of shown) b.hidden = !when(); };
+  setInterval(() => { if (state.active) refresh(); }, 300);
 
   const activate = () => {
     if (state.active) return;
     state.active = true;
     document.documentElement.classList.add('touch');
     document.body.append(ui);
+    refresh();
   };
   // kein Scrollen/Zoomen der Seite und keine nachgemachten Maus-Ereignisse (sonst Pointer-Lock-Versuche)
   surface.style.touchAction = 'none';
