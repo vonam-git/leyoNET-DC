@@ -13,7 +13,7 @@ sie dort umsetzen kann, bevor DC sie nutzt.
   Nachspiel auf dem Server über das Absichten-Protokoll wie bisher.
 - Neue 3D-Teile nur über die Blender-Pipeline (Bevel, PBR ambientCG, Polycount, bake.py, gltf-transform Run C).
 
-## Bestand in leyoNET core (geprüft 2026-12-07, core 2e8d863)
+## Bestand in leyoNET core (geprüft 2026-12-07, erst core 2e8d863, dann core 1.15.0 9638a50)
 
 | Thema | core | CLI | DC heute |
 |---|---|---|---|
@@ -22,43 +22,36 @@ sie dort umsetzen kann, bevor DC sie nutzt.
 | DNS-Server, Einträge, Forwarder | ja (`setDnsServerEnabled`, `addDnsRecord`, `setDnsForwarder`) | – (nur Oberfläche) | Browser löst schon auf, kein DNS-Server im Spiel |
 | DNS-Client Host | ja (`configureHost … dns`) | – | `dns: ''` fest |
 | IPv6 Host/Router, RA, RDNSS, Routing6 | ja (`configureHost6`, `routing6`) | `ipv6 address`, `ipv6 route`, `ipv6 nd ra dns server` | nicht genutzt |
-| IPsec Site-to-Site-VPN | ja (`sim/vpn`, `addVpnTunnel`) | **nein** | nicht genutzt |
+| IPsec Site-to-Site-VPN | ja (`sim/vpn`, `addVpnTunnel`) | ab 1.15.0: `crypto vpn`, `no crypto vpn`, `show crypto session` | nicht genutzt |
 | Syslog-Client/-Server | ja | `logging host`, `show logging` | nicht genutzt |
-| SNMP | **nein** (nur Portname im Scan) | – | – |
-| NTP | **nein** | – | – |
+| SNMPv2c (Agent, Manager «Überwachung», Traps) | ab 1.15.0 (`sim/snmp`, `setSnmp`, `setSnmpManager`) | `snmp-server community/host/enable traps/location/contact`, `show snmp` | – |
+| NTPv4, Syslog mit Zeitstempel | ab 1.15.0 (`sim/clock`, `setNtp`) | `ntp server`, `show clock`, `show ntp` | – |
 | Konfig sichern (`copy running-config startup-config`) | ja | ja | – |
-| Konfig extern sichern (TFTP/SCP) | **nein** | – | – |
-| Datensicherung/Wiederherstellung (Daten) | **nein** | – | Vorfall «disk» tauscht nur die Platte |
+| Konfig extern sichern (TFTP) | ab 1.15.0 (`sim/tftp`, Dienst «TFTP») | `copy running-config tftp://…` und zurück | – |
+| Datensicherung/Wiederherstellung (Daten) | ab 1.15.0 (`sim/backup`, `setBackupJob`, Sicherungsserver TCP 873, `restoreBackup`) | – (Dienst auf Servern) | Vorfall «disk» tauscht nur die Platte |
 | Leistung/Wärme je Gerät | nur PoE-Budget | `power inline` | Strom an/aus im DC-Kern |
 | Umgebung (`show environment`: Temperatur, Lüfter, PSU) | **nein** | – | – |
 
 ## Für leyoNET core – vor der Umsetzung in DC
 
-Reihenfolge = Nutzen für DC. «Muss» blockiert einen DC-Schritt, «Kann» hat einen Ersatz in DC.
+Stand 2026-12-07 nach core 1.15.0 (in DC eingebunden): Punkte 1, 2, 3, 4 und 6 sind in core erledigt, offen ist nur 5.
 
-1. **VPN im CLI** (Muss für Schritt N4): core kann IPsec-Tunnel nur über die Oberfläche anlegen. DC konfiguriert
-   Router über die Konsole. Vorschlag Cisco-nah, aber schlank, z. B.
-   `crypto vpn <name> peer <ip> local <cidr> remote <cidr> key <text>`, `no crypto vpn <name>`,
-   `show crypto session` (Status down/connecting/up/failed, Grund, Zähler), Eintrag in `show running-config`.
-2. **Datensicherung** (Kann, Schritt N5): Dienst «Backup» auf Servern: Sicherungsjob (Quelle -> Ziel-Server, Zeitplan
-   in Ticks), Übertragung als echter TCP-Verkehr (sichtbar, Firewall-relevant), Stand «letzte Sicherung»,
-   Wiederherstellen nach Datenverlust. Ersatz ohne core: DC zählt nur «Sicherung vorhanden» – ohne Netzbezug, schwächer.
-3. **Konfig extern sichern** (Kann, Schritt B4 Change-Management): `copy running-config tftp://<ip>/<name>` und
-   zurück, Dienst «TFTP-Server» auf Servern. Ersatz: Sicherung nur auf dem Gerät (`startup-config`).
-4. **SNMP** (Kann, Schritt N6 Monitoring): Agent auf Netzgeräten (`snmp-server community <name> ro`, UDP 161),
-   Manager-Dienst auf einem Server, Traps (UDP 162) bei Link down/PSU. Ersatz: Monitoring über Syslog + Ping
-   (beides in core vorhanden) – reicht für ein erstes Level.
-5. **Umgebungswerte** (Kann, Schritt B1 Kühlung): `show environment` (Temperatur ein/aus, Lüfter, Netzteile), Werte
-   von aussen setzbar (DC liefert Temperatur und Netzteil-Zustand aus der Raum-Physik), dazu Syslog-Meldung
-   «TEMP» ab Schwelle. Ersatz: Temperatur nur im 3D-Raum (Display, Monitoring-Tab).
-6. **NTP** (Kann): `ntp server <ip>`, Dienst «NTP-Server»; nur sinnvoll, wenn Syslog-Zeitstempel zählen sollen.
+1. ~~VPN im CLI~~ – erledigt in core 1.15.0 (`crypto vpn <name> peer <ip> local <net/len> remote <net/len> key <psk>`,
+   `no crypto vpn`, `show crypto session`). N4 ist nicht mehr blockiert.
+2. ~~Datensicherung~~ – erledigt (Sicherungsjob, Sicherungsserver TCP 873, «Jetzt sichern», Wiederherstellen).
+3. ~~Konfig extern sichern~~ – erledigt (TFTP, `copy running-config tftp://…` und zurück).
+4. ~~SNMP~~ – erledigt (SNMPv2c, Manager-Dienst «Überwachung», Traps coldStart/linkDown/linkUp/authenticationFailure).
+5. **Umgebungswerte – offen** (Kann, Schritt B1 Kühlung): `show environment` (Temperatur ein/aus, Lüfter, Netzteile),
+   Werte von aussen setzbar (DC liefert Temperatur und Netzteil-Zustand aus der Raum-Physik), dazu Syslog-Meldung
+   bzw. SNMP-Trap «TEMP» ab Schwelle. Ersatz: Temperatur nur im 3D-Raum (Display, Monitoring-Tab).
+6. ~~NTP~~ – erledigt (NTPv4, Dienst «Zeitserver», `ntp server`, `show clock`/`show ntp`).
 
 Nicht nötig in core: Leistung/Wärme je Gerät und Kühlung (Raum-Physik, bleibt in DC), Kabelordnung, Level-Editor,
 Offline, Touch.
 
 ## Schritte
 
-Reihenfolge: zuerst, was nichts von core braucht. N4 wartet auf core-Punkt 1.
+Reihenfolge: zuerst, was nichts von core braucht. Seit core 1.15.0 wartet kein Schritt mehr auf core.
 
 ### Plattform
 
@@ -86,8 +79,7 @@ Reihenfolge: zuerst, was nichts von core braucht. N4 wartet auf core-Punkt 1.
 - **B3 Kabelordnung-Bewertung:** Note am Level-Ende (Länge passend, keine Stolperfallen, beschriftet, Kreuzungen
   vorne, Farben nach Standard), Abzeichen «Ordnung». Nur Bewertung, keine Sperre.
 - **B4 Change-Management:** Ticket-Art «Change»: Umbau mit Wartungsfenster (Ticks), Dienste müssen während des
-  Umbaus laufen (redundanter Pfad zuerst), Konfig vorher sichern (`copy running-config startup-config`; extern
-  erst mit core-Punkt 3). Level 18 «Wartungsfenster».
+  Umbaus laufen (redundanter Pfad zuerst), Konfig vorher sichern (`copy running-config startup-config`; extern per TFTP). Level 18 «Wartungsfenster».
 
 ### Netzwerk-Lehrstoff
 
@@ -99,11 +91,11 @@ Reihenfolge: zuerst, was nichts von core braucht. N4 wartet auf core-Punkt 1.
 - **N3 IPv6:** IP-Fenster Notebook mit IPv6 (statisch/SLAAC), Router per CLI (`ipv6 address`, RA, RDNSS),
   Ziel-Arten `ping6`/`http6`. Level Dual-Stack.
 - **N4 VPN zwischen den Standorten:** L13-Aufbau (Zürich/Bern) über das Internet statt Trunk, IPsec-Tunnel.
-  **Wartet auf core-Punkt 1 (VPN im CLI).**
+  Mit core 1.15.0 möglich.
 - **N5 Backup und Wiederherstellung:** Vorfall «disk» mit Datenverlust; ohne Sicherung -> Kundendienst bleibt aus.
-  Volle Umsetzung mit core-Punkt 2; Ersatz ohne core ist in der Liste beschrieben – erst nach User-Entscheid.
+  Mit core 1.15.0: Sicherungsjob auf einem Server, Sicherungsserver, Wiederherstellen nach dem Vorfall.
 - **N6 Monitoring einrichten:** Syslog-Server auf einem Server, Netzgeräte `logging host`, Monitoring-Tab zeigt
-  nur noch, was gemeldet wird (heute sieht man alles). SNMP erst mit core-Punkt 4.
+  nur noch, was gemeldet wird (heute sieht man alles). Zweites Level mit SNMP (Agent + Manager «Überwachung», Traps) und NTP (Zeitstempel).
 
 Je Thema ein Level (Nummern ab 18 nach Reihenfolge der Fertigstellung), Musterlösung in `privat/loesungen.json`
 (nicht im Repo), `check-levels.ts` spielt jedes Level gegen den Kern durch.
@@ -122,8 +114,7 @@ Je Thema ein Level (Nummern ab 18 nach Reihenfolge der Fertigstellung), Musterl�
 
 ## Offene Entscheidungen (User)
 
-- core-Punkte 1–6: was davon in core kommt, und in welcher Reihenfolge.
-- N5 Backup: auf core warten oder einfacher Ersatz in DC.
+- core-Punkt 5 (Umgebungswerte): in core bauen oder Temperatur nur im 3D-Raum zeigen.
 - Level-Editor: dürfen Lehrpersonen Levels mit anderen Schulen teilen (öffentliche Sammlung) oder nur Datei-Export?
 
 ## Regeln, die betroffen sind
@@ -140,3 +131,5 @@ Je Thema ein Level (Nummern ab 18 nach Reihenfolge der Fertigstellung), Musterl�
   Querformat, Icon SVG), `offline.js` (Anmeldung nur im Build, Hinweis bei offline/online). Seitenaufruf erst Netz, Rest
   aus dem Cache (`ignoreVary`: Vite-Skripte laden mit `crossorigin`), `/api/` nie. Browser-Test: laden, Netz aus, neu
   laden -> Spiel startet. Offen: PNG-Icon für iOS (Startbildschirm nimmt sonst ein Bildschirmfoto).
+- 2026-12-07: leyoNET core 2e8d863 -> 1.15.0 (9638a50): NTP, SNMP, TFTP, Datensicherung, VPN im CLI. `npm run check`
+  570 OK, Server-Tests 28 OK, Herkunft in Ordnung. Damit sind N4, N5, N6 und B4 (TFTP) nicht mehr blockiert.
