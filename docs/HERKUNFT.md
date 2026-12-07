@@ -12,6 +12,7 @@
 | leyoNET | Simulationskern, Gerätesymbole, QR-Code, Logo (Name und Logo sind nicht Teil der AGPL) | https://github.com/vonam-git/leyoNET | AGPL-3.0-or-later |
 | 3D-Raum und Gerätebausatz |  | eigene Modelle, mit Blender-Skripten (blender/) erzeugt | AGPL-3.0-or-later |
 | Favicon |  | leyoNET, branding/favicon.svg (eigene Gestaltung von Mark) | Marke leyoNET, nicht Teil der AGPL |
+| Web-App-Manifest (Offline, installierbar) |  | eigener Code (Plan v10 P1) | AGPL-3.0-or-later |
 | Lizenztexte |  | erzeugt vom Herkunfts-Bot aus den installierten Paketen | Lizenztexte der Pakete |
 | Server-Einstellungen |  | eigene Datei | AGPL-3.0-or-later |
 

@@ -37,6 +37,12 @@
    "lizenz": "Marke leyoNET, nicht Teil der AGPL"
   },
   {
+   "was": "Web-App-Manifest (Offline, installierbar)",
+   "zweck": "",
+   "quelle": "eigener Code (Plan v10 P1)",
+   "lizenz": "AGPL-3.0-or-later"
+  },
+  {
    "was": "Lizenztexte",
    "zweck": "",
    "quelle": "erzeugt vom Herkunfts-Bot aus den installierten Paketen",
