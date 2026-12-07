@@ -143,3 +143,8 @@ Je Thema ein Level (Nummern ab 18 nach Reihenfolge der Fertigstellung), Musterl�
   Willkommenstext ergänzt, PNG-Icons 180/192/512 aus branding/favicon.svg (Manifest + apple-touch-icon, Herkunft).
   Browser-Test mit Touch-Emulation (1180x820): Knöpfe je Kontext, Hüpfen hebt die Figur, Tipp zeigt den Hinweis in
   L16, Hilfe öffnet, 0 Fehler. Hand-Leiste per Tippen nicht geprüft (L1 hat zu Beginn nur «Auto»).
+- 2026-12-07: **B1 begonnen**: Blender `build_inrow_cooler` (600x1000x2000, Atlas transponiert 512x1024, Port psu,
+  LEDs run/alarm, Wear 3) und `build_containment` (2 Schiebetueren je Ende als Kinder `_door_1..4`, Polycarbonat-Dach,
+  Bevel 2 mm) einzeln getestet (`test_cooling.py`, PASS, ~3.3k Tris). Offen: in kit.py aufnehmen + Kit neu bauen,
+  Waermemodell im DC-Kern (Watt je Geraet, Kuehlleistung, Einhausung, Temperatur je Rack), Shop-Artikel,
+  Platzierung (Kuehler = Rack-Platz, Einhausung aus den Reihen-Plaetzen), Display/LEDs, Vorfall cooling_fail, Level 18.
