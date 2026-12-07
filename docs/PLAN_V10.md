@@ -135,3 +135,8 @@ Je Thema ein Level (Nummern ab 18 nach Reihenfolge der Fertigstellung), Musterl�
 ## Stand
 
 - 2026-12-07: Plan geschrieben, core geprüft.
+- 2026-12-07: **P1 Offline erledigt**: `src/sw-template.js` -> Build-Plugin `offline` (vite.config.js) schreibt `dist/sw.js`
+  (Dateiliste aus dist ohne Admin/Server-Dateien, Cache-Name = Prüfsumme), `manifest.webmanifest` (installierbar,
+  Querformat, Icon SVG), `offline.js` (Anmeldung nur im Build, Hinweis bei offline/online). Seitenaufruf erst Netz, Rest
+  aus dem Cache (`ignoreVary`: Vite-Skripte laden mit `crossorigin`), `/api/` nie. Browser-Test: laden, Netz aus, neu
+  laden -> Spiel startet. Offen: PNG-Icon für iOS (Startbildschirm nimmt sonst ein Bildschirmfoto).

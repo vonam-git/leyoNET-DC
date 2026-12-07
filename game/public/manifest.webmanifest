@@ -1,0 +1,16 @@
+{
+  "name": "leyoNET DC – Datacenter-Simulator",
+  "short_name": "leyoNET DC",
+  "description": "Racks bauen, verkabeln und konfigurieren – auch offline.",
+  "lang": "de",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "landscape",
+  "background_color": "#f5f7fa",
+  "theme_color": "#18212c",
+  "icons": [
+    { "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

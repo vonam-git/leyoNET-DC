@@ -32,6 +32,7 @@ import { LOGO_URL } from './logo.js';
 import { SpeedTimer } from './timer.js';
 import { Classroom, errorText } from './classroom.js';
 import { initTouch } from './touch.js';
+import { initOffline } from './offline.js';
 import { initGamepad } from './gamepad.js';
 import { Incidents } from './incidents.js';
 import { Team, teamError } from './team.js';
@@ -309,6 +310,7 @@ const gamepad = initGamepad({
   uiClose: () => ui?.close(),
 });
 
+initOffline((...a) => flash(...a));
 const touch = initTouch(renderer.domElement, {
   look: (dx, dy) => {
     const sens = MOUSE_SENS * 1.9 * (camera.fov / FOV);

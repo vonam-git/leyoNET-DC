@@ -6,6 +6,7 @@ AddType application/wasm .wasm
 AddType model/gltf-binary .glb
 AddType image/ktx2 .ktx2
 AddType application/javascript .js .mjs
+AddType application/manifest+json .webmanifest
 
 <IfModule mod_headers.c>
   # three.js-Decoder (Draco, Basis/KTX2) laufen als WASM in Blob-Workern
@@ -17,7 +18,7 @@ AddType application/javascript .js .mjs
   Header always set Strict-Transport-Security "max-age=31536000"
 
   # index.html nie cachen (verweist auf die Hash-Namen), Hash-Dateien 1 Jahr
-  <FilesMatch "^(index|admin)\.html$">
+  <FilesMatch "^(index|admin)\.html$|^sw\.js$|^manifest\.webmanifest$">
     Header set Cache-Control "no-cache"
   </FilesMatch>
   # Hash-Dateien 1 Jahr. Bewusst unter mod_headers statt mod_expires: auf dem Plesk-Server
