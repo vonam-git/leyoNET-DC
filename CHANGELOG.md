@@ -2,6 +2,20 @@
 
 Alle Versionen von leyoNET DC. Copyright © 2026 Mark v. A., AGPL-3.0-or-later.
 
+## 1.8.0 – 2026-12-08
+
+### Neu
+
+- Racks 600 × 1200 mm: hinten links und rechts eine senkrechte Kabelführung mit Fingern für Datenkabel, Dachschlitz mit Bürste, Bürstendurchführung im Rackboden, Steckdosenleisten ganz hinten mit Zuleitung von unten
+- Doppelboden: Stützen, Stromrinnen und Unterverteilung an der Wand; die Zuleitungen der Racks laufen unter dem Boden. Mit dem Saugheber aus der Wandhalterung lassen sich Bodenplatten anheben und wieder einsetzen
+- Aussenwelt: Wiese bis zum Horizont, Himmel mit Sonne, die auf- und untergeht (ein Tag = 24 Minuten); Sehenswürdigkeit auf der Wiese
+
+### Geändert
+
+- Kabelwege im Rack: Daten in der Kabelführung, Strom nie im Datenkanal; Switch vorne zu Server hinten braucht jetzt 2 m (Levels angepasst)
+- Datenkabel zwischen Racks gehen durch den Dachschlitz in die Gitterrinne, die Gitterrinne trägt nur noch Daten
+- Beim Levelstart sind alle Bodenplatten wieder eingesetzt
+
 ## 1.7.0 – 2026-12-08
 
 ### Neu

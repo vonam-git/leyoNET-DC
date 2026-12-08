@@ -358,6 +358,7 @@ let lastPrompt = null;
 function applySettings() {
   renderer.setPixelRatio(pixelRatio(settings.quality, window.devicePixelRatio));
   sound?.setVolume(settings.volume);
+  if (room?.aussen) room.aussen.dayMinutes = settings.dayMinutes;
   document.getElementById('hud').hidden = !settings.hints;
   const f = document.getElementById('fps');
   f.hidden = !settings.fps;
@@ -663,6 +664,7 @@ async function loadRoom() {
   const doorBox = doorObj ? new THREE.Box3().setFromObject(doorObj) : null; // vor dem Buendeln (danach leer)
   // Plan v11: Aussenwelt (Tageslauf) und Doppelboden (Saugheber, lose Platte) vor dem Buendeln herausloesen
   room.aussen = new Aussen({ scene, root: gltf.scene, uf: roomManifest.underfloor });
+  room.aussen.dayMinutes = settings.dayMinutes;
   room.boden = roomManifest.underfloor ? new Boden({ scene, uf: roomManifest.underfloor, root: gltf.scene }) : null;
   room.static = batchRoom(gltf.scene); // Raum: statisch, einmal gebuendelt
   room.boden?.patch(room.static.merged.map((m) => m.material));
@@ -1052,6 +1054,8 @@ async function startSession(levelId, ready = false, verbund = null, load = null,
   teamDetach = null;
   const intents = opts.team ?? verbund?.intents ?? load?.save.intents ?? [];
   room.kern?.stopGoals?.();
+  room.boden?.reset(); // offene Bodenplatten schliessen, Saugheber zurueck an die Wand
+  if (room.placement) updateColliders();
   if (!verbund) classroom.leaveVerbund();
   currentLevel = verbund ? levelId : levelById(levelId);
   currentReady = !!ready;

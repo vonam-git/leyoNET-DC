@@ -114,7 +114,8 @@ export class Aussen {
   setStatueLights(on) { this.lightsOn = on; this.update(0); }
 
   update(dt) {
-    this.hour = (this.hour + (dt * 24) / (this.dayMinutes * 60)) % 24;
+    if (this.dayMinutes > 0) this.hour = (this.hour + (dt * 24) / (this.dayMinutes * 60)) % 24;
+    else if (dt > 0 && (this.hour < 9 || this.hour > 15)) this.hour = 10; // «immer Tag»
     const el = this.sunElevation;
     const az = ((this.hour - 6) / 12) * Math.PI; // Osten (+x) -> Sueden (hinter dem Gebaeude, +z) -> Westen (-x)
     const dir = new THREE.Vector3(Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el));
