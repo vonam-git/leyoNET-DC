@@ -620,11 +620,11 @@ def build_pdu(name="pdu", style="1u", outlets=None, amps="3.2", collection=None)
                 _c19(mb, 0.0, z, 0.0)
                 z -= 0.0400
             z -= 0.0300
-        mb.box(-0.0110, 0.0110, 0.0090, 0.0310, length, length + 0.025, "plastic_black")   # Verschraubung oben
+        mb.box(-0.0110, 0.0110, 0.0090, 0.0310, -0.025, 0.0, "plastic_black")   # Verschraubung unten (Plan v11: Strom aus dem Boden)
         lb = MeshBuilder(name)
         lb.box(-hw, hw, 0.0, depth, 0.0, length, "device_dark")
-        # Zuleitung von oben (Gitterrinne, 2026-11-23): nur die Verschraubung, das Kabel zeichnet das Spiel (placement.js)
-        lb.box(-0.0110, 0.0110, 0.0090, 0.0310, length, length + 0.025, "plastic_black")
+        # Zuleitung von unten (Plan v11, Doppelboden): nur die Verschraubung, das Kabel zeichnet das Spiel (placement.js)
+        lb.box(-0.0110, 0.0110, 0.0090, 0.0310, -0.025, 0.0, "plastic_black")
         return retrofit.finish_device("pdu_0u", mb, lb, "device_0u", 0, depth, collection,
                                       rear_y=None, transpose=True)
 
@@ -684,7 +684,7 @@ def build_ups_2u(name="ups_2u", depth=0.50, collection=None):
     return retrofit.finish_device("ups_2u", mb, lb, "device", 2, depth, collection, rear_y=depth)
 
 
-def build_inrow_cooler(name="inrow_cooler", width=0.600, depth=1.000, height=2.000, collection=None):
+def build_inrow_cooler(name="inrow_cooler", width=0.600, depth=1.200, height=2.000, collection=None):
     """Plan v10 B1: In-Row-Kuehler (Umluft-Klimageraet zwischen den Racks, 600 x 1000 x 2000 mm, steht auf einem
     Rack-Platz). Origin wie das Rack: Boden, Vorderkante, Mitte in x; Front -y blaest kalte Luft in den Kaltgang.
     Front: Lochtuer (Ansaugung/Ausblas), Bedienfeld oben (Display-Feld, LEDs run/alarm, Typenschild), Griff.
@@ -813,7 +813,7 @@ def build_badge_reader(name="badge_reader", collection=None):
     return obj
 
 
-def build_rack_doors(rack, depth=1.000, width=0.600, height=2.000, plinth_h=0.050, collection=None):
+def build_rack_doors(rack, depth=1.200, width=0.600, height=2.000, plinth_h=0.050, collection=None):
     """Rack-Tueren (2026-12-08): vorne und hinten je ein Fluegel aus Lochblech (80 % offen) in einem Rahmen, Griff mit
     Schwenkhebel und Schliesszylinder (das Spiel schliesst ab). Ursprung jedes Fluegels = Scharnier, damit das Spiel ihn
     um die Hochachse drehen kann: vorne links (x = -hw, vor der Front), hinten rechts (von hinten gesehen links).
@@ -949,7 +949,12 @@ def fill_blanks(rack, max_he=2):
 
 
 # --- rack --------------------------------------------------------------------
-def build_rack_42he(name="rack_42he", width=0.600, depth=1.000, height=2.000,
+# Plan v11: senkrechte Kabelfuehrung hinter der hinteren Schiene (y relativ zur Schiene, |x| innen/aussen)
+CM_Y0, CM_Y1 = 0.050, 0.120
+CM_X0, CM_X1 = 0.180, 0.256
+
+
+def build_rack_42he(name="rack_42he", width=0.600, depth=1.200, height=2.000,
                     rail_setback=0.100, rail_depth=0.740, collection=None):
     """42U 19" rack: frame, side panels, top cover, plinth, 4 punched rails
     (EIA-310 square holes). Origin: floor, front face of the frame, centred in x.
@@ -983,9 +988,18 @@ def build_rack_42he(name="rack_42he", width=0.600, depth=1.000, height=2.000,
                    skip=("-y", "+y"))
     # top cover + side panels
     mb.box(-hw, hw, 0.0, depth, z_top, z_top + 0.0015, RACK_SKIN)
-    # Kabeleinfuehrung im Dach (Buerstenleiste, Ref-Vergleich 2026-11-23): Trunks gehen von hier in die Gitterrinne
-    mb.box(-0.170, 0.170, 0.700, 0.860, z_top + 0.0015, z_top + 0.0045, "plastic_black")
-    mb.box(-0.155, 0.155, 0.715, 0.845, z_top + 0.0045, z_top + 0.0050, "rubber")
+    # Plan v11 R1 (2026-12-08): Dachschlitz ueber der senkrechten Kabelfuehrung (Daten nach oben in die Gitterrinne),
+    # Buerstenleiste im Rahmen; Bodenblech mit Buerstendurchfuehrung unter den PDUs (Strom von unten aus dem Doppelboden)
+    sy0, sy1 = yrr + CM_Y0 - 0.005, yrr + CM_Y1 + 0.005
+    mb.box(-0.240, 0.240, sy0, sy1, z_top + 0.0015, z_top + 0.0060, "plastic_black")
+    mb.box(-0.225, 0.225, sy0 + 0.012, sy1 - 0.012, z_top + 0.0060, z_top + 0.0068, "rubber")
+    mb.box(-0.0015, 0.0015, sy0 + 0.012, sy1 - 0.012, z_top + 0.0060, z_top + 0.0072, "plastic_black")   # Buerstenstoss
+    zb = plinth_h + bot_h
+    by0, by1 = depth - 0.135, depth - 0.050
+    mb.box(-hw + post, hw - post, post, by0, zb - 0.0015, zb, RACK_SKIN, skip=("-z",))
+    mb.box(-hw + post, hw - post, by1, depth - post, zb - 0.0015, zb, RACK_SKIN, skip=("-z",))
+    mb.box(-0.240, 0.240, by0, by1, zb - 0.0015, zb + 0.0040, "plastic_black", skip=("-z",))
+    mb.box(-0.225, 0.225, by0 + 0.010, by1 - 0.010, zb + 0.0040, zb + 0.0048, "rubber")
     for sx in (-1, 1):
         mb.box(sx * hw, sx * (hw + 0.0015), 0.0, depth, plinth_h, z_top, RACK_SKIN)
     # rail carriers (side members holding the rails), bottom and top
@@ -1012,6 +1026,19 @@ def build_rack_42he(name="rack_42he", width=0.600, depth=1.000, height=2.000,
                     tz = z_u1 + u * U
                     mb.quad_front(sx * 0.2440, sx * 0.2470, tz - 0.0003, tz + 0.0003,
                                   y - 0.0001, "label_white")
+
+    # senkrechte Kabelfuehrung links und rechts hinter der hinteren Schiene (Kabelkanal fuer Daten): Seitenwand aussen,
+    # Rueckwand, vorne Kabelfinger alle 2 HE (Kabel laufen zwischen den Fingern ein und von innen her)
+    for sx in (-1, 1):
+        y0, y1 = yrr + CM_Y0, yrr + CM_Y1
+        mb.box(sx * CM_X1, sx * (CM_X1 + 0.003), y0, y1, rz0, rz1, RACK_SKIN)
+        mb.box(sx * CM_X0, sx * (CM_X1 + 0.003), y1, y1 + 0.003, rz0, rz1, RACK_SKIN)
+        for (cz0, cz1) in ((rz0, rz0 + 0.020), (rz1 - 0.020, rz1)):            # Halter an den Rahmen
+            mb.box(sx * (CM_X1 + 0.003), sx * (hw - post), y0, y1 + 0.003, cz0, cz1, RACK_SKIN)
+        for u in range(0, hu, 2):
+            fz = z_u1 + u * U + U - 0.006
+            mb.box(sx * CM_X0, sx * CM_X1, y0, y0 + 0.003, fz, fz + 0.012, RACK_SKIN)          # Finger vorne
+            mb.box(sx * CM_X0, sx * (CM_X0 + 0.003), y0, y0 + 0.030, fz, fz + 0.012, RACK_SKIN)  # Lasche innen
 
     obj = mb.finish("rack", he=hu, depth=depth, collection=collection)
     obj["z_u1"] = z_u1
@@ -1054,10 +1081,11 @@ def mount(rack, device, u):
 
 def mount_pdu_0u(rack, pdu, side=1, z=0.150):
     """Mount a 0U PDU vertically in the rear of the rack, outlets facing the
-    rear door. side=+1 right, -1 left (seen from the front)."""
+    rear door. side=+1 right, -1 left (seen from the front). Plan v11: hinter der Kabelfuehrung, 6 cm vor dem
+    hinteren Rahmen (Platz fuer die Stecker)."""
     pdu.parent = rack
     pdu.matrix_parent_inverse.identity()
-    pdu.location = (side * 0.2730, rack["y_rear_rail"] + 0.100, z)
+    pdu.location = (side * 0.2730, float(rack["depth"]) - 0.100, z)
     pdu.rotation_euler = (0.0, 0.0, math.pi)
     pdu["rack_0u_side"] = side
     return pdu

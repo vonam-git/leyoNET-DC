@@ -330,7 +330,7 @@ const cable = (id: string) => ({ item: id, length: item(id).laenge, color: item(
   const { send, done, power } = await play('L8');
   check('L8: Strom fuer Switch und drei Server', power() === true);
   for (const [d, p] of [['srv1', '01'], ['srv2', '02'], ['srv3', '03']]) {
-    const r = await send({ action: 'link', from: `${d}/01`, to: `sw1/${p}`, cable: cable('patch-cat6-1.5-rot') });
+    const r = await send({ action: 'link', from: `${d}/01`, to: `sw1/${p}`, cable: cable('patch-cat6-2.0-gruen') });
     if (r.type !== 'ack') check(`L8: ${d} NIC1 an den Switch`, false, `(${r.reason})`);
   }
   await send({ action: 'link', from: 'nb1/01', to: 'sw1/10', cable: cable('patch-cat6-5.0-grau') });
@@ -362,7 +362,7 @@ const cable = (id: string) => ({ item: id, length: item(id).laenge, color: item(
 {
   const { send, done, power } = await play('L9');
   check('L9: Strom fuer alles', power() === true);
-  const L = [['nb1/01', 'sw1/10', 'patch-cat6-5.0-grau'], ['rt1/01', 'sw1/01'], ['rt2/01', 'sw1/02'], ['rt1/02', 'sw2/01'], ['rt2/02', 'sw2/02'], ['srv1/01', 'sw2/10', 'patch-cat6-1.5-rot']];
+  const L = [['nb1/01', 'sw1/10', 'patch-cat6-5.0-grau'], ['rt1/01', 'sw1/01'], ['rt2/01', 'sw1/02'], ['rt1/02', 'sw2/01'], ['rt2/02', 'sw2/02'], ['srv1/01', 'sw2/10', 'patch-cat6-2.0-gruen']];
   for (const [a, b, c] of L) {
     const r = await send({ action: 'link', from: a, to: b, cable: cable(c ?? 'patch-cat6-0.5-blau') });
     if (r.type !== 'ack') check(`L9: Kabel ${a} -> ${b}`, false, `(${r.reason})`);
@@ -390,7 +390,7 @@ const cable = (id: string) => ({ item: id, length: item(id).laenge, color: item(
 async function secBase(id: string) {
   const g = await play(id);
   check(`${id}: Strom fuer alles`, g.power() === true);
-  for (const [a, b, c] of [['nb1/01', 'sw1/10', 'patch-cat6-5.0-grau'], ['rt1/01', 'sw1/01'], ['srv1/01', 'sw1/02', 'patch-cat6-1.5-rot']]) {
+  for (const [a, b, c] of [['nb1/01', 'sw1/10', 'patch-cat6-5.0-grau'], ['rt1/01', 'sw1/01'], ['srv1/01', 'sw1/02', 'patch-cat6-2.0-gruen']]) {
     const r = await g.send({ action: 'link', from: a, to: b, cable: cable(c ?? 'patch-cat6-0.5-blau') });
     if (r.type !== 'ack') check(`${id}: Kabel ${a} -> ${b}`, false, `(${r.reason})`);
   }
@@ -485,11 +485,11 @@ async function secBase(id: string) {
   // 2) Kabel defekt
   const srv2link = st().links.find((l: any) => [l.a, l.b].includes('srv2/01')).id;
   await send({ action: 'fault', kind: 'cable', target: srv2link });
-  const inv = st().inventory['patch-cat6-1.5-rot'] ?? 0;
+  const inv = st().inventory['patch-cat6-2.0-gruen'] ?? 0;
   await send({ action: 'unlink', port: 'sw1/02' });
-  check('L12: defektes Kabel kommt nicht ins Inventar', (st().inventory['patch-cat6-1.5-rot'] ?? 0) === inv && st().tickets[1].solved === null);
-  await send({ action: 'buy', item: 'patch-cat6-1.5-rot', qty: 1 });
-  await send({ action: 'link', from: 'srv2/01', to: 'sw1/02', cable: cable('patch-cat6-1.5-rot') });
+  check('L12: defektes Kabel kommt nicht ins Inventar', (st().inventory['patch-cat6-2.0-gruen'] ?? 0) === inv && st().tickets[1].solved === null);
+  await send({ action: 'buy', item: 'patch-cat6-2.0-gruen', qty: 1 });
+  await send({ action: 'link', from: 'srv2/01', to: 'sw1/02', cable: cable('patch-cat6-2.0-gruen') });
   check('L12: neues Kabel -> Ticket geloest', st().tickets[1].solved !== null, JSON.stringify(st().tickets[1]));
   // 3) Port am Switch abgeschaltet
   await send({ action: 'fault', kind: 'shutdown', target: 'sw1/01' });
@@ -515,8 +515,8 @@ async function secBase(id: string) {
   check('L13: Patchpanels pp1 Zuerich (rack_8), pp2 Bern (rack_1)', pps.includes('pp1@rack_8') && pps.includes('pp2@rack_1'), pps.join(' '));
   const tr = await send({ action: 'trunk', a: 'pp1', b: 'pp2', item: 'trunk-cat6-24' });
   check('L13: Trunk Zuerich <-> Bern', tr.type === 'ack', tr.reason ?? '');
-  const L = [['nb1/01', 'sw1/10', 'patch-cat6-5.0-grau'], ['rt1/01', 'sw1/01'], ['srv1/01', 'sw1/02', 'patch-cat6-1.5-rot'], ['srv2/01', 'sw1/03', 'patch-cat6-1.5-rot'], ['rt1/02', 'pp1/24'],
-    ['rt2/01', 'sw2/01'], ['srv3/01', 'sw2/02', 'patch-cat6-1.5-rot'], ['pp2/24', 'rt2/02']];
+  const L = [['nb1/01', 'sw1/10', 'patch-cat6-5.0-grau'], ['rt1/01', 'sw1/01'], ['srv1/01', 'sw1/02', 'patch-cat6-2.0-gruen'], ['srv2/01', 'sw1/03', 'patch-cat6-2.0-gruen'], ['rt1/02', 'pp1/24'],
+    ['rt2/01', 'sw2/01'], ['srv3/01', 'sw2/02', 'patch-cat6-2.0-gruen'], ['pp2/24', 'rt2/02']];
   for (const [a, b, c] of L) {
     const r = await send({ action: 'link', from: a, to: b, cable: cable(c ?? 'patch-cat6-0.5-blau') });
     if (r.type !== 'ack') check(`L13: Kabel ${a} -> ${b}`, false, `(${r.reason})`);
@@ -836,7 +836,7 @@ async function secBase(id: string) {
   let g: any = cableGrade(k);
   check('B3: nur sauberer Strom -> Note 6', g?.note === 6, JSON.stringify(g?.teile.map((x: any) => [x.id, x.ok, x.n])));
   // SRV1 mit beiden Netzteilen an PDU2 -> Abzug Strom
-  await send({ action: 'link', from: 'srv1/psu2', to: 'pdu2/20', cable: { item: 'strom-c13-2.0' } });
+  await send({ action: 'link', from: 'srv1/psu2', to: 'pdu2/06', cable: { item: 'strom-c13-2.0' } }); // pdu2/20 waere 2.01 m Weg
   g = cableGrade(k);
   check('B3: zwei Netzteile an einer PDU -> Abzug', g.note < 6 && g.fehler.some((f: string) => /SRV1/.test(f)), JSON.stringify([g.note, g.fehler]));
   await send({ action: 'unlink', port: 'srv1/psu2' });
@@ -857,27 +857,27 @@ async function secBase(id: string) {
 // --- Kollision 3: Kabel unter Zug - schlechtere Note, Stecker rutscht im Betrieb heraus, Ticket ----------------------
 {
   const { k, send } = await play('L19', false);
-  await send({ action: 'buy', item: 'patch-cat6-0.5-blau', qty: 2 });
-  await send({ action: 'buy', item: 'patch-cat6-1.0-gelb', qty: 1 });
-  await send({ action: 'buy', item: 'patch-cat6-0.25-blau', qty: 2 });
-  let r0: any = await send({ action: 'link', from: 'srv5/01', to: 'srv6/01', cable: { item: 'patch-cat6-0.25-blau' } });
-  check('Zug: im Rack zu kurz (0.25 m, Weg 0.50 m) -> Kern lehnt ab, Kabel bleibt im Inventar', r0.type === 'reject' && /zu kurz/.test(r0.reason) && k.inventory['patch-cat6-0.25-blau'] === 2, r0.reason);
-  // Im Rack rechnet der Kern den Weg selbst: 0.5 m fuer 0.50 m Weg ist straff, auch ohne Meldung des Spiels
-  await send({ action: 'link', from: 'srv5/01', to: 'srv6/01', cable: { item: 'patch-cat6-0.5-blau' } });
+  await send({ action: 'buy', item: 'patch-cat6-2.0-gruen', qty: 2 });
+  await send({ action: 'buy', item: 'patch-cat6-3.0-grau', qty: 1 });
+  await send({ action: 'buy', item: 'patch-cat6-1.5-rot', qty: 2 });
+  let r0: any = await send({ action: 'link', from: 'srv9/01', to: 'sw1/04', cable: { item: 'patch-cat6-1.5-rot' } });
+  check('Zug: im Rack zu kurz (1.5 m, Weg 1.98 m) -> Kern lehnt ab, Kabel bleibt im Inventar', r0.type === 'reject' && /zu kurz/.test(r0.reason) && k.inventory['patch-cat6-1.5-rot'] === 2, r0.reason);
+  // Im Rack rechnet der Kern den Weg selbst: 2 m fuer 1.98 m Weg (Switch vorne -> Server hinten) ist straff, auch ohne Meldung des Spiels
+  await send({ action: 'link', from: 'srv9/01', to: 'sw1/04', cable: { item: 'patch-cat6-2.0-gruen' } });
   const l = k.links.at(-1);
   let g: any = cableGrade(k);
   check('Zug: straffes Kabel gemerkt, Note zieht ab', l.zug === true && g.fehler.some((f: string) => /zu knapp/.test(f)), JSON.stringify(g?.fehler));
-  const inv = k.inventory['patch-cat6-0.5-blau'];
+  const inv = k.inventory['patch-cat6-2.0-gruen'];
   for (let n = 0; n < 3; n++) await send({ action: 'betrieb_tick' });
   const t = k.tickets.find((x: any) => x.kind === 'zug');
-  check('Zug: nach 3 Takten Stecker heraus, Ticket, Kabel im Inventar', !!t && !k.linkAt('srv5/01') && k.inventory['patch-cat6-0.5-blau'] === inv + 1, JSON.stringify(t?.text));
-  await send({ action: 'link', from: 'srv5/01', to: 'srv6/01', cable: { item: 'patch-cat6-0.5-blau', zug: false } });
+  check('Zug: nach 3 Takten Stecker heraus, Ticket, Kabel im Inventar', !!t && !k.linkAt('srv9/01') && k.inventory['patch-cat6-2.0-gruen'] === inv + 1, JSON.stringify(t?.text));
+  await send({ action: 'link', from: 'srv9/01', to: 'sw1/04', cable: { item: 'patch-cat6-2.0-gruen', zug: false } });
   await send({ action: 'betrieb_tick' });
   check('Zug: wieder straff eingesteckt -> Ticket offen', t.solved === null);
-  await send({ action: 'unlink', port: 'srv5/01' });
-  await send({ action: 'link', from: 'srv5/01', to: 'srv6/01', cable: { item: 'patch-cat6-1.0-gelb' } });
+  await send({ action: 'unlink', port: 'srv9/01' });
+  await send({ action: 'link', from: 'srv9/01', to: 'sw1/04', cable: { item: 'patch-cat6-3.0-grau' } });
   await send({ action: 'betrieb_tick' });
-  check('Zug: mit Durchhang eingesteckt (1 m) -> Ticket geloest', t.solved !== null, JSON.stringify(t));
+  check('Zug: mit Durchhang eingesteckt (3 m) -> Ticket geloest', t.solved !== null, JSON.stringify(t));
 }
 // Ausserhalb des Kanals (vorne-vorne, zwei Switches) meldet das Spiel den Zug
 {

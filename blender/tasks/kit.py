@@ -67,7 +67,7 @@ if not ok:
 
 meta = {"kit_rack": {"z_u1": rack["z_u1"], "y_front_rail": rack["y_front_rail"], "y_rear_rail": rack["y_rear_rail"],
                      "u": devices.U, "slots": int(rack["he"]), "width": rack["width"], "height": rack["height"],
-                     "depth": 1.0,
+                     "depth": float(rack["depth"]),
                      # Einbau-Ursprung von HE 1 im Rack-Lokalraum (glTF: x, z, -y) - Geraet: + (u-1)*u auf y
                      "mount_gltf": [0.0, rack["z_u1"], -rack["y_front_rail"]]}}
 meta["kit_bench"] = {"z_u1": bench["z_u1"], "y_front_rail": bench["y_front_rail"], "y_rear_rail": bench["y_rear_rail"],

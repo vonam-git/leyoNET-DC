@@ -41,5 +41,13 @@ sonst sauber geführt; dazu der Doppelboden, auch dort sauber verlegt und zugän
 - Bodenplatten als Instanzen; Saugheber holen/zurückhängen, Platte anheben/einsetzen, Loch als Kollision.
 - Kollision/Türen/Kühlung mit neuer Tiefe; Tests check-cables, check-levels, Browser.
 
+### R2b Aussenwelt (User 2026-12-08)
+- Aussen grösser, keine schwarzen Bereiche: Wiese (ambientCG Gras), Weg/Pflaster vor der Glasfront, Himmelskuppel statt
+  Wand, Horizont ohne Kante.
+- Sehenswürdigkeit: Buchstaben-Statue «vonam.ch» auf der Wiese, gut sichtbar durch die Glasfront (Blender-Text zu Mesh,
+  Bevel, PBR, Sockel).
+- Tageslauf im Spiel: Sonne geht auf und unter, Himmelsfarbe und Sonnenlicht ändern sich (Licht durch die Glasfront),
+  Nacht mit dunklem Himmel; innen bleibt das Raumlicht. Dauer eines Tages einstellbar, Grafikstufe niedrig ohne Schatten.
+
 ### R4 Abschluss
 - Hilfe, Changelog, Status, Release 1.8.0.
