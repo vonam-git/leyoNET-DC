@@ -31,6 +31,7 @@ export const HILFE = {
       + 'Kabel bekommen eine Kabelfahne (Zubehör, CHF 1): Fahne in die Hand, einen gesteckten Port anvisieren, {use} – sie hängt an beiden Enden, üblich ist «SW1/07-PP1/07». '
       + 'Der Netzplan an der Wand zeigt deine Etiketten. Alles beschriftet ergibt das Abzeichen «Dokumentiert».'),
     H('Strom-Redundanz'), P('Server haben zwei Netzteile (PSU1, PSU2): an zwei verschiedene PDUs gesteckt, darf eine Seite ausfallen. Eine USV (Shop, 2 HE) hat einen Eingang (IN, an eine PDU) und vier Ausgänge; fällt der Strom aus, laufen die Geräte an ihren Ausgängen auf Akku weiter (LED orange). Stromausfälle gibt es nur im Betrieb (Level 17).'),
+    H('Kühlung'), P('Jedes laufende Gerät gibt Wärme ab (ein Server rund 400 W). Das Raumklima schafft nur wenige kW. Ein In-Row-Kühler (Shop) steht auf einem freien Rack-Platz in der Reihe und braucht Strom (hinten IN an eine PDU); er kühlt 6 kW, am stärksten das Rack direkt daneben. Die Kaltgang-Einhausung (Türen + Dach) trennt kalte und warme Luft – ohne sie wirken nur 70 % der Kühlleistung. Das Display am Kühler und der Reiter «Monitoring» zeigen die Zuluft: bis 27 °C gut, über 35 °C schaltet sich das Rack nach einer Weile selbst ab. Fällt ein Kühler aus, muss der Rest reichen (N+1).'),
     H('Fehlersuche'), P('In Level 16 stecken jedes Mal andere Fehler. Nicht weiter? {clue} zeigt einen Hinweis zum nächsten offenen Fehler – erst allgemein, beim zweiten Mal genau. Wer ohne Hinweis durchkommt, bekommt das Abzeichen «Spürnase».'),
   ],
   Konfigurieren: [

@@ -80,6 +80,7 @@ export function batchRoom(root) {
     else if (kind === 'port') ports.push(o);
     else if (kind === 'screen') screens.push(o);
     else if (kind === 'kvm') { o.visible = false; screens.push(o); } // unsichtbare Klickflaeche (Raycast trifft trotzdem)
+    else if ((o.userData.leyonet_overlay ?? o.parent?.userData.leyonet_overlay) === 'door') { /* Plan v10 B1: Schiebetuer bleibt beweglich */ }
     else statics.push(o);
   });
   const before = leds.length + ports.length + statics.length;

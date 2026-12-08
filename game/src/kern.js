@@ -12,7 +12,7 @@
 export const PORT_CLASS = { rj45: 'copper', keystone: 'copper', sfp: 'sfp', console: 'console', power: 'power' };
 
 // Plan v3: Kern-Rolle je Geraetetyp (wie blender/lib/bake.py ROLE) und Node-Name je Bausatz-Vorlage
-export const ROLE = [['coreswitch', 'cs'], ['switch', 'sw'], ['patchpanel', 'pp'], ['server', 'srv'], ['pdu', 'pdu'],
+export const ROLE = [['inrow_cooler', 'ac'], ['coreswitch', 'cs'], ['switch', 'sw'], ['patchpanel', 'pp'], ['server', 'srv'], ['pdu', 'pdu'],
   ['notebook', 'nb'], ['router', 'rt'], ['firewall', 'fw'], ['kvm', 'kvm'], ['desk_strip', 'sl'], ['table_outlet', 'td'], ['ups', 'ups']];
 export const roleOf = (type) => ROLE.find(([k]) => String(type).startsWith(k))?.[1] ?? null;
 const NODE_KIND = { kit_switch: 'switch', kit_coreswitch: 'coreswitch', kit_patchpanel: 'patchpanel', kit_server: 'server',
@@ -146,6 +146,7 @@ export function reduceState(prev, msg) {
     tickets: msg.tickets ?? prev.tickets,
     incidents: msg.incidents ?? prev.incidents,
     betrieb: msg.betrieb !== undefined ? msg.betrieb : prev.betrieb,
+    thermal: msg.thermal ?? prev.thermal, // Plan v10 B1
     placed: prev.placed,
     devices: prev.devices,
     unlimited: prev.unlimited,
@@ -235,6 +236,18 @@ export class LocalKern {
         const r = row(part, `r${sl.index}_${part.suffix}`, node);
         if (r) rows.push(r);
       }
+    } else if (tpl.type === 'inrow_cooler') {
+      // Plan v10 B1: In-Row-Kuehler steht wie ein Rack auf einem Rack-Platz (Kern-ID ac1, ac2 ...)
+      const sl = this.slots.get(spec.slot);
+      if (!sl || sl.kind !== 'rack') return err('rule', 'der Kühler gehört auf einen Rack-Platz in der Reihe');
+      if (this.placed.some((p) => p.slot === sl.node)) return err('occupied', 'Rack-Platz ist schon belegt');
+      entry = { node: `cooler_${sl.index}`, vorlage: tpl.node, item: spec.item ?? null, slot: sl.node, rack: null, u: 0, he: 0, row: sl.row };
+      const r = row(tpl, entry.node, '');
+      if (r) rows.push(r);
+    } else if (tpl.type === 'containment') {
+      // Plan v10 B1: Kaltgang-Einhausung - eine je Raum, ueber dem Gang zwischen den Reihen
+      if (this.placed.some((p) => p.vorlage === tpl.node)) return err('occupied', 'der Kaltgang ist schon eingehaust');
+      entry = { node: 'containment_1', vorlage: tpl.node, item: spec.item ?? null, slot: null, rack: null, u: 0, he: 0 };
     } else if (tpl.type === 'notebook') {
       const sl = this.slots.get(spec.slot);
       if (!sl || sl.kind !== 'notebook') return err('rule', 'Notebooks gehören auf einen Platz am Tisch');

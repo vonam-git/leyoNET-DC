@@ -395,11 +395,28 @@ export class GameUI {
             el('td', {}, String(x.chf)), el('td', {}, b.ticks ? `${Math.round((100 * x.upTicks) / b.ticks)} %` : '–'))))),
         el('div', { class: 'mon-sum' }, ...[['Einnahmen', b.income], ['Prämien', b.bonus], ['SLA-Strafen', -b.penalty], ['Total', total]].map(([k, v]) =>
           el('div', {}, el('small', {}, k), el('b', { class: v < 0 ? 'neg' : '' }, `CHF ${Math.round(v)}`)))),
+        ...this._thermalRows(st.thermal),
         el('div', { class: 'lead' }, `${b.ticks} Takte. Lernziel: Redundanz lohnt sich – die Shop AG läuft über den Load Balancer auf zwei Servern.`));
     };
     box.render();
     this._ops = box;
     return box;
+  }
+
+  /** Plan v10 B1: Temperaturen je Rack (nur mit Waermelast oder Kuehlern) */
+  _thermalRows(th) {
+    if (!th || (!th.loadKw && !Object.keys(th.coolers ?? {}).length)) return [];
+    const word = { ok: 'gut', warm: 'zu warm', heiss: 'heiss', kritisch: 'kritisch' };
+    const pill = (ok, text) => el('span', { class: `pill ${ok ? 'up' : 'down'}` }, text);
+    const rackRows = Object.entries(th.racks).filter(([, r]) => r.kw > 0).map(([n, r]) => el('tr', {},
+      el('td', {}, n.replace('rack_', 'Rack ')), el('td', {}, `${r.kw} kW`), el('td', {}, `${r.t.toFixed(1)} °C`),
+      el('td', {}, pill(r.state === 'ok', (th.overheated ?? []).includes(n) ? 'abgeschaltet' : word[r.state]))));
+    const coolerRows = Object.entries(th.coolers ?? {}).map(([id, on]) => el('tr', {},
+      el('td', {}, `Kühler ${id.toUpperCase()}`), el('td', {}, '6 kW'), el('td', {}, '–'), el('td', {}, pill(on, on ? 'läuft' : 'aus'))));
+    const head = el('thead', {}, el('tr', {}, ...['Rack', 'Last', 'Zuluft', 'Zustand'].map((h) => el('th', {}, h))));
+    const lead = `Kühlung: Last ${th.loadKw} kW, wirksame Kühlleistung ${th.coolKw} kW`
+      + `${th.contained ? ' (Kaltgang eingehaust)' : ' – ohne Einhausung wirken nur 70 %'}. Zuluft bis 27 °C ist gut.`;
+    return [el('div', { class: 'lead' }, lead), el('table', { class: 'mon' }, head, el('tbody', {}, ...rackRows, ...coolerRows))];
   }
 
   /** Sicherheit (Plan v5 F): Abwehr ein-/ausschalten, Warnungen des Waechters, beim Syslog-Server die empfangenen Meldungen */
@@ -652,7 +669,7 @@ export class GameUI {
         el('div', { class: 'meta' }, 'kürzestes passendes Kabel aus dem Inventar'));
       const cards = have.map((c, i) => {
         const on = sel === c.item;
-        const meta = c.typ === 'rack' ? 'auf einen Rack-Platz' : c.typ === 'geraet' ? `${c.he ?? 1} HE · ins Rack`
+        const meta = c.typ === 'rack' || c.typ === 'kuehler' ? 'auf einen Rack-Platz' : c.typ === 'einhausung' ? 'über den Kaltgang' : c.typ === 'geraet' ? `${c.he ?? 1} HE · ins Rack`
         : c.typ === 'notebook' ? 'auf den Tisch' : c.typ === 'sfp' ? `${c.modul} · für SFP-Einschübe` : c.typ === 'werkzeug' ? 'E auf ein brennendes Gerät' : c.typ === 'etikett' ? 'E auf ein Gerät: beschriften' : c.typ === 'kabeletikett' ? 'E auf einen gesteckten Port: Kabel beschriften' : c.typ === 'ersatzteil' ? 'Server → Speicher → tauschen' : `${c.laenge} m · ${c.farbe_name}`;
         return el('div', { class: `card pick ${on ? 'on' : ''}`, onclick: () => pick(c.item), title: 'Anklicken: in die Hand nehmen' },
           el('span', { class: 'stock' }, on ? 'in der Hand' : `${st.inventory[c.item]}×`),
@@ -682,6 +699,8 @@ export class GameUI {
       werkzeug: `<svg width="60" height="56" viewBox="0 0 60 56"><rect x="22" y="12" width="16" height="40" rx="6" fill="${col}"/><rect x="22" y="40" width="16" height="3" fill="#8d96a0"/><rect x="27" y="5" width="6" height="8" fill="#b9c2cc"/><rect x="18" y="3" width="18" height="3" rx="1" fill="#2b2e33"/><path d="M33 8 C 46 10, 48 24, 44 30" fill="none" stroke="#2b2e33" stroke-width="2.5"/><path d="M41 30 l8 14 h-10 z" fill="#2b2e33"/></svg>`,
       kabeletikett: `<svg width="90" height="44" viewBox="0 0 90 44"><path d="M4 30 H86" stroke="#2f6fd6" stroke-width="5" stroke-linecap="round"/><rect x="24" y="6" width="42" height="18" rx="2" fill="#f5f3e6" stroke="#c9ccd2"/><path d="M40 24 v6" stroke="#c9ccd2" stroke-width="3"/><text x="45" y="19" font-family="monospace" font-weight="bold" font-size="9" text-anchor="middle" fill="#111">SW1/07</text></svg>`,
       etikett: `<svg width="90" height="44" viewBox="0 0 90 44"><rect x="8" y="12" width="74" height="20" rx="2" fill="#f2f1ea" stroke="#c9ccd2"/><text x="45" y="27" font-family="monospace" font-weight="bold" font-size="13" text-anchor="middle" fill="#111">SW1</text></svg>`,
+      kuehler: `<svg width="50" height="56" viewBox="0 0 50 56"><rect x="10" y="2" width="30" height="52" rx="2" fill="#2b2e33"/><rect x="15" y="6" width="20" height="9" fill="#081016"/><text x="25" y="13.5" font-family="monospace" font-size="7" text-anchor="middle" fill="#3ddc84">22.4</text><g fill="#11161b">${Array.from({ length: 8 }, (_, k) => `<rect x="14" y="${20 + k * 4}" width="22" height="2"/>`).join('')}</g></svg>`,
+      einhausung: `<svg width="90" height="50" viewBox="0 0 90 50"><rect x="6" y="6" width="78" height="5" fill="#b9c2cc"/><rect x="6" y="6" width="4" height="40" fill="#b9c2cc"/><rect x="80" y="6" width="4" height="40" fill="#b9c2cc"/><rect x="11" y="12" width="33" height="34" fill="#cfe3ee" stroke="#9fb4c4"/><rect x="46" y="12" width="33" height="34" fill="#cfe3ee" stroke="#9fb4c4"/></svg>`,
       ersatzteil: `<svg width="90" height="44" viewBox="0 0 90 44"><rect x="10" y="8" width="70" height="28" rx="3" fill="#8d96a0"/><rect x="14" y="12" width="44" height="20" rx="2" fill="#c9ced6"/><circle cx="68" cy="22" r="6" fill="#6b7480"/><rect x="62" y="30" width="14" height="3" fill="#2b2e33"/></svg>`,
     }[c.typ] ?? '';
     const art = el('div', { class: 'art' });
@@ -691,7 +710,7 @@ export class GameUI {
 
   _shopTab() {
     const box = el('div');
-    const FILTER = { Alle: () => true, Hardware: (c) => ['rack', 'geraet', 'notebook'].includes(c.typ), Kupfer: (c) => c.typ === 'patchkabel', Glasfaser: (c) => c.typ === 'glasfaser',
+    const FILTER = { Alle: () => true, Hardware: (c) => ['rack', 'geraet', 'notebook', 'kuehler', 'einhausung'].includes(c.typ), Kupfer: (c) => c.typ === 'patchkabel', Glasfaser: (c) => c.typ === 'glasfaser',
       Module: (c) => c.typ === 'sfp', Konsole: (c) => c.typ === 'konsolkabel', Strom: (c) => c.typ === 'stromkabel',
       Sicherheit: (c) => ['werkzeug', 'ersatzteil'].includes(c.typ), Zubehör: (c) => ['etikett', 'kabeletikett'].includes(c.typ) };
     let filter = 'Alle';
@@ -711,6 +730,8 @@ export class GameUI {
         } }, 'Kaufen');
         if (!st.unlimited && (c.preis ?? 0) > (st.budget ?? 0)) btn.disabled = true;
         const meta = c.typ === 'rack' ? '42 HE · 2 PDUs · auf einen Rack-Platz'
+          : c.typ === 'kuehler' ? '6 kW Kühlleistung · auf einen Rack-Platz · braucht Strom (hinten IN)'
+          : c.typ === 'einhausung' ? 'Türen + Dach über dem Kaltgang: kalte und warme Luft mischen sich nicht'
           : c.typ === 'geraet' ? `${c.he ?? 1} HE · ins Rack` : c.typ === 'notebook' ? 'auf einen Platz am Tisch'
           : c.typ === 'sfp' ? `${c.modul} · für SFP-Einschübe` : c.typ === 'werkzeug' ? 'CO₂ löscht ohne Rückstände – nie Wasser oder Pulver an Elektronik'
           : c.typ === 'etikett' ? 'Ein Etikett je Gerät: zeigt, welches Gerät welches ist'

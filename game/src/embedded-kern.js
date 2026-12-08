@@ -19,6 +19,7 @@
 //                         Endgeraet: Kabel liegt, aber kein Link (LED aus) - wie in echt.
 import * as core from '../../vendor/leyonet/src/core/index.ts';
 import { LocalKern } from './kern.js';
+import { OVERHEAT_TICKS, RECOVER_T, T_CRIT, computeThermal } from './thermal.js';
 import { UEBERGABE, partnerGoal, verbundTopology } from './verbund.js';
 import { nextHint, puzzleFixed, rollPuzzle } from './fehlersuche.js';
 
@@ -63,9 +64,11 @@ export const FAULTS = {
   // Plan v9: Strom - kommen im Betrieb, enden von selbst; Praemie nur, wenn kein Dienst ausgefallen ist (ueberbrueckt)
   pdu_fail: { name: 'Stromausfall PDU', bonus: 200 },
   blackout: { name: 'Netzausfall (Blackout)', bonus: 300 },
+  // Plan v10 B1: ein Kuehler faellt aus (Kompressor), endet von selbst; Praemie nur ohne Ueberhitzung (N+1)
+  cooling_fail: { name: 'Kühlung ausgefallen', bonus: 250 },
 };
 /** Plan v9: so viele Betriebstakte dauert ein Stromausfall (Elektriker / Netz zurueck) */
-export const OUTAGE_TICKS = { pdu_fail: 3, blackout: 2 };
+export const OUTAGE_TICKS = { pdu_fail: 3, blackout: 2, cooling_fail: 3 };
 export const CO2_ITEM = 'co2-loescher';
 export const DISK_ITEM = 'disk-2tb';
 const SLA_GRACE = 2; // Betrieb (Plan v5 J): so viele Takte darf ein Dienst ausfallen, danach SLA-Strafe
@@ -163,7 +166,10 @@ export class EmbeddedKern extends LocalKern {
     this.broken = new Set();
     this.disks = new Map();
     this.compromised = new Set();
-    this.outages = []; // Plan v9: Stromausfaelle { kind: 'pdu_fail'|'blackout', target, until (Betriebstakt) }
+    this.outages = []; // Plan v9: Stromausfaelle { kind: 'pdu_fail'|'blackout'|'cooling_fail', target, until (Betriebstakt) }
+    // Plan v10 B1: Ueberhitzung - Takte ueber T_CRIT je Rack, abgeschaltete Racks (Geraete aus, bis kuehl genug)
+    this.hotTicks = new Map();
+    this.overheated = new Set();
     this.puzzle = null; // Plan v9: Fehlersuche { seed, faults: [{ kind, t, shown }], hints: [Text] }
     this.hintsUsed = 0;
     this.betrieb = scenario?.betrieb ? { ticks: 0, income: 0, penalty: 0, bonus: 0,
@@ -242,7 +248,7 @@ export class EmbeddedKern extends LocalKern {
     for (const d of rows) {
       this._coreAdd(d);
       this._restore(d);
-      if (/^(kvm|srv|ups)/.test(d.id) && !this.coreId.has(d.id)) { if (powered) { this.hardwired.add(d.id); this.powered.add(d.id); } continue; }
+      if (/^(kvm|srv|ups|ac)/.test(d.id) && !this.coreId.has(d.id)) { if (powered) { this.hardwired.add(d.id); this.powered.add(d.id); } continue; }
       if (!NET_POWER.test(d.id) || !this.coreId.has(d.id)) continue;
       if (powered) { this.hardwired.add(d.id); this.powered.add(d.id); } else this._setPower(d.id, false, true);
     }
@@ -334,9 +340,27 @@ export class EmbeddedKern extends LocalKern {
     const ids = new Set([...links.filter((l) => l.power).map((l) => l.power), ...this.powered]);
     for (const id of ids) {
       if (id.startsWith('nb') || !this.manifest.byId.has(id)) continue; // Notebooks: Akku + Einschaltknopf
-      const on = this.hardwired.has(id) || (id.startsWith('ups') ? links.some((l) => l.power === id) : fed.has(id));
+      const on = (this.hardwired.has(id) || (id.startsWith('ups') ? links.some((l) => l.power === id) : fed.has(id)))
+        && !this.overheated.has(this._rackOf(id)); // Plan v10 B1: ueberhitztes Rack schaltet ab
       if (on !== this.powered.has(id)) this._setPower(id, on);
     }
+  }
+
+  /** Rack-Node eines Geraets (Kern-ID), sonst null */
+  _rackOf(id) { return this.placed.find((p) => p.ids.includes(id))?.rack ?? null; }
+
+  /** Plan v10 B1: Waerme - Racks mit ihren Geraeten, Kuehler (laufen = Strom und nicht ausgefallen), Einhausung */
+  thermal(extraOn = null) {
+    const powered = extraOn ? new Set([...this.powered, ...extraOn]) : this.powered;
+    const pos = (slot) => this.slots.get(slot)?.pos?.[0] ?? 0;
+    const racks = this.placed.filter((p) => p.vorlage === 'kit_rack').map((r) => ({ node: r.node, row: r.row, x: pos(r.slot),
+      ids: this.placed.filter((p) => p.rack === r.node).flatMap((p) => p.ids) }));
+    const coolers = this.placed.filter((p) => p.vorlage === 'kit_cooler').map((c) => {
+      const id = c.ids[0];
+      return { id, node: c.node, row: c.row, x: pos(c.slot), on: this.powered.has(id) && !this.outages.some((o) => o.kind === 'cooling_fail' && o.target === id) };
+    });
+    return { ...computeThermal({ racks, coolers, powered, containment: this.placed.some((p) => p.vorlage === 'kit_containment'),
+      raumKw: this.scenario?.kuehlung?.raum_kw ?? 6 }), coolers: Object.fromEntries(coolers.map((c) => [c.id, c.on])), overheated: [...this.overheated] };
   }
 
   /** Quellen, aus denen ein Geraet Strom bekommt (je PDU bzw. USV eine) */
@@ -451,6 +475,7 @@ export class EmbeddedKern extends LocalKern {
 
   _leds() {
     const leds = {};
+    this._ledThermal = null;
     for (const l of this.portLeds) {
       const [dev, led] = l.split('/');
       const id = this.coreId.get(dev);
@@ -482,6 +507,13 @@ export class EmbeddedKern extends LocalKern {
           leds[`${d.id}/led_${led}`] = m ? (on && Number(m[1]) <= load ? 'on' : 'off')
             : led === 'line' ? (line ? 'on' : 'off') : led === 'batt' ? (on && !line ? 'act' : 'off') : 'off';
         }
+      } else if (d.id.startsWith('ac')) { // Plan v10 B1: Kuehler - Betrieb gruen, Alarm rot (ausgefallen oder Rack zu warm)
+        const th = this._ledThermal ?? (this._ledThermal = this.thermal());
+        const on = !!th.coolers[d.id];
+        const row = this.placed.find((p) => p.ids.includes(d.id))?.row;
+        const warm = Object.entries(th.racks).some(([n, r]) => r.state !== 'ok' && this.placed.find((p) => p.node === n)?.row === row);
+        const failed = this.outages.some((o) => o.kind === 'cooling_fail' && o.target === d.id);
+        for (const led of d.leds) leds[`${d.id}/led_${led}`] = led === 'run' ? (on ? 'on' : 'off') : (this.powered.has(d.id) && (failed || warm) ? 'on' : 'off');
       } else if (/^(pdu|sl)\d/.test(d.id)) {
         for (const led of d.leds) if (led === 'ok' || led === 'switch') leds[`${d.id}/led_${led}`] = this._outletLive(`${d.id}/01`) ? 'on' : 'off';
       }
@@ -651,6 +683,14 @@ export class EmbeddedKern extends LocalKern {
         const ok = g.devices.filter((d) => [...this.powerSources(d)].some((x) => x.startsWith('ups') && this.upsOnLine(x)));
         return { id: g.id, text: g.text, done: ok.length === g.devices.length, progress: `${ok.length} von ${g.devices.length}` };
       }
+      // Plan v10 B1: alle Racks mit laufenden Geraeten hoechstens g.max Grad Zuluft (und es laeuft etwas)
+      if (g.typ === 'temperatur') {
+        const th = this.thermal();
+        const hot = Object.values(th.racks).filter((r) => r.kw > 0);
+        const ok = hot.filter((r) => r.t <= (g.max ?? 27));
+        return { id: g.id, text: g.text, done: hot.length > 0 && ok.length === hot.length, progress: `${ok.length} von ${hot.length} Racks` };
+      }
+      if (g.typ === 'einhausung') return { id: g.id, text: g.text, done: this.placed.some((p) => p.vorlage === 'kit_containment') };
       if (g.typ === 'ssh_login') return { id: g.id, text: g.text, done: this.sshLogins.has(g.device) };
       if (g.typ === 'fiber_link') {
         // Glasfaser-Uplink zwischen zwei Geraeten, der im leyoNET-Kern auch wirklich "up" ist
@@ -699,13 +739,13 @@ export class EmbeddedKern extends LocalKern {
   /** Eingesetzte SFP-Module: { 'sw1/25': '1G-SX', ... } (aus dem leyoNET-Kern) */
   _extraState() {
     const power = {};
-    for (const d of this.manifest.json.devices) if (/^(nb|sw|cs|rt|fw|kvm|srv|ups)/.test(d.id)) power[d.id] = this.powered.has(d.id) ? 'on' : 'off';
+    for (const d of this.manifest.json.devices) if (/^(nb|sw|cs|rt|fw|kvm|srv|ups|ac)/.test(d.id)) power[d.id] = this.powered.has(d.id) ? 'on' : 'off';
     const sfp = {};
     for (const [id, coreId] of this.coreId) {
       const d = core.getDevice(this.t, coreId);
       d?.interfaces.forEach((i, k) => { if (i.sfpSlot && i.sfp) sfp[`${id}/${String(k + 1).padStart(2, '0')}`] = i.sfp; });
     }
-    return { sfp, power, trunks: this.trunks.map((t) => ({ ...t })), trips: { links: [...this.trips], fines: this.tripFines, watch: this.tripState.on }, plan: this._plan(), attack: this.attack ?? null,
+    return { sfp, power, thermal: this.thermal(), trunks: this.trunks.map((t) => ({ ...t })), trips: { links: [...this.trips], fines: this.tripFines, watch: this.tripState.on }, plan: this._plan(), attack: this.attack ?? null,
       tickets: this.tickets.map((t) => ({ ...t })),
       puzzle: this.puzzle ? { count: this.puzzle.faults.length, open: this.puzzle.faults.filter((f) => !puzzleFixed(this, f)).length, hints: [...this.puzzle.hints] } : null,
       incidents: { usb: this.usb ? { ...this.usb } : null, fires: [...this.fires], broken: [...this.broken], disks: Object.fromEntries(this.disks),
@@ -802,6 +842,8 @@ export class EmbeddedKern extends LocalKern {
       const fed = new Set(this.links.filter((l) => l.outlet && /^pdu\d/.test(l.outlet)).map((l) => l.outlet.split('/')[0]));
       for (const p of fed) if (!this.outages.some((o) => o.target === p)) out.push({ kind: 'pdu_fail', target: p, about: [] });
       if (fed.size && !this.outages.some((o) => o.kind === 'blackout')) out.push({ kind: 'blackout', target: 'netz', about: [] });
+      // Plan v10 B1: ein laufender Kuehler faellt aus
+      for (const p of this.placed) if (p.vorlage === 'kit_cooler' && this.powered.has(p.ids[0]) && !this.outages.some((o) => o.target === p.ids[0])) out.push({ kind: 'cooling_fail', target: p.ids[0], about: [] });
     }
     // Plan v5 H: Stick (wenn keiner liegt und es ein Notebook gibt), Brand an einem Geraet mit Strom, Disk eines Servers
     if (!this.usb && [...this.coreId.keys()].some((id) => id.startsWith('nb'))) out.push({ kind: 'badusb', target: 'tisch', about: [] });
@@ -831,6 +873,7 @@ export class EmbeddedKern extends LocalKern {
     }
     if (kind === 'pdu_fail') return `Stromausfall: Die Sicherung von ${up(target)} hat ausgelöst. Der Elektriker ist unterwegs (ca. ${OUTAGE_TICKS.pdu_fail} Takte). Was nur an dieser PDU hängt, ist jetzt aus – zwei Netzteile an zwei PDUs hätten das überbrückt.`;
     if (kind === 'blackout') return `Netzausfall im ganzen Gebäude! Nur was an der USV hängt, läuft weiter. Der Strom kommt in ca. ${OUTAGE_TICKS.blackout} Takten zurück.`;
+    if (kind === 'cooling_fail') return `Alarm vom Klimagerät ${up(target)}: Kompressor ausgefallen, der Techniker kommt in ca. ${OUTAGE_TICKS.cooling_fail} Takten. Reicht die übrige Kühlung, bleibt alles kühl – sonst wird es in den Racks heiss.`;
     if (kind === 'badusb') return 'Auf dem Tisch liegt ein USB-Stick mit der Aufschrift «Lohnliste 2026 – vertraulich». Niemand weiss, wem er gehört.';
     if (kind === 'fire') return `Rauchmelder im Rack: Rauch an ${up(target)}! Sofort mit CO₂ löschen (kein Wasser, kein Pulver), sonst ist das Gerät verloren.`;
     if (kind === 'disk') return `${up(target)} meldet: RAID 1 degradiert, eine Festplatte ist ausgefallen. Der Server läuft noch – fällt die zweite aus, sind die Daten weg.`;
@@ -865,6 +908,7 @@ export class EmbeddedKern extends LocalKern {
       return {};
     }
     if (kind === 'badusb') { this.usb = { state: 'liegt' }; return {}; }
+    if (kind === 'cooling_fail') { this.outages.push({ kind, target, until: (this.betrieb?.ticks ?? 0) + OUTAGE_TICKS[kind] }); return {}; }
     if (kind === 'pdu_fail' || kind === 'blackout') {
       this.outages.push({ kind, target, until: (this.betrieb?.ticks ?? 0) + OUTAGE_TICKS[kind] });
       this._powerSync();
@@ -900,6 +944,7 @@ export class EmbeddedKern extends LocalKern {
       const d = e.device && core.getDevice(this.t, e.device);
       return !!d && this.powered.has(t.target.split('/')[0]) && !d.interfaces[e.iface]?.shutdown;
     }
+    if (t.kind === 'cooling_fail') return !this.outages.some((o) => o.kind === t.kind && o.target === t.target);
     if (t.kind === 'pdu_fail' || t.kind === 'blackout') return !this.outages.some((o) => o.kind === t.kind && o.target === t.target);
     if (t.kind === 'badusb') return this.usb?.state === 'gemeldet' || (this.usb?.state === 'eingesteckt' && !this.compromised.has(this.usb.nb));
     if (t.kind === 'fire') return !this.fires.has(t.target) && !this.broken.has(t.target);
@@ -919,6 +964,7 @@ export class EmbeddedKern extends LocalKern {
       t.solved = now;
       t.bonus = this.betrieb ? Math.max(Math.round(base / 2), base - 10 * (now - t.opened)) : base;
       if (t.kind === 'pdu_fail' || t.kind === 'blackout') { t.how = t.hit ? 'Dienste ausgefallen' : 'überbrückt'; t.bonus = t.hit ? 0 : base; }
+      if (t.kind === 'cooling_fail') { t.how = t.hit ? 'überhitzt' : 'überbrückt'; t.bonus = t.hit ? 0 : base; }
       if (!this.unlimited) this.budget = +(this.budget + t.bonus).toFixed(2);
       if (this.betrieb) this.betrieb.bonus += t.bonus;
       if (t.kind === 'badusb') this.usb = null; // erledigt: der naechste Stick kann kommen
@@ -942,6 +988,7 @@ export class EmbeddedKern extends LocalKern {
     // Plan v9: Stromausfaelle enden (Sicherung wieder drin, Netz zurueck)
     const ended = this.outages.filter((o) => o.until <= b.ticks);
     if (ended.length) { this.outages = this.outages.filter((o) => o.until > b.ticks); this._powerSync(); }
+    this._heatTick();
     const net = this._simT();
     for (const x of b.services) {
       x.up = core.evaluateGoal(net, { id: 'svc', text: '', check: { type: 'http', from: x.from, url: x.url } }).passed;
@@ -954,6 +1001,29 @@ export class EmbeddedKern extends LocalKern {
     }
     // Plan v9: faellt waehrend eines Stromausfalls ein Dienst aus, war er nicht ueberbrueckt
     if (b.services.some((x) => !x.up)) for (const t of this.tickets) if (t.solved === null && /^(pdu_fail|blackout)$/.test(t.kind)) t.hit = true;
+  }
+
+  /** Plan v10 B1: je Betriebstakt - Rack ueber T_CRIT zaehlt hoch, nach OVERHEAT_TICKS schaltet es ab (Schutzabschaltung);
+   *  abgeschaltet und unter RECOVER_T laeuft es wieder. Waehrend eines Kuehlungsausfalls: kritisch = nicht ueberbrueckt. */
+  _heatTick() {
+    const th = this.thermal();
+    let change = false;
+    for (const [node, r] of Object.entries(th.racks)) {
+      if (this.overheated.has(node)) {
+        // wie warm waere das Rack, wenn seine Geraete wieder liefen?
+        const ids = this.placed.filter((p) => p.rack === node).flatMap((p) => p.ids).filter((id) => this.hardwired.has(id) || this.links.some((l) => l.power === id));
+        if (this.thermal(ids).racks[node].t < RECOVER_T) { this.overheated.delete(node); this.hotTicks.delete(node); change = true; }
+        for (const t of this.tickets) if (t.solved === null && t.kind === 'cooling_fail') t.hit = true;
+        continue;
+      }
+      if (r.t > T_CRIT && r.kw > 0) {
+        const n = (this.hotTicks.get(node) ?? 0) + 1;
+        this.hotTicks.set(node, n);
+        if (n >= OVERHEAT_TICKS) { this.overheated.add(node); change = true; }
+      } else this.hotTicks.delete(node);
+      if (r.state === 'kritisch') for (const t of this.tickets) if (t.solved === null && t.kind === 'cooling_fail') t.hit = true;
+    }
+    if (change) this._powerSync();
   }
 
   _handle(intent, seq) {

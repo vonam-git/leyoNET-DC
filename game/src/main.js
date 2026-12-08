@@ -33,6 +33,8 @@ import { SpeedTimer } from './timer.js';
 import { Classroom, errorText } from './classroom.js';
 import { initTouch } from './touch.js';
 import { initOffline } from './offline.js';
+import { CoolingView } from './cooling.js';
+const coolingView = new CoolingView(); // Plan v10 B1
 import { initGamepad } from './gamepad.js';
 import { Incidents } from './incidents.js';
 import { Team, teamError } from './team.js';
@@ -668,6 +670,7 @@ function rebuildDevices(placed) {
   room.labels?.removeFromParent();
   room.interact?.dispose();
   room.batch = batchRoom(root);
+  coolingView.bind(room.placement, root);
   room.labels = addPortLabels(scene, room.batch);
   room.deviceLabelKey = null; // Etiketten an die neuen Geraete-Plaetze
   room.cables.rebind(room.batch, hulls, rackWalls(room.placement.rackFrames()));
@@ -1031,6 +1034,7 @@ async function startSession(levelId, ready = false, verbund = null, load = null,
     syncDeviceLabels(next);
     updatePlan(next);
     room.incidents?.sync(next);
+    coolingView.update(next, next.placed ?? []);
     if (liveAttack) refreshAttack();
     renderGoals(next);
     renderHotbar(next);
@@ -1376,6 +1380,8 @@ function niceDevice(node) {
   if (node === 't1_strip_1') return 'Steckdosenleiste am Pult';
   const rk = /^rack_(\d+)$/.exec(node ?? '');
   if (rk) return `Rack ${rk[1]}`;
+  if (/^cooler_\d+$/.test(node ?? '')) return id ? `Kühler ${id.toUpperCase()}` : 'Kühler'; // Plan v10 B1
+  if (/^containment_\d+/.test(node ?? '')) return 'Kaltgang-Einhausung';
   const pdu = /_pdu_0u_([LR])$/.exec(node);
   if (pdu) return `PDU ${pdu[1] === 'L' ? 'links' : 'rechts'}`;
   const m = /_([a-z]+)_(U\d+|\d+)$/.exec(node);
@@ -1669,6 +1675,7 @@ function trackFps() {
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.1);
+  coolingView.tick(dt, player?.position);
   gamepad.poll(dt);
   room?.incidents?.tick(dt);
   avatars.tick(dt);

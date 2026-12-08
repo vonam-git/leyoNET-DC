@@ -32,7 +32,7 @@ const attackSelect = () => el('select', { 'aria-label': 'Angriff' }, ATTACKS.map
 // Plan v5 I: Stoerungen (das Spiel waehlt das Ziel im Aufbau der Person und meldet ein Ticket)
 const FAULTS = [['any', 'Störung: zufällig'], ['cable', 'Kabel defekt'], ['power', 'Stromkabel herausgezogen'], ['shutdown', 'Port abgeschaltet'], ['webOff', 'Webdienst gestoppt'],
   ['badusb', 'USB-Stick auf dem Tisch (BadUSB)'], ['fire', 'Brand an einem Gerät'], ['disk', 'Festplatte defekt (RAID)'],
-  ['pdu_fail', 'Stromausfall einer PDU (nur Betrieb)'], ['blackout', 'Netzausfall, nur die USV hält (nur Betrieb)']];
+  ['pdu_fail', 'Stromausfall einer PDU (nur Betrieb)'], ['blackout', 'Netzausfall, nur die USV hält (nur Betrieb)'], ['cooling_fail', 'Ein Kühler fällt aus (nur Betrieb, mit Kühlern)']];
 const faultSelect = () => el('select', { 'aria-label': 'Störung' }, FAULTS.map(([k, t]) => el('option', { value: k }, t)));
 const errText = (e) => ERR[e.message] ?? `Fehler (${e.message})`;
 

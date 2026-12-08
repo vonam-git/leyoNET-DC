@@ -22,6 +22,9 @@ const HARDWARE_KATALOG = [
   { item: 'blank-2u', name: 'Blindplatte 2 HE', kurz: 'Blind 2 HE', typ: 'geraet', vorlage: 'kit_blank_2u', he: 2, farbe: '#2b2e33', preis: 12 },
   { item: 'pdu-1u', name: 'Stromleiste 1 HE (8 × C13)', kurz: 'Stromleiste', typ: 'geraet', vorlage: 'kit_pdu_1u', he: 1, farbe: '#c0262d', preis: 90 },
   { item: 'usv-2u', name: 'USV 2 HE (Online, 4 Ausgänge C13)', kurz: 'USV', typ: 'geraet', vorlage: 'kit_ups', he: 2, farbe: '#3c8c5a', preis: 900 },
+  // Plan v10 B1: Kuehlung
+  { item: 'kuehler-inrow', name: 'In-Row-Kühler 600 mm (6 kW, Umluft)', kurz: 'Kühler', typ: 'kuehler', vorlage: 'kit_cooler', farbe: '#2f7fb0', preis: 4200 },
+  { item: 'einhausung-kaltgang', name: 'Kaltgang-Einhausung (Schiebetüren + Dach)', kurz: 'Einhausung', typ: 'einhausung', vorlage: 'kit_containment', farbe: '#9fb4c4', preis: 1800 },
   { item: 'trunk-cat6-24', name: 'Trunk-Kabel 24 × Cat 6 (Rack ↔ Rack, über die Gitterrinne)', kurz: 'Trunk', typ: 'trunk', klasse: 'trunk', farbe: '#1f4fa8', farbe_name: 'blau', preis: 180 },
   // Plan v5 H: Werkzeug und Ersatzteile fuer physische Vorfaelle (kein Einbau, werden beim Benutzen verbraucht)
   { item: 'co2-loescher', name: 'CO₂-Feuerlöscher 2 kg (für Elektrik)', kurz: 'CO₂-Löscher', typ: 'werkzeug', vorlage_prop: 'kit_co2', farbe: '#c8202a', preis: 120 },
@@ -490,6 +493,29 @@ export const LEVELS = [
         { id: 'g2', typ: 'usv', devices: ['sw1'], text: 'Switch SW1 hängt an der USV, die USV selbst an einer PDU' },
         { id: 'g3', typ: 'tickets', kind: 'pdu_fail', how: 'überbrückt', min: 1, text: 'Ausfall einer PDU ohne Unterbruch überstanden' },
         { id: 'g4', typ: 'tickets', kind: 'blackout', how: 'überbrückt', min: 1, text: 'Netzausfall im ganzen Gebäude ohne Unterbruch überstanden' },
+      ],
+    },
+  },
+  {
+    // Plan v10 B1: Waerme und Kuehlung - mehr Server = mehr Waerme; In-Row-Kuehler, Kaltgang-Einhausung, N+1
+    id: 'L18', tags: ['Kühlung', 'Wärme', 'Einhausung', 'Betrieb'], title: 'Level 18 - Kühlung: Wärme abführen',
+    text: 'Die Shop AG hat neun neue Server geliefert, sie stecken schon im Rack (HE 20–28), aber noch ohne Strom. Jeder Server '
+      + 'gibt rund 400 W als Wärme ab – das Raumklima schafft nur 3 kW. Kaufe In-Row-Kühler (Shop, je 6 kW), stelle sie auf einen '
+      + 'freien Rack-Platz in derselben Reihe und gib ihnen Strom (hinten IN an eine PDU). Eine Kaltgang-Einhausung (Türen + Dach) '
+      + 'verhindert, dass sich warme und kalte Luft mischen. Erst dann alle Server einschalten (Stromkabel an PSU). Das Display am '
+      + 'Kühler zeigt die Zuluft: bis 27 °C ist gut, über 35 °C schaltet sich das Rack nach einer Weile selbst ab. Später fällt '
+      + 'ein Kühler aus – reicht der andere allein (N+1), ist der Ausfall überbrückt.',
+    scenario: {
+      id: 'L18-kuehlung', modus: 'katalog', budget: 11000, hardware_katalog: KATALOG, inventar: {},
+      ...BETRIEB_RZ,
+      aufbau: [...BETRIEB_RZ.aufbau, ...[20, 21, 22, 23, 24, 25, 26, 27, 28].map((u) => ({ vorlage: 'kit_server', rack: 'rack_8', u, strom: false }))],
+      kuehlung: { raum_kw: 3 },
+      betrieb: { takt_s: 15, stoerung_alle: 0, dienste: DIENSTE, nochmal: ['cooling_fail'], vorfaelle: [{ tick: 16, kind: 'cooling_fail', target: 'ac1' }] },
+      ziele: [
+        { id: 'g1', typ: 'power', devices: ['srv4', 'srv5', 'srv6', 'srv7', 'srv8', 'srv9', 'srv10', 'srv11', 'srv12'], text: 'Alle neun neuen Server laufen (Stromkabel an PSU)' },
+        { id: 'g2', typ: 'einhausung', text: 'Kaltgang eingehaust (Türen + Dach)' },
+        { id: 'g3', typ: 'temperatur', max: 27, text: 'Zuluft in jedem Rack höchstens 27 °C' },
+        { id: 'g4', typ: 'tickets', kind: 'cooling_fail', how: 'überbrückt', min: 1, text: 'Ausfall eines Kühlers ohne Überhitzung überstanden (N+1)' },
       ],
     },
   },

@@ -148,3 +148,13 @@ Je Thema ein Level (Nummern ab 18 nach Reihenfolge der Fertigstellung), Musterl�
   Bevel 2 mm) einzeln getestet (`test_cooling.py`, PASS, ~3.3k Tris). Offen: in kit.py aufnehmen + Kit neu bauen,
   Waermemodell im DC-Kern (Watt je Geraet, Kuehlleistung, Einhausung, Temperatur je Rack), Shop-Artikel,
   Platzierung (Kuehler = Rack-Platz, Einhausung aus den Reihen-Plaetzen), Display/LEDs, Vorfall cooling_fail, Level 18.
+- 2026-12-08: **B1 Kühlung erledigt**: Bausatz neu (kit.glb 7.9 -> 8.4 MB, 20 Vorlagen, Run C) mit `kit_cooler` (Typ
+  `inrow_cooler`, Kern-ID ac1.., Rack-Platz, Port psu, LEDs run/alarm) und `kit_containment` (Türflügel `_door_1..4`,
+  bleiben ungebündelt und gleiten auf, sobald jemand am Gang-Ende steht). `thermal.js` (WATT je Rolle, Raumklima
+  `kuehlung.raum_kw`, Kühler 6 kW, ohne Einhausung 70 %, Hotspot je Rack, Kühler daneben -1.5 Grad, ASHRAE 27/32/35),
+  Kern: `thermal` im Zustand, Schutzabschaltung nach 8 Takten über 35 Grad (Wiederanlauf, wenn das Rack laufend unter
+  30 bliebe), Vorfall `cooling_fail` (3 Takte, «überbrückt»/«überhitzt»), Ziel-Arten `temperatur`, `einhausung`.
+  Shop: `kuehler-inrow` CHF 4200, `einhausung-kaltgang` CHF 1800. Spiel: `cooling.js` (Display Zuluft, Türen),
+  Platzierung (Kühler wie Rack, Einhausung in den Gang zielen), Monitoring-Tabelle, Hilfe, Admin-Störung.
+  Level 18 «Kühlung: Wärme abführen» (9 neue Server, Raumklima 3 kW, Vorfall Takt 16). Tests: 17 neue (587 OK),
+  Server 28 OK, Browser: Kühler-Display 22.1 Grad, Einhausung, Türen offen am Gang-Ende, 0 Fehler (502 = kein /api).

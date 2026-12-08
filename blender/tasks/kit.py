@@ -40,6 +40,9 @@ desk_units = [devices.build_desk_strip("kit_desk_strip"), devices.build_table_ou
 nb = furniture.build_notebook("kit_notebook")
 # Plan v5 H: physische Vorfaelle - gefundener USB-Stick (BadUSB), CO2-Feuerloescher 2 kg
 props_h = [incidents.build_usb_stick("kit_usbstick"), incidents.build_co2_extinguisher("kit_co2")]
+# Plan v10 B1: Kuehlung - In-Row-Kuehler (steht auf einem Rack-Platz) und Kaltgang-Einhausung (Gang 2.4 x 1.2 m)
+cooler = devices.build_inrow_cooler("kit_cooler")
+containment = devices.build_containment("kit_containment", length=2.4, width=1.2, height=2.0)
 
 # Aufstellung nur fuer die Renders (das Spiel setzt die Transformation jeder Kopie selbst)
 for k, d in enumerate(units):
@@ -50,6 +53,8 @@ for k, d in enumerate(props_h):
     d.location = (2.3, 0.0, 0.6 + k * 0.3)
 for k, d in enumerate(desk_units):
     d.location = (1.6, 0.0, 1.5 + k * 0.15)
+cooler.location = (-0.8, 0.0, 0.0)
+containment.location = (-2.9, 0.6, 0.0)
 bpy.context.view_layer.update()
 
 ok, poly = check_mesh.report(render.RENDER_DIR / f"{NAME}_polycount.json")
@@ -67,13 +72,16 @@ meta["kit_bench"] = {"z_u1": bench["z_u1"], "y_front_rail": bench["y_front_rail"
 for d in [*units, *desk_units]:
     meta[d.name] = {"depth": float(d.get("depth", 0.0))}
 meta["kit_notebook"] = {"footprint": [furniture.NB_W, furniture.NB_D]}
+meta["kit_cooler"] = {"width": float(cooler["width"]), "height": float(cooler["height"]), "depth": float(cooler["depth"])}
+meta["kit_containment"] = {"length": float(containment["length"]), "width": float(containment["width"]),
+                           "height": float(containment["height"])}
 
 objs = [o for o in bpy.context.scene.objects if o.type == "MESH"]
 render.setup_lights(objs)
 render.render_front(NAME, objs, res_long=1600, samples=32, front=(0, -1, 0))
 render.render_turntable(NAME, objs, frames=8, res=(960, 720), samples=12, elevation=0.4)
 
-templates = [rack, *units, nb, bench, *desk_units, *props_h]
+templates = [rack, *units, nb, bench, *desk_units, *props_h, cooler, containment]
 for t in templates:   # Vorlagen fuer den Export in den Ursprung (Spiel klont + positioniert)
     t.location = (0.0, 0.0, 0.0)
 bpy.context.view_layer.update()

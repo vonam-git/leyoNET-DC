@@ -709,6 +709,50 @@ async function secBase(id: string) {
   await send({ action: 'unlink', port: 'ups1/psu' });
   check('L17: USV-Eingang ab -> USV aus, SW1 aus, Server ueber PSU1 weiter an', !k.powered.has('ups1') && !k.powered.has('sw1') && k.powered.has('srv1') && st().leds['ups1/led_line'] === 'off');
 }
+// --- L18 Kuehlung (Plan v10 B1): Waerme, In-Row-Kuehler, Einhausung, Ueberhitzung, Kuehlungsausfall ------------------
+{
+  const { computeThermal, stateOf } = await import('../src/thermal.js');
+  const one = (kw: number, cont: boolean, coolers: number) => computeThermal({ racks: [{ node: 'r', row: 'B', x: 3.7, ids: Array.from({ length: Math.round(kw / 0.4) }, (_, i) => `srv${i}`) }],
+    coolers: Array.from({ length: coolers }, (_, i) => ({ id: `ac${i}`, node: `c${i}`, row: 'B', x: 3.1 - i * 0.6, on: true })),
+    powered: new Set(Array.from({ length: 20 }, (_, i) => `srv${i}`)), containment: cont, raumKw: 3 }).racks.r.t;
+  check('Waerme: mehr Last = waermer, Einhausung + Kuehler = kuehler', one(4.8, false, 0) > one(1.2, false, 0) && one(4.8, true, 2) < one(4.8, false, 2) && one(4.8, true, 2) <= 27,
+    JSON.stringify([one(1.2, false, 0), one(4.8, false, 0), one(4.8, false, 2), one(4.8, true, 2)]));
+  check('Waerme: Grenzen 27/32/35', stateOf(27) === 'ok' && stateOf(30) === 'warm' && stateOf(34) === 'heiss' && stateOf(36) === 'kritisch');
+
+  const { k, send, st, done } = await play('L18', false);
+  const T = () => st().thermal.racks.rack_8;
+  check('L18: Start - 3 Server laufen, Rack kuehl, neue Server aus', T().t <= 27 && !k.powered.has('srv4') && k.powered.has('srv1'), JSON.stringify(st().thermal));
+  const L = (from: string, to: string) => send({ action: 'link', from, to, cable: { item: 'strom-c13-2.0' } });
+  await send({ action: 'buy', item: 'strom-c13-2.0', qty: 12 });
+  // zuerst ohne Kuehlung alle Server einschalten -> zu heiss, nach OVERHEAT_TICKS Schutzabschaltung
+  for (let n = 4; n <= 12; n++) await L(`srv${n}/psu`, `pdu1/${String(n).padStart(2, '0')}`);
+  check('L18: 12 Server ohne Kuehlung -> kritisch', T().state === 'kritisch' && !done()[2], JSON.stringify(T()));
+  for (let i = 0; i < 8; i++) await send({ action: 'betrieb_tick' });
+  check('L18: Schutzabschaltung - Rack aus, Dienste weg', !k.powered.has('srv2') && !k.powered.has('sw1') && st().thermal.overheated.includes('rack_8'));
+  // Kuehler kaufen, auf Platz 7 (neben Rack 8) und 6, Strom; Einhausung
+  check('L18: 2 Kuehler + Einhausung kaufen', (await send({ action: 'buy', item: 'kuehler-inrow', qty: 2 })).type === 'ack' && (await send({ action: 'buy', item: 'einhausung-kaltgang', qty: 1 })).type === 'ack');
+  let r = await send({ action: 'install', item: 'kuehler-inrow', slot: 'slot_rack_7' });
+  check('L18: Kuehler auf Rack-Platz 7 -> ac1', r.type === 'ack' && st().devices.some((d: any) => d.id === 'ac1'), JSON.stringify(r));
+  check('L18: Kuehler nicht ins Rack', (await send({ action: 'install', item: 'kuehler-inrow', rack: 'rack_8', u: 5 })).type === 'reject');
+  check('L18: Platz besetzt', (await send({ action: 'install', item: 'kuehler-inrow', slot: 'slot_rack_8' })).type === 'reject');
+  await send({ action: 'install', item: 'kuehler-inrow', slot: 'slot_rack_6' });
+  check('L18: Kuehler ohne Strom kuehlt nicht', !st().thermal.coolers.ac1);
+  await L('ac1/psu', 'pdu1/20');
+  await L('ac2/psu', 'pdu1/21');
+  check('L18: Kuehler mit Strom laufen, LED run an', st().thermal.coolers.ac1 && st().thermal.coolers.ac2 && st().leds['ac1/led_run'] === 'on');
+  r = await send({ action: 'install', item: 'einhausung-kaltgang' });
+  check('L18: Einhausung aufgebaut, nur einmal', r.type === 'ack' && st().thermal.contained && !!k._install({ vorlage: 'kit_containment' }).error, JSON.stringify(r));
+  await send({ action: 'betrieb_tick' });
+  check('L18: abgekuehlt -> Rack laeuft wieder, alle Server an, Ziele 1-3', !st().thermal.overheated.length && k.powered.has('srv12') && k.powered.has('sw1') && done().slice(0, 3).every(Boolean),
+    JSON.stringify([T(), done()]));
+  // Kuehler 1 faellt aus: Kuehler 2 allein reicht (N+1)
+  r = await send({ action: 'fault', kind: 'cooling_fail', target: 'ac1' });
+  check('L18: Kuehlungsausfall ac1 -> STOERUNG, LED alarm, Rack bleibt unter 35', r.type === 'ack' && !st().thermal.coolers.ac1 && st().leds['ac1/led_alarm'] === 'on' && T().t <= 35, JSON.stringify(T()));
+  for (let i = 0; i < 4; i++) await send({ action: 'betrieb_tick' });
+  const tk = st().tickets.find((t: any) => t.kind === 'cooling_fail');
+  check('L18: Ausfall vorbei, ueberbrueckt, alle Ziele', tk?.how === 'überbrückt' && done().every(Boolean), JSON.stringify([tk, done()]));
+  check('L18: Kuehler mit Kabel nicht ausbaubar', (await send({ action: 'uninstall', device: 'ac2' })).type === 'reject');
+}
 // --- Geraete-Etiketten (Plan v9) ----------------------------------------------------------------
 {
   const { k, send, st } = await play('L2', false);
