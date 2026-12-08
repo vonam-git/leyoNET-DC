@@ -540,6 +540,45 @@ export const LEVELS = [
     },
   },
   {
+    // Plan v10 B4: Change-Management - Core-Switch im angekuendigten Wartungsfenster tauschen, Konfiguration per TFTP sichern
+    id: 'L20', tags: ['Change', 'TFTP', 'Konsole', 'Betrieb'], title: 'Level 20 - Wartungsfenster: Core-Switch tauschen',
+    text: 'Der Core-Switch CS1 trennt die Server (VLAN 10, 192.168.10.0/24) vom Büronetz mit dem Notebook (VLAN 20, 192.168.20.0/24) und routet '
+      + 'dazwischen. Er wird bald getauscht (Ticket «Change» im Reiter Helpdesk) – das neue Gerät kommt mit Werkseinstellungen. '
+      + 'Vorher sichern: Am Server SRV1 im Reiter «Dienste» den TFTP-Server einschalten, dann an der Konsole von CS1 (Konsolkabel vom Laptop): '
+      + 'enable, copy running-config tftp://192.168.10.80/cs1-confg. Nach dem Tausch: interface vlan 10 / ip address 192.168.10.1 255.255.255.0 '
+      + 'und interface port1 / switchport access vlan 10 (damit CS1 den Server erreicht), dann copy tftp://192.168.10.80/cs1-confg running-config. '
+      + 'Im Wartungsfenster gibt es keine SLA-Strafe – danach schon.',
+    scenario: {
+      id: 'L20-change', modus: 'katalog', budget: 100, hardware_katalog: KATALOG, inventar: { 'konsolkabel-usb-3.0': 1 },
+      aufbau: [{ vorlage: 'kit_rack', slot: 'slot_rack_8' }, { vorlage: 'kit_coreswitch', rack: 'rack_8', u: 41, strom: false },
+        ...[38, 37, 36].map((u) => ({ vorlage: 'kit_server', rack: 'rack_8', u, strom: false })), { vorlage: 'kit_kvm', rack: 'rack_8', u: 34, strom: false },
+        { vorlage: 'kit_notebook', slot: 'slot_nb_1' }],
+      kabel: [...['cs1', 'srv1', 'srv2', 'srv3', 'kvm1'].map((d, k) => ({ from: `${d}/psu`, to: `pdu2/0${k + 1}`, item: 'strom-c13-2.0' })),
+        ...['srv1', 'srv2', 'srv3'].map((d, k) => ({ from: `${d}/01`, to: `cs1/0${k + 1}`, item: 'patch-cat6-0.5-blau' })),
+        { from: 'nb1/01', to: 'cs1/10', item: 'patch-cat6-5.0-grau' }],
+      konfig: [
+        { action: 'power', device: 'nb1', on: true },
+        { action: 'set_ip', device: 'nb1', ip: '192.168.20.10', mask: '255.255.255.0', gateway: '192.168.20.1' },
+        ...[['srv1', 80], ['srv2', 81], ['srv3', 82]].map(([device, x]) => ({ action: 'set_ip', device, ip: `192.168.10.${x}`, mask: '255.255.255.0', gateway: '192.168.10.1' })),
+        { action: 'cli', device: 'cs1', lines: ['enable', 'configure terminal', 'ip routing', 'vlan 10', 'exit', 'vlan 20', 'exit',
+          ...[1, 2, 3].flatMap((n) => [`interface port${n}`, 'switchport access vlan 10', 'exit']), 'interface port10', 'switchport access vlan 20', 'exit',
+          'interface vlan 10', 'ip address 192.168.10.1 255.255.255.0', 'exit', 'interface vlan 20', 'ip address 192.168.20.1 255.255.255.0', 'end'] },
+        { action: 'server_web', device: 'srv2', enabled: true, file: { path: '/index.html', content: '<h1>Shop AG</h1><p>Ausgeliefert von SRV2</p>' } },
+        { action: 'server_web', device: 'srv3', enabled: true, file: { path: '/index.html', content: '<h1>Shop AG · Praxis Meier</h1><p>Ausgeliefert von SRV3</p>' } },
+        { action: 'server_lb', device: 'srv1', config: { port: 80, method: 'roundRobin', backends: [{ ip: '192.168.10.81' }, { ip: '192.168.10.82' }] } },
+      ],
+      betrieb: { takt_s: 15, stoerung_alle: 0, dienste: [
+        { id: 'shop', name: 'Shop AG', from: 'nb1', url: 'http://192.168.10.80/', chf: 40 },
+        { id: 'praxis', name: 'Praxis Meier', from: 'nb1', url: 'http://192.168.10.82/', chf: 20 }],
+      changes: [{ id: 'CHG1', target: 'cs1', ankuendigung: 1, start: 10, dauer: 3 }] },
+      ziele: [
+        { id: 'g1', typ: 'config_backup', devices: ['cs1'], text: 'Konfiguration von CS1 auf dem TFTP-Server (SRV1)' },
+        { id: 'g2', typ: 'tickets', kind: 'change', how: 'planmässig', min: 1, text: 'Change CHG1 planmässig abgeschlossen (CS1 läuft mit der alten Konfiguration)' },
+        { id: 'g3', typ: 'verdient', min: 600, text: 'Mindestens CHF 600 eingenommen' },
+      ],
+    },
+  },
+  {
     id: 'SB', tags: ['Sandbox', 'Budget ∞'], title: 'Sandbox - einfach drauflos bauen',
     text: 'Unbeschränktes Budget, leerer Raum: kaufe Racks, Switches, Router, Firewalls, Patchpanels, KVM und Notebooks '
       + 'und baue dein eigenes Netz. Keine Ziele - alles, was der leyoNET-Kern kann, funktioniert. ' + BAU,

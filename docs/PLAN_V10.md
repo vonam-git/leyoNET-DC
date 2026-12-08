@@ -172,3 +172,14 @@ Je Thema ein Level (Nummern ab 18 nach Reihenfolge der Fertigstellung), Musterl�
   Kabelfahnen (20 %), Strom aus der eigenen Rack-PDU und A/B an zwei PDUs (15 %), Gang frei (15 %). Nur selbst
   gesteckte Kabel zählen. Abschluss-Dialog zeigt Note, Kriterien und Mängel; Abzeichen «Ordnung im Rack» ab 5.5
   (auch in der Klasse). Hilfe «Kabelordnung». Tests 603 OK, Server 28 OK.
+- 2026-12-08: **B4 Change-Management erledigt**: `scenario.betrieb.changes` [{ id, target, ankuendigung, start, dauer }]:
+  Ticket «Change» bei der Ankündigung (Phasen angekündigt / läuft / zurück / erledigt, Text je Phase), im Fenster ist
+  das Gerät ausgebaut (Ausfall `change`, keine SLA-Strafe), danach `_factoryReset` (neues Gerät gleichen Typs mit
+  Werkseinstellungen, Kabel/SFP/MAC bleiben). Gelöst, wenn die laufende Konfiguration wieder alles von vorher enthält
+  (Abschnitt|Zeile-Vergleich); bis 2 Takte nach dem Fenster «planmässig», sonst «verspätet» (1/3 Prämie).
+  TFTP aus core 1.15 an der Konsole (`copy running-config tftp://…`, `copy tftp://… running-config`; läuft in der
+  Simulation, abgelegte Dateien gehen per `takePersisted` in die Topologie, auch beim Nachspielen). Absicht
+  `host_service` (tftpServer/ntpServer/backupServer, für N5/N6 schon da), Server-Reiter «Dienste» mit Dateiliste,
+  `device_info` liefert services + files. Absicht `cli` nur beim Szenario-Aufbau (konfig). Ziel-Art `config_backup`
+  (Datei mit `hostname <Gerät>` auf einem TFTP-Server). Level 20 «Wartungsfenster: Core-Switch tauschen» (CS1 routet
+  VLAN 10/20). Hilfe «Change und Wartungsfenster». Tests 615 OK, Server 28 OK, Browser: Reiter Dienste mit Datei, 0 Fehler.

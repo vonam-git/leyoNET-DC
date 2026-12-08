@@ -821,6 +821,51 @@ async function secBase(id: string) {
   check('B3: Kabel im Gang -> Abzug Gang', g.teile.find((x: any) => x.id === 'gang').wert === 0, JSON.stringify(g.note));
   check('B3: schlechte Note -> kein Abzeichen Ordnung', !awardsFor(k, {}).includes('ordnung'), `Note ${g.note}`);
 }
+// --- L20 Change-Management (Plan v10 B4): TFTP sichern, Wartungsfenster, Werkseinstellungen, zurueckspielen -----------
+{
+  const run20 = async (withBackup: boolean, restoreAt: number) => {
+    const { k, send, st, done } = await play('L20', false);
+    const tick = () => send({ action: 'betrieb_tick' });
+    const sh = async (sid: string, lines: string[]) => { const out: string[] = []; for (const line of lines) out.push(...((await send({ action: 'console', session: sid, line })) as any).lines); return out; };
+    await send({ action: 'link', from: 'nb1/con', to: 'cs1/con', cable: { item: 'konsolkabel-usb-3.0' } });
+    let r: any = await send({ action: 'console_open', device: 'cs1', from: 'nb1' });
+    const sid = r.session;
+    await tick();
+    const up0 = st().betrieb.services.map((x: any) => x.up);
+    const tk = () => st().tickets.find((t: any) => t.kind === 'change');
+    let out: string[] = [];
+    if (withBackup) {
+      r = await send({ action: 'host_service', device: 'srv1', service: 'tftpServer', on: true });
+      out = await sh(sid, ['enable', 'copy running-config tftp://192.168.10.80/cs1-confg']);
+    }
+    return { k, send, st, done, tick, sh, sid, up0, tk, out, r };
+  };
+  let x = await run20(true, 0);
+  check('L20: Start - Dienste laufen ueber CS1 (Routing VLAN 10/20), Change angekuendigt', x.up0.every(Boolean) && x.tk()?.phase === 'angekündigt', JSON.stringify([x.up0, x.tk()?.text]));
+  check('L20: TFTP-Server an, copy running-config tftp -> Datei auf SRV1', x.r.type === 'ack' && x.out.some((l) => /bytes copied/.test(l)) && x.done()[0], JSON.stringify(x.out));
+  const info: any = await x.send({ action: 'device_info', device: 'srv1' });
+  check('L20: Server zeigt Dienst und Datei', info.services?.tftpServer && info.files?.[0]?.name === 'cs1-confg' && /ip routing/.test(info.files[0].content), JSON.stringify(info.files?.map((f: any) => f.name)));
+  for (let n = 2; n <= 10; n++) await x.tick();
+  check('L20: Fenster - CS1 aus, Dienste weg, aber keine SLA-Strafe', !x.k.powered.has('cs1') && x.st().betrieb.services.every((s: any) => !s.up) && x.st().betrieb.penalty === 0 && x.tk().backup,
+    JSON.stringify([x.st().betrieb.penalty, x.tk().phase]));
+  check('L20: Konsole im Fenster weg', ((await x.send({ action: 'console', session: x.sid, line: 'show version' })) as any).type === 'reject');
+  for (let n = 11; n <= 13; n++) await x.tick();
+  check('L20: neuer CS1 mit Werkseinstellungen - Dienste weiter aus', x.k.powered.has('cs1') && x.tk().phase === 'zurück' && x.st().betrieb.services.every((s: any) => !s.up), JSON.stringify(x.tk().text));
+  const sid2 = ((await x.send({ action: 'console_open', device: 'cs1', from: 'nb1' })) as any).session;
+  const back = await x.sh(sid2, ['enable', 'configure terminal', 'vlan 10', 'exit', 'interface port1', 'switchport access vlan 10', 'exit', 'interface vlan 10', 'ip address 192.168.10.1 255.255.255.0', 'end',
+    'copy tftp://192.168.10.80/cs1-confg running-config']);
+  await x.tick();
+  check('L20: Konfig per TFTP zurueck -> Dienste laufen, Change planmaessig, alle Ziele', x.tk().how === 'planmässig' && x.st().betrieb.services.every((s: any) => s.up), JSON.stringify([back.slice(-3), x.tk().how, x.tk().phase]));
+  for (let n = 0; n < 6; n++) await x.tick();
+  check('L20: alle Ziele erfuellt', x.done().every(Boolean), JSON.stringify(x.done()));
+  // ohne Sicherung: Ziel 1 offen, Ticket meldet es; Kern verweigert «cli» ausserhalb des Szenarios
+  x = await run20(false, 0);
+  check('L20: cli-Absicht nur beim Aufbau', ((await x.send({ action: 'cli', device: 'cs1', lines: ['enable'] })) as any).type === 'reject');
+  for (let n = 2; n <= 10; n++) await x.tick();
+  check('L20: ohne Sicherung - Ticket warnt, Ziel 1 offen', !x.tk().backup && /keine Sicherung/.test(x.tk().text) && !x.done()[0]);
+  for (let n = 11; n <= 16; n++) await x.tick();
+  check('L20: zu spaet zurueck -> SLA-Strafe nach dem Fenster', x.st().betrieb.penalty > 0, JSON.stringify(x.st().betrieb.penalty));
+}
 // --- Geraete-Etiketten (Plan v9) ----------------------------------------------------------------
 {
   const { k, send, st } = await play('L2', false);

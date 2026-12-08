@@ -166,6 +166,7 @@ export class GameUI {
       Webserver: () => this._webTab(srv, info),
       'Load Balancer': () => this._lbTab(srv, info),
       Speicher: () => this._diskTab(srv, info),
+      Dienste: () => this._svcTab(srv, info),
       Sicherheit: () => this._secTab(srv, info),
     };
     const w = this._win(label, tabs, { icon: 'SRV', sub: `Server · NIC1 ${info.ip || 'noch keine IP'}` });
@@ -428,6 +429,35 @@ export class GameUI {
     const lead = `Kühlung: Last ${th.loadKw} kW, wirksame Kühlleistung ${th.coolKw} kW`
       + `${th.contained ? ' (Kaltgang eingehaust)' : ' – ohne Einhausung wirken nur 70 %'}. Zuluft bis 27 °C ist gut.`;
     return [el('div', { class: 'lead' }, lead), el('table', { class: 'mon' }, head, el('tbody', {}, ...rackRows, ...coolerRows))];
+  }
+
+  /** Plan v10 B4: Dienste am Server (TFTP, Zeitserver, Sicherungsserver) und abgelegte Dateien */
+  _svcTab(dev, info) {
+    const svc = info.services ?? {};
+    const msg = el('div', { class: 'ui-msg' });
+    const box = (key, label, hint) => {
+      const c = el('input', { type: 'checkbox', ...(svc[key] ? { checked: '' } : {}) });
+      c.addEventListener('change', async () => {
+        const r = await this.kern().send({ action: 'host_service', device: dev, service: key, on: c.checked });
+        msg.className = `ui-msg ${r.type === 'ack' ? 'ok' : 'err'}`;
+        msg.textContent = r.type === 'ack' ? `${label}: ${c.checked ? 'ein' : 'aus'}` : r.reason;
+        if (r.type === 'ack') svc[key] = c.checked; else c.checked = !c.checked;
+      });
+      return el('label', { class: 'check' }, c, el('span', {}, label, el('small', { class: 'hint' }, hint)));
+    };
+    const files = info.files ?? [];
+    const view = el('pre', { class: 'br-src', style: 'max-height:220px;overflow:auto;display:none' });
+    return el('div', { class: 'ui-form wide' },
+      el('div', { class: 'lead' }, `Netzdienste auf ${dev.toUpperCase()} (${info.ip || 'noch keine IP'}).`),
+      box('tftpServer', 'TFTP-Server', 'nimmt Konfigurationen von Switches und Routern an (UDP 69): copy running-config tftp://<diese IP>/<Datei>'),
+      box('ntpServer', 'Zeitserver (NTP)', 'gibt Geräten die Uhrzeit (UDP 123) – Protokolle bekommen richtige Zeitstempel'),
+      box('backupServer', 'Sicherungsserver', 'nimmt Sicherungen von anderen Rechnern an'),
+      msg,
+      el('div', { class: 'lead' }, files.length ? `Abgelegte Dateien (${files.length}):` : 'Noch keine Dateien abgelegt.'),
+      ...(files.length ? [el('table', { class: 'mon' }, el('thead', {}, el('tr', {}, ...['Datei', 'Art', 'von', 'Grösse', ''].map((h) => el('th', {}, h)))),
+        el('tbody', {}, ...files.map((f) => el('tr', {}, el('td', { class: 'mono' }, f.name), el('td', {}, f.kind === 'config' ? 'Konfiguration' : 'Sicherung'),
+          el('td', { class: 'mono' }, f.from || '–'), el('td', {}, `${f.bytes} B`),
+          el('td', {}, el('button', { class: 'btn secondary', onclick: () => { view.style.display = ''; view.textContent = f.content; } }, 'anzeigen')))))), view] : []));
   }
 
   /** Sicherheit (Plan v5 F): Abwehr ein-/ausschalten, Warnungen des Waechters, beim Syslog-Server die empfangenen Meldungen */

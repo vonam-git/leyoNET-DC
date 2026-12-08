@@ -25,6 +25,7 @@ import { nextHint, puzzleFixed, rollPuzzle } from './fehlersuche.js';
 
 const SIM_BOOT_MS = 10_000; // wie leyoNET tasks.ts: Netz hochfahren (STP, DHCP, OSPF/BGP), dann die Aktion
 const SIM_ACTION_MS = 15_000;
+const CHANGE_GRACE = 2; // Plan v10 B4: so viele Takte nach dem Fenster gilt ein Change noch als planmaessig
 /** Meldungen der Simulation im Geraetestil (wie leyoNET CliTerminal) */
 function pingLine(code, p = {}) {
   switch (code) {
@@ -68,6 +69,26 @@ export const FAULTS = {
   cooling_fail: { name: 'Kühlung ausgefallen', bonus: 250 },
   // Plan v10 B2: Sicherung einer PDU hat wegen Ueberlast ausgeloest (kommt von selbst, nicht als Stoerung waehlbar)
   overload: { name: 'Überlast PDU', bonus: 100 },
+  // Plan v10 B4: geplanter Change (Geraetetausch im Wartungsfenster), kommt aus scenario.betrieb.changes
+  change: { name: 'Change', bonus: 300 },
+};
+/** Plan v10 B4: Meldungen der TFTP-Uebertragung im Geraetestil */
+function tftpLine(code, p = {}) {
+  if (code === 'tftp.copied') return `!!\n${p.bytes} bytes copied in ${(Number(p.ms) / 1000).toFixed(3)} secs`;
+  if (code === 'tftp.failed') return `%Error ${p.error === 'notFound' ? 'opening' : 'writing'} tftp://${p.server}/${p.file} (${{ timeout: 'Timed out', notFound: 'No such file or directory', accessViolation: 'Permission denied', noRoute: 'No route to host', diskFull: 'No space left on device' }[p.error] ?? 'Error'})`;
+  return null;
+}
+const HOST_SERVICES = ['tftpServer', 'ntpServer', 'backupServer'];
+/** Abschnitt|Zeile einer Konfiguration (ohne Kommentare), um eine zurueckgespielte Konfiguration zu vergleichen */
+const configPairs = (lines) => {
+  let sec = '';
+  const out = [];
+  for (const l of lines) {
+    if (!l.trim() || l.startsWith('!') || l === 'end') continue;
+    if (!l.startsWith(' ')) sec = l;
+    out.push(`${sec}|${l.trim()}`);
+  }
+  return out;
 };
 /** Plan v9: so viele Betriebstakte dauert ein Stromausfall (Elektriker / Netz zurueck) */
 export const OUTAGE_TICKS = { pdu_fail: 3, blackout: 2, cooling_fail: 3 };
@@ -212,10 +233,12 @@ export class EmbeddedKern extends LocalKern {
     if (!first) return;
     const ls = this.listeners; // noch kein Zustand gesendet: keine Deltas
     this.listeners = [];
+    this._inSetup = true;
     for (const i of this.scenario?.konfig ?? []) {
       const r = this._handle(i, 0);
       if (r?.type === 'reject') console.warn('[kern] Konfig', i.action, i.device, r.reason);
     }
+    this._inSetup = false;
     this.listeners = ls;
   }
 
@@ -342,7 +365,7 @@ export class EmbeddedKern extends LocalKern {
     const feeds = (id) => links.filter((l) => l.power === id && l.outlet && this._outletLive(l.outlet, links, outages)).map((l) => l.outlet.split('/')[0]);
     const ids = new Set(links.filter((l) => l.power && !l.power.startsWith('ups')).map((l) => l.power));
     for (const id of ids) {
-      if (this.broken.has(id) || this.overheated.has(this._rackOf(id))) continue;
+      if (this.broken.has(id) || this.overheated.has(this._rackOf(id)) || this.outages.some((o) => o.kind === 'change' && o.target === id)) continue;
       const src = feeds(id);
       for (const x of src) add(x, elecOf(id) / 1000 / src.length);
     }
@@ -404,7 +427,8 @@ export class EmbeddedKern extends LocalKern {
     for (const id of ids) {
       if (id.startsWith('nb') || !this.manifest.byId.has(id)) continue; // Notebooks: Akku + Einschaltknopf
       const on = (this.hardwired.has(id) || (id.startsWith('ups') ? links.some((l) => l.power === id) : fed.has(id)))
-        && !this.overheated.has(this._rackOf(id)); // Plan v10 B1: ueberhitztes Rack schaltet ab
+        && !this.overheated.has(this._rackOf(id)) // Plan v10 B1: ueberhitztes Rack schaltet ab
+        && !this.outages.some((o) => o.kind === 'change' && o.target === id); // Plan v10 B4: im Wartungsfenster ausgebaut
       if (on !== this.powered.has(id)) this._setPower(id, on);
     }
   }
@@ -753,6 +777,11 @@ export class EmbeddedKern extends LocalKern {
         const ok = hot.filter((r) => r.t <= (g.max ?? 27));
         return { id: g.id, text: g.text, done: hot.length > 0 && ok.length === hot.length, progress: `${ok.length} von ${hot.length} Racks` };
       }
+      // Plan v10 B4: Konfiguration der Geraete liegt auf einem TFTP-Server
+      if (g.typ === 'config_backup') {
+        const ok = (g.devices ?? []).filter((x) => this._hasConfigBackup(x));
+        return { id: g.id, text: g.text, done: ok.length === (g.devices ?? []).length, progress: `${ok.length} von ${(g.devices ?? []).length}` };
+      }
       // Plan v10 B2: jede belegte PDU hoechstens g.max (Anteil) ihres Budgets, keine ausgeloest
       if (g.typ === 'strombudget') {
         const pl = Object.values(this.pduLoad()).filter((x) => x.kw > 0 || x.tripped);
@@ -815,7 +844,7 @@ export class EmbeddedKern extends LocalKern {
       d?.interfaces.forEach((i, k) => { if (i.sfpSlot && i.sfp) sfp[`${id}/${String(k + 1).padStart(2, '0')}`] = i.sfp; });
     }
     return { sfp, power, thermal: this.thermal(), pduLoad: this.pduLoad(), trunks: this.trunks.map((t) => ({ ...t })), trips: { links: [...this.trips], fines: this.tripFines, watch: this.tripState.on }, plan: this._plan(), attack: this.attack ?? null,
-      tickets: this.tickets.map((t) => ({ ...t })),
+      tickets: this.tickets.map(({ snapshot, ...t }) => t), // Plan v10 B4: Konfig-Vergleich bleibt im Kern
       puzzle: this.puzzle ? { count: this.puzzle.faults.length, open: this.puzzle.faults.filter((f) => !puzzleFixed(this, f)).length, hints: [...this.puzzle.hints] } : null,
       incidents: { usb: this.usb ? { ...this.usb } : null, fires: [...this.fires], broken: [...this.broken], disks: Object.fromEntries(this.disks),
         compromised: [...this.compromised] }, betrieb: this.betrieb ? { ...this.betrieb, takt_s: this.scenario.betrieb.takt_s,
@@ -1013,6 +1042,7 @@ export class EmbeddedKern extends LocalKern {
       const d = e.device && core.getDevice(this.t, e.device);
       return !!d && this.powered.has(t.target.split('/')[0]) && !d.interfaces[e.iface]?.shutdown;
     }
+    if (t.kind === 'change') return t.phase === 'zurück' && this._configRestored(t); // Plan v10 B4
     if (t.kind === 'cooling_fail' || t.kind === 'overload') return !this.outages.some((o) => o.kind === t.kind && o.target === t.target);
     if (t.kind === 'pdu_fail' || t.kind === 'blackout') return !this.outages.some((o) => o.kind === t.kind && o.target === t.target);
     if (t.kind === 'badusb') return this.usb?.state === 'gemeldet' || (this.usb?.state === 'eingesteckt' && !this.compromised.has(this.usb.nb));
@@ -1034,6 +1064,7 @@ export class EmbeddedKern extends LocalKern {
       t.bonus = this.betrieb ? Math.max(Math.round(base / 2), base - 10 * (now - t.opened)) : base;
       if (t.kind === 'pdu_fail' || t.kind === 'blackout') { t.how = t.hit ? 'Dienste ausgefallen' : 'überbrückt'; t.bonus = t.hit ? 0 : base; }
       if (t.kind === 'cooling_fail') { t.how = t.hit ? 'überhitzt' : 'überbrückt'; t.bonus = t.hit ? 0 : base; }
+      if (t.kind === 'change') { const late = now - t.end > CHANGE_GRACE; t.how = late ? 'verspätet' : 'planmässig'; t.bonus = late ? Math.round(base / 3) : base; t.phase = 'erledigt'; }
       if (!this.unlimited) this.budget = +(this.budget + t.bonus).toFixed(2);
       if (this.betrieb) this.betrieb.bonus += t.bonus;
       if (t.kind === 'badusb') this.usb = null; // erledigt: der naechste Stick kann kommen
@@ -1058,11 +1089,13 @@ export class EmbeddedKern extends LocalKern {
     const ended = this.outages.filter((o) => o.until <= b.ticks);
     if (ended.length) { this.outages = this.outages.filter((o) => o.until > b.ticks); this._powerSync(); }
     this._heatTick();
+    this._changeTick(b.ticks);
     const net = this._simT();
+    const window = this.outages.some((o) => o.kind === 'change'); // Plan v10 B4: angekuendigtes Wartungsfenster - keine SLA-Strafe
     for (const x of b.services) {
       x.up = core.evaluateGoal(net, { id: 'svc', text: '', check: { type: 'http', from: x.from, url: x.url } }).passed;
       let delta = 0;
-      if (x.up) { x.down = 0; x.upTicks++; delta = x.chf; b.income += x.chf; } else {
+      if (x.up) { x.down = 0; x.upTicks++; delta = x.chf; b.income += x.chf; } else if (window) { x.down = 0; } else {
         x.down++;
         if (x.down > SLA_GRACE) { const pen = Math.round(x.chf / 2); b.penalty += pen; delta = -pen; }
       }
@@ -1070,6 +1103,86 @@ export class EmbeddedKern extends LocalKern {
     }
     // Plan v9: faellt waehrend eines Stromausfalls ein Dienst aus, war er nicht ueberbrueckt
     if (b.services.some((x) => !x.up)) for (const t of this.tickets) if (t.solved === null && /^(pdu_fail|blackout)$/.test(t.kind)) t.hit = true;
+  }
+
+  // ---------- Plan v10 B4: Change-Management ----------
+  /** scenario.betrieb.changes: [{ id, target, ankuendigung, start, dauer }] - Ticket bei der Ankuendigung, im Fenster ist
+   *  das Geraet ausgebaut, danach kommt ein neues mit Werkseinstellungen: Konfiguration zurueckspielen (TFTP) */
+  _changeTick(n) {
+    for (const c of this.scenario?.betrieb?.changes ?? []) {
+      const cid = this.coreId.get(c.target);
+      if (!cid) continue;
+      const end = c.start + (c.dauer ?? 3);
+      let t = this.tickets.find((x) => x.kind === 'change' && x.change === c.id);
+      if (n === (c.ankuendigung ?? 1) && !t) {
+        this.tickets.push({ id: `T${this.tickets.length + 1}`, kind: 'change', change: c.id, name: `${FAULTS.change.name} ${c.id}`, target: c.target,
+          opened: n, solved: null, bonus: 0, phase: 'angekündigt', start: c.start, end, backup: false, text: '' });
+        t = this.tickets.at(-1);
+      }
+      if (!t || t.solved !== null) continue;
+      const name = c.target.toUpperCase();
+      if (n === c.start) {
+        t.backup = this._hasConfigBackup(c.target);
+        t.snapshot = configPairs(core.runningConfig(core.getDevice(this.t, cid)));
+        this.outages.push({ kind: 'change', target: c.target, until: end });
+        t.phase = 'läuft';
+        this._powerSync();
+      }
+      if (n === end && t.phase === 'läuft') {
+        this._factoryReset(c.target);
+        t.phase = 'zurück';
+        this._powerSync();
+      }
+      t.text = {
+        angekündigt: `Geplant: ${name} wird in Takt ${c.start}–${end} getauscht (Wartungsfenster, ${end - n} Takte ab jetzt). Das neue Gerät kommt mit Werkseinstellungen. Jetzt die Konfiguration sichern: TFTP-Server auf einem Server einschalten, dann an der Konsole von ${name}: copy running-config tftp://<Server-IP>/${c.target}-confg`,
+        läuft: `Wartungsfenster läuft: ${name} ist ausgebaut (bis Takt ${end}). Keine SLA-Strafe im Fenster.${t.backup ? ' Die Konfiguration ist gesichert.' : ' Achtung: Es gibt keine Sicherung – die Konfiguration muss danach von Hand neu eingegeben werden.'}`,
+        zurück: `Neuer ${name} eingebaut (Werkseinstellungen). Konfiguration zurückspielen – zuerst eine Adresse im Netz des TFTP-Servers (interface vlan 1), dann copy tftp://<Server-IP>/${c.target}-confg running-config. Bis Takt ${end + CHANGE_GRACE} gilt der Change als planmässig.`,
+      }[t.phase] ?? t.text;
+    }
+  }
+
+  /** Liegt auf einem Server mit TFTP-Dienst eine Konfiguration dieses Geraets? */
+  _hasConfigBackup(dev) {
+    const cid = this.coreId.get(dev);
+    const name = cid && core.getDevice(this.t, cid)?.name;
+    const re = new RegExp(`^hostname ${name}$`, 'm'); // f.from ist die IP-Adresse des Absenders
+    return this.t.devices.some((d) => d.tftpServer && (d.files ?? []).some((f) => f.kind === 'config' && re.test(f.content)));
+  }
+
+  /** Laufende Konfiguration enthaelt wieder alles, was vor dem Tausch drin war */
+  _configRestored(t) {
+    const cid = this.coreId.get(t.target);
+    const d = cid && core.getDevice(this.t, cid);
+    if (!d || !this.powered.has(t.target)) return false;
+    const now = new Set(configPairs(core.runningConfig(d)));
+    return (t.snapshot ?? []).every((x) => now.has(x));
+  }
+
+  /** Neues Geraet gleichen Typs mit Werkseinstellungen an derselben Stelle (Kabel und SFP-Module bleiben) */
+  _factoryReset(dev) {
+    const cid = this.coreId.get(dev);
+    const old = core.getDevice(this.t, cid);
+    const opts = ['switch', 'l3switch'].includes(old.type) ? { ports: SWITCH_PORTS, sfpSlots: SWITCH_SFP } : ['router', 'firewall'].includes(old.type) ? { ports: 4 } : undefined;
+    const r = val(core.addDevice(core.emptyTopology(), old.type, old.name, old.position ?? { x: 0, y: 0 }, opts));
+    const fresh = core.getDevice(r.topology, r.id);
+    const dev2 = { ...fresh, id: old.id, name: old.name, position: old.position,
+      interfaces: fresh.interfaces.map((i, k) => ({ ...i, mac: old.interfaces[k]?.mac ?? i.mac, ...(old.interfaces[k]?.sfp ? { sfp: old.interfaces[k].sfp } : {}) })) };
+    this.t = { ...this.t, devices: this.t.devices.map((d) => (d.id === cid ? dev2 : d)) };
+    this.savedShut.delete(dev);
+    for (const [sid, x] of this.sessionDev) if (x === dev) { this.sessions.delete(sid); this.sessionDev.delete(sid); }
+  }
+
+  /** Konsole: TFTP-Uebertragung in der Simulation; abgelegte Dateien bzw. geholte Konfiguration bleiben (auch beim Nachspielen) */
+  _consoleTftp(cid, action) {
+    if (this.scenario?.verbund) return { lines: ['% TFTP ist in der Verbundaufgabe nicht verfügbar'] };
+    const sim = this._liveSim();
+    const from = sim.getDeviceState(cid).console.length;
+    sim.tftp(cid, action);
+    sim.runUntil(sim.now + SIM_ACTION_MS);
+    const lines = sim.getDeviceState(cid).console.slice(from).map((l) => tftpLine(l.code, l.params)).filter(Boolean).flatMap((l) => l.split('\n'));
+    let t = this.t;
+    for (const f of sim.takePersisted()) t = f(t);
+    return { lines, t: t !== this.t ? t : null };
   }
 
   /** Plan v10 B1: je Betriebstakt - Rack ueber T_CRIT zaehlt hoch, nach OVERHEAT_TICKS schaltet es ab (Schutzabschaltung);
@@ -1332,12 +1445,41 @@ export class EmbeddedKern extends LocalKern {
       // Plan v5 F: Schutz (ARP-Waechter, SYN-Cookies, Syslog-Server), Warnungen und empfangene Syslog-Meldungen
       const sec = ['notebook', 'server'].includes(d.type) ? this._security(d, on) : {};
       if (d.type === 'server') sec.disks = [...this._disks(intent.device)];
+      if (d.type === 'server') { // Plan v10 B4: Dienste und abgelegte Dateien
+        sec.services = Object.fromEntries(HOST_SERVICES.map((k) => [k, !!d[k]]));
+        sec.files = (d.files ?? []).map((f) => ({ name: f.name, kind: f.kind, from: f.from ?? '', time: f.time ?? '', bytes: f.content.length, content: f.content.slice(0, 4000) }));
+      }
       if (this.compromised.has(intent.device)) sec.compromised = true;
       // DHCP: bezogene Adresse aus der laufenden Simulation
       const lease = d.dhcp && on ? this._liveSim().getDeviceState(d.id)?.address ?? null : null;
       return { type: 'ack', seq, rev: this.rev, ip: i.ip ?? '', mask: i.mask ?? '', gateway: d.gateway ?? '',
         ...(d.dhcp ? { dhcp: true, lease: lease?.ip ? { ip: lease.ip, mask: lease.mask ?? '', gateway: lease.gateway ?? '' } : null } : {}),
         console: this.consoleOf(intent.device), power: on ? 'on' : 'off', ...srv, ...sec };
+    }
+    if (intent.action === 'host_service') {
+      // Plan v10 B4/N5/N6: Dienst auf einem Server ein-/ausschalten (TFTP, Zeitserver, Sicherungsserver)
+      const d = this._dev(intent.device);
+      if (!d || d.type !== 'server') return reject('rule', 'nur für Server');
+      if (!this.powered.has(intent.device)) return reject('rule', `${intent.device.toUpperCase()} hat keinen Strom`);
+      if (!HOST_SERVICES.includes(intent.service)) return reject('rule', 'unbekannter Dienst');
+      const before = this._leds();
+      this.t = val(core.setHostService(this.t, d.id, intent.service, !!intent.on));
+      this._delta(before, [], []);
+      return { type: 'ack', seq, rev: this.rev };
+    }
+    if (intent.action === 'cli') {
+      // Plan v10 B4: Konfiguration im Szenario (scenario.konfig) per Befehlszeile - nur beim Aufbau, nicht fuer Spielende
+      if (!this._inSetup) return reject('rule', 'nur beim Aufbau des Szenarios');
+      const d = this._dev(intent.device);
+      if (!d || !core.hasCli(d.type)) return reject('rule', 'Gerät ohne Befehlszeile');
+      let session = core.startSession(d).session;
+      for (const line of intent.lines ?? []) {
+        const o = core.execute(session, line, { topology: this.t });
+        if (o.topology) this.t = o.topology;
+        session = o.session;
+        if (o.lines.some((l) => l.startsWith('%'))) console.warn('[kern] cli', intent.device, line, o.lines.join(' '));
+      }
+      return { type: 'ack', seq, rev: this.rev };
     }
     if (intent.action === 'host_protect') {
       // Plan v5 F: Abwehr am Rechner ein-/ausschalten
@@ -1492,11 +1634,16 @@ export class EmbeddedKern extends LocalKern {
       const cid = this.coreId.get(this.sessionDev.get(intent.session));
       const live = !this.quiet && cid && /^\s*(do\s+)?sh(o|ow)?\s/i.test(String(intent.line ?? '')) ? this._liveSim() : null;
       const out = core.execute(session, intent.line, { topology: this.t, ...(live ? { state: live.getDeviceState(cid), now: live.now } : {}) });
-      const lines = out.action?.kind === 'ping' && cid && !this.quiet ? [...out.lines, ...this._consolePing(cid, out.action)] : out.lines;
+      let lines = out.action?.kind === 'ping' && cid && !this.quiet ? [...out.lines, ...this._consolePing(cid, out.action)] : out.lines;
       this.sessions.set(intent.session, out.session);
       if (out.close) this.sessions.delete(intent.session);
+      if (out.topology) this.t = out.topology;
+      if (out.action?.kind === 'tftp' && cid) { // Plan v10 B4: laeuft auch beim Nachspielen (legt Dateien ab)
+        const r = this._consoleTftp(cid, out.action);
+        lines = [...lines, ...r.lines];
+        if (r.t) { this.t = r.t; out.topology = r.t; }
+      }
       if (out.topology) {
-        this.t = out.topology;
         this._delta(before, [], []); // Konfiguration geaendert -> LEDs/Ziele neu (z.B. shutdown)
       }
       return { type: 'ack', seq, rev: this.rev, lines, prompt: out.close ? null : core.prompt(this.t, out.session),
