@@ -25,6 +25,7 @@
 | [Concrete030](https://ambientcg.com/view?id=Concrete030) | Betonwände |
 | [Fabric030](https://ambientcg.com/view?id=Fabric030) | Stoff Bürostuhl |
 | [Fingerprints002](https://ambientcg.com/view?id=Fingerprints002) | Fingerabdrücke |
+| [Grass001](https://ambientcg.com/view?id=Grass001) | Wiese aussen |
 | [Metal009](https://ambientcg.com/view?id=Metal009) | gebürsteter Stahl |
 | [Metal027](https://ambientcg.com/view?id=Metal027) | lackierter Stahl, Racks |
 | [PaintedMetal004](https://ambientcg.com/view?id=PaintedMetal004) | Feuerlöscher |
