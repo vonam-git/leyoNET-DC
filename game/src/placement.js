@@ -32,10 +32,22 @@ function bodyBox(obj) {
 export const HARDWARE = new Set(['rack', 'geraet', 'notebook', 'kuehler', 'einhausung']);
 export const KIT_ENV = 2.0; // x scene.environmentIntensity (User-Entscheid 2026-11-23 nach Vergleich 1x/2x/3x)
 
+const ENTRY_R = 0.08; // Bogen Riser -> Rinne (senkrecht -> waagrecht)
+/** Viertelbogen vom Riser-Ende p0 (senkrecht) in die Spur (Hoehe y, Querlage z), Richtung d entlang x; ohne p0 */
+function entryArc(p0, d, y, z) {
+  const out = [];
+  for (let k = 1; k <= 6; k++) {
+    const th = (k / 6) * (Math.PI / 2);
+    out.push(new THREE.Vector3(p0.x + d * ENTRY_R * (1 - Math.cos(th)), y - ENTRY_R + ENTRY_R * Math.sin(th), p0.z + (z - p0.z) * (k / 6)));
+  }
+  return out;
+}
+
 export class Placement {
   /** kitScene: geladene kit.glb-Szene, kit: kit.kit.json, slots: Raum-Manifest slots */
-  constructor({ scene, kitScene, kit, slots, trays = null }) {
-    this.trays = trays; // Gitterrinnen (Raum-Manifest): Trunk-Wege ueber Kopf
+  constructor({ scene, kitScene, kit, slots, trays = null, underfloor = null }) {
+    this.trays = trays; // Gitterrinnen (Raum-Manifest): Trunk-Wege ueber Kopf (nur Daten)
+    this.underfloor = underfloor; // Plan v11: Doppelboden - Stromrinnen, Unterverteilung (Raum-Manifest)
     this.scene = scene;
     this.kit = new Map(kit.templates.map((t) => [t.node, t]));
     this.rackSpec = this.kit.get('kit_rack');
@@ -376,7 +388,8 @@ export class Placement {
         intent: { action: 'install', item: c.item, rack: best.node, u: best.u } };
   }
 
-  /** Weg eines Patchpanels nach oben: hinten heraus, durch die Dach-Einfuehrung, in die Gitterrinne (Welt-Punkte). */
+  /** Weg eines Patchpanels nach oben (Plan v11): hinten heraus, von innen in die senkrechte Kabelfuehrung, darin hoch,
+   * durch den Dachschlitz in die Gitterrinne (Welt-Punkte). Spuren abwechselnd links/rechts, je drei nebeneinander. */
   _riser(node, lane) {
     const p = this.placed.find((q) => q.node === node);
     const rack = p && this.racks.get(p.rack);
@@ -384,16 +397,22 @@ export class Placement {
     const { mount_gltf: [, my, mz], u } = this.rackSpec;
     const y = my + (p.u - 0.5) * u;
     const back = mz - (this.kit.get('kit_patchpanel')?.depth || 0.12) + 0.004; // bis in die Rueckseite des Panels
-    const x = -0.09 + 0.06 * (lane % 4);
-    const top = this.trays.z - 0.10;
-    const pts = [[x, y, back], [x, y - 0.012, back - 0.10], [x, y - 0.015, -0.58]];
-    if (y < 1.75) {
-      pts.push([x, y + 0.12, -0.81]); // Bogen nach oben, dann hinten im Rack hoch (leicht unruhig, nie straff)
-      for (let h = y + 0.5; h < 1.75; h += 0.45) pts.push([x + (pts.length % 2 ? 0.008 : -0.008), h, -0.83]);
-      pts.push([x, 1.98, -0.82]);
-    } else pts.push([x, 1.955, -0.72], [x, 2.04, -0.81]);
-    // ueber die Seitenwand der Rinne und ueber die Strom-Spur hinweg in die eigene Spur
-    pts.push([x, top, -0.80], [x, this.trays.z + 0.03, -0.765], [x, this.trays.z + 0.066, -0.70], [x, this.trays.z + 0.058, -0.63]);
+    const x0 = -0.09 + 0.06 * (lane % 4);
+    const s = lane % 2 ? 1 : -1;
+    const cx = s * (0.196 + 0.012 * ((lane >> 1) % 3)); // im Kanal, unter dem Dachschlitz (Buerste bis x +-0.225)
+    const CZ = -0.925; // Mitte Kabelfuehrung / Dachschlitz (rackweg.RACKWEG.CHAN)
+    const top = this.trays.z - 0.16;
+    const pts = [[x0, y, back], [x0, y - 0.012, back - 0.10], [x0, y - 0.015, -0.50]];
+    // Viertelbogen (Radius ~13 cm) von waagrecht nach hinten in die Senkrechte der Kabelfuehrung
+    const z0 = -0.66, r = z0 - CZ, ya = y - 0.015;
+    for (let k = 0; k <= 6; k++) {
+      const th = (k / 6) * (Math.PI / 2);
+      pts.push([s * 0.15 + (cx - s * 0.15) * (k / 6), ya + r * (1 - Math.cos(th)), z0 - r * Math.sin(th)]);
+    }
+    const y1 = ya + r;
+    for (let h = y1 + 0.3; h < 1.85; h += 0.45) pts.push([cx + (pts.length % 2 ? 0.004 : -0.004), h, CZ + (pts.length % 2 ? 0.005 : -0.005)]);
+    for (const h of [1.97, 2.06, top]) if (h > pts.at(-1)[1] + 0.04 && h < this.trays.z - 0.11) pts.push([cx, h, CZ]);
+    pts.push([cx, this.trays.z + 0.006 - ENTRY_R, CZ]); // senkrecht bis unter die Rinne, trunkPath biegt im Bogen ein
     const row = this.slots.get(p.slot ?? `slot_rack_${p.rack.replace('rack_', '')}`)?.row ?? 'A';
     return { row, pts: pts.map(([a, b, c]) => new THREE.Vector3(a, b, c).applyMatrix4(rack.matrixWorld)) };
   }
@@ -433,64 +452,69 @@ export class Placement {
   }
 
   /**
-   * Zuleitung einer Rack-PDU (Welt-Punkte): Abgangskasten an der Decke -> Strom-Spur der Gitterrinne -> ueber die Seitenwand ->
-   * Dach-Einfuehrung -> PDU oben. side -1 = L (Feed A), +1 = R (Feed B). Rueckgabe { row, order, side, pts } oder null.
+   * Zuleitung einer Rack-PDU (Plan v11, Welt-Punkte): Unterverteilung an der Wand -> Kanal in den Doppelboden -> Stichrinne ->
+   * Rueckgrat -> Stromrinne der Reihe -> unter dem Rack durch die Bodendurchfuehrung -> PDU-Verschraubung unten.
+   * side -1 = L (Feed A), +1 = R (Feed B). Rueckgabe { row, order, side, pts } oder null.
    */
   feedPath(node, side) {
+    const uf = this.underfloor;
     const p = this.placed.find((q) => q.node === node);
     const rack = this.racks.get(node);
     const sl = this.slots.get(p?.slot);
-    const tap = this.trays?.power?.taps?.[sl?.row];
-    if (!rack || !tap) return null;
-    const sgn = sl.row === 'A' ? 1 : -1; // Seite der Dach-Einfuehrung
-    const n = (sl.index - 1) % 4; // 0 = naechstes Rack am Kasten: aeusserste Spalte, verlaesst die Rinne zuerst
-    const layer = side < 0 ? 1 : 0;
-    const z = this.trays.rows[sl.row] + sgn * (0.125 - 0.014 * n);
-    const y = this.trays.z - 0.019 + 0.0125 * layer;
-    const gx = tap[0] + (layer ? -0.015 : 0.015), gz = tap[1] + sgn * (1.5 - n) * 0.021; // Verschraubung (Raster props.build_power_box)
-    const { z: zBox } = this.trays.power;
+    if (!uf || !rack || !sl) return null;
+    const n = (sl.index - 1) % 4; // 0 = Rack am Reihenanfang (naechstes am Rueckgrat)
+    const lane = n * 2 + (side > 0 ? 1 : 0); // 8 Leitungen je Reihe nebeneinander in der Rinne (16 cm)
+    const off = -0.0595 + lane * 0.017;
+    const zRow = uf.tray.rows[sl.row] + off;
+    const yT = uf.tray.y - 0.040 + 0.009 * (lane % 2); // liegt auf dem Gitterboden (-0.26) der Rinne
     const world = (a, b, c) => new THREE.Vector3(a, b, c).applyMatrix4(rack.matrixWorld);
-    // Spiegelung: Reihe A ist um 180 Grad gedreht - side meint immer die Rack-Seite (L/R)
-    const out = world(side * 0.135, 0, 0).x;
-    const pts = [new THREE.Vector3(gx, zBox + 0.012, gz), new THREE.Vector3(gx, zBox - 0.06, gz), new THREE.Vector3(gx + 0.004, zBox - 0.25, (gz + z) / 2),
-      new THREE.Vector3(gx + 0.012, y + 0.14, z), new THREE.Vector3(gx + 0.05, y + 0.035, z), new THREE.Vector3(gx + 0.12, y, z)];
-    const x0 = gx + 0.12, x1 = out - 0.11;
-    const steps = Math.max(1, Math.round((x1 - x0) / 0.4));
-    for (let i = 1; i <= steps; i++) pts.push(new THREE.Vector3(x0 + ((x1 - x0) * i) / steps, y + (i % 2 ? -0.003 : 0.003), z)); // leichter Durchhang
-    const tz = this.trays.z;
-    pts.push(new THREE.Vector3(out - 0.045, tz + 0.02, z + sgn * 0.004));
-    const loc = [[0.135, tz + 0.052, -0.655], [0.135, tz + 0.03, -0.715], [0.135, tz - 0.07, -0.755], [0.135, 2.15, -0.762], [0.135, 2.0, -0.775],
-      [0.140, 1.955, -0.805], [0.165, 1.925, -0.865], [0.215, 1.917, -0.908], [0.258, 1.912, -0.920], [0.272, 1.895, -0.920], [0.273, 1.865, -0.920]];
-    for (const [a, b, c] of loc) pts.push(world(side * a, b, c));
-    return { row: sl.row, order: n, side, pts };
+    const pts = [[0.273, 0.125, -1.080], [0.271, 0.105, -1.084], [0.264, 0.087, -1.090], [0.252, 0.072, -1.096], [0.236, 0.060, -1.101], [0.222, 0.045, -1.104],
+      [0.212, 0.025, -1.105], [0.206, -0.01, -1.105], [0.203, -0.06, -1.105], [0.200, -0.11, -1.105]]
+      .map(([a, b, c]) => world(side * a, b, c)).reverse();
+    const xr = pts[0].x;
+    const sgnRow = Math.sign(uf.uv.z - uf.tray.rows[sl.row]) || 1; // Richtung Unterverteilung auf dem Rueckgrat
+    const xs = uf.tray.spine_x + off * -sgnRow; // auf dem Rueckgrat nebeneinander, ohne Kreuzung
+    const path = [new THREE.Vector3(xr, yT + 0.04, zRow), new THREE.Vector3(xr - 0.08, yT, zRow)];
+    const run = (ax, az, bx, bz) => { // gerade Strecke mit leichtem Durchhang alle ~40 cm (Regel 5)
+      const len = Math.hypot(bx - ax, bz - az), k = Math.max(1, Math.round(len / 0.4));
+      for (let i = 1; i <= k; i++) path.push(new THREE.Vector3(ax + ((bx - ax) * i) / k, yT + (i % 2 ? -0.003 : 0.002), az + ((bz - az) * i) / k));
+    };
+    run(xr - 0.08, zRow, xs + 0.06, zRow);
+    path.push(new THREE.Vector3(xs, yT, zRow + sgnRow * 0.06));
+    const zStub = uf.uv.z + off;
+    run(xs, zRow + sgnRow * 0.06, xs, zStub - sgnRow * 0.06);
+    path.push(new THREE.Vector3(xs - 0.06, yT, zStub));
+    run(xs - 0.06, zStub, uf.uv.x + 0.07, zStub);
+    path.push(new THREE.Vector3(uf.uv.x + 0.02, yT + 0.06, zStub * 0.5 + uf.uv.z * 0.5), new THREE.Vector3(uf.uv.x, 0.05, uf.uv.z + off * 0.6),
+      new THREE.Vector3(uf.uv.x, uf.uv.y_box - 0.02, uf.uv.z + off * 0.6));
+    return { row: sl.row, order: n, side, pts: [...[...path].reverse(), ...pts] }; // Unterverteilung -> ... -> PDU
   }
 
-  /** Zuleitungen aller aufgestellten Racks + Kabelbinder um das Buendel in der Rinne (alle ~30 cm, Regel 5) */
+  /** Zuleitungen aller aufgestellten Racks (unter dem Doppelboden) + Kabelbinder um das Buendel alle ~30 cm (Regel 5) */
   feedGeometries() {
     const geoms = [];
-    if (!this.trays?.power) return geoms;
+    if (!this.underfloor) return geoms;
     const black = new THREE.Color(0x0c0c0e);
-    const ends = {}; // Reihe -> am weitesten laufende Leitung
+    const reach = {}; // Reihe -> [{ x, lanes }]
     for (const p of this.placed.filter((q) => q.vorlage === 'kit_rack')) {
       for (const side of [-1, 1]) {
         const f = this.feedPath(p.node, side);
         if (!f) continue;
         const curve = new THREE.CatmullRomCurve3(f.pts, false, 'centripetal');
-        geoms.push(tinted(new THREE.TubeGeometry(curve, Math.ceil(curve.getLength() * 20), 0.006, 6, false), black));
-        const reach = new THREE.Vector3(0, 0, -0.1).applyMatrix4(this.racks.get(p.node).matrixWorld).x;
-        (ends[f.row] ??= []).push({ reach, order: f.order });
+        geoms.push(tinted(new THREE.TubeGeometry(curve, Math.ceil(curve.getLength() * 16), 0.006, 6, false), black));
+        (reach[f.row] ??= []).push({ x: f.pts[f.pts.length - 7]?.x ?? 0, lane: f.order * 2 + (side > 0 ? 1 : 0) });
       }
     }
-    for (const [row, list] of Object.entries(ends)) {
-      const sgn = row === 'A' ? 1 : -1;
-      const far = Math.max(...list.map((e) => e.reach)) - 0.3;
-      for (let x = this.trays.power.taps[row][0] + 0.22; x < far; x += 0.3) {
-        const cols = list.filter((e) => e.reach - 0.3 > x).map((e) => 0.125 - 0.014 * e.order); // Spalten, die hier noch liegen
-        if (!cols.length) continue;
-        const a = Math.min(...cols) - 0.0085, b = Math.max(...cols) + 0.0085;
+    const uf = this.underfloor;
+    for (const [row, list] of Object.entries(reach)) {
+      const far = Math.max(...list.map((e) => e.x)) - 0.25;
+      for (let x = uf.tray.spine_x + 0.25; x < far; x += 0.3) {
+        const lanes = list.filter((e) => e.x - 0.25 > x).map((e) => e.lane);
+        if (!lanes.length) continue;
+        const a = -0.0595 + Math.min(...lanes) * 0.017 - 0.008, b = -0.0595 + Math.max(...lanes) * 0.017 + 0.008;
         const ring = new THREE.TorusGeometry(1, 0.1, 4, 12);
-        ring.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, this.trays.z - 0.0128, this.trays.rows[row] + sgn * (a + b) / 2),
-          new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2), new THREE.Vector3((b - a) / 2 + 0.002, 0.0155, 0.02)));
+        ring.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, uf.tray.y - 0.043, uf.tray.rows[row] + (a + b) / 2),
+          new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2), new THREE.Vector3((b - a) / 2 + 0.002, 0.012, 0.02)));
         geoms.push(tinted(ring, black));
       }
     }
@@ -519,7 +543,8 @@ export class Placement {
     legs.forEach(([x, z], k) => {
       if (k === 0) { // aus dem Riser rund in die Spur (nicht rechtwinklig)
         const d = Math.sign(legs[1][0] - x) || 1;
-        pts.push(new THREE.Vector3(x + d * 0.045, y + 0.016, z + (pts.at(-1).z - z) * 0.22));
+        const p0 = pts.at(-1);
+        pts.push(...entryArc(p0, d, y, z));
         return;
       }
       const [px, pz] = legs[k - 1];
@@ -531,7 +556,10 @@ export class Placement {
       for (let d = e; d < len - e + 1e-6; d += Math.max(0.2, (len - 2 * e) / Math.max(1, Math.round((len - 2 * e) / 0.4)))) pts.push(at(d));
       if (k === legs.length - 1) {
         if (t.desk) pts.push(new THREE.Vector3(x, y, z));
-        else pts.push(new THREE.Vector3(x + (Math.sign(px - x) || 1) * 0.045, y + 0.016, z + (to.pts.at(-1).z - z) * 0.22));
+        else {
+          const d = Math.sign(px - x) || 1;
+          pts.push(...entryArc(to.pts.at(-1), d, y, z).reverse());
+        }
       }
     });
     if (t.desk) pts.push(new THREE.Vector3(xB - off, y + 0.01, tr.pole[1] + 0.028)); // in den Kabelauslass der Saeule

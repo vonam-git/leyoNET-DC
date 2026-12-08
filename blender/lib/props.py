@@ -497,3 +497,132 @@ def build_sprinkler(x, y0, y1, z=2.90, z_ceiling=3.0, name="sprinkler_1"):
     obj = _finish(bm, name, ["steel_zinc", "contact_gold", "sign_green"])
     uvtools.box_project_aligned(obj, 1.0)
     return obj
+
+
+# --- Plan v11 R2: Doppelboden, Saugheber, Unterverteilung, Aussenwelt --------------------------------------------
+def build_tile_lifter(name="tile_lifter"):
+    """Saugheber fuer Doppelbodenplatten: zwei Gummi-Saugnaepfe (D 120 mm) an einem Alu-Steg mit Griffbuegel und
+    Spannhebel je Napf. Ursprung: Mitte zwischen den Naepfen, Unterkante der Naepfe (z = 0), Naepfe auf der x-Achse."""
+    mb = MeshBuilder(name)
+    for sx in (-1, 1):
+        cx = sx * 0.120
+        mb.box(cx - 0.060, cx + 0.060, -0.060, 0.060, 0.0, 0.012, "rubber")                  # Napf (Gummi)
+        mb.box(cx - 0.050, cx + 0.050, -0.050, 0.050, 0.012, 0.034, "plastic_black")          # Napfgehaeuse
+        mb.box(cx - 0.012, cx + 0.012, -0.045, -0.035, 0.034, 0.070, "plastic_grey")          # Spannhebel
+    mb.box(-0.150, 0.150, -0.016, 0.016, 0.034, 0.050, "window_alu")                           # Steg
+    for sx in (-1, 1):
+        mb.box(sx * 0.075 - 0.010, sx * 0.075 + 0.010, -0.012, 0.012, 0.050, 0.130, "window_alu")   # Griffstuetzen
+    mb.box(-0.085, 0.085, -0.014, 0.014, 0.130, 0.155, "rubber")                                # Griff
+    obj = mb.finish("prop")
+    uvtools.box_project(obj, 1.0)
+    return obj
+
+
+def build_lifter_holder(loc, name="lifter_holder"):
+    """Wandhalterung fuer den Saugheber an einer Wand bei y = loc.y (Blick +y): Wandplatte mit zwei Haken und
+    Schild «Plattenheber». Der Heber haengt mit dem Griff ueber den Haken (Spiel: HOLDER_HANG)."""
+    mb = MeshBuilder(name)
+    mb.box(-0.140, 0.140, 0.0, 0.006, -0.120, 0.120, "painted_steel", skip=("-y",))           # Wandplatte
+    for sx in (-1, 1):
+        mb.box(sx * 0.060 - 0.008, sx * 0.060 + 0.008, 0.006, 0.060, 0.040, 0.052, "steel_zinc")  # Haken
+        mb.box(sx * 0.060 - 0.008, sx * 0.060 + 0.008, 0.048, 0.060, 0.052, 0.080, "steel_zinc")
+    mb.box(-0.090, 0.090, 0.006, 0.008, -0.100, -0.060, "floor_marking", skip=("-y",))       # gelbes Schild
+    obj = mb.finish("room")
+    uvtools.box_project(obj, 1.0)
+    obj.location = loc
+    return obj
+
+
+def build_subdistribution(loc, name="subdistribution"):
+    """Unterverteilung (Stromverteiler) an der linken Wand (x = loc.x, Blick +x): lackierter Schrank mit Tuer,
+    Griff, Sichtfenster der Sicherungen und Kabelkanal nach unten in den Doppelboden. Von hier fuehrt das Spiel die
+    Zuleitungen der Rack-PDUs unter dem Boden (Manifest underfloor.uv)."""
+    mb = MeshBuilder(name)
+    d, hw, z0, z1 = 0.220, 0.400, 0.450, 1.650
+    mb.box(0.0, d, -hw, hw, z0, z1, "painted_steel", skip=("-x",))                               # Korpus
+    mb.box(d, d + 0.004, -hw + 0.012, hw - 0.012, z0 + 0.012, z1 - 0.012, "painted_steel")        # Tuer
+    mb.box(d + 0.004, d + 0.030, hw - 0.060, hw - 0.040, 1.000, 1.140, "plastic_black")           # Griff
+    mb.box(d + 0.004, d + 0.006, -hw + 0.080, hw - 0.140, 1.250, 1.450, "display_glass")         # Sichtfenster
+    mb.box(d + 0.0045, d + 0.0065, -hw + 0.080, -hw + 0.260, 1.180, 1.220, "label_white")        # Schild
+    mb.box(0.0, 0.120, -0.090, 0.090, -0.020, z0, "painted_steel", skip=("-x",))                 # Kanal in den Boden
+    mb.box(0.090, 0.104, 0.050, 0.064, 1.480, 1.494, "led_green")                                   # Betriebsanzeige
+    obj = mb.finish("room")
+    uvtools.box_project_aligned(obj, 1.0)
+    obj.location = loc
+    return obj
+
+
+def build_letter_statue(text="vonam.ch", loc=(0.0, 0.0, 0.0), height=1.30, name="statue_vonam"):
+    """Sehenswuerdigkeit (User 2026-12-08): Buchstaben-Skulptur aus lackiertem Stahl auf einem Betonsockel.
+    Blender-Text (eingebaute Schrift) -> Mesh, extrudiert und gefast (Regel 1). Steht in der x-z-Ebene, lesbar von -y.
+    Returns (letters, base)."""
+    cu = bpy.data.curves.new(f"{name}_text", "FONT")
+    cu.body = text
+    cu.align_x, cu.align_y = "CENTER", "BOTTOM"
+    cu.size = height / 0.72                       # Versalhoehe der Schrift ~0.72 em
+    cu.extrude = 0.11
+    cu.bevel_depth = 0.012
+    cu.bevel_resolution = 2
+    cu.resolution_u = 4
+    ob = bpy.data.objects.new(name, cu)
+    bpy.context.scene.collection.objects.link(ob)
+    deps = bpy.context.evaluated_depsgraph_get()
+    me = bpy.data.meshes.new_from_object(ob.evaluated_get(deps))
+    bpy.data.objects.remove(ob)
+    bpy.data.curves.remove(cu)
+    letters = bpy.data.objects.new(name, me)
+    bpy.context.scene.collection.objects.link(letters)
+    me.materials.clear()
+    me.materials.append(materials.get("statue_paint"))
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4])
+    base_y = min(v.co.y for v in bm.verts)                                  # Unterkante der Buchstaben (Grundlinie)
+    bmesh.ops.rotate(bm, verts=bm.verts, cent=(0, 0, 0), matrix=Matrix.Rotation(math.pi / 2, 3, "X"))
+    bmesh.ops.translate(bm, verts=bm.verts, vec=(0.0, 0.0, 0.40 - base_y))  # auf den Sockel
+    bm.to_mesh(me)
+    bm.free()
+    letters["leyonet_kind"] = "room"
+    uvtools.box_project(letters, 1.0)
+    w = max(v.co.x for v in me.vertices) - min(v.co.x for v in me.vertices)
+    bb = MeshBuilder(f"{name}_base")
+    bb.box(-w / 2 - 0.30, w / 2 + 0.30, -0.45, 0.45, 0.0, 0.40, "statue_base")
+    base = bb.finish("room")
+    uvtools.box_project(base, 1.0)
+    lights = _fairy_lights(text, height, name, base_y)
+    for o in (letters, base, lights):
+        o.location = loc
+    return letters, base, lights
+
+
+def _fairy_lights(text, height, name, base_y=0.0, pitch=0.075):
+    """Lichterkette (Easter Egg, User 2026-12-08): Birnchen (16 mm, LED-Emissive) alle `pitch` entlang der Umrisse der
+    Buchstaben, knapp vor der Vorderseite. Eigener Node <name>_lights - das Spiel schaltet ihn nachts ueber einen Schalter."""
+    cu = bpy.data.curves.new(f"{name}_outline", "FONT")
+    cu.body = text
+    cu.align_x, cu.align_y = "CENTER", "BOTTOM"
+    cu.size = height / 0.72
+    cu.fill_mode = "NONE"
+    cu.resolution_u = 6
+    ob = bpy.data.objects.new(f"{name}_outline", cu)
+    bpy.context.scene.collection.objects.link(ob)
+    deps = bpy.context.evaluated_depsgraph_get()
+    me = bpy.data.meshes.new_from_object(ob.evaluated_get(deps))
+    bpy.data.objects.remove(ob)
+    bpy.data.curves.remove(cu)
+    mb = MeshBuilder(f"{name}_lights")
+    carry, s = 0.0, 0.008
+    for e in me.edges:
+        a, b = (me.vertices[i].co for i in e.vertices)
+        L = (b - a).length
+        t = pitch - carry
+        while t <= L:
+            p = a + (b - a) * (t / L)
+            x, z = p.x, p.y + 0.40 - base_y
+            mb.box(x - s, x + s, -0.146, -0.130, z - s, z + s, "led_fairy")
+            t += pitch
+        carry = L - (t - pitch)
+    bpy.data.meshes.remove(me)
+    obj = mb.finish("room")
+    obj["leyonet_overlay"] = "lights"
+    return obj

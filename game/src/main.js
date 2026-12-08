@@ -47,6 +47,8 @@ import { Unlock } from './freischaltung.js';
 import { openHelp, openSaves, openSettings, openUnlock, openWelcome } from './menus.js';
 import { Sound } from './sound.js';
 import { ZutrittView } from './zutritt.js';
+import { Boden, LIFT_REACH } from './boden.js';
+import { Aussen } from './aussen.js';
 import './style.css'; // Designsystem
 // Raum-Manifest (E1): liegt beim Kern; LocalKern laedt es hier stellvertretend
 import roomManifest from '../../assets/out/room_v3.manifest.json';
@@ -659,15 +661,20 @@ async function loadRoom() {
   addGraffiti(gltf.scene, renderer.capabilities.getMaxAnisotropy());
   const doorObj = gltf.scene.getObjectByName('door');
   const doorBox = doorObj ? new THREE.Box3().setFromObject(doorObj) : null; // vor dem Buendeln (danach leer)
+  // Plan v11: Aussenwelt (Tageslauf) und Doppelboden (Saugheber, lose Platte) vor dem Buendeln herausloesen
+  room.aussen = new Aussen({ scene, root: gltf.scene, uf: roomManifest.underfloor });
+  room.boden = roomManifest.underfloor ? new Boden({ scene, uf: roomManifest.underfloor, root: gltf.scene }) : null;
   room.static = batchRoom(gltf.scene); // Raum: statisch, einmal gebuendelt
+  room.boden?.patch(room.static.merged.map((m) => m.material));
   scene.remove(ground, grid);
   scene.fog = null;
+  room.aussen.attach(scene);
   hemi.intensity = 0.6;
   sun.intensity = 0;
   log(`[room] ${room.colliders.length} Kollider, Lightmaps ${room.stats.lightmapped} Materialien,`,
     `${roomManifest.slots?.length ?? 0} Slots`, JSON.stringify(room.static.stats));
   room.kitScene = kitGltf.scene; // nur fuer warmShaders
-  room.placement = new Placement({ scene, kitScene: kitGltf.scene, kit: kitJson, slots: roomManifest.slots ?? [], trays: roomManifest.trays ?? null });
+  room.placement = new Placement({ scene, kitScene: kitGltf.scene, kit: kitJson, slots: roomManifest.slots ?? [], trays: roomManifest.trays ?? null, underfloor: roomManifest.underfloor ?? null });
   room.zutritt = new ZutrittView({ scene, placement: room.placement, doorBox, bounds: room.bounds });
   // Plan v5 H: physische Vorfaelle im Raum (Stick, Loescher, Brand)
   room.incidents = new Incidents({ scene, placement: room.placement, nodeOf: (id) => room.cables?.manifest?.byId.get(id)?.node,
@@ -733,9 +740,9 @@ function rebuildDevices(placed) {
   const pad = (r, d) => ({ x0: r.x0 - d, x1: r.x1 + d, z0: r.z0 - d, z1: r.z1 + d });
   room.cables.tripZones = { bounds: room.bounds, keepOut: [...room.placement.rackColliders().map((r) => pad(r, 0.05)),
     ...room.supports.map((t) => pad({ x0: t.min.x, x1: t.max.x, z0: t.min.z, z1: t.max.z }, 0.05))] };
-  room.colliders = [...room.baseColliders, ...room.placement.rackColliders(), ...(room.zutritt?.rects ?? [])];
+  updateColliders();
   room.interact = new PortInteraction({
-    scene, camera, batch: room.batch, occluders: [...room.static.merged, ...room.batch.merged, ...room.batch.kept, ...(room.chair?.meshes ?? []), ...(room.zutritt?.meshes() ?? [])],
+    scene, camera, batch: room.batch, occluders: occluders(),
     getHead: () => headPos.set(player?.position.x ?? 0, eyeHeight(), player?.position.z ?? 0),
     onUse: (hover) => {
       const ev = room.cables.use(hover);
@@ -1093,7 +1100,7 @@ async function startSession(levelId, ready = false, verbund = null, load = null,
     coolingView.update(next, next.placed ?? []);
     const wasOn = room.zutritt?.enabled;
     room.zutritt?.sync(next, !!currentLevel?.scenario?.zutritt);
-    if (room.zutritt && wasOn !== room.zutritt.enabled && room.interact) room.interact.setOccluders([...room.static.merged, ...room.batch.merged, ...room.batch.kept, ...(room.chair?.meshes ?? []), ...room.zutritt.meshes()]);
+    if (room.zutritt && wasOn !== room.zutritt.enabled && room.interact) room.interact.setOccluders(occluders());
     if (liveAttack) refreshAttack();
     renderGoals(next);
     renderHotbar(next);
@@ -1218,6 +1225,10 @@ function useTarget() {
   }
   if (stickHover()) { openUi(() => ui.openUsb()); return; }
   if (readerHover()) { openAccess(); return; }
+  if (gardenHover()) { toggleGarden(); return; }
+  if (lifterHover()) { useLifter(); return; }
+  const ft = !room.interact.hover && floorTileHover();
+  if (ft) { useFloorTile(ft); return; }
   const dh = !room.interact.hover && doorHover();
   if (dh) { toggleDoor(dh); return; }
   if (room.interact.hover) { usePort(); return; }
@@ -1392,6 +1403,76 @@ function setLights(on) {
 
 // ---------- Stuhl: hinsetzen / aufstehen ----------
 let seated = false;
+/** Kollision: Raum, Racks, Rack-Tueren, offene Bodenplatten (Plan v11) */
+function updateColliders() {
+  room.colliders = [...room.baseColliders, ...room.placement.rackColliders(), ...(room.zutritt?.rects ?? []), ...(room.boden?.rects ?? [])];
+}
+/** Raycast-Ziele fuer E/R (Raum, Geraete, Stuhl, Rack-Tueren, Saugheber) */
+function occluders() {
+  return [...room.static.merged, ...room.batch.merged, ...room.batch.kept, ...(room.chair?.meshes ?? []), ...(room.zutritt?.meshes() ?? []), ...(room.boden?.meshes() ?? [])];
+}
+
+// ---------- Doppelboden + Garten (Plan v11) ----------
+function gardenHover() {
+  const h = room?.interact?.lastHit;
+  return !!(h && h.distance <= 1.8 && /^light_switch_garden/.test(h.name ?? ''));
+}
+function toggleGarden() {
+  const on = !room.aussen.lightsOn;
+  room.aussen.setStatueLights(on);
+  sound.plug();
+  const night = room.aussen.sunElevation < 0.05;
+  flash(on ? (night ? 'Lichterkette an – schau durch die Glasfront hinaus.' : 'Lichterkette an – richtig schön wird sie in der Nacht.') : 'Lichterkette aus.', 2600, on ? 'ok' : '');
+}
+function lifterHover() {
+  const h = room?.interact?.lastHit;
+  if (!room?.boden || !h || h.distance > 2.2) return false;
+  return /^lifter_holder/.test(h.name ?? '') || (room.boden.lifter?.visible && /^tile_lifter/.test(h.name ?? ''));
+}
+function useLifter() {
+  if (room.boden.held) {
+    room.boden.hang();
+    room.interact.setOccluders(occluders());
+    flash('Saugheber zurückgehängt.', 1600);
+  } else {
+    room.boden.take();
+    room.interact.setOccluders(occluders());
+    flash('Saugheber in der Hand – eine Bodenplatte anvisieren und E: anheben.', 2600, 'ok');
+  }
+}
+/** Anvisierte ganze Bodenplatte { key, rect, open } (Saugheber in der Hand oder offene Stelle) oder null */
+function floorTileHover() {
+  const h = room?.interact?.lastHit;
+  if (!room?.boden || !h?.point || h.distance > LIFT_REACH || h.point.y > 0.02) return null;
+  if (!room.boden.held && !/^(floor_tiles|underfloor|subfloor)/.test(h.name ?? '')) return null;
+  const cell = room.boden.cellAt(h.point.x, h.point.z);
+  if (!cell) return null;
+  const open = room.boden.holes.has(cell.key);
+  if (!room.boden.held && !open) return null;
+  return { ...cell, open };
+}
+function floorTilePrompt(c) {
+  if (!room.boden.held) return 'Offene Bodenplatte — Saugheber holen (Wand neben der Tür), um sie wieder einzusetzen';
+  if (c.open) return 'Offene Bodenplatte — E: Platte wieder einsetzen';
+  const why = room.boden.blocked(c, room.colliders.filter((r) => !room.boden.rects.includes(r)), player?.position);
+  return why ? `Bodenplatte — ${why}` : 'Bodenplatte — E: mit dem Saugheber anheben';
+}
+function useFloorTile(c) {
+  if (!room.boden.held) { flash('Zuerst den Saugheber holen (Halterung an der Wand neben der Tür).', 2600, 'err'); return; }
+  if (c.open) {
+    room.boden.place(c);
+    updateColliders();
+    sound.slide();
+    return;
+  }
+  const why = room.boden.blocked(c, [...room.baseColliders, ...room.placement.rackColliders(), ...(room.zutritt?.rects ?? [])], player.position);
+  if (why) { flash(why, 2200, 'err'); return; }
+  room.boden.lift(c, player.position);
+  updateColliders();
+  sound.slide();
+  flash('Platte angehoben – darunter Stützen, Stromrinnen und die Zuleitungen der Racks.', 2800, 'ok');
+}
+
 /** Zutritt: anvisierte Rack-Tuer { rack, side } bzw. der Badge-Leser */
 function doorHover() {
   const h = room?.interact?.lastHit;
@@ -1548,6 +1629,9 @@ function updatePrompt() {
     setPrompt(a ? `${head}Ziel-Port anvisieren · Q: abbrechen`
       : id?.startsWith('kvm') ? `Rack-Konsole ${id.toUpperCase()} — E: öffnen` : id ? `${niceDevice(node)} — E: Notebook benutzen · R: wegräumen`
       : seated ? 'Am Tisch — Bildschirm anvisieren: {use} benutzen · {left}{right} rollen · {forward}{back} oder E: aufstehen'
+      : gardenHover() ? `Schalter «Garten» — E: Lichterkette an der Statue ${room.aussen?.lightsOn ? 'aus' : 'ein'}`
+      : lifterHover() ? (room.boden.held ? 'Halterung — E: Saugheber zurückhängen' : 'Saugheber für Bodenplatten — E: nehmen')
+      : floorTileHover() ? floorTilePrompt(floorTileHover())
       : switchHover() ? `Lichtschalter — E: Licht ${lightsOn ? 'aus' : 'an'}`
       : wallHover() ? 'Wandbildschirm — E: Netzplan öffnen'
       : outletHover() ? 'Tischdose — E: auf ein Patchpanel auflegen'
@@ -1917,7 +2001,8 @@ renderer.setAnimationLoop(() => {
   updatePlayer(dt);
   updateHop(dt);
   updateSlides(dt);
-  if (room?.zutritt?.tick(dt)) room.colliders = [...room.baseColliders, ...room.placement.rackColliders(), ...room.zutritt.rects];
+  if (room?.zutritt?.tick(dt)) updateColliders();
+  room?.aussen?.update(dt);
   if (stumble.t > 0) stumble.t = Math.max(0, stumble.t - dt);
   updateSound(dt);
   updateCamera(dt);
@@ -1967,6 +2052,8 @@ if (import.meta.env.DEV) {
     setView(y, p = pitch) { yaw = y; pitch = p; },
     openMenu: () => openMenu(),
     setLights: (on) => setLights(on),
+    setHour: (h) => { room.aussen.hour = h; room.aussen.update(0); },
+    get boden() { return room?.boden; },
     timer,
     settings,
     classroom,

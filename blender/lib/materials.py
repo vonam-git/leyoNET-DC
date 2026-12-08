@@ -24,6 +24,7 @@ PRESETS = {
     "sign_green":     ((0.00, 0.45, 0.20), 0.0, 0.40, (0.00, 0.60, 0.25), 6.0),     # backlit exit sign
     "sign_white":     ((0.90, 0.95, 0.92), 0.0, 0.40, (0.90, 1.00, 0.95), 6.0),
     "floor":          ((0.30, 0.30, 0.31), 0.0, 0.80, None, 0.0),
+    "led_fairy":      ((1.00, 0.78, 0.45), 0.0, 0.30, (1.00, 0.72, 0.38), 8.0),     # Plan v11: Lichterkette an der Statue (Spiel schaltet)
     "sky_bright":     ((0.85, 0.92, 1.00), 0.0, 1.00, (0.85, 0.92, 1.00), 4.0),     # Raum v3: Tageslicht draussen (Emissive)
     # room
     "paint_white":    ((0.72, 0.72, 0.70), 0.0, 0.85, None, 0.0),       # ceiling paint

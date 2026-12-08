@@ -105,7 +105,7 @@ export class PortInteraction {
     const hit = this.ray.intersectObjects(this.targets, false)[0];
     const head = this.getHead();
     const dist = hit ? hit.point.distanceTo(head) : Infinity;
-    this.lastHit = hit ? { name: hitName(hit), distance: dist } : null;
+    this.lastHit = hit ? { name: hitName(hit), distance: dist, point: hit.point } : null;
     const ov = hit?.object.userData.leyonet_overlay;
     this.screenHover = hit && (ov === 'screen' || ov === 'kvm') && dist <= REACH + 0.4
       ? hit.object.name.replace(/_(screen|kvm)$/, '') : null;

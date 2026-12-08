@@ -49,5 +49,8 @@ sonst sauber geführt; dazu der Doppelboden, auch dort sauber verlegt und zugän
 - Tageslauf im Spiel: Sonne geht auf und unter, Himmelsfarbe und Sonnenlicht ändern sich (Licht durch die Glasfront),
   Nacht mit dunklem Himmel; innen bleibt das Raumlicht. Dauer eines Tages einstellbar, Grafikstufe niedrig ohne Schatten.
 
+- Easter Egg (User 2026-12-08): Lichterkette an den Buchstaben, nachts über einen Schalter im Serverraum (linke Wand bei der
+  Glasfront) ein- und ausschalten.
+
 ### R4 Abschluss
 - Hilfe, Changelog, Status, Release 1.8.0.
