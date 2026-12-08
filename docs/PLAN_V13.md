@@ -107,3 +107,42 @@ Noch offen: Version des Releases (2.0.0 oder 1.x) – entscheiden bei B5.
 - Teppich: ambientCG Carpet016 (CC0), graublau getönt. Besprechung: leichte Freischwinger (Polycount).
 - Offen in B1: neue Bausatz-Geräte (Desktop-PC, Monitor, Dockingstation) im Kit.
 
+
+## Stand B2 (2026-12-08)
+
+- `game/src/office.js`: Büro-GLB lädt 4 s nach dem Levelstart im Hintergrund (oder beim ersten Öffnen einer Gang-Tür,
+  Meldung «Bürotrakt wird geladen …»). Lightmaps wie der Raum (`room.applyLightmaps`), gebündelt (`batchRoom`,
+  16 Draw-Calls), nur sichtbar ausserhalb des Serverraums bzw. bei offener Serverraum- und Büro-Tür.
+- Wände aus dem Manifest (`officeWalls`, sofort, ohne GLB), Öffnungen an den drei Gang-Türen (`cutDoors`); Möbel-Kollider
+  aus dem GLB (Tische, Theke, Regal, Sideboard, Besprechungstisch + Stühle). Bürostühle am Platz sind kein Hindernis
+  (stehen zwischen Spieler und Tisch).
+- `gang.js`: die drei Büro-Türen öffnen/schliessen mit E (Blatt schwenkt in den Raum, Kollider zu = Öffnung, offen =
+  Blatt-Box nach dem Schwenk). Beim Levelstart alle zu.
+- Minikarte: im Serverraum wie bisher, ausserhalb ganzer Komplex (Serverraum, Gang, Büros mit Namen, Tische).
+- Spielstand: Position im Büro wird wiederhergestellt (lädt das Büro vorher).
+- Büro-GLB neu gebaut: Schwelle in den Türöffnungen (vorher sah man in der Wanddicke die Wiese), Ausrichtung der
+  Arbeitsplätze B1–B6/S1/S2, der Dosen und des Druckerplatzes korrigiert (Geräte blicken lokal −y zum Nutzer).
+- Test `game/scripts/check-office.mjs` (in `npm run check`): Öffnungen, Wege Gang → Räume, Türblatt zu/offen,
+  Wände zwischen den Räumen, jeder Platz und jede Dose erreichbar (Flutfüllung, Spieler-Radius 0.25 m).
+
+## Stand B3 (2026-12-08)
+
+- Bausatz (kit.glb, `blender/tasks/kit.py`, Test `test_kit_office.py`): `kit_wall_outlet` (Keystone-Einsatz je Buchse,
+  Port 01), `kit_desktop_pc` (Mini-Tower + Monitor 24″, Port 01, LEDs p01/pwr, Bildschirm `<pc>_screen`), `kit_dock`
+  (Port 01, LEDs p01/pwr). Polycount 326 / 4.9k / 1.8k Tris.
+- `game/src/site.js`: Standort-Manifest = Serverraum + Büro (Arbeitsplätze, 28 Dosen als feste Plätze, Docks an den
+  Plätzen «notebook_dock»); gleich im Spiel, im Server-Kern und in den Checks.
+- Kern: Rollen `pc` (leyoNET-PC, immer an), `dk` (Dock: Endpunkt = eingestecktes Notebook, Notebook-Port 01 dann
+  gesperrt), `wd` (Datendose, passiv wie die Tischdose). Büro-Einrichtung nur in Levels mit `scenario.buero`.
+  Gebäudeverkabelung `scenario.gebaeude: { panel: 'pp1', dosen: { 'B-01': 1, … } }` (ohne `dosen` der Reihe nach
+  B, S, K bis Port 24) = feste Leitungen (trunks mit `building: true`, nicht in der Gitterrinne gezeichnet).
+  `_trunkFar` prüft jetzt alle Leitungen eines Panels. Ping-/Web-Ziele auch vom PC (`from: 'pc1'`).
+- Spiel: Desktop-PC (Artikel `desktop-pc`, CHF 1100) und Notebooks an die Arbeitsplätze stellen, Prompts «Datendose
+  B-03», «Desktop-PC PC1 (Büros, Platz 1)», Port-Hinweis «→ Datendose B-03 (Gebäude)» bzw. «→ Gebäude-Panel PP1 Port 2».
+- Netzplan: PC, Dock und Dosen erscheinen, sobald ein Kabel daran steckt; Dock ↔ Notebook als Verbindung.
+- Level-Editor: Abschnitt «Bürotrakt» (Bürotrakt an/aus, Gebäude-Panel, Port je Dose, «der Reihe nach»);
+  Prüfung `levelcheck.checkBuero` (Panel, Dose bekannt, Port 1–24, kein Port doppelt).
+- Test `game/scripts/check-buero.ts` (in `npm run check`).
+- Offen für B4: DHCP-Server für die Arbeitsplätze im Level, PC-Bildschirm/Terminal am Arbeitsplatz, Levels L28–L30,
+  Servicedesk-Tickets. Kette über zwei passive Stationen (Dose → Gebäude-Panel → Trunk → anderes Panel) wird nicht
+  aufgelöst – Gebäude-Panel direkt auf den Switch patchen.

@@ -32,6 +32,8 @@ const HARDWARE_KATALOG = [
   { item: 'etikett-kabel', name: 'Kabelfahne (Paar, beide Enden)', kurz: 'Kabelfahne', typ: 'kabeletikett', farbe: '#f5d33b', preis: 1 },
   { item: 'disk-2tb', name: 'Festplatte 2 TB (Hot-Swap, Server)', kurz: 'Disk 2 TB', typ: 'ersatzteil', farbe: '#8d96a0', preis: 140 },
   { item: 'notebook', name: 'Notebook (Admin/Client)', kurz: 'Notebook', typ: 'notebook', vorlage: 'kit_notebook', farbe: '#4a4f58', preis: 950 },
+  // Plan v13 B3: Arbeitsplatz im Buero (Mini-Tower mit Monitor 24 Zoll)
+  { item: 'desktop-pc', name: 'Desktop-PC mit Monitor 24″', kurz: 'Desktop-PC', typ: 'pc', vorlage: 'kit_desktop_pc', farbe: '#3a3f48', preis: 1100 },
 ];
 
 // Katalog (CHF; Patchkabel: leyoNET-Richtpreis tp = 8, Konsolkabel nicht im leyoNET-Katalog -> 15)

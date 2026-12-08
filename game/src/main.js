@@ -9,6 +9,7 @@ const CHARACTER = false;
 // Plan v3: leerer Raum v3 + Bausatz (Geraete werden gekauft und zur Laufzeit eingebaut)
 import roomUrl from '../../assets/out/room_v3.glb?url';
 import kitUrl from '../../assets/out/kit.glb?url';
+import officeUrl from '../../assets/out/office_v1.glb?url';
 import kitJson from '../../assets/out/kit.kit.json';
 import { CharacterAnimator } from './character.js';
 import { prepareRoom, resolveCollisions } from './room.js';
@@ -49,10 +50,14 @@ import { Sound } from './sound.js';
 import { ZutrittView } from './zutritt.js';
 import { Boden, LIFT_REACH } from './boden.js';
 import { Gang, DOOR_REACH } from './gang.js';
+import { Office, areaAt, officeWalls } from './office.js';
+import { doseOfNode, siteManifest } from './site.js';
 import { Aussen } from './aussen.js';
 import './style.css'; // Designsystem
 // Raum-Manifest (E1): liegt beim Kern; LocalKern laedt es hier stellvertretend
 import roomManifest from '../../assets/out/room_v3.manifest.json';
+import officeManifest from '../../assets/out/office_v1.manifest.json';
+const SITE = siteManifest(roomManifest, officeManifest); // Plan v13 B3: Serverraum + Buerotrakt (Plaetze fuer den Kern)
 
 // Level / Szenarien: game/src/levels.js (spaeter YAML im Kern - docs/SCENARIO_API.md Kap. 5)
 let currentLevel = null;
@@ -426,7 +431,9 @@ async function loadSave(save, run = null) {
     const b = room.bounds;
     if (save.player && player) {
       const [x, z, y, p] = save.player;
-      if (x > b.min.x && x < b.max.x && z > b.min.z && z < b.max.z) {
+      const where = areaAt(x, z, { bounds: b, corridor: roomManifest.corridor, office: officeManifest.office });
+      if (where && where !== 'raum' && where !== 'gang') await ensureOffice().catch(() => null);
+      if (where) {
         player.position.set(x, 0, z);
         resolveCollisions(player.position, PLAYER_R, room.colliders);
         yaw = y;
@@ -553,6 +560,7 @@ function nextMap() {
 mapEl.addEventListener('click', () => nextMap());
 darkMode.addEventListener('change', () => drawMap());
 /** Hintergrund der Karte: nur bei Aenderungen (Zustand, Modus, Groesse) - nie pro Frame. */
+let mapArea = 'raum'; // Plan v13 B2: Kartenausschnitt (Serverraum allein oder ganzer Komplex)
 function drawMap() {
   mapView = null;
   mapArrow.hidden = mapMode !== 'raum';
@@ -566,8 +574,11 @@ function drawMap() {
   const theme = darkMode.matches ? THEME.dark : THEME.light;
   if (mapMode === 'plan') drawPlan(g, room.plan, fitView(room.plan, w, h, { max: 1, pad: 46 }), { w, h, theme, small: true, empty: 'Netzplan: noch leer' });
   else {
-    drawRoomMap(g, { w, h, theme, bounds: room.bounds, racks: room.placement.rackColliders(), desks: room.supports });
-    mapView = roomMapScale({ w, h, bounds: room.bounds });
+    const big = mapArea && mapArea !== 'raum' && room.office;
+    const areas = big ? [{ ...roomManifest.corridor, name: 'Gang' }, ...room.office.mapRects()] : [];
+    const bounds = big ? areas.reduce((b, r) => b.union(new THREE.Box3(new THREE.Vector3(r.x0, 0, r.z0), new THREE.Vector3(r.x1, 0, r.z1))), room.bounds.clone()) : room.bounds;
+    drawRoomMap(g, { w, h, theme, bounds, room: room.bounds, areas, racks: room.placement.rackColliders(), desks: big ? [...room.supports, ...room.office.supports] : room.supports });
+    mapView = roomMapScale({ w, h, bounds });
     mapLast.x = NaN;
   }
 }
@@ -666,6 +677,11 @@ async function loadRoom() {
   // Plan v12: Tuer zum Gang beweglich (vor dem Buendeln herausloesen); Vorderwand mit Oeffnung + Gangwaende als Kollider
   room.gang = roomManifest.corridor ? new Gang({ scene, root: gltf.scene, corridor: roomManifest.corridor }) : null;
   if (room.gang) room.baseColliders = [...room.baseColliders.filter((_, i) => i !== 3), ...room.gang.walls]; // 3 = Vorderwand (room.js)
+  // Plan v13 B2: Buerokomplex - Waende sofort (Manifest), das GLB laedt nach dem Levelstart bzw. beim Oeffnen einer Tuer
+  if (room.gang && officeManifest.office) {
+    room.office = new Office({ scene, manifest: officeManifest, url: officeUrl, loader });
+    room.baseColliders.push(...officeWalls(officeManifest.office, roomManifest.corridor));
+  }
   // Plan v11: Aussenwelt (Tageslauf) und Doppelboden (Saugheber, lose Platte) vor dem Buendeln herausloesen
   room.aussen = new Aussen({ scene, root: gltf.scene, uf: roomManifest.underfloor });
   room.aussen.dayMinutes = settings.dayMinutes;
@@ -680,7 +696,7 @@ async function loadRoom() {
   log(`[room] ${room.colliders.length} Kollider, Lightmaps ${room.stats.lightmapped} Materialien,`,
     `${roomManifest.slots?.length ?? 0} Slots`, JSON.stringify(room.static.stats));
   room.kitScene = kitGltf.scene; // nur fuer warmShaders
-  room.placement = new Placement({ scene, kitScene: kitGltf.scene, kit: kitJson, slots: roomManifest.slots ?? [], trays: roomManifest.trays ?? null, underfloor: roomManifest.underfloor ?? null });
+  room.placement = new Placement({ scene, kitScene: kitGltf.scene, kit: kitJson, slots: SITE.slots, trays: roomManifest.trays ?? null, underfloor: roomManifest.underfloor ?? null });
   room.zutritt = new ZutrittView({ scene, placement: room.placement, doorBox, bounds: room.bounds });
   // Plan v5 H: physische Vorfaelle im Raum (Stick, Loescher, Brand)
   room.incidents = new Incidents({ scene, placement: room.placement, nodeOf: (id) => room.cables?.manifest?.byId.get(id)?.node,
@@ -1065,7 +1081,8 @@ async function startSession(levelId, ready = false, verbund = null, load = null,
   currentLevel = verbund ? levelId : levelById(levelId);
   currentReady = !!ready;
   const scenario = ready ? readyScenario(currentLevel) : currentLevel.scenario; // Plan v4 E
-  room.kern = new EmbeddedKern({ manifest: roomManifest, scenario, kit: kitJson });
+  room.kern = new EmbeddedKern({ manifest: SITE, scenario, kit: kitJson });
+  room.placement.buero = !!scenario.buero; // Plan v13 B3: Arbeitsplaetze im Buerotrakt nehmen PCs/Notebooks an
   seenTickets = new Map();
   clearInterval(opsTimer);
   if (liveAttack?.auto) setLiveAttack(null); // Bonus-Angriff gilt nur im geschafften Level, der der Lehrperson laeuft weiter
@@ -1092,7 +1109,7 @@ async function startSession(levelId, ready = false, verbund = null, load = null,
     // Plan v3: Ein-/Ausbau -> voller Zustand mit neuer Geraeteliste: Manifest + Geraete-Gruppe neu
     if (msg.type === 'state' && msg.placed) {
       const key = JSON.stringify(msg.placed.map((p) => [p.node, p.vorlage]));
-      room.cables.manifest = new RoomManifest({ ...roomManifest, devices: msg.devices ?? [] });
+      room.cables.manifest = new RoomManifest({ ...SITE, devices: msg.devices ?? [] });
       if (key !== room.placedKey) rebuildDevices(msg.placed);
     }
     const relaid = room.cables.applyState(next);
@@ -1101,7 +1118,7 @@ async function startSession(levelId, ready = false, verbund = null, load = null,
     const tk = JSON.stringify(next.trunks ?? []);
     if (tk !== room.trunkKey || msg.type === 'state') {
       room.trunkKey = tk;
-      room.placement.drawTrunks(next.trunks, (id) => room.cables.manifest?.byId.get(id)?.node);
+      room.placement.drawTrunks((next.trunks ?? []).filter((t) => !t.building), (id) => room.cables.manifest?.byId.get(id)?.node); // Gebaeude: in der Wand
     }
     syncDeviceLabels(next);
     updatePlan(next);
@@ -1145,6 +1162,8 @@ async function startSession(levelId, ready = false, verbund = null, load = null,
   if (currentLevel.scenario.fehlersuche && !room.kernState?.puzzle && (!team.active || team.host)) {
     await room.kern.send({ action: 'puzzle', seed: crypto.getRandomValues(new Uint32Array(1))[0] });
   }
+  // Plan v13 B2: Buerotrakt im Hintergrund nachladen (Levelstart zuerst, dann ~5 MB)
+  setTimeout(() => ensureOffice().catch((e) => log('[office] laden fehlgeschlagen', e)), 4000);
   if (currentLevel.scenario.ziele?.length && classroom.joined && !verbund && !load && !currentLevel.probe) classroom.startRun(currentLevel.id, !!ready, !!opts.team).then((e) => e && flash(e, 5000, 'err'));
   if (currentLevel.scenario.ziele?.length && !verbund) timer.start(levelKey(currentLevel.id, ready), load ? { ms: load.save.ms, counts: false } : {});
   log(`[kern] hello ok (${currentLevel.id}): ${res.manifest.devices.length} Geraete, Modus ${res.modus}, `
@@ -1238,7 +1257,7 @@ function useTarget() {
   if (lifterHover()) { useLifter(); return; }
   if (gangDoorHover()) { room.gang.toggle(); sound?.slide?.(); return; }
   const office = officeHover();
-  if (office) { flash(`${office}: hier entsteht bald der Bürokomplex – Büros, Arbeitsplätze, Servicedesk. Die Tür ist noch zu.`, 3600); return; }
+  if (office) { useOfficeDoor(office); return; }
   const ft = !room.interact.hover && floorTileHover();
   if (ft) { useFloorTile(ft); return; }
   const dh = !room.interact.hover && doorHover();
@@ -1391,6 +1410,9 @@ function fixedLineText(ref) {
   const far = ref && room.kern?._trunkFar?.(ref);
   if (!far) return '';
   const [d, p] = far.split('/');
+  const dose = room.cables.manifest?.byId.get(d)?.dose; // Plan v13 B3: Gebaeudeverkabelung
+  if (dose) return ` → Datendose ${dose} (Gebäude)`;
+  if (ref.startsWith('wd')) return ` → Gebäude-Panel ${d.toUpperCase()} Port ${Number(p)}`;
   return ` → ${d.startsWith('td') ? 'Tischdose' : d.toUpperCase()} Port ${Number(p)}`;
 }
 
@@ -1422,11 +1444,11 @@ function setLights(on) {
 let seated = false;
 /** Kollision: Raum, Racks, Rack-Tueren, offene Bodenplatten (Plan v11) */
 function updateColliders() {
-  room.colliders = [...room.baseColliders, ...room.placement.rackColliders(), ...(room.zutritt?.rects ?? []), ...(room.boden?.rects ?? []), ...(room.gang?.rects ?? [])];
+  room.colliders = [...room.baseColliders, ...room.placement.rackColliders(), ...(room.zutritt?.rects ?? []), ...(room.boden?.rects ?? []), ...(room.gang?.rects ?? []), ...(room.office?.colliders ?? [])];
 }
 /** Raycast-Ziele fuer E/R (Raum, Geraete, Stuhl, Rack-Tueren, Saugheber) */
 function occluders() {
-  return [...room.static.merged, ...room.batch.merged, ...room.batch.kept, ...(room.chair?.meshes ?? []), ...(room.zutritt?.meshes() ?? []), ...(room.boden?.meshes() ?? []), ...(room.gang?.meshes() ?? [])];
+  return [...room.static.merged, ...room.batch.merged, ...room.batch.kept, ...(room.chair?.meshes ?? []), ...(room.zutritt?.meshes() ?? []), ...(room.boden?.meshes() ?? []), ...(room.gang?.meshes() ?? []), ...(room.office?.meshes() ?? [])];
 }
 
 // ---------- Doppelboden + Garten (Plan v11) ----------
@@ -1447,7 +1469,42 @@ function gangDoorHover() {
 }
 function officeHover() {
   const h = room?.interact?.lastHit;
-  return room?.gang && h && h.distance <= DOOR_REACH ? room.gang.officeLabel(h.name) : null;
+  return room?.gang && h && h.distance <= DOOR_REACH ? room.gang.officeDoor(h.name) : null;
+}
+/** Plan v13 B2: Buero-GLB laden (einmal), danach Kollider, Raycast-Ziele und Kamera-Blocker ergaenzen */
+function ensureOffice() {
+  const o = room?.office;
+  if (!o) return Promise.resolve(null);
+  if (o.ready) return Promise.resolve(o);
+  return o.load().then(() => {
+    if (!o.wired) {
+      o.wired = true;
+      room.cameraBlockers.push(...o.cameraBlockers);
+      if (room.cables) room.cables.supports = [...room.cables.supports, ...o.supports]; // Plan v13 B3: Kabel liegen auf den Bueroschreibtischen auf
+      updateColliders();
+      room.interact?.setOccluders(occluders());
+      log('[office]', o.colliders.length, 'Kollider, Lightmaps', JSON.stringify(o.stats), JSON.stringify(o.batch.stats));
+    }
+    return o;
+  });
+}
+async function useOfficeDoor(d) {
+  if (!room.office?.ready) {
+    flash(`${d.label}: Bürotrakt wird geladen …`, 2000);
+    try { await ensureOffice(); } catch { flash('Der Bürotrakt konnte nicht geladen werden.', 3000, 'err'); return; }
+  }
+  room.gang.toggleOffice(d);
+  sound?.slide?.();
+}
+/** Bereich unter dem Spieler (Serverraum, Gang, Bueroraum) */
+const areaOf = (p) => areaAt(p.x, p.z, { bounds: room?.bounds, corridor: roomManifest.corridor, office: officeManifest.office });
+/** Buero nur zeichnen, wenn man es sehen kann: ausserhalb des Serverraums oder bei offener Serverraum-Tuer + offener Buero-Tuer */
+function updateOfficeVisibility() {
+  const o = room?.office;
+  if (!o || !player) return;
+  const a = areaOf(player.position);
+  if (a && a !== mapArea) { mapArea = a; drawMap(); }
+  o.setVisible(a !== 'raum' || (room.gang.t > 0 && room.gang.officeOpen));
 }
 function lifterHover() {
   const h = room?.interact?.lastHit;
@@ -1585,6 +1642,14 @@ function niceDevice(node) {
   if (node === 'bench_1') return 'Pult-Gestell';
   if (node === 't1_outlet_1') return 'Tischdose';
   if (node === 't1_strip_1') return 'Steckdosenleiste am Pult';
+  // Plan v13 B3: Buerotrakt - Datendose, Dock, Arbeitsplatz-Geraete (ws_B2_notebook, ws_B1_pc)
+  const dose = doseOfNode(node);
+  if (dose) return `Datendose ${dose}`;
+  const ws = /^ws_([A-Z])(\d+)_(pc|notebook|dock)$/.exec(node ?? '');
+  if (ws) {
+    const what = { pc: 'Desktop-PC', notebook: 'Notebook', dock: 'Dockingstation' }[ws[3]];
+    return `${what}${id && ws[3] !== 'dock' ? ` ${id.toUpperCase()}` : ''} (${officeManifest.office.rooms[ws[1]]?.name ?? ws[1]}, Platz ${ws[2]})`;
+  }
   const rk = /^rack_(\d+)$/.exec(node ?? '');
   if (rk) return `Rack ${rk[1]}`;
   if (/^cooler_\d+$/.test(node ?? '')) return id ? `Kühler ${id.toUpperCase()}` : 'Kühler'; // Plan v10 B1
@@ -1656,7 +1721,7 @@ function updatePrompt() {
       : seated ? 'Am Tisch — Bildschirm anvisieren: {use} benutzen · {left}{right} rollen · {forward}{back} oder E: aufstehen'
       : gardenHover() ? `Schalter «Garten» — E: Beleuchtung der Statue ${room.aussen?.lightsOn ? 'aus' : 'ein'}`
       : gangDoorHover() ? `Tür ${room.gang.open ? '' : 'zum Gang '}— E: ${room.gang.open ? 'schliessen' : 'öffnen'}`
-      : officeHover() ? `${officeHover()} — bald: Bürokomplex`
+      : officeHover() ? `Tür «${officeHover().label}» — E: ${officeHover().open ? 'schliessen' : 'öffnen'}`
       : lifterHover() ? (room.boden.held ? 'Halterung — E: Saugheber zurückhängen' : 'Saugheber für Bodenplatten — E: nehmen')
       : floorTileHover() ? floorTilePrompt(floorTileHover())
       : switchHover() ? `Lichtschalter — E: Licht ${lightsOn ? 'aus' : 'an'}`
@@ -2031,6 +2096,7 @@ renderer.setAnimationLoop(() => {
   if (room?.zutritt?.tick(dt)) updateColliders();
   room?.aussen?.update(dt);
   if (room?.gang?.update(dt)) updateColliders();
+  updateOfficeVisibility();
   if (stumble.t > 0) stumble.t = Math.max(0, stumble.t - dt);
   updateSound(dt);
   updateCamera(dt);
@@ -2090,5 +2156,8 @@ if (import.meta.env.DEV) {
     live,
     makeSave: () => makeSave(),
     loadSave: (save, run) => loadSave(save, run),
+    ensureOffice: () => ensureOffice(),
+    get gang() { return room?.gang; },
+    get office() { return room?.office; },
   };
 }

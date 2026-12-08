@@ -116,6 +116,10 @@ def build_shell():
                 if b - a > 0.02:
                     _box_on_wall(mb, r, side, a, b, 0.0, 0.08, 0.0, 0.010, "tile_edge_pvc", skip=("-z",))
                 a = o1
+            # Plan v13 B2: Schwelle in der Tueroeffnung (Boden in der Wanddicke, sonst sieht man darunter die Wiese)
+            for o0, o1, z0, z1, kind in ops:
+                if kind == "door":
+                    _box_on_wall(mb, r, side, o0, o1, -0.05, 0.0, -T, 0.0, "corridor_floor", skip=KEEP("+z"))
             # Fenster: Laibungen, Fensterbank, Rahmen, Scheibe (Rahmen in Wandmitte)
             for o0, o1, z0, z1, kind in ops:
                 if kind != "win":
@@ -204,12 +208,12 @@ def build_trunking():
             else:
                 loc, rz = (dd, aa, zc + 0.017), (math.pi / 2 if n == "+x" else -math.pi / 2)
             labels.append(_sign_text(f"outlet_label_{ident}", ident, 0.0105, loc, rz))
-            # Slot: vor der Buchse, Blick in den Raum
+            # Slot: vor der Buchse; Drehung wie bei den Geraeten (Front lokal -y zeigt in den Raum, Bausatz kit_wall_outlet)
             e = bpy.data.objects.new(f"outlet_{ident}", None)
             bpy.context.scene.collection.objects.link(e)
             dp = c + s * (d + 0.011)
             e.location = (aa, dp, zc - 0.015) if ax == "y" else (dp, aa, zc - 0.015)
-            e.rotation_euler = (0.0, 0.0, {"+y": 0.0, "-y": math.pi, "+x": -math.pi / 2, "-x": math.pi / 2}[n])
+            e.rotation_euler = (0.0, 0.0, {"+y": math.pi, "-y": 0.0, "+x": math.pi / 2, "-x": -math.pi / 2}[n])
             e.empty_display_size = 0.05
             e["leyonet_outlet"] = ident
             e["leyonet_room"] = key
@@ -264,9 +268,10 @@ def build_furniture():
         chair.rotation_euler = (0.0, 0.0, _yaw_to(face))
         roots += [desk, chair]
         top = desk["leyonet_desk_top"]
-        # Geraet steht auf der Wandseite der Platte, Bildschirm/Notebook zum Nutzer
+        # Geraet steht auf der Wandseite der Platte, Bildschirm/Notebook zum Nutzer. Geraete blicken lokal nach -y
+        # (Nutzer bei -y, workplace.py): dieselbe Drehung wie der Stuhl (blickt lokal +y zum Tisch) -> Front zum Nutzer
         sx = x + (-0.12 if face == "-x" else 0.12)
-        slots.append(_empty(f"slot_ws_{key}{n}", (sx, y, top), _yaw_to("+x" if face == "-x" else "-x"),
+        slots.append(_empty(f"slot_ws_{key}{n}", (sx, y, top), _yaw_to(face),
                             leyonet_slot="workstation", leyonet_slot_index=n, leyonet_room=key, leyonet_ws=kind))
     # Servicedesk: Theke beim Eingang (Kunden-Seite zum Gang), Regal, Ticket-Bildschirm
     mb = MeshBuilder("service_counter")
@@ -305,7 +310,7 @@ def build_furniture():
     side = sb.finish("furniture")
     uvtools.box_project(side, 1.0)
     roots.append(side)
-    slots.append(_empty("slot_printer_B", (2.6, -8.10, 0.745), 0.0, leyonet_slot="printer", leyonet_slot_index=1, leyonet_room="B"))
+    slots.append(_empty("slot_printer_B", (2.6, -8.10, 0.745), math.pi, leyonet_slot="printer", leyonet_slot_index=1, leyonet_room="B"))
     # Besprechung: Tisch 2.8 x 1.2 fuer 8, Bildschirm an der Suedwand
     table = furniture.build_desk("meeting_table", length=2.8, depth=1.2)
     table.location = (-2.3, -2.9, 0.0)

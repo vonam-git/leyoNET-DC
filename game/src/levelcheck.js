@@ -1,6 +1,7 @@
 // Plan v10 E1-E3: eigene Levels der Lehrpersonen. Reine Pruefung ohne Kern und ohne DOM: laeuft im Admin-Board (sofort beim
 // Bearbeiten) und auf dem Server (vor dem Speichern, zusammen mit dem Probelauf im Kern: server-kern.js checkLevel).
 import { LEVELS } from './levels.js';
+import { DOSEN } from './site.js';
 
 /** Eigene Level-IDs: X + 5 Zeichen (passt in das Server-Muster /^[A-Z][A-Z0-9]{0,7}$/, nie wie eingebaute L1..L26) */
 export const CUSTOM_ID = /^X[A-Z0-9]{5}$/;
@@ -126,7 +127,31 @@ export function validateLevel(def) {
     else if (!(Number.isFinite(p.preis) && p.preis >= 0)) errors.push('Bauplan: Preis fehlt.');
     else if (Number.isFinite(s.budget) && p.preis > s.budget) errors.push(`Bauplan: Der Aufbau kostet CHF ${p.preis}, mehr als das Budget (CHF ${s.budget}).`);
   }
+  checkBuero(s, errors, warnings);
   // Katalog: kaufbare Geraete-Rollen
   if (Array.isArray(s.hardware_katalog) && s.budget > 0 && !s.hardware_katalog.some((c) => (c.preis ?? 0) <= s.budget)) warnings.push('Mit diesem Budget lässt sich nichts aus dem Katalog kaufen.');
+  return { errors, warnings };
+}
+
+/** Plan v13 B3: Buerotrakt (scenario.buero) und Gebaeudeverkabelung (scenario.gebaeude: { panel, dosen }) pruefen */
+export function checkBuero(s, errors = [], warnings = []) {
+  if (s.buero !== undefined && typeof s.buero !== 'boolean') errors.push('Bürotrakt: buero ist ja oder nein.');
+  const g = s.gebaeude;
+  if (g === undefined) return { errors, warnings };
+  if (!s.buero) errors.push('Gebäudeverkabelung gibt es nur mit Bürotrakt (buero).');
+  if (!isObj(g) || !/^pp\d{1,2}$/.test(g.panel ?? '')) { errors.push('Gebäudeverkabelung: Patchpanel fehlt (z. B. pp1).'); return { errors, warnings }; }
+  if (g.dosen !== undefined) {
+    if (!isObj(g.dosen)) { errors.push('Gebäudeverkabelung: Zuordnung Dose → Port fehlt.'); return { errors, warnings }; }
+    const ports = new Map();
+    for (const [dose, port] of Object.entries(g.dosen)) {
+      if (!DOSEN.includes(dose)) errors.push(`Gebäudeverkabelung: Dose «${dose}» gibt es nicht.`);
+      if (!Number.isInteger(port) || port < 1 || port > 24) errors.push(`Gebäudeverkabelung: Dose ${dose} braucht einen Port 1–24.`);
+      else if (ports.has(port)) errors.push(`Gebäudeverkabelung: Port ${port} ist doppelt belegt (${ports.get(port)} und ${dose}).`);
+      else ports.set(port, dose);
+    }
+    if (!ports.size) warnings.push('Gebäudeverkabelung: keine Dose ist mit dem Panel verbunden.');
+  }
+  const aufbau = s.aufbau ?? [];
+  if (!aufbau.some((a) => /patchpanel/.test(a.vorlage ?? a.item ?? ''))) warnings.push(`Gebäudeverkabelung: im Aufbau steht kein Patchpanel – ${g.panel.toUpperCase()} muss im Rack eingebaut sein.`);
   return { errors, warnings };
 }

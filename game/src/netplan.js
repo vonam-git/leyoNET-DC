@@ -21,6 +21,8 @@ const ROLE = {
   fw: ['firewall', '', 'routing', 0], rt: ['router', '', 'routing', 0], cs: ['l3switch', '', 'distribution', 1],
   sw: ['switch', '', 'distribution', 2], pp: ['patchpanel', '', 'passive', 3], nb: ['notebook', '', 'endpoint', 4],
   srv: ['server', 'rack', 'endpoint', 4], kvm: ['pc', '', 'passive', 4], pdu: ['pdu', '', 'passive', 5], ups: ['pdu', '', 'passive', 5], sl: ['pdu', '', 'passive', 5], td: ['patchpanel', '', 'passive', 3],
+  // Plan v13 B3: Buerotrakt - Arbeitsplatz-PC, Dockingstation, Datendose (nur sichtbar, wenn benutzt)
+  pc: ['pc', '', 'endpoint', 4], dk: ['patchpanel', '', 'passive', 4], wd: ['patchpanel', '', 'passive', 3],
 };
 const roleOfId = (id) => /^[a-z]+/.exec(id)?.[0];
 const SP_X = 132; // Abstand der Geraete nebeneinander
@@ -35,7 +37,7 @@ export function planModel(st, { power = false } = {}) {
     const r = ROLE[roleOfId(d.id)];
     if (!r || (r[0] === 'pdu' && !power)) continue;
     const ips = st.plan?.ips?.[d.id] ?? [];
-    const name = { td: 'Tischdose', sl: 'Pult-Leiste' }[roleOfId(d.id)] ?? d.id.toUpperCase();
+    const name = d.dose ? `Dose ${d.dose}` : { td: 'Tischdose', sl: 'Pult-Leiste', dk: 'Dock' }[roleOfId(d.id)] ?? d.id.toUpperCase();
     // Plan v9: eigenes Etikett, die Kern-ID in Klammern (nur wenn das Etikett etwas anderes sagt)
     const tag = st.labels?.[d.node];
     const own = tag && tag !== name ? tag : null;
@@ -71,9 +73,12 @@ export function planModel(st, { power = false } = {}) {
     }
     add(da, db, kind, kind === 'console' || kind === 'power' ? true : st.plan?.up?.[l.id], pa, pb);
   }
-  for (const t of st?.trunks ?? []) add(t.a, t.b, 'trunk', true, '', t.desk ? 'fest' : '');
-  // feste Einrichtung des Pults nur zeigen, wenn sie benutzt wird
-  for (const id of [...nodes.keys()]) if (/^(td|sl)\d/.test(id) && ![...edges.values()].some((e) => e.a === id || e.b === id)) nodes.delete(id);
+  // Plan v13 B3: Gebaeudeverkabelung nur fuer Dosen mit Kabel (sonst 28 Leitungen ohne Nutzen im Plan)
+  const used = new Set((st?.links ?? []).flatMap((l) => [l.a.split('/')[0], l.b.split('/')[0]]));
+  for (const t of st?.trunks ?? []) if (!t.building || used.has(t.a)) add(t.a, t.b, 'trunk', true, '', t.desk || t.building ? 'fest' : '');
+  for (const [dk, nb] of Object.entries(st?.docked ?? {})) if (used.has(dk)) add(dk, nb, 'copper', true);
+  // feste Einrichtung des Pults bzw. des Bueros nur zeigen, wenn sie benutzt wird
+  for (const id of [...nodes.keys()]) if (/^(td|sl|wd|dk)\d/.test(id) && ![...edges.values()].some((e) => e.a === id || e.b === id)) nodes.delete(id);
   // unverkabelte Server je Rack zusammenfassen (Demo-RZ: 98 Server)
   const linked = new Set([...edges.values()].flatMap((e) => [e.a, e.b]));
   const idle = new Map();
@@ -281,14 +286,20 @@ export function roomMapScale({ w, h, bounds }) {
 
 /** Minikarte «Raum» (Grundriss von oben): Waende, Racks, Tisch. Nur bei Aenderungen neu gezeichnet; der Spieler-Pfeil ist ein
  *  eigenes Element (CSS-Transformation, jedes Frame fluessig). */
-export function drawRoomMap(g, { w, h, theme, bounds, racks, desks }) {
+export function drawRoomMap(g, { w, h, theme, bounds, room = bounds, areas = [], racks, desks }) {
   const t = theme;
   g.fillStyle = t.canvas; g.fillRect(0, 0, w, h);
   const { s, X, Y } = roomMapScale({ w, h, bounds });
-  const bw = bounds.max.x - bounds.min.x, bh = bounds.max.z - bounds.min.z;
+  // Plan v13 B2: ausserhalb des Serverraums zeigt die Karte Gang und Bueros mit (areas: { x0, x1, z0, z1, name })
   g.fillStyle = t.paper; g.strokeStyle = t.ink; g.lineWidth = 2;
-  g.fillRect(X(bounds.min.x), Y(bounds.min.z), bw * s, bh * s);
-  g.strokeRect(X(bounds.min.x), Y(bounds.min.z), bw * s, bh * s);
+  for (const r of [{ x0: room.min.x, x1: room.max.x, z0: room.min.z, z1: room.max.z }, ...areas]) {
+    g.fillRect(X(r.x0), Y(r.z0), (r.x1 - r.x0) * s, (r.z1 - r.z0) * s);
+    g.strokeRect(X(r.x0), Y(r.z0), (r.x1 - r.x0) * s, (r.z1 - r.z0) * s);
+  }
+  if (areas.length) {
+    g.fillStyle = t.ink; g.font = '600 10px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    for (const r of areas) if (r.name) g.fillText(r.name, X((r.x0 + r.x1) / 2), Y((r.z0 + r.z1) / 2));
+  }
   g.lineWidth = 1.5;
   const box = (r, [line, soft]) => {
     g.fillStyle = soft; g.strokeStyle = line;

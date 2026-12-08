@@ -3,6 +3,7 @@
 // testen (Probelauf im Spiel auf diesem Geraet), als Datei exportieren/importieren. Freigabe je Klasse: in der Klassen-Ansicht.
 import { KATALOG, LEVELS, readyScenario } from './levels.js';
 import { GOAL_TYPES, LIMITS, levelFrom, newLevelId, planFrom, validateLevel } from './levelcheck.js';
+import { DOSEN } from './site.js';
 
 const FORMAT = 'leyonet-dc-level';
 const START_KEY = 'leyonet-dc.startzustand';
@@ -202,6 +203,41 @@ function editor(h, def, saved) {
     faultBox.replaceChildren(el('div', { class: 'row' }, ...kids));
   };
 
+  // --- Plan v13 B3: Buerotrakt und Gebaeudeverkabelung (Dose -> Port des Gebaeude-Panels im Serverraum) ---
+  const bueroBox = el('div');
+  const drawBuero = () => {
+    const s = def.scenario;
+    const on = el('input', { type: 'checkbox', checked: !!s.buero, onchange: () => {
+      if (on.checked) s.buero = true; else { delete s.buero; delete s.gebaeude; }
+      changed(); drawBuero();
+    } });
+    const kids = [el('label', { class: 'adm-check' }, on, 'Bürotrakt nutzen (Arbeitsplätze, Datendosen, Docks)')];
+    if (s.buero) {
+      const wired = el('input', { type: 'checkbox', checked: !!s.gebaeude, onchange: () => {
+        if (wired.checked) s.gebaeude = { panel: 'pp1', dosen: Object.fromEntries(DOSEN.slice(0, 24).map((d, i) => [d, i + 1])) }; else delete s.gebaeude;
+        changed(); drawBuero();
+      } });
+      kids.push(el('label', { class: 'adm-check' }, wired, 'Gebäudeverkabelung: Dosen fest auf ein Patchpanel im Serverraum'));
+      const g = s.gebaeude;
+      if (g) {
+        const panel = stop(el('input', { value: g.panel ?? '', class: 'mono short', style: 'width:80px', placeholder: 'pp1', oninput: () => { g.panel = panel.value.trim().toLowerCase(); changed(); } }));
+        const cells = DOSEN.map((d) => {
+          const i = stop(el('input', { type: 'number', min: '1', max: '24', class: 'mono short', style: 'width:56px', value: g.dosen?.[d] ? String(g.dosen[d]) : '', placeholder: '–', oninput: () => {
+            g.dosen ??= {};
+            if (i.value) g.dosen[d] = Number(i.value); else delete g.dosen[d];
+            changed();
+          } }));
+          return el('label', { class: 'field inline' }, el('span', { class: 'mono' }, d), i);
+        });
+        kids.push(el('label', { class: 'field inline' }, el('span', {}, 'Gebäude-Panel'), panel),
+          button('Der Reihe nach (Büros, Servicedesk, Besprechung)', () => { g.dosen = Object.fromEntries(DOSEN.slice(0, 24).map((d, i) => [d, i + 1])); changed(); drawBuero(); }, 'secondary'),
+          el('div', { class: 'row adm-dosen' }, ...cells),
+          el('p', { class: 'muted' }, 'Port leer = Dose nicht angeschlossen (z. B. für die Fehlersuche). Das Panel muss im Startzustand eingebaut sein; am besten mit dem Etikett «Gebäude».'));
+      }
+    }
+    bueroBox.replaceChildren(el('div', {}, ...kids));
+  };
+
   // --- Ziele ---
   const goalsBox = el('div', { class: 'adm-goals' });
   const drawGoals = () => {
@@ -275,11 +311,13 @@ function editor(h, def, saved) {
       el('p', { class: 'muted' }, 'Leer lassen: keine Sterne. Gemessen wird die Zeit bis «Level geschafft».'),
       el('h2', {}, 'Vorschau'), previewBox,
       el('h2', {}, 'Störungen'), faultBox,
+      el('h2', {}, 'Bürotrakt'), bueroBox,
       el('details', { class: 'adm-set' }, el('summary', {}, `Katalog (${inCat.size} Artikel)`), catBox)));
     drawStart();
     drawPlan();
     drawPreview(null);
     drawFaults();
+    drawBuero();
     drawGoals();
     local();
   };

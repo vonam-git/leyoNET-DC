@@ -557,6 +557,47 @@
    "he": 0,
    "ports": {},
    "leds": []
+  },
+  {
+   "node": "kit_wall_outlet",
+   "type": "wall_outlet",
+   "he": 0,
+   "ports": {
+    "01": "keystone"
+   },
+   "leds": []
+  },
+  {
+   "node": "kit_desktop_pc",
+   "type": "desktop_pc",
+   "he": 0,
+   "ports": {
+    "01": "rj45"
+   },
+   "leds": [
+    "p01",
+    "pwr"
+   ],
+   "footprint": [
+    0.175,
+    0.36
+   ]
+  },
+  {
+   "node": "kit_dock",
+   "type": "dock",
+   "he": 0,
+   "ports": {
+    "01": "rj45"
+   },
+   "leds": [
+    "p01",
+    "pwr"
+   ],
+   "footprint": [
+    0.09,
+    0.21
+   ]
   }
  ]
 }

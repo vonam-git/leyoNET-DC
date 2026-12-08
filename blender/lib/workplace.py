@@ -151,3 +151,37 @@ def build_dock(name="dock_1", collection=None):
     _back_quad(f"{name}_port_01", dock, -0.0300, -0.0140, y1 + 0.0010, 0.0070, 0.0205, "port_black",
                {"leyonet_overlay": "port", "leyonet_port": "01", "leyonet_port_kind": "rj45"})
     return dock
+
+
+def build_wall_jack(name="wall_jack_1", collection=None):
+    """Plan v13 B3: RJ45-Keystone einer Datendose im Bruestungskanal (office_v1.glb hat Rahmen, Buchsenfeld und
+    Etikett). Der Bausatz liefert nur den Einsatz mit dem Port-Hotspot <name>_port_01 - das Spiel setzt ihn je Dose
+    auf den Slot outlet_<ID> (1 mm vor der Buchse, Front lokal -y zeigt in den Raum). Ursprung: Mitte der Buchse."""
+    mb = MeshBuilder(name)
+    mb.box(-0.0075, 0.0075, 0.0000, 0.0012, -0.0065, 0.0065, "plastic_black")          # Keystone-Front
+    mb.box(-0.0058, 0.0058, -0.0002, 0.0000, -0.0040, 0.0035, "port_black")             # Oeffnung
+    mb.box(-0.0022, 0.0022, -0.0002, 0.0000, 0.0035, 0.0052, "port_black")              # Rastnase
+    jack = mb.finish("device", collection=collection)
+    jack["leyonet_type"] = "wall_outlet"
+    _bevel(jack, 0.0003, 2)
+    _back_quad(f"{name}_port_01", jack, -0.0058, 0.0058, -0.0004, -0.0040, 0.0035, "port_black",
+               {"leyonet_overlay": "port", "leyonet_port": "01", "leyonet_port_kind": "keystone"}, facing=-1)
+    return jack
+
+
+def build_workstation_pc(name="pc_1", collection=None):
+    """Plan v13 B3: Arbeitsplatz mit Desktop-PC - Mini-Tower (Kern-Geraet, Port 01 hinten) und Monitor links daneben
+    als ein Bausatz-Teil. Ursprung = Tower (Slot slot_ws_*), Nutzer bei -y. Der Monitor ist reine Geometrie
+    (kein eigenes Kern-Geraet); sein Bildschirm-Quad heisst <name>_screen wie beim Notebook."""
+    pc = build_desktop_pc(name, collection=collection)
+    mon = build_monitor(f"{name}_mon", collection=collection)
+    del mon["leyonet_type"]                                   # Teil des PCs, kein eigenes Geraet
+    mon.parent = pc
+    mon.location = (-0.37, -0.02, 0.0)                        # Spiel: Slot um +0.27 m verschoben (Monitor vor dem Stuhl)
+    for c in list(mon.children):
+        if c.name.endswith("_led_pwr"):                       # Monitor-LED: feste Geometrie (Kern schaltet sie nicht)
+            del c["leyonet_overlay"]
+            del c["leyonet_led_state"]
+        elif c.name.endswith("_screen"):                      # Bildschirm gehoert zum PC (Spiel: <pc>_screen)
+            c.name = f"{name}_screen"
+    return pc

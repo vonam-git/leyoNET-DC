@@ -137,10 +137,10 @@ const ALERT_TEXT = {
   portScan: 'Portscan: ein Gerät probiert viele Ports durch',
 };
 /** Ping-Ziel, das der Spieler selbst ausfuehren kann (vom Notebook aus), nicht noPing und nicht von festen PCs */
-const needsPing = (c) => c?.type === 'ping' && /^nb\d+$/i.test(String(c.from ?? ''));
+const needsPing = (c) => c?.type === 'ping' && /^(nb|pc)\d+$/i.test(String(c.from ?? '')); // Plan v13 B3: auch vom Arbeitsplatz-PC
 const pingKey = (from, to) => `${String(from).toLowerCase()}>${String(to).toLowerCase()}`;
 /** Webseiten-Ziel vom Notebook: zaehlt erst, wenn die Seite im Browser (oder mit curl) wirklich geoeffnet wurde */
-const needsBrowse = (c) => c?.type === 'http' && /^nb\d+$/i.test(String(c.from ?? ''));
+const needsBrowse = (c) => c?.type === 'http' && /^(nb|pc)\d+$/i.test(String(c.from ?? ''));
 /** http://192.168.1.80:80/index.html -> http://192.168.1.80/ (gleiche Seite, gleicher Schluessel) */
 function urlKey(from, url) {
   let u = String(url ?? '').trim();
@@ -283,6 +283,10 @@ export class EmbeddedKern extends LocalKern {
       r = val(core.addDevice(this.t, 'notebook', d.id, pos()));
       // Notebooks starten AUS: Netzwerkanschluss im Kern abgeschaltet, bis jemand sie einschaltet
       r.topology = val(core.setInterfaceShutdown(r.topology, r.id, 0, true));
+    } else if (d.id.startsWith('pc')) {
+      // Plan v13 B3: Desktop-PC am Arbeitsplatz im Buero (leyoNET 'pc'), haengt am Strom der Steckdose: immer an
+      r = val(core.addDevice(this.t, 'pc', d.id, pos()));
+      this.powered.add(d.id);
     } else if (d.id.startsWith('rt')) {
       r = val(core.addDevice(this.t, 'router', d.id, pos(), { ports: 4 }));     // eth0..eth3
     } else if (d.id.startsWith('fw')) {
@@ -345,6 +349,14 @@ export class EmbeddedKern extends LocalKern {
       if (!NET_POWER.test(d.id) || !this.coreId.has(d.id)) continue;
       if (powered) { this.hardwired.add(d.id); this.powered.add(d.id); } else this._setPower(d.id, false, true);
     }
+    if (rows.some((d) => d.id.startsWith('nb') && this._dockOf(d.id))) this._relink(); // Plan v13 B3: Notebook ins Dock gestellt
+  }
+
+  /** Plan v13 B3: Datenkabel ohne Kern-Verbindung neu pruefen (Notebook ins Dock gestellt bzw. herausgenommen) */
+  _relink() {
+    const cables = new Set(this.t.cables.map((c) => c.id));
+    for (const l of this.links) if (l.coreCable && !cables.has(l.coreCable)) { l.coreCable = null; l.viaTrunk = null; }
+    for (const l of this.links) if (!l.coreCable && !l.power && !l.console) this._applyLink(l);
   }
 
   _onUninstall(rows) {
@@ -367,6 +379,7 @@ export class EmbeddedKern extends LocalKern {
       this.savedShut.delete(d.id);
       for (const [sid, dev] of this.sessionDev) if (dev === d.id) { this.sessions.delete(sid); this.sessionDev.delete(sid); }
     }
+    if (rows.some((d) => d.id.startsWith('nb'))) this._relink(); // Kabel zum entfernten Notebook sind im Kern weg
   }
 
   /** Vorkonfigurieren (Plan v4 D): Konfiguration + SFP-Module bleiben im ausgebauten Geraet, das zuletzt ausgebaute
@@ -535,7 +548,14 @@ export class EmbeddedKern extends LocalKern {
     if (/^ups\d/.test(dev) && port !== 'psu') return { outlet: ref, ups: dev }; // Plan v9: USV-Ausgang
     // Plan v4: Strom fuer jedes Geraet mit Netzteil-Buchse (Netzgeraete, KVM, Server); Plan v9: Server mit PSU2
     if (port === 'psu' || port === 'psu2') return this.manifest.byId.get(dev)?.ports?.[port] ? { psu: dev } : { error: { code: 'rule', reason: `${dev} braucht hier keinen Strom` } };
-    if (/^(pp|td)\d/.test(dev)) {
+    // Plan v13 B3: Dockingstation - das eingesteckte Notebook ist am Netz, sonst liegt das Kabel nur
+    if (/^dk\d/.test(dev)) {
+      const nb = this._dockedNb(dev);
+      const id = nb && this.coreId.get(nb);
+      return id ? { device: id, iface: 0, dock: dev } : { passive: true };
+    }
+    if (/^nb\d/.test(dev) && port === '01' && this._dockOf(dev)) return { error: { code: 'rule', reason: `${dev.toUpperCase()} steckt im Dock – das Netzkabel gehört an die Dockingstation` } };
+    if (/^(pp|td|wd)\d/.test(dev)) {
       const id = this.dosen.get(ref);
       if (id) return { device: id, iface: 0, via: ref };
       // Trunk: Port k dieses Patchpanels ist mit Port k des Partners durchgeschaltet -> Geraet am anderen Ende
@@ -543,7 +563,7 @@ export class EmbeddedKern extends LocalKern {
       if (far) {
         const l = this.linkAt(far);
         const other = l && (l.a === far ? l.b : l.a);
-        const e = other && !/^(pp|td)\d/.test(other) ? this._endpoint(other) : null;
+        const e = other && !/^(pp|td|wd)\d/.test(other) ? this._endpoint(other) : null;
         if (e?.device) return { ...e, trunkVia: l.id };
       }
       return { passive: true };
@@ -562,12 +582,29 @@ export class EmbeddedKern extends LocalKern {
     if (!/^\d\d$/.test(port)) return null;
     const n = Number(port);
     const pad = (k) => String(k).padStart(2, '0');
-    const t = this.trunks.find((x) => x.a === dev || x.b === dev);
-    if (!t) return null;
-    const first = t.first ?? 1;
-    const count = t.ports ?? 24;
-    if (t.a === dev) return n <= count ? `${t.b}/${pad(first - 1 + n)}` : null;
-    return n >= first && n < first + count ? `${t.a}/${pad(n - first + 1)}` : null;
+    // Plan v13 B3: ein Gebaeude-Panel hat viele feste Leitungen (je Dose ein Port) -> alle Leitungen des Geraets pruefen
+    for (const t of this.trunks) {
+      if (t.a !== dev && t.b !== dev) continue;
+      const first = t.first ?? 1;
+      const count = t.ports ?? 24;
+      if (t.a === dev && n <= count) return `${t.b}/${pad(first - 1 + n)}`;
+      if (t.b === dev && n >= first && n < first + count) return `${t.a}/${pad(n - first + 1)}`;
+    }
+    return null;
+  }
+
+  /** Plan v13 B3: Notebook im Dock (gleicher Arbeitsplatz) -> Kern-ID, sonst null */
+  _dockedNb(dk) {
+    const e = this.placed.find((p) => p.ids.includes(dk));
+    const ws = e && this.slots.get(e.slot)?.ws;
+    return (ws && this.placed.find((p) => p.slot === ws && p.vorlage === 'kit_notebook')?.ids[0]) ?? null;
+  }
+
+  /** Plan v13 B3: Dock, in dem das Notebook steckt -> Kern-ID, sonst null */
+  _dockOf(nb) {
+    const e = this.placed.find((p) => p.ids.includes(nb));
+    if (!e?.slot?.startsWith('slot_ws_')) return null;
+    return this.placed.find((p) => p.slot === `${e.slot}_dock`)?.ids[0] ?? null;
   }
 
   _applyLink(link) {
@@ -639,7 +676,12 @@ export class EmbeddedKern extends LocalKern {
     }
     // Betriebs-LEDs (pwr, sys, ...) der Netzgeraete folgen dem Strom
     for (const d of this.manifest.json.devices) {
-      if (!/^(sw|cs|rt|fw|nb|kvm|srv)/.test(d.id)) continue;
+      if (d.id.startsWith('dk')) { // Plan v13 B3: Dock - Betrieb an, Link-LED folgt dem eingesteckten Notebook
+        const nb = this._dockedNb(d.id), id = nb && this.coreId.get(nb);
+        for (const led of d.leds) leds[`${d.id}/led_${led}`] = led === 'pwr' ? 'on' : id && core.linkUpAt(this.t, { device: id, iface: 0 }) ? 'on' : 'off';
+        continue;
+      }
+      if (!/^(sw|cs|rt|fw|nb|kvm|srv|pc)/.test(d.id)) continue;
       for (const led of d.leds) if (!/^p\d\d$/.test(led)) leds[`${d.id}/led_${led}`] = this.powered.has(d.id) ? 'on' : 'off';
       // Plan v5 H: Server-Einschuebe 1 + 2 = RAID 1 (gruen ok, gelb defekt), die uebrigen leer
       if (d.id.startsWith('srv') && this.powered.has(d.id)) {
@@ -932,13 +974,15 @@ export class EmbeddedKern extends LocalKern {
   /** Eingesetzte SFP-Module: { 'sw1/25': '1G-SX', ... } (aus dem leyoNET-Kern) */
   _extraState() {
     const power = {};
-    for (const d of this.manifest.json.devices) if (/^(nb|sw|cs|rt|fw|kvm|srv|ups|ac)/.test(d.id)) power[d.id] = this.powered.has(d.id) ? 'on' : 'off';
+    for (const d of this.manifest.json.devices) if (/^(nb|sw|cs|rt|fw|kvm|srv|ups|ac|pc)/.test(d.id)) power[d.id] = this.powered.has(d.id) ? 'on' : 'off';
+    const docked = {}; // Plan v13 B3: Dock -> eingestecktes Notebook
+    for (const d of this.manifest.json.devices) if (d.id.startsWith('dk')) { const nb = this._dockedNb(d.id); if (nb) docked[d.id] = nb; }
     const sfp = {};
     for (const [id, coreId] of this.coreId) {
       const d = core.getDevice(this.t, coreId);
       d?.interfaces.forEach((i, k) => { if (i.sfpSlot && i.sfp) sfp[`${id}/${String(k + 1).padStart(2, '0')}`] = i.sfp; });
     }
-    return { sfp, power, thermal: this.thermal(), pduLoad: this.pduLoad(), racksec: structuredClone(this.racksec), zutritt: this.zutritt ? structuredClone(this.zutritt) : null, trunks: this.trunks.map((t) => ({ ...t })), trips: { links: [...this.trips], fines: this.tripFines, watch: this.tripState.on }, plan: this._plan(), attack: this.attack ?? null,
+    return { sfp, power, docked, thermal: this.thermal(), pduLoad: this.pduLoad(), racksec: structuredClone(this.racksec), zutritt: this.zutritt ? structuredClone(this.zutritt) : null, trunks: this.trunks.map((t) => ({ ...t })), trips: { links: [...this.trips], fines: this.tripFines, watch: this.tripState.on }, plan: this._plan(), attack: this.attack ?? null,
       tickets: this.tickets.map(({ snapshot, ...t }) => t), // Plan v10 B4: Konfig-Vergleich bleibt im Kern
       puzzle: this.puzzle ? { count: this.puzzle.faults.length, open: this.puzzle.faults.filter((f) => !puzzleFixed(this, f)).length, hints: [...this.puzzle.hints] } : null,
       incidents: { usb: this.usb ? { ...this.usb } : null, fires: [...this.fires], broken: [...this.broken], disks: Object.fromEntries(this.disks),
@@ -1780,7 +1824,7 @@ export class EmbeddedKern extends LocalKern {
     if (intent.action === 'host_protect') {
       // Plan v5 F: Abwehr am Rechner ein-/ausschalten
       const d = this._dev(intent.device);
-      if (!d || !['notebook', 'server'].includes(d.type)) return reject('rule', 'nur fuer Notebooks und Server');
+      if (!d || !['notebook', 'server', 'pc'].includes(d.type)) return reject('rule', 'nur fuer Notebooks, PCs und Server');
       if (!this.powered.has(intent.device)) return reject('rule', `${intent.device.toUpperCase()} hat keinen Strom`);
       if (!PROTECT.includes(intent.key)) return reject('rule', 'unbekannter Schutz');
       const before = this._leds();
@@ -1817,13 +1861,13 @@ export class EmbeddedKern extends LocalKern {
     }
     if (intent.action === 'set_ip') {
       const d = this._dev(intent.device);
-      if (!d || !['notebook', 'server'].includes(d.type)) return reject('rule', 'nur fuer Notebooks und Server');
+      if (!d || !['notebook', 'server', 'pc'].includes(d.type)) return reject('rule', 'nur fuer Notebooks, PCs und Server');
       if (d.type === 'server' && !this.powered.has(intent.device)) return reject('rule', `${intent.device.toUpperCase()} hat keinen Strom`);
       const before = this._leds();
       // leyoNET configureHost: IP, Maske, Gateway in einem Schritt (atomar, eigene Pruefung);
       // leeres Gateway = keins. (setDefaultGateway ist die Default-Route fuer Router, nicht fuer Hosts.)
       // Plan v5 F: Notebooks auch per DHCP (Adresse, Maske, Gateway vom DHCP-Server, z.B. Pool auf dem Router)
-      const dhcp = !!intent.dhcp && d.type === 'notebook';
+      const dhcp = !!intent.dhcp && (d.type === 'notebook' || d.type === 'pc');
       const r = core.configureHost(this.t, d.id, dhcp ? { ip: '', mask: '', gateway: '', dns: '', dhcp: true }
         : { ip: intent.ip ?? '', mask: intent.mask ?? '', gateway: intent.gateway ?? '', dns: intent.dns ?? d.dns ?? '' }); // Plan v10 N2: DNS-Server
       if (!r.ok) return reject('rule', `ungueltige Eingabe (${r.error.code}${r.error.field ? `: ${r.error.field}` : ''})`);

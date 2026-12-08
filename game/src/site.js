@@ -1,0 +1,48 @@
+// Plan v13 B3: Standort = Serverraum (room_v3) + Buerotrakt (office_v1). Der Kern sieht EIN Manifest: die Plaetze des
+// Raums und die des Bueros (Arbeitsplaetze, Datendosen, Docks). Die Bueroplaetze sind nur in Levels mit
+// scenario.buero aktiv (feste Einrichtung wird sonst nicht aufgebaut, Arbeitsplaetze nehmen nichts an).
+// Gemeinsam fuer Spiel, Server-Kern (server-kern.js) und die Checks.
+import roomManifest from '../../assets/out/room_v3.manifest.json';
+import officeManifest from '../../assets/out/office_v1.manifest.json';
+
+/** 'B-03' -> 'dose_B03' (Kern-Node der Datendose) */
+export const doseNode = (id) => `dose_${id.replace('-', '')}`;
+/** 'dose_B03' -> 'B-03' */
+export const doseOfNode = (node) => { const m = /^dose_([A-Z])(\d\d)$/.exec(node ?? ''); return m ? `${m[1]}-${m[2]}` : null; };
+/** 'slot_ws_B2' -> 'ws_B2' (Praefix der Geraete-Nodes am Arbeitsplatz) */
+export const wsOf = (slot) => slot.replace(/^slot_/, '');
+
+const DOCK_OFFSET = [0.30, 0.0, 0.02]; // Dock rechts neben dem Notebook (Slot-lokal, glTF)
+const PC_OFFSET = [0.27, 0.0, 0.0]; // kit_desktop_pc: Ursprung = Tower, Monitor 0.37 m links -> Monitor vor den Stuhl
+/** Slot-lokal (glTF, Drehung um y) -> Welt */
+const shift = (s, [ox, oy, oz]) => {
+  const c = Math.cos(s.yaw), n = Math.sin(s.yaw);
+  return [s.pos[0] + ox * c + oz * n, s.pos[1] + oy, s.pos[2] - ox * n + oz * c];
+};
+
+/** Buero-Plaetze fuer den Kern (glTF-Koordinaten, Drehung um y wie die Raum-Slots) */
+export function officeSlots(om = officeManifest) {
+  const out = [];
+  for (const s of om.slots ?? []) {
+    out.push({ ...s, buero: true, ...(s.ws === 'desktop' ? { pos: shift(s, PC_OFFSET) } : {}) });
+    if (s.ws === 'notebook_dock') {
+      out.push({ node: `${s.node}_dock`, kind: 'fixed', vorlage: 'kit_dock', index: s.index, room: s.room, buero: true, ws: s.node,
+        device: `${wsOf(s.node)}_dock`, pos: shift(s, DOCK_OFFSET), yaw: s.yaw });
+    }
+  }
+  for (const o of om.office?.outlets ?? []) {
+    out.push({ node: o.node, kind: 'fixed', vorlage: 'kit_wall_outlet', index: 1, room: o.room, buero: true, dose: o.id,
+      device: doseNode(o.id), pos: o.pos, yaw: o.yaw });
+  }
+  return out;
+}
+
+/** Standort-Manifest fuer den Kern: Raum + Buero */
+export function siteManifest(rm = roomManifest, om = officeManifest) {
+  return { ...rm, slots: [...(rm.slots ?? []), ...officeSlots(om)] };
+}
+
+/** Alle Dosen-IDs in fester Reihenfolge (B-01 … K-06) */
+export const DOSEN = (officeManifest.office?.outlets ?? []).map((o) => o.id).sort((a, b) => 'BSK'.indexOf(a[0]) * 100 + Number(a.slice(2)) - ('BSK'.indexOf(b[0]) * 100 + Number(b.slice(2))));
+
+export { roomManifest, officeManifest };

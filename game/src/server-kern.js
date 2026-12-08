@@ -5,7 +5,9 @@ import * as core from '../../vendor/leyonet/src/core/index.ts';
 import { LEVELS, readyScenario } from './levels.js';
 import { HUB_IP, TASK_LIST, auftragsblatt, partnerSeat, seatPlan, taskById, verbundLevel, verbundTopology } from './verbund.js';
 import { createLoesungen } from './loesungen.js';
-import manifest from '../../assets/out/room_v3.manifest.json';
+import { siteManifest } from './site.js';
+
+const manifest = siteManifest(); // Plan v13 B3: Serverraum + Buerotrakt (gleiche Plaetze wie im Spiel)
 import kit from '../../assets/out/kit.kit.json';
 import { awardsFor } from './awards.js';
 import { goalDevices, levelFrom, validateLevel } from './levelcheck.js';

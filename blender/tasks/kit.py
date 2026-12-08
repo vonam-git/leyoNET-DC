@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import bpy  # noqa: E402
 
 import check_mesh  # noqa: E402
-from lib import bake, devices, furniture, incidents, render  # noqa: E402
+from lib import bake, devices, furniture, incidents, render, workplace  # noqa: E402
 
 NAME = "kit"
 render.reset_scene()
@@ -46,6 +46,9 @@ props_h = [incidents.build_usb_stick("kit_usbstick"), incidents.build_co2_exting
 cooler = devices.build_inrow_cooler("kit_cooler")
 containment = devices.build_containment("kit_containment", length=2.4, width=1.2, height=2.0)
 badge = devices.build_badge_reader("kit_badge")        # 2026-12-08: Zutritt - Badge-Leser an der Raumtuer
+# Plan v13 B3: Buerokomplex - Datendose (Keystone je Buchse), Arbeitsplatz-PC (Tower + Monitor), Dockingstation
+office_units = [workplace.build_wall_jack("kit_wall_outlet"), workplace.build_workstation_pc("kit_desktop_pc"),
+                workplace.build_dock("kit_dock")]
 
 # Aufstellung nur fuer die Renders (das Spiel setzt die Transformation jeder Kopie selbst)
 for k, d in enumerate(units):
@@ -59,6 +62,8 @@ for k, d in enumerate(desk_units):
 cooler.location = (-0.8, 0.0, 0.0)
 containment.location = (-2.9, 0.6, 0.0)
 badge.location = (2.3, 0.0, 1.4)
+for k, d in enumerate(office_units):
+    d.location = (3.2 + k * 0.6, 0.0, 0.3)
 bpy.context.view_layer.update()
 
 ok, poly = check_mesh.report(render.RENDER_DIR / f"{NAME}_polycount.json")
@@ -76,6 +81,8 @@ meta["kit_bench"] = {"z_u1": bench["z_u1"], "y_front_rail": bench["y_front_rail"
 for d in [*units, *desk_units]:
     meta[d.name] = {"depth": float(d.get("depth", 0.0))}
 meta["kit_notebook"] = {"footprint": [furniture.NB_W, furniture.NB_D]}
+meta["kit_desktop_pc"] = {"footprint": [workplace.PC_W, workplace.PC_D]}
+meta["kit_dock"] = {"footprint": [workplace.DOCK_W, workplace.DOCK_D]}
 meta["kit_cooler"] = {"width": float(cooler["width"]), "height": float(cooler["height"]), "depth": float(cooler["depth"])}
 meta["kit_containment"] = {"length": float(containment["length"]), "width": float(containment["width"]),
                            "height": float(containment["height"])}
@@ -85,7 +92,7 @@ render.setup_lights(objs)
 render.render_front(NAME, objs, res_long=1600, samples=32, front=(0, -1, 0))
 render.render_turntable(NAME, objs, frames=8, res=(960, 720), samples=12, elevation=0.4)
 
-templates = [rack, *units, nb, bench, *desk_units, *props_h, cooler, containment, badge]
+templates = [rack, *units, nb, bench, *desk_units, *props_h, cooler, containment, badge, *office_units]
 for t in templates:   # Vorlagen fuer den Export in den Ursprung (Spiel klont + positioniert)
     t.location = (0.0, 0.0, 0.0)
 bpy.context.view_layer.update()

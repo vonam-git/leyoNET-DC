@@ -10,6 +10,9 @@
 // E3: Entfernungen kommen als delta.links_remove[{ id, reason, by }].
 
 import { RACK_TAUT, needFor } from './rackweg.js';
+// Plan v13 B3: Arbeitsplatz-Praefix (slot_ws_B2 -> ws_B2) und Reihenfolge der Datendosen (Bueros, Servicedesk, Besprechung)
+const wsOf = (slot) => slot.replace(/^slot_/, '');
+const DOSE_ORDER = (id) => 'BSK'.indexOf(id[0]) * 100 + Number(id.slice(2));
 
 /** 0.5 -> «0.5 m», 1.37 -> «1.37 m» */
 const fmtM = (m) => `${+m.toFixed(2)} m`;
@@ -18,12 +21,15 @@ export const PORT_CLASS = { rj45: 'copper', keystone: 'copper', sfp: 'sfp', cons
 
 // Plan v3: Kern-Rolle je Geraetetyp (wie blender/lib/bake.py ROLE) und Node-Name je Bausatz-Vorlage
 export const ROLE = [['inrow_cooler', 'ac'], ['isp_ont', 'isp'], ['coreswitch', 'cs'], ['switch', 'sw'], ['patchpanel', 'pp'], ['server', 'srv'], ['pdu', 'pdu'],
-  ['notebook', 'nb'], ['router', 'rt'], ['firewall', 'fw'], ['kvm', 'kvm'], ['desk_strip', 'sl'], ['table_outlet', 'td'], ['ups', 'ups']];
+  ['notebook', 'nb'], ['router', 'rt'], ['firewall', 'fw'], ['kvm', 'kvm'], ['desk_strip', 'sl'], ['table_outlet', 'td'], ['ups', 'ups'],
+  ['desktop_pc', 'pc'], ['dock', 'dk'], ['wall_outlet', 'wd']]; // Plan v13 B3: Buerotrakt
 export const roleOf = (type) => ROLE.find(([k]) => String(type).startsWith(k))?.[1] ?? null;
 const NODE_KIND = { kit_switch: 'switch', kit_coreswitch: 'coreswitch', kit_patchpanel: 'patchpanel', kit_server: 'server',
   kit_router: 'router', kit_firewall: 'firewall', kit_kvm: 'kvm', kit_blank_1u: 'blank', kit_blank_2u: 'blank', kit_pdu_1u: 'pdu', kit_ups: 'ups', kit_isp: 'isp' };
 // Plan v4 D: feste Einrichtung des Pults (Raum-Manifest slots kind 'fixed'): Node-Name je Vorlage
 const FIXED_NODE = { kit_bench: 'bench_1', kit_desk_strip: 't1_strip_1', kit_table_outlet: 't1_outlet_1' };
+// Plan v13 B3: feste Einrichtung im Buero (Node je Platz: slot.device, z. B. dose_B03, ws_B2_dock)
+const FIXED_OFFICE = new Set(['kit_wall_outlet', 'kit_dock']);
 /** Einbau-Gestell mit Hoeheneinheiten: Rack oder 19-Zoll-Gestell auf dem Pult */
 export const isFrame = (p) => p.vorlage === 'kit_rack' || p.vorlage === 'kit_bench';
 
@@ -141,6 +147,7 @@ export function reduceState(prev, msg) {
     budget: msg.budget ?? prev.budget,
     sfp: msg.sfp ?? prev.sfp,
     power: msg.power ?? prev.power,
+    docked: msg.docked ?? prev.docked, // Plan v13 B3
     trunks: msg.trunks ?? prev.trunks,
     trips: msg.trips ?? prev.trips,
     puzzle: msg.puzzle !== undefined ? msg.puzzle : prev.puzzle,
@@ -229,11 +236,12 @@ export class LocalKern {
     let entry;
     if (spec.fixed) {
       const sl = this.slots.get(spec.slot);
-      entry = { node: FIXED_NODE[tpl.node], vorlage: tpl.node, item: null, slot: sl.node, rack: null, u: 0, he: 0, fixed: true };
+      entry = { node: sl.device ?? FIXED_NODE[tpl.node], vorlage: tpl.node, item: null, slot: sl.node, rack: null, u: 0, he: 0, fixed: true };
       const r = row(tpl, entry.node, '');
+      if (r && sl.dose) r.dose = sl.dose; // Plan v13 B3: Beschriftung der Datendose (B-03)
       if (r) rows.push(r);
-    } else if (FIXED_NODE[tpl.node]) {
-      return err('rule', 'das gehört fest zum Pult');
+    } else if (FIXED_NODE[tpl.node] || FIXED_OFFICE.has(tpl.node)) {
+      return err('rule', FIXED_OFFICE.has(tpl.node) ? 'das gehört fest zum Arbeitsplatz' : 'das gehört fest zum Pult');
     } else if (tpl.type === 'rack') {
       const sl = this.slots.get(spec.slot);
       if (!sl || sl.kind !== 'rack') return err('rule', 'hier ist kein Rack-Platz');
@@ -256,11 +264,17 @@ export class LocalKern {
       // Plan v10 B1: Kaltgang-Einhausung - eine je Raum, ueber dem Gang zwischen den Reihen
       if (this.placed.some((p) => p.vorlage === tpl.node)) return err('occupied', 'der Kaltgang ist schon eingehaust');
       entry = { node: 'containment_1', vorlage: tpl.node, item: spec.item ?? null, slot: null, rack: null, u: 0, he: 0 };
-    } else if (tpl.type === 'notebook') {
+    } else if (tpl.type === 'notebook' || tpl.type === 'desktop_pc') {
       const sl = this.slots.get(spec.slot);
-      if (!sl || sl.kind !== 'notebook') return err('rule', 'Notebooks gehören auf einen Platz am Tisch');
-      if (this.placed.some((p) => p.slot === sl.node)) return err('occupied', 'Platz am Tisch ist schon belegt');
-      entry = { node: `t1_notebook_${sl.index}`, vorlage: tpl.node, item: spec.item ?? null, slot: sl.node, rack: null, u: 0, he: 0 };
+      // Plan v13 B3: Arbeitsplatz im Buero - Notebook auf «notebook»/«notebook_dock», Desktop-PC auf «desktop»
+      const ws = sl?.kind === 'workstation' && this.scenario?.buero;
+      if (tpl.type === 'desktop_pc' && !(ws && sl.ws === 'desktop')) return err('rule', 'Der Desktop-PC gehört an einen PC-Arbeitsplatz im Büro');
+      if (tpl.type === 'notebook' && !(sl?.kind === 'notebook' || (ws && sl.ws !== 'desktop'))) {
+        return err('rule', ws ? 'An diesem Arbeitsplatz steht ein Desktop-PC, kein Notebook' : 'Notebooks gehören auf einen Platz am Tisch');
+      }
+      if (this.placed.some((p) => p.slot === sl.node)) return err('occupied', ws ? 'Der Arbeitsplatz ist schon belegt' : 'Platz am Tisch ist schon belegt');
+      const node = ws ? `${wsOf(sl.node)}_${tpl.type === 'notebook' ? 'notebook' : 'pc'}` : `t1_notebook_${sl.index}`;
+      entry = { node, vorlage: tpl.node, item: spec.item ?? null, slot: sl.node, rack: null, u: 0, he: 0 };
       const r = row(tpl, entry.node, '');
       if (r) rows.push(r);
     } else {
@@ -289,7 +303,7 @@ export class LocalKern {
   _uninstall(target) {
     const entry = this.placed.find((p) => p.node === target || p.ids.includes(target));
     if (!entry) return { code: 'rule', reason: 'hier ist nichts zum Ausbauen' };
-    if (entry.fixed) return { code: 'rule', reason: 'gehört fest zum Pult' };
+    if (entry.fixed) return { code: 'rule', reason: entry.vorlage === 'kit_wall_outlet' ? 'die Datendose gehört zum Gebäude' : entry.vorlage === 'kit_dock' ? 'gehört fest zum Arbeitsplatz' : 'gehört fest zum Pult' };
     if (entry.vorlage === 'kit_isp') return { code: 'rule', reason: 'der Übergabepunkt gehört dem Provider – nicht ausbauen' }; // Plan v10 N1
     if (entry.vorlage === 'kit_rack' && this.placed.some((p) => p.rack === entry.node)) {
       return { code: 'rule', reason: 'Rack ist nicht leer – zuerst die Geräte ausbauen' };
@@ -318,7 +332,7 @@ export class LocalKern {
     if (this._setupDone) return;
     this._setupDone = true;
     for (const sl of this.slots.values()) {
-      if (sl.kind === 'fixed' && this.kit.has(sl.vorlage)) this._install({ vorlage: sl.vorlage, slot: sl.node, fixed: true });
+      if (sl.kind === 'fixed' && this.kit.has(sl.vorlage) && (!sl.buero || this.scenario?.buero)) this._install({ vorlage: sl.vorlage, slot: sl.node, fixed: true });
     }
     for (const a of this.scenario?.aufbau ?? []) {
       const r = this._install(a, { powered: a.strom !== false });
@@ -330,6 +344,7 @@ export class LocalKern {
     for (const t of this.scenario?.trunks ?? []) {
       if (this.trunks) this.trunks.push({ id: `T${this.nextId++}`, a: t.a, b: t.b, item: t.item ?? null });
     }
+    if (this.trunks && this.scenario?.buero) this._building();
     for (const k of this.scenario?.kabel ?? []) {
       const a = this.ports.get(k.from);
       const b = this.ports.get(k.to);
@@ -341,6 +356,24 @@ export class LocalKern {
       this.links.push(link);
       // Plan v9: fertig verlegte Datenkabel tragen schon ihre Fahne (eigener Text: k.etikett, false = keine)
       if (k.etikett !== false && DATA_CABLE.has(c.typ ?? 'patchkabel')) this.cableLabels[link.id] = k.etikett || defaultCableLabel(link);
+    }
+  }
+
+  /** Plan v13 B3: Gebaeudeverkabelung - jede Datendose ist fest mit einem Port des Gebaeude-Patchpanels im Serverraum
+   *  verbunden (scenario.gebaeude: { panel: 'pp1', dosen: { 'B-01': 1, ... } }, ohne dosen: der Reihe nach B, S, K).
+   *  Feste Leitungen wie die Tischdose (trunks mit first/ports, building: true); gepatcht wird am Panel. */
+  _building() {
+    const g = this.scenario.gebaeude;
+    const panel = g?.panel && this.manifest.byId.get(g.panel);
+    if (!panel) { if (g) console.warn('[kern] Gebaeude-Panel fehlt', g.panel); return; }
+    const count = Object.keys(panel.ports).filter((p) => /^\d\d$/.test(p)).length;
+    const byDose = new Map(this.manifest.json.devices.filter((d) => d.dose).map((d) => [d.dose, d.id]));
+    const order = [...byDose.keys()].sort((a, b) => DOSE_ORDER(a) - DOSE_ORDER(b));
+    const map = g.dosen ?? Object.fromEntries(order.slice(0, count).map((id, i) => [id, i + 1]));
+    for (const [dose, port] of Object.entries(map)) {
+      const wd = byDose.get(dose);
+      if (!wd || !(port >= 1 && port <= count)) { console.warn('[kern] Dose', dose, 'Port', port, 'uebersprungen'); continue; }
+      this.trunks.push({ id: `T${this.nextId++}`, a: wd, b: panel.id, first: port, ports: 1, building: true, dose, item: null });
     }
   }
 
