@@ -55,6 +55,8 @@ export const INTERNET = {
   lines: [{ ip: '203.0.113.1', mask: '255.255.255.252', customer: '203.0.113.2' }, { ip: '203.0.113.5', mask: '255.255.255.252', customer: '203.0.113.6' }],
   net: { ip: '198.51.100.1', mask: '255.255.255.0' },
   sites: [{ name: 'web', ip: '198.51.100.10', page: '<h1>Willkommen im Internet</h1><p>Diese Seite liegt beim Provider (198.51.100.10). Wenn du sie siehst, funktionieren Route und NAT.</p>' }],
+  // Plan v10 N2: Resolver des Providers (Forwarder fuer eigene DNS-Server, oder direkt am Notebook)
+  dns: { name: 'dns', ip: '198.51.100.53', records: [{ name: 'www.provider.example', type: 'A', value: '198.51.100.10', ttl: 3600 }] },
 };
 // Plan v5 F: Abwehr am Rechner (leyoNET-Kern) und Texte der Waechter-Warnungen
 const PROTECT = ['arpGuard', 'synCookies', 'syslogServer'];
@@ -87,6 +89,8 @@ function tftpLine(code, p = {}) {
   return null;
 }
 const HOST_SERVICES = ['tftpServer', 'ntpServer', 'backupServer'];
+const DNS_ERR = { serviceDisabled: 'zuerst den DNS-Server einschalten', invalidIp: 'keine gültige IP-Adresse', duplicateRecord: 'diesen Eintrag gibt es schon',
+  invalidDnsName: 'ungültiger Name (Buchstaben, Ziffern, Punkte, Bindestriche)', invalidAaaa: 'keine gültige IPv6-Adresse', unknownRecord: 'Eintrag nicht gefunden' };
 /** Abschnitt|Zeile einer Konfiguration (ohne Kommentare), um eine zurueckgespielte Konfiguration zu vergleichen */
 const configPairs = (lines) => {
   let sec = '';
@@ -277,13 +281,23 @@ export class EmbeddedKern extends LocalKern {
       let t = r.topology;
       INTERNET.lines.forEach((l, k) => { t = val(core.setInterfaceAddress(t, r.id, k, l.ip, l.mask)); });
       t = val(core.setInterfaceAddress(t, r.id, 2, INTERNET.net.ip, INTERNET.net.mask));
-      for (const site of INTERNET.sites) {
-        const h = val(core.addDevice(t, 'server', `${d.id}-${site.name}`, { x: (this._x += 120), y: -100 }));
-        t = val(core.configureHost(h.topology, h.id, { ip: site.ip, mask: INTERNET.net.mask, gateway: INTERNET.net.ip, dns: '', dhcp: false }));
-        t = val(core.setWebServerEnabled(t, h.id, true));
-        t = val(core.saveWebFile(t, h.id, { path: '/index.html', content: site.page }));
-        t = val(core.connect(t, r.id, h.id, 'tp', { a: 2, b: 0 })).topology;
-      }
+      // unsichtbarer Switch im Provider-Netz: Webseite und DNS-Resolver dahinter
+      const hs = val(core.addDevice(t, 'switch', `${d.id}-net`, { x: (this._x += 120), y: -200 }, { ports: 8 }));
+      t = val(core.connect(hs.topology, r.id, hs.id, 'tp', { a: 2, b: 0 })).topology;
+      const host = (name, ip, port) => {
+        const h = val(core.addDevice(t, 'server', `${d.id}-${name}`, { x: (this._x += 120), y: -100 }));
+        t = val(core.configureHost(h.topology, h.id, { ip, mask: INTERNET.net.mask, gateway: INTERNET.net.ip, dns: '', dhcp: false }));
+        t = val(core.connect(t, hs.id, h.id, 'tp', { a: port, b: 0 })).topology;
+        return h.id;
+      };
+      INTERNET.sites.forEach((site, k) => {
+        const id = host(site.name, site.ip, 1 + k);
+        t = val(core.setWebServerEnabled(t, id, true));
+        t = val(core.saveWebFile(t, id, { path: '/index.html', content: site.page }));
+      });
+      const dnsId = host(INTERNET.dns.name, INTERNET.dns.ip, 7);
+      t = val(core.setDnsServerEnabled(t, dnsId, true));
+      for (const rec of INTERNET.dns.records) t = val(core.addDnsRecord(t, dnsId, rec));
       r = { ...r, topology: t };
     }
     if (!r) return; // Patchpanels passiv, PDU ohne Netz (alte Server-Vorlage ohne NIC-Port ebenso)
@@ -1475,9 +1489,27 @@ export class EmbeddedKern extends LocalKern {
       if (this.compromised.has(intent.device)) sec.compromised = true;
       // DHCP: bezogene Adresse aus der laufenden Simulation
       const lease = d.dhcp && on ? this._liveSim().getDeviceState(d.id)?.address ?? null : null;
-      return { type: 'ack', seq, rev: this.rev, ip: i.ip ?? '', mask: i.mask ?? '', gateway: d.gateway ?? '',
+      if (d.type === 'server') sec.dnsServer = d.dnsServer ? { records: d.dnsServer.records.map((x) => ({ ...x })), forwarder: d.dnsServer.forwarder ?? '' } : null; // Plan v10 N2
+      return { type: 'ack', seq, rev: this.rev, ip: i.ip ?? '', mask: i.mask ?? '', gateway: d.gateway ?? '', dns: d.dns ?? '',
         ...(d.dhcp ? { dhcp: true, lease: lease?.ip ? { ip: lease.ip, mask: lease.mask ?? '', gateway: lease.gateway ?? '' } : null } : {}),
         console: this.consoleOf(intent.device), power: on ? 'on' : 'off', ...srv, ...sec };
+    }
+    if (intent.action === 'server_dns') {
+      // Plan v10 N2: DNS-Server am Server - { device, enabled } | { device, add: { name, type, value } } | { device, remove: index } | { device, forwarder }
+      const d = this._dev(intent.device);
+      if (!d || d.type !== 'server') return reject('rule', 'nur für Server');
+      if (!this.powered.has(intent.device)) return reject('rule', `${intent.device.toUpperCase()} hat keinen Strom`);
+      const before = this._leds();
+      let r;
+      if ('enabled' in intent) r = core.setDnsServerEnabled(this.t, d.id, !!intent.enabled);
+      else if (intent.add) r = core.addDnsRecord(this.t, d.id, { name: String(intent.add.name ?? '').trim().toLowerCase(), type: intent.add.type ?? 'A', value: String(intent.add.value ?? '').trim(), ttl: 3600 });
+      else if (Number.isInteger(intent.remove)) r = core.removeDnsRecord(this.t, d.id, intent.remove);
+      else if ('forwarder' in intent) r = core.setDnsForwarder(this.t, d.id, String(intent.forwarder ?? ''));
+      else return reject('rule', 'nichts zu tun');
+      if (!r.ok) return reject('rule', DNS_ERR[r.error.code] ?? `nicht möglich (${r.error.code})`);
+      this.t = r.value;
+      this._delta(before, [], []);
+      return { type: 'ack', seq, rev: this.rev };
     }
     if (intent.action === 'host_service') {
       // Plan v10 B4/N5/N6: Dienst auf einem Server ein-/ausschalten (TFTP, Zeitserver, Sicherungsserver)
@@ -1552,7 +1584,7 @@ export class EmbeddedKern extends LocalKern {
       // Plan v5 F: Notebooks auch per DHCP (Adresse, Maske, Gateway vom DHCP-Server, z.B. Pool auf dem Router)
       const dhcp = !!intent.dhcp && d.type === 'notebook';
       const r = core.configureHost(this.t, d.id, dhcp ? { ip: '', mask: '', gateway: '', dns: '', dhcp: true }
-        : { ip: intent.ip ?? '', mask: intent.mask ?? '', gateway: intent.gateway ?? '', dns: d.dns ?? '' });
+        : { ip: intent.ip ?? '', mask: intent.mask ?? '', gateway: intent.gateway ?? '', dns: intent.dns ?? d.dns ?? '' }); // Plan v10 N2: DNS-Server
       if (!r.ok) return reject('rule', `ungueltige Eingabe (${r.error.code}${r.error.field ? `: ${r.error.field}` : ''})`);
       this.t = r.value;
       this._delta(before, [], []);

@@ -167,6 +167,7 @@ export class GameUI {
       'Load Balancer': () => this._lbTab(srv, info),
       Speicher: () => this._diskTab(srv, info),
       Dienste: () => this._svcTab(srv, info),
+      DNS: () => this._dnsTab(srv, info),
       Sicherheit: () => this._secTab(srv, info),
     };
     const w = this._win(label, tabs, { icon: 'SRV', sub: `Server · NIC1 ${info.ip || 'noch keine IP'}` });
@@ -251,20 +252,21 @@ export class GameUI {
     const ip = f('ip', info.ip, '192.168.1.10');
     const mask = f('mask', info.mask || '255.255.255.0', '255.255.255.0');
     const gw = f('gw', info.gateway, '(leer = keins)');
+    const dns = f('dns', info.dns, '(leer = keiner)'); // Plan v10 N2
     const msg = el('div', { class: 'ui-msg' });
     // Plan v5 F: Notebooks koennen die Adresse per DHCP beziehen
     const isNb = nb.startsWith('nb');
     const dhcp = el('input', { type: 'checkbox', ...(info.dhcp ? { checked: '' } : {}) });
     const leaseInfo = el('div', { class: 'lead' });
     const sync = () => {
-      for (const i of [ip, mask, gw]) { i.disabled = dhcp.checked; i.closest('label')?.toggleAttribute('hidden', dhcp.checked); }
+      for (const i of [ip, mask, gw, dns]) { i.disabled = dhcp.checked; i.closest('label')?.toggleAttribute('hidden', dhcp.checked); }
       leaseInfo.textContent = !dhcp.checked ? '' : info.lease ? `Vom DHCP-Server: ${info.lease.ip} / ${info.lease.mask}, Gateway ${info.lease.gateway || '–'}`
         : 'Noch keine Adresse vom DHCP-Server (Pool eingerichtet? Kabel gesteckt?)';
     };
     dhcp.addEventListener('change', sync);
     const apply = el('button', { class: 'btn', onclick: async () => {
       const r = await this.kern().send(dhcp.checked ? { action: 'set_ip', device: nb, dhcp: true }
-        : { action: 'set_ip', device: nb, ip: ip.value.trim(), mask: mask.value.trim(), gateway: gw.value.trim() });
+        : { action: 'set_ip', device: nb, ip: ip.value.trim(), mask: mask.value.trim(), gateway: gw.value.trim(), dns: dns.value.trim() });
       msg.className = `ui-msg ${r.type === 'ack' ? 'ok' : 'err'}`;
       msg.textContent = r.type === 'ack' ? 'Gespeichert.' : r.reason;
       if (r.type !== 'ack') return;
@@ -273,16 +275,16 @@ export class GameUI {
         const now = await this.kern().send({ action: 'device_info', device: nb });
         info.lease = now.lease ?? null;
         sync();
-      } else { info.ip = ip.value.trim(); info.mask = mask.value.trim(); info.gateway = gw.value.trim(); }
+      } else { info.ip = ip.value.trim(); info.mask = mask.value.trim(); info.gateway = gw.value.trim(); info.dns = dns.value.trim(); }
     } }, 'Übernehmen');
-    for (const i of [ip, mask, gw]) {
+    for (const i of [ip, mask, gw, dns]) {
       i.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); if (e.key === 'Enter') apply.click(); });
     }
     const field = (label, input) => el('label', { class: 'field' }, el('span', {}, label), input);
     const form = el('div', { class: 'ui-form' },
       el('div', { class: 'lead' }, `${nb.startsWith('srv') ? 'NIC1' : 'Netzwerkadapter «Ethernet»'} · Internetprotokoll Version 4 (TCP/IPv4)`),
       ...(isNb ? [el('label', { class: 'check' }, dhcp, el('span', {}, 'IP-Adresse automatisch beziehen (DHCP)')), leaseInfo] : []),
-      field('IPv4-Adresse', ip), field('Subnetzmaske', mask), field('Standardgateway', gw),
+      field('IPv4-Adresse', ip), field('Subnetzmaske', mask), field('Standardgateway', gw), field('Bevorzugter DNS-Server', dns),
       el('div', {}, apply), msg);
     sync();
     return form;
@@ -429,6 +431,42 @@ export class GameUI {
     const lead = `Kühlung: Last ${th.loadKw} kW, wirksame Kühlleistung ${th.coolKw} kW`
       + `${th.contained ? ' (Kaltgang eingehaust)' : ' – ohne Einhausung wirken nur 70 %'}. Zuluft bis 27 °C ist gut.`;
     return [el('div', { class: 'lead' }, lead), el('table', { class: 'mon' }, head, el('tbody', {}, ...rackRows, ...coolerRows))];
+  }
+
+  /** Plan v10 N2: DNS-Server - einschalten, Eintraege (A, AAAA, CNAME), Weiterleitung zum Provider */
+  _dnsTab(dev, info) {
+    const box = el('div', { class: 'ui-form wide' });
+    const msg = el('div', { class: 'ui-msg' });
+    const send = async (x) => {
+      const r = await this.kern().send({ action: 'server_dns', device: dev, ...x });
+      msg.className = `ui-msg ${r.type === 'ack' ? 'ok' : 'err'}`;
+      msg.textContent = r.type === 'ack' ? 'Gespeichert.' : r.reason;
+      if (r.type === 'ack') { const now = await this.kern().send({ action: 'device_info', device: dev }); info.dnsServer = now.dnsServer; render(); }
+      return r;
+    };
+    const stop = (i) => { i.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); }); return i; };
+    const render = () => {
+      const d = info.dnsServer;
+      const on = el('input', { type: 'checkbox', ...(d ? { checked: '' } : {}) });
+      on.addEventListener('change', () => send({ enabled: on.checked }));
+      const name = stop(el('input', { placeholder: 'shop.firma.test' }));
+      const type = el('select', {}, ...['A', 'AAAA', 'CNAME'].map((t) => el('option', { value: t }, t)));
+      const value = stop(el('input', { placeholder: '192.168.1.80' }));
+      const fwd = stop(el('input', { value: d?.forwarder ?? '', placeholder: '198.51.100.53' }));
+      box.replaceChildren(
+        el('div', { class: 'lead' }, 'DNS übersetzt Namen in Adressen. Die Notebooks tragen diesen Server als DNS-Server ein; Namen, die er nicht kennt, fragt er bei der Weiterleitung nach.'),
+        el('label', { class: 'check' }, on, el('span', {}, 'DNS-Server', el('small', { class: 'hint' }, 'beantwortet Anfragen auf UDP 53'))),
+        ...(d ? [
+          el('table', { class: 'mon' }, el('thead', {}, el('tr', {}, ...['Name', 'Typ', 'Wert', ''].map((h) => el('th', {}, h)))),
+            el('tbody', {}, ...d.records.map((x, k) => el('tr', {}, el('td', { class: 'mono' }, x.name), el('td', {}, x.type), el('td', { class: 'mono' }, x.value),
+              el('td', {}, el('button', { class: 'btn secondary', onclick: () => send({ remove: k }) }, 'löschen')))))),
+          el('div', { class: 'row' }, name, type, value, el('button', { class: 'btn', onclick: () => send({ add: { name: name.value, type: type.value, value: value.value } }) }, 'Eintrag hinzufügen')),
+          el('label', { class: 'field' }, el('span', {}, 'Weiterleitung (Forwarder)'), fwd),
+          el('div', {}, el('button', { class: 'btn', onclick: () => send({ forwarder: fwd.value }) }, 'Weiterleitung speichern'))] : []),
+        msg);
+    };
+    render();
+    return box;
   }
 
   /** Plan v10 B4: Dienste am Server (TFTP, Zeitserver, Sicherungsserver) und abgelegte Dateien */

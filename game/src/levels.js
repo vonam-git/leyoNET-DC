@@ -600,6 +600,35 @@ export const LEVELS = [
     },
   },
   {
+    // Plan v10 N2: DNS - eigener DNS-Server (Zone firma.test), Forwarder zum Provider, DNS am Notebook
+    id: 'L22', tags: ['DNS', 'Server', 'Internet'], title: 'Level 22 - DNS: Namen statt Adressen',
+    text: 'Das Internet läuft schon (RT1 mit NAT, wie in Level 21). Jetzt sollen Namen funktionieren. SRV1 (192.168.1.53) wird DNS-Server: '
+      + 'im Reiter «DNS» einschalten, den Eintrag shop.firma.test (Typ A) mit 192.168.1.80 anlegen – dort läuft der Shop auf SRV2. '
+      + 'Für alle anderen Namen fragt SRV1 beim Provider nach: Weiterleitung (Forwarder) 198.51.100.53. '
+      + 'Am Notebook im Netzwerk-Fenster als DNS-Server 192.168.1.53 eintragen. Dann im Browser shop.firma.test und www.provider.example öffnen.',
+    scenario: {
+      id: 'L22-dns', modus: 'katalog', budget: 50, hardware_katalog: KATALOG, inventar: {},
+      aufbau: [{ vorlage: 'kit_rack', slot: 'slot_rack_8' }, { vorlage: 'kit_isp', rack: 'rack_8', u: 30 }, { vorlage: 'kit_router', rack: 'rack_8', u: 31 },
+        { vorlage: 'kit_switch', rack: 'rack_8', u: 33 }, ...[36, 35].map((u) => ({ vorlage: 'kit_server', rack: 'rack_8', u })), { vorlage: 'kit_notebook', slot: 'slot_nb_1' }],
+      kabel: [{ from: 'rt1/01', to: 'isp1/01', item: 'patch-cat6-1.0-gelb' }, { from: 'rt1/02', to: 'sw1/01', item: 'patch-cat6-1.0-gelb' },
+        { from: 'srv1/01', to: 'sw1/02', item: 'patch-cat6-0.5-blau' }, { from: 'srv2/01', to: 'sw1/03', item: 'patch-cat6-0.5-blau' },
+        { from: 'nb1/01', to: 'sw1/10', item: 'patch-cat6-5.0-grau' }],
+      konfig: [
+        { action: 'power', device: 'nb1', on: true }, { action: 'set_ip', device: 'nb1', ip: '192.168.1.10', mask: '255.255.255.0', gateway: '192.168.1.1' },
+        { action: 'set_ip', device: 'srv1', ip: '192.168.1.53', mask: '255.255.255.0', gateway: '192.168.1.1' },
+        { action: 'set_ip', device: 'srv2', ip: '192.168.1.80', mask: '255.255.255.0', gateway: '192.168.1.1' },
+        { action: 'server_web', device: 'srv2', enabled: true, file: { path: '/index.html', content: '<h1>Shop AG</h1><p>Gefunden über DNS: shop.firma.test</p>' } },
+        { action: 'cli', device: 'rt1', lines: ['enable', 'configure terminal', 'interface eth0', 'ip address 203.0.113.2 255.255.255.252', 'ip nat outside', 'exit',
+          'interface eth1', 'ip address 192.168.1.1 255.255.255.0', 'ip nat inside', 'exit', 'ip route 0.0.0.0 0.0.0.0 203.0.113.1', 'end'] },
+      ],
+      ziele: [
+        { id: 'g1', typ: 'core', text: 'SRV1: Eintrag shop.firma.test → 192.168.1.80', check: { type: 'dnsRecord', device: 'srv1', name: 'shop.firma.test', value: '192.168.1.80' } },
+        { id: 'g2', typ: 'core', text: 'Notebook öffnet shop.firma.test', check: { type: 'http', from: 'nb1', url: 'http://shop.firma.test/' } },
+        { id: 'g3', typ: 'core', text: 'Notebook öffnet www.provider.example (über den Forwarder)', check: { type: 'http', from: 'nb1', url: 'http://www.provider.example/' } },
+      ],
+    },
+  },
+  {
     id: 'SB', tags: ['Sandbox', 'Budget ∞'], title: 'Sandbox - einfach drauflos bauen',
     text: 'Unbeschränktes Budget, leerer Raum: kaufe Racks, Switches, Router, Firewalls, Patchpanels, KVM und Notebooks '
       + 'und baue dein eigenes Netz. Keine Ziele - alles, was der leyoNET-Kern kann, funktioniert. ' + BAU,

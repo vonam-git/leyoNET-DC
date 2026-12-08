@@ -890,6 +890,27 @@ async function secBase(id: string) {
   check('L21: mit NAT - Internet-Seite laedt', /Willkommen im Internet/.test(http.body ?? ''), (http.body ?? http.reason ?? '').slice(0, 80));
   check('L21: alle Ziele', done().every(Boolean), JSON.stringify(st().goals.map((g: any) => g.done)));
 }
+// --- L22 DNS (Plan v10 N2): eigener DNS-Server, Forwarder, DNS am Notebook ------------------------------------------
+{
+  const { send, done } = await play('L22', false);
+  const page = async (url: string) => (((await send({ action: 'host_http', device: 'nb1', url })) as any).body ?? '');
+  check('L22: Start - Internet per IP geht schon', /Willkommen/.test(await page('http://198.51.100.10/')));
+  check('L22: ohne DNS - Name geht nicht', !/Shop AG/.test(await page('http://shop.firma.test/')));
+  let r: any = await send({ action: 'server_dns', device: 'srv1', add: { name: 'shop.firma.test', value: '192.168.1.80' } });
+  check('L22: Eintrag erst mit eingeschaltetem DNS', r.type === 'reject' && /einschalten/.test(r.reason), r.reason);
+  await send({ action: 'server_dns', device: 'srv1', enabled: true });
+  r = await send({ action: 'server_dns', device: 'srv1', add: { name: 'shop.firma.test', value: '192.168.1.80' } });
+  const bad: any = await send({ action: 'server_dns', device: 'srv1', add: { name: 'x y', value: '1.2.3.4' } });
+  check('L22: Eintrag angelegt, ungueltiger Name abgelehnt', r.type === 'ack' && bad.type === 'reject', bad.reason);
+  await send({ action: 'set_ip', device: 'nb1', ip: '192.168.1.10', mask: '255.255.255.0', gateway: '192.168.1.1', dns: '192.168.1.53' });
+  const info: any = await send({ action: 'device_info', device: 'srv1' });
+  check('L22: DNS am Notebook, Server zeigt Eintraege', info.dnsServer?.records?.length === 1 && ((await send({ action: 'device_info', device: 'nb1' })) as any).dns === '192.168.1.53');
+  check('L22: shop.firma.test laedt', /Shop AG/.test(await page('http://shop.firma.test/')));
+  check('L22: ohne Forwarder kein Internet-Name', !/Willkommen/.test(await page('http://www.provider.example/')));
+  await send({ action: 'server_dns', device: 'srv1', forwarder: '198.51.100.53' });
+  check('L22: mit Forwarder laedt www.provider.example', /Willkommen/.test(await page('http://www.provider.example/')));
+  check('L22: alle Ziele', done().every(Boolean), JSON.stringify(done()));
+}
 // --- Geraete-Etiketten (Plan v9) ----------------------------------------------------------------
 {
   const { k, send, st } = await play('L2', false);

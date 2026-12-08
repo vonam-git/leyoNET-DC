@@ -190,3 +190,10 @@ Je Thema ein Level (Nummern ab 18 nach Reihenfolge der Fertigstellung), Musterl�
   198.51.100.10; kein Weg zurück in private Netze, also braucht es NAT. ONT nicht ausbaubar (gehört dem Provider).
   Level 21 «Internet: Router, Default-Route und NAT». Hilfe «Internet und NAT». Tests 620 OK (ohne NAT keine
   Antwort, mit NAT lädt die Seite). Browser: ONT im Rack HE 30, Etikett ISP1.
+- 2026-12-08: **N2 DNS erledigt**: Provider-Netz hat jetzt einen unsichtbaren Switch mit Webseite und Resolver
+  198.51.100.53 (www.provider.example). Absicht `server_dns` (enabled / add / remove / forwarder, Fehler auf Deutsch),
+  `set_ip` mit `dns`, `device_info` liefert dns und dnsServer. Server-Reiter «DNS» (Einträge A/AAAA/CNAME, Löschen,
+  Weiterleitung), Notebook-Feld «Bevorzugter DNS-Server». Level 22 «DNS: Namen statt Adressen» (Zone firma.test,
+  Forwarder zum Provider), Ziele per core `dnsRecord` + `http` mit Namen. Herkunfts-Bot: reservierte Namen
+  (.test/.example/.invalid/.localhost, RFC 2606/6761) gelten wie Dokumentations-Adressen als simuliert.
+  Tests 630 OK, Server 28 OK, Browser: Reiter DNS mit Eintrag und Forwarder.
