@@ -2,6 +2,27 @@
 
 Alle Versionen von leyoNET DC. Copyright © 2026 Mark v. A., AGPL-3.0-or-later.
 
+## 2.0.0 – 2026-12-08
+
+Der Serverraum bekommt ein Gebäude: Hinter den Gang-Türen liegt der Bürotrakt, das Netz reicht vom Rack bis an den Arbeitsplatz.
+
+### Neu
+
+- Bürotrakt: Grossraumbüro (sechs Plätze), Servicedesk (drei Plätze) und Besprechungsraum, begehbar über die drei Gang-Türen. Das Büro lädt im Hintergrund nach, die Minikarte zeigt ausserhalb des Serverraums den ganzen Komplex
+- Gebäudeverkabelung: 28 beschriftete Datendosen im Brüstungskanal (B-01…B-14, S-01…S-08, K-01…K-06), fest verbunden mit dem Gebäude-Panel im Serverraum
+- Neue Geräte: Desktop-PC mit Monitor (zeigt die per DHCP bezogene Adresse), Dockingstation für Notebooks, Datendose
+- Level 28 Büro: Arbeitsplätze anschliessen – Dosen, Gebäude-Panel, DHCP für die Arbeitsplätze, Ping und Intranet
+- Level 29 Servicedesk: erste Hilfe – Mitarbeitende melden Störungen mit Name und Platz (Kabel defekt, Port abgeschaltet, Port im falschen VLAN), dazu ein neuer Arbeitsplatz
+- Level 30 Besprechung und Gäste – eigenes VLAN und Netz für Gäste, Internet ja, Büro nein (Zugriffsliste am Switch-Port)
+- Level-Editor: Abschnitt «Bürotrakt» mit Gebäude-Panel und Port je Dose
+- Admin-Board: Störung «Port im falschen VLAN» (nur in Levels mit Bürotrakt)
+- Hilfe: Gang und Büros, Datendosen und Gebäude-Panel, Desktop-PC, Servicedesk
+
+### Geändert
+
+- Gang-Türen sind echte Türen mit Zarge, drehbarem Blatt und Schild
+- Spielstand merkt sich die Position auch im Büro
+
 ## 1.9.0 – 2026-12-08
 
 ### Neu

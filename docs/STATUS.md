@@ -1,4 +1,6 @@
-# Status - Stand 2026-12-08 (1.9.0: Gang hinter der Tuer, Leuchtbuchstaben, Netzplan-Bildschirm ausschaltbar)
+# Status - Stand 2026-12-08 (2.0.0: Buerotrakt, Gebaeudeverkabelung, Levels 28-30)
+
+- 2026-12-08: Release 2.0.0 vorbereitet (Plan v13 B1–B5, docs/PLAN_V13.md): Buerotrakt mit Grossraumbuero, Servicedesk und Besprechung, Datendosen + Gebaeude-Panel, Desktop-PC/Dock, Levels 28–30. Offen: Arbeitsblaetter L28–L30 (lokal), Telefonie/PoE und WLAN (eigener Plan), `show environment`, Sprachen P3
 
 - 2026-12-08: Release 1.9.0 veröffentlicht (PR #20, Tag v1.9.0; Plan v12, docs/PLAN_V12.md). Offen: Buerokomplex hinter den Gang-Tueren (eigener Plan), `show environment`, Sprachen P3
 

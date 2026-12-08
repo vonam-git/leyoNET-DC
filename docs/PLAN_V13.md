@@ -95,7 +95,7 @@ Später, eigener Plan: Telefonie/PoE und WLAN (Erweiterung im leyoNET-Kern, Subm
    Zuordnung im Level einstellbar. Kein Etagenverteiler im Büro.
 5. **Figuren:** später; zuerst Namensschilder an den Plätzen.
 
-Noch offen: Version des Releases (2.0.0 oder 1.x) – entscheiden bei B5.
+6. **Version:** Release 2.0.0 (User 2026-12-08, bei B5).
 
 ## Stand B1 (2026-12-08)
 
@@ -166,3 +166,12 @@ Noch offen: Version des Releases (2.0.0 oder 1.x) – entscheiden bei B5.
 - Tests: check-levels spielt L28–L30 durch (inkl. Nachspiel auf dem Server), 761 Checks grün, Server-Tests 30/30.
 - Nicht gemacht: Arbeitsblätter (lokal, `arbeitsblaetter/`) – die Vorlage deckt bisher nur L1–L7 und V1–V5 ab;
   L28–L30 brauchen eigene Seiten (Bilder aus dem Büro) → mit B5 oder eigenem Auftrag.
+
+## Stand B5 (2026-12-08)
+
+- Version 2.0.0 in `info.js` (Versionsliste im Menü), `game/package.json`, Lockfile, `server/package.json`, CHANGELOG,
+  `docs/STATUS.md`.
+- Abschlusstests: `npm run check`, `vite build`, `build:server`, Server-Tests, Herkunft-Prüfung.
+- Release-Ablauf wie bisher: PR develop → main (Merge nur mit Go des Users), Tag `v2.0.0` auf main → Workflow legt einen
+  Entwurf des GitHub-Release an, danach main zurück nach develop.
+- Weiterhin offen: Arbeitsblätter L28–L30 (lokal), Telefonie/PoE und WLAN (eigener Plan).
