@@ -1,4 +1,6 @@
-# Status - Stand 2026-12-08 (1.7.0: Kabelweg und echte Kabellaengen im Rack, Stuhl-Schiene, Statistik-Sicherung)
+# Status - Stand 2026-12-08 (1.8.0: Rack 1,2 m tief, Doppelboden mit Saugheber, Aussenwelt mit Tageslauf)
+
+- 2026-12-08: Release 1.8.0 vorbereitet (PR develop -> main). Plan v11 R1–R4 (docs/PLAN_V11.md): Rack 1,2 m mit Kabelfuehrung und Dachschlitz, Doppelboden (boden.js, Unterverteilung, Stromrinnen), Aussenwelt (aussen.js: Sky, Wiese, Tageslauf, Statue mit Lichterkette). Offen: `show environment`, Sprachen P3
 
 - 2026-12-08: Release 1.7.0 vorbereitet (PR develop -> main). Kabelweg im Rack (rackweg.js, kit.ports.json), Kabellaengen vom Kern geprueft, Levels angepasst, LEVEL_COUNT, Statistik nie ueberschrieben. Offen: Doppelboden (eigenes Release, Plan in docs/PLAN_V10.md «Offene Punkte»), `show environment` in core, Sprachen P3.
 

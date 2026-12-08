@@ -96,7 +96,7 @@ for (const [label, a, b] of [
   check('Rack-Waende: Seitenwand gedreht richtig (Welt)', /rack_1_wand_[LR]/.test(hit(toWorld(0, 0.29, 1, -0.5)) ?? '')
     && hit(toWorld(0, 0, 1, -0.5)) === null && hit(toWorld(0, 0, 1, 0.05)) === null,
     `(Wand ${hit(toWorld(0, 0.29, 1, -0.5))}, Mitte frei, vor der Front frei)`);
-  check('Rack-Waende: Dach hat Kabeleinfuehrung', hit(toWorld(0, 0, 1.98, -0.78)) === null && /dach/.test(hit(toWorld(0, 0, 1.98, -0.3)) ?? ''));
+  check('Rack-Waende: Dach hat Kabelschlitz ueber der Kabelfuehrung (Plan v11)', hit(toWorld(0, 0, 1.98, -0.925)) === null && hit(toWorld(0, 0.2, 1.98, -0.925)) === null && /dach/.test(hit(toWorld(0, 0, 1.98, -0.3)) ?? ''));
   const nF = V(0, 0, 1).transformDirection(racks[0].matrix); // Front-Normale in Welt
   const port = (r, x, y) => toWorld(r, x, y, -0.095);
   const hangW = (a, b, len, label) => {

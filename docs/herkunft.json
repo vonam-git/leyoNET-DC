@@ -17,7 +17,7 @@
     "quelle": "https://ambientcg.com", "lizenz": "CC0-1.0", "lizenz_url": "https://docs.ambientcg.com/license/",
     "sets": {
       "Cardboard004": "Karton", "Concrete030": "Betonwände", "Fabric030": "Stoff Bürostuhl", "Fingerprints002": "Fingerabdrücke",
-      "Metal009": "gebürsteter Stahl", "Metal027": "lackierter Stahl, Racks", "PaintedMetal004": "Feuerlöscher",
+      "Grass001": "Wiese aussen", "Metal009": "gebürsteter Stahl", "Metal027": "lackierter Stahl, Racks", "PaintedMetal004": "Feuerlöscher",
       "PaintedPlaster017": "Decke", "PavingStones070": "Pflaster draussen", "Plastic012A": "Kunststoffe, Tisch",
       "Plastic018A": "Doppelboden", "SheetMetal002": "Lochplatten", "Smear004": "Glas", "SurfaceImperfections015": "Laufspuren"
     }

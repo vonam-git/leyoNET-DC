@@ -32,8 +32,19 @@ from .devices import MeshBuilder
 W, D, H = 8.0, 6.0, 3.0
 DOOR = (6.20, 7.20, 2.10)
 RACK_X0 = 1.60                      # linke Kante der ersten Rack-Position
-RACK_W, RACK_D = 0.60, 1.00
-ROW_A_FRONT, ROW_B_FRONT = 2.00, 3.20     # Frontlinien (Kaltgang dazwischen)
+RACK_W, RACK_D = 0.60, 1.20                # Plan v11: Racks 600 x 1200 mm
+ROW_A_FRONT, ROW_B_FRONT = 2.10, 3.30     # Frontlinien (Kaltgang 1.2 m dazwischen; hinter A 0.9 m, hinter B 1.5 m)
+CM_DEPTH = 0.925                           # Mitte der senkrechten Kabelfuehrung / des Dachschlitzes ab Rackfront
+FEED_DEPTH = 1.105                         # Mitte der Bodendurchfuehrung (Strom von unten) ab Rackfront
+# Plan v11 R2: Doppelboden - Stromrinnen unter den Racks, Rueckgrat zur Unterverteilung an der linken Wand
+FLOOR_THICK, FLOOR_VOID = 0.030, 0.30
+UF_TRAY_W, UF_TRAY_Z = 0.16, -0.20        # Stromrinne: Breite, Oberkante (unter der Platte)
+UF_SPINE_X = 0.70                          # Rueckgrat entlang y (zwischen den Stuetzen x 0.4 / 1.0)
+UV_LOC = (0.0, 2.70)                       # Unterverteilung an der linken Wand (x, y)
+UV_FLOOR_X = 0.06                          # Kanal der Unterverteilung in den Boden
+LIFTER_HOLDER = (5.55, 0.0, 1.30)          # Wandhalterung Saugheber (vordere Wand, neben der Tuer)
+STATUE = (5.2, 17.0)                       # Buchstaben-Statue auf der Wiese, durch die Glasfront sichtbar
+GARDEN_SWITCH = (0.0, 5.55, 1.10)          # Easter Egg: Schalter Lichterkette (linke Wand bei der Glasfront)
 N_PER_ROW = 4
 # Plan v4 D: grosses Pult (Laenge entlang x, Nutzer bei -y), 0.7 m Durchgang zur Glasfront (Geraete-Rueckseiten)
 DESK = dict(x=6.15, y=4.85, length=2.80, depth=0.90)
@@ -98,7 +109,10 @@ def build_glass_front():
 def build_outside():
     """Terrasse (Pflaster) + heller Himmel. Returns (paving_obj, sky_obj)."""
     mb = MeshBuilder("outside_paving")
-    mb.box(-6.0, W + 6.0, D + 0.12, D + 14.0, -0.05, 0.0, "outside_paving", skip=("-z", "-x", "+x", "-y", "+y"))
+    # Plan v11 R2b: Terrasse 6 m tief, seitlich ums Gebaeude bis zur Wiese (keine Kante ins Leere)
+    mb.box(-6.0, W + 6.0, D + 0.12, D + 6.0, -0.05, 0.0, "outside_paving", skip=("-z", "-x", "+x", "-y", "+y"))
+    mb.box(-6.0, -0.40, -0.40, D + 0.12, -0.05, 0.0, "outside_paving", skip=("-z", "-x", "+x", "-y", "+y"))
+    mb.box(W + 0.40, W + 6.0, -0.40, D + 0.12, -0.05, 0.0, "outside_paving", skip=("-z", "-x", "+x", "-y", "+y"))
     paving = mb.finish("room")
     uvtools.box_project(paving, 1.0)
     sk = MeshBuilder("outside_sky")
@@ -118,10 +132,11 @@ def build_markings():
         ya, yb = (yf - RACK_D, yf) if row == "A" else (yf, yf + RACK_D)
         for b in ((x0, x1, ya, ya + t), (x0, x1, yb - t, yb), (x0, x0 + t, ya, yb), (x1 - t, x1, ya, yb)):
             mk.box(b[0], b[1], b[2], b[3], 0.0, z, "floor_marking", skip=("-z",))
-        # Durchfuehrung im hinteren Drittel (Warmgang-Seite), 250 x 120 mm
-        gy = ya + 0.18 if row == "A" else yb - 0.30
-        gr.box(cx - 0.125, cx + 0.125, gy, gy + 0.12, 0.0, z + 0.0004, "plastic_black", skip=("-z",))
-        gr.box(cx - 0.110, cx + 0.110, gy + 0.015, gy + 0.105, z + 0.0004, z + 0.0008, "port_black", skip=("-z",))
+        # Bodendurchfuehrung (Buerste) unter dem Bodenblech des Racks, ueber der Stromrinne (Plan v11), 520 x 120 mm
+        gc = yf - FEED_DEPTH if row == "A" else yf + FEED_DEPTH
+        gy = gc - 0.06
+        gr.box(cx - 0.260, cx + 0.260, gy, gy + 0.12, 0.0, z + 0.0004, "plastic_black", skip=("-z",))
+        gr.box(cx - 0.245, cx + 0.245, gy + 0.015, gy + 0.105, z + 0.0004, z + 0.0008, "port_black", skip=("-z",))
     return mk.finish("room"), gr.finish("room")
 
 
@@ -137,7 +152,7 @@ def build_cable_trays():
     Rack fuehrt (Zuleitungen der PDUs, Trunks, Tischdose). Returns tray_obj."""
     mb = MeshBuilder("cable_trays")
     w, d, x0, x1 = 0.004, 0.004, RACK_X0 - 0.30, RACK_X0 + N_PER_ROW * RACK_W + 0.45
-    rows = [(ROW_A_FRONT - RACK_D / 2), (ROW_B_FRONT + RACK_D / 2)]       # Mitte ueber den Racks
+    rows = [(ROW_A_FRONT - CM_DEPTH), (ROW_B_FRONT + CM_DEPTH)]           # ueber dem Dachschlitz der Racks (Plan v11)
 
     def tray_x(yc, xa, xb):
         z0, z1 = TRAY_Z, TRAY_Z + TRAY_H
@@ -185,19 +200,101 @@ def build_cable_trays():
     return tray
 
 
-def power_taps():
-    """Abgangskaesten an der Decke (Zuleitungen der Rack-PDUs): Reihe -> (x, z) in glTF. Auf der Seite der
-    Dach-Einfuehrung der Racks, ueber der Strom-Spur der Gitterrinne (Reihenmitte +-10.5 cm)."""
-    return {"A": (1.42, round(-(ROW_A_FRONT - RACK_D / 2) + POWER_OFF, 4)),
-            "B": (1.42, round(-(ROW_B_FRONT + RACK_D / 2) - POWER_OFF, 4))}
+def uf_rows():
+    """Mitte der Stromrinne unter jeder Reihe (Raum-y): unter der Bodendurchfuehrung der Racks."""
+    return {"A": ROW_A_FRONT - FEED_DEPTH + 0.015, "B": ROW_B_FRONT + FEED_DEPTH - 0.015}
 
 
 def tray_manifest():
-    """Gitterrinnen fuers Spiel (Trunk-Wege ueber Kopf), glTF-Koordinaten (x, z, -y)."""
+    """Gitterrinnen fuers Spiel (Trunk-Wege ueber Kopf, nur Daten), glTF-Koordinaten (x, z, -y)."""
     x1 = RACK_X0 + N_PER_ROW * RACK_W + 0.45
-    return {"z": round(TRAY_Z + 0.030, 4), "rows": {"A": -(ROW_A_FRONT - RACK_D / 2), "B": -(ROW_B_FRONT + RACK_D / 2)},
-            "cross_x": round(x1 - TRAY_W / 2, 4), "pole": [POLE[0], -POLE[1]],
-            "power": {"z": round(H - props.POWER_BOX_H, 4), "taps": {r: list(t) for r, t in power_taps().items()}}}
+    return {"z": round(TRAY_Z + 0.030, 4), "rows": {"A": round(-(ROW_A_FRONT - CM_DEPTH), 4), "B": round(-(ROW_B_FRONT + CM_DEPTH), 4)},
+            "cross_x": round(x1 - TRAY_W / 2, 4), "pole": [POLE[0], -POLE[1]]}
+
+
+def underfloor_manifest():
+    """Doppelboden fuers Spiel (Plan v11), glTF (x, y hoch, z = -Raum-y): Plattenraster (anhebbare Platten),
+    Stromrinnen (Zuleitungen der PDUs von der Unterverteilung), Saugheber-Halterung."""
+    xs, ys = _grid()
+    return {"cell": 0.6, "thick": FLOOR_THICK, "void": FLOOR_VOID, "xs": [round(v, 4) for v in xs], "zs": [round(-v, 4) for v in ys],
+            "tray": {"y": UF_TRAY_Z, "w": UF_TRAY_W, "rows": {r: round(-y, 4) for r, y in uf_rows().items()}, "spine_x": UF_SPINE_X,
+                     "x_end": round(RACK_X0 + N_PER_ROW * RACK_W + 0.10, 4)},
+            "uv": {"x": UV_FLOOR_X, "z": -UV_LOC[1], "y_box": 0.45},
+            "lifter": {"holder": [LIFTER_HOLDER[0], LIFTER_HOLDER[2], -LIFTER_HOLDER[1]]},
+            "garden": {"switch": [GARDEN_SWITCH[0], GARDEN_SWITCH[2], -GARDEN_SWITCH[1]], "statue": [STATUE[0], 0.0, -STATUE[1]]}}
+
+
+def _grid():
+    """Plattenraster wie room.build_raised_floor (Ursprung Rackfront Reihe A)."""
+    ox, oy, cell = RACK_X0, ROW_A_FRONT, 0.6
+    xs = sorted({0.0, W} | {ox + k * cell for k in range(-20, 21) if 0.0 < ox + k * cell < W})
+    ys = sorted({0.0, D} | {oy + k * cell for k in range(-20, 21) if 0.0 < oy + k * cell < D})
+    return xs, ys
+
+
+def build_underfloor():
+    """Unterbau des Doppelbodens (Plan v11, sichtbar unter einer angehobenen Platte): Stuetzen mit Fuss- und Kopfplatte
+    an jedem Rasterpunkt, Stromrinnen (Drahtgitter) unter jeder Reihe, Rueckgrat zur Unterverteilung, Stichrinne zum
+    Kanal der Unterverteilung. Returns obj (nicht gebacken: das Spiel beleuchtet es)."""
+    mb = MeshBuilder("underfloor")
+    xs, ys = _grid()
+    z_sub, z_head = -FLOOR_VOID, -FLOOR_THICK
+    for x in xs[1:-1]:
+        for y in ys[1:-1]:
+            mb.box(x - 0.050, x + 0.050, y - 0.050, y + 0.050, z_sub, z_sub + 0.004, "steel_zinc")          # Fussplatte
+            mb.box(x - 0.011, x + 0.011, y - 0.011, y + 0.011, z_sub + 0.004, z_head - 0.006, "steel_zinc")  # Rohr
+            mb.box(x - 0.045, x + 0.045, y - 0.045, y + 0.045, z_head - 0.006, z_head, "rubber")            # Kopf (Gummiauflage)
+    w, z0, z1 = 0.004, UF_TRAY_Z - 0.06, UF_TRAY_Z
+
+    def tray_x(yc, xa, xb):
+        for yy in (yc - UF_TRAY_W / 2, yc, yc + UF_TRAY_W / 2):
+            mb.box(xa, xb, yy - w / 2, yy + w / 2, z0, z0 + w, "steel_zinc")
+        for yy in (yc - UF_TRAY_W / 2, yc + UF_TRAY_W / 2):
+            mb.box(xa, xb, yy - w / 2, yy + w / 2, z1 - w, z1, "steel_zinc")
+        x = xa
+        while x <= xb + 1e-6:
+            mb.box(x - w / 2, x + w / 2, yc - UF_TRAY_W / 2, yc + UF_TRAY_W / 2, z0, z0 + w, "steel_zinc")
+            for yy in (yc - UF_TRAY_W / 2, yc + UF_TRAY_W / 2):
+                mb.box(x - w / 2, x + w / 2, yy - w / 2, yy + w / 2, z0, z1, "steel_zinc")
+            x += 0.15
+        k = xa + 0.3
+        while k < xb:                                                                         # Stuetzen auf den Rohboden
+            mb.box(k - 0.006, k + 0.006, yc - 0.006, yc + 0.006, z_sub, z0, "steel_zinc")
+            k += 0.6
+
+    def tray_y(xc, ya, yb):
+        for xx in (xc - UF_TRAY_W / 2, xc, xc + UF_TRAY_W / 2):
+            mb.box(xx - w / 2, xx + w / 2, ya, yb, z0, z0 + w, "steel_zinc")
+        for xx in (xc - UF_TRAY_W / 2, xc + UF_TRAY_W / 2):
+            mb.box(xx - w / 2, xx + w / 2, ya, yb, z1 - w, z1, "steel_zinc")
+        y = ya
+        while y <= yb + 1e-6:
+            mb.box(xc - UF_TRAY_W / 2, xc + UF_TRAY_W / 2, y - w / 2, y + w / 2, z0, z0 + w, "steel_zinc")
+            for xx in (xc - UF_TRAY_W / 2, xc + UF_TRAY_W / 2):
+                mb.box(xx - w / 2, xx + w / 2, y - w / 2, y + w / 2, z0, z1, "steel_zinc")
+            y += 0.15
+
+    rows = uf_rows()
+    x_end = RACK_X0 + N_PER_ROW * RACK_W + 0.10
+    for yc in rows.values():
+        tray_x(yc, UF_SPINE_X - UF_TRAY_W / 2, x_end)
+    tray_y(UF_SPINE_X, rows["A"] + UF_TRAY_W / 2, rows["B"] - UF_TRAY_W / 2)
+    tray_x(UV_LOC[1], UV_FLOOR_X + 0.06, UF_SPINE_X - UF_TRAY_W / 2)                           # Stich zur Unterverteilung
+    obj = mb.finish("room")
+    uvtools.box_project(obj, 1.0)
+    return obj
+
+
+def build_meadow():
+    """Wiese um das Gebaeude (Plan v11 R2b): grosse Flaeche bis zum Horizont (Spiel: Nebel in Himmelsfarbe), 2 cm unter dem
+    Pflaster. Nicht gebacken - Sonne und Himmel des Spiels beleuchten sie (Tageslauf)."""
+    mb = MeshBuilder("outside_meadow")
+    r = 400.0
+    for (x0, x1, y0, y1) in ((-r, r, D + 6.0, r), (-r, -6.0, -r, D + 6.0), (W + 6.0, r, -r, D + 6.0), (-6.0, W + 6.0, -r, -0.40)):
+        mb.box(x0, x1, y0, y1, -0.07, -0.02, "meadow_grass", skip=("-z", "-x", "+x", "-y", "+y"))
+    obj = mb.finish("room")
+    uvtools.box_project(obj, 1.0)
+    return obj
 
 
 def _slot_empty(name, loc, yaw, props):
@@ -211,11 +308,24 @@ def _slot_empty(name, loc, yaw, props):
     return e
 
 
+def build_loose_tile():
+    """Eine ganze Doppelbodenplatte 600 x 600 x 30 mm (HPL oben, PVC-Kante, Unterseite verzinkt) als Vorlage: das Spiel
+    zeigt sie als angehobene Platte (Saugheber). Ursprung Mitte der Unterseite; liegt versteckt unter dem Rohboden."""
+    mb = MeshBuilder("floor_tile_loose")
+    h = 0.299
+    mb.box(-h, h, -h, h, FLOOR_THICK - 0.001, FLOOR_THICK, "floor_tile_hpl", skip=("-z",))
+    mb.box(-h, h, -h, h, 0.0, FLOOR_THICK - 0.001, "tile_edge_pvc", skip=("+z",))
+    obj = mb.finish("room")
+    uvtools.box_project(obj, 1.0)
+    obj.location = (1.0, 1.0, -FLOOR_VOID - 0.20)
+    return obj
+
+
 def build_room_v3():
     """Kompletter leerer Raum. Returns dict mit groups (Bake), unbaked, slots, parts."""
     shell = build_shell()
     tiles, perf, sub = room.build_raised_floor(
-        w=W, d=D, origin=(RACK_X0, ROW_A_FRONT),
+        w=W, d=D, origin=(RACK_X0, ROW_A_FRONT), thick=FLOOR_THICK, void=FLOOR_VOID,
         perforated=((RACK_X0, RACK_X0 + N_PER_ROW * RACK_W), (ROW_A_FRONT, ROW_B_FRONT)),
         worn=((5.4, W), (0.0, 4.0)))
     door, door_glass = room.build_door(x0=DOOR[0], x1=DOOR[1], height=DOOR[2])
@@ -224,7 +334,18 @@ def build_room_v3():
     paving, sky = build_outside()
     marks, grommets = build_markings()
     trays = build_cable_trays()
-    power_boxes = [props.build_power_box((x, -z), H, name=f"power_box_{r.lower()}") for r, (x, z) in power_taps().items()]
+    # Plan v11: Strom kommt aus dem Doppelboden (Unterverteilung + Stromrinnen), keine Abgangskaesten an der Decke mehr
+    under = build_underfloor()
+    uv_box = props.build_subdistribution((UV_LOC[0], UV_LOC[1], 0.0))
+    holder = props.build_lifter_holder(LIFTER_HOLDER)
+    lifter = props.build_tile_lifter("tile_lifter")
+    lifter.location = (LIFTER_HOLDER[0], 0.070, LIFTER_HOLDER[2] + 0.052 - 0.130)   # Griff liegt auf den Haken, Naepfe unten
+    loose = build_loose_tile()
+    meadow = build_meadow()
+    letters, statue_base, statue_lights = props.build_letter_statue("vonam.ch", loc=(STATUE[0], STATUE[1], 0.0))
+    # Easter Egg: Schalter fuer die Lichterkette an der linken Wand bei der Glasfront (Blick +x)
+    garden_switch = props.build_light_switch(loc=GARDEN_SWITCH, name="light_switch_garden")
+    garden_switch.rotation_euler = (0.0, 0.0, -math.pi / 2)
     extinguisher = props.build_fire_extinguisher(loc=(W - 0.015, 1.10, 0.0))   # rechte Wand, beim Tisch-Bereich
     exit_sign = props.build_exit_sign(loc=((DOOR[0] + DOOR[1]) / 2, 0.0, DOOR[2] + 0.20))
     # Plan v4: Wandbildschirm (Netzplan) an der rechten Wand, Lichtschalter innen neben der Tuer
@@ -248,8 +369,10 @@ def build_room_v3():
              exit_sign]
     for o in parts:
         room.bevel(o)
-    for o in (display, switch, pole, *power_boxes):                         # Detailteile: 0.5 mm / 2 Segmente
+    for o in (display, switch, pole, under, uv_box, holder, lifter, garden_switch):       # Detailteile: 0.5 mm / 2 Segmente
         room.bevel(o, width=0.0005, segments=2)
+    for o in (loose, statue_base):
+        room.bevel(o)
 
     slots = []
     for idx, row, cx, yf, yaw in rack_slots():
@@ -267,9 +390,10 @@ def build_room_v3():
     groups = {
         "room": [*shell.values(), tiles, perf, sub, door, *leds, frame, marks, grommets],
         "desk_1": [o for o in furn if o.type == "MESH"],
-        "outside": [paving],
-        "props": [trays, *power_boxes, extinguisher, exit_sign, display, switch, pole, *sprinklers],      # Ref-Vergleich: Trassen + Alltagsobjekte
+        "props": [trays, extinguisher, exit_sign, display, switch, pole, *sprinklers, uv_box, holder, garden_switch],   # Ref-Vergleich: Trassen + Alltagsobjekte
     }
-    unbaked = [door_glass, glass, sky, screen, *slots, *[o for o in furn if o.type == "EMPTY"]]
-    return {"groups": groups, "unbaked": unbaked, "slots": slots, "parts": parts, "shell": shell,
+    # Plan v11: aussen (Tageslauf) und unter dem Boden beleuchtet das Spiel selbst; Saugheber und lose Platte bewegt es
+    unbaked = [door_glass, glass, sky, screen, *slots, *[o for o in furn if o.type == "EMPTY"],
+               paving, meadow, letters, statue_base, statue_lights, under, lifter, loose]
+    return {"groups": groups, "unbaked": unbaked, "underfloor": underfloor_manifest(), "slots": slots, "parts": parts, "shell": shell,
             "desk": desk, "chair": chair, "sky": sky}

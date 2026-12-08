@@ -74,10 +74,12 @@ function solveSag(pA, nA, pB, nB, length, extraOut) {
 
 // Plan v7 Ebene 2: Rack-Gehaeuse als HOHLER Koerper (Front und Rueckseite offen). Masse aus
 // blender/lib/devices.py build_rack_42he, glTF-Koordinaten des Racks: Ursprung Boden/Frontmitte,
-// x quer (+-0.3), y hoch, z nach hinten negativ (0 .. -1). Duenne Bleche als mind. 2 cm dicke
+// x quer (+-0.3), y hoch, z nach hinten negativ (0 .. -1.2, Plan v11). Duenne Bleche als mind. 2 cm dicke
 // Platte nach innen (Seilpunkte liegen bis ~6 cm auseinander). Seitenwand innen erst ab 0.28:
 // die 0U-PDU sitzt bei x = 0.273 (Stecker bleiben frei).
-const RACK_W = 0.3, RACK_D = 1.0, RACK_H = 2.0;
+const RACK_W = 0.3, RACK_D = 1.2, RACK_H = 2.0;
+// Dachschlitz ueber der senkrechten Kabelfuehrung (devices.py: Schiene 0.84 + CM_Y0/CM_Y1 -+5 mm, Buerste x +-0.225)
+const SLOT_X = 0.225, SLOT_Z0 = -0.965, SLOT_Z1 = -0.885;
 // Teile ueberlappen sich nicht (Wand ueber dem Sockel und unter dem Dach, Pfosten nur bis zur Wand):
 // an ueberlappenden Ecken schiebt das Seil Punkte abwechselnd durch zwei Flaechen hinaus und kommt nie zur Ruhe.
 const RACK_PARTS = [
@@ -89,11 +91,11 @@ const RACK_PARTS = [
   ['pfosten_HL', -0.28, -0.26, 0.085, 1.96, -RACK_D, -RACK_D + 0.04],
   ['pfosten_HR', 0.26, 0.28, 0.085, 1.96, -RACK_D, -RACK_D + 0.04],
   ['sockel', -RACK_W - 0.0015, RACK_W + 0.0015, 0.0, 0.085, -RACK_D, 0],
-  // Dach mit Kabeleinfuehrung (Buerstenleiste x +-0.17, z -0.86 .. -0.70) als Loch: 4 Platten
-  ['dach_vorn', -RACK_W - 0.0015, RACK_W + 0.0015, 1.96, RACK_H + 0.0015, -0.70, 0],
-  ['dach_hinten', -RACK_W - 0.0015, RACK_W + 0.0015, 1.96, RACK_H + 0.0015, -RACK_D, -0.86],
-  ['dach_L', -RACK_W - 0.0015, -0.17, 1.96, RACK_H + 0.0015, -0.86, -0.70],
-  ['dach_R', 0.17, RACK_W + 0.0015, 1.96, RACK_H + 0.0015, -0.86, -0.70],
+  // Dach mit Dachschlitz (Buerstenleiste) als Loch: 4 Platten
+  ['dach_vorn', -RACK_W - 0.0015, RACK_W + 0.0015, 1.96, RACK_H + 0.0015, SLOT_Z1, 0],
+  ['dach_hinten', -RACK_W - 0.0015, RACK_W + 0.0015, 1.96, RACK_H + 0.0015, -RACK_D, SLOT_Z0],
+  ['dach_L', -RACK_W - 0.0015, -SLOT_X, 1.96, RACK_H + 0.0015, SLOT_Z0, SLOT_Z1],
+  ['dach_R', SLOT_X, RACK_W + 0.0015, 1.96, RACK_H + 0.0015, SLOT_Z0, SLOT_Z1],
 ];
 
 /**
@@ -266,7 +268,7 @@ function dedupe(poly) {
  * pdu: 'a' | 'b' | null (welches Ende an der Steckdosenleiste steckt), length: Kabellaenge (Serviceschlaufe).
  * -> CatmullRom-Kurve oder null (Port zeigt nicht nach vorn/hinten).
  */
-export function rackRoute(pA, nA, pB, nB, rackMat, { pdu = null, length = null } = {}) {
+export function rackRoute(pA, nA, pB, nB, rackMat, { pdu = null, length = null, power = false } = {}) {
   const inv = rackMat.clone().invert();
   const end = (p, n) => {
     const q = p.clone().applyMatrix4(inv), d = n.clone().transformDirection(inv);
@@ -275,7 +277,7 @@ export function rackRoute(pA, nA, pB, nB, rackMat, { pdu = null, length = null }
   const a = end(pA, nA), b = end(pB, nB);
   if (!a || !b) return null;
   const V = (q) => new THREE.Vector3(q[0], q[1], q[2]);
-  const path = rackPath(a, b, pdu);
+  const path = rackPath(a, b, pdu, power);
   if (!path) return null; // vorne-vorne: wie bisher vor den Geraeten
   const left = path.left.map(V);
   let right = path.right.map(V);
@@ -684,7 +686,7 @@ export class CableManager {
     const ea = end(a), eb = end(b);
     const pdu = /_pdu_0u_/.test(a.name) ? 'a' : /_pdu_0u_/.test(b.name) ? 'b' : null;
     if (!ea || !eb || (!pdu && ea.nz > 0 && eb.nz > 0)) return null;
-    return { a: ea, b: eb, pdu, frame };
+    return { a: ea, b: eb, pdu, frame, power: a.cls === 'power' || b.cls === 'power' };
   }
 
   /** Kurve fuer ein Kabel zwischen zwei Ports desselben Racks (r8_... und r8_...) oder null */
@@ -694,7 +696,7 @@ export class CableManager {
     const f = this.racks?.get(`rack_${ra}`);
     if (!f) return null;
     const pdu = /_pdu_0u_/.test(a.name) ? 'a' : /_pdu_0u_/.test(b.name) ? 'b' : null;
-    const curve = rackRoute(a.pos, a.normal, b.pos, b.normal, f.matrix, { pdu, length });
+    const curve = rackRoute(a.pos, a.normal, b.pos, b.normal, f.matrix, { pdu, length, power: a.cls === 'power' || b.cls === 'power' });
     if (!curve) return null;
     // Sicherheitsnetz: geht die Fuehrung doch durch ein Geraet (ungewoehnliches Geraet), bleibt der alte Weg
     const reach = new THREE.Box3().setFromPoints(curve.getSpacedPoints(16)).expandByScalar(0.05);
@@ -889,11 +891,11 @@ export class CableManager {
     if (rk) {
       const key = `rack|${a.name}|${p.name}|${lengths.join(',')}`;
       if (!this._routes.has(key)) {
-        const need = rackNeed(rk.a, rk.b, rk.pdu);
+        const need = rackNeed(rk.a, rk.b, rk.pdu, rk.power);
         const length = lengths.find((x) => need / x <= RACK_TAUT) ?? lengths.find((x) => x >= need - 1e-9);
         this._routes.set(key, length === undefined
           ? { blocked: true, reason: lengths.length ? `zu kurz – im Rack läuft das Kabel durch den Kabelkanal und braucht mindestens ${need} m` : 'kein Kabel im Inventar' }
-          : { length, minLen: need, rack: true, sag: 0, out: 0, curve: rackRoute(a.pos, a.normal, p.pos, p.normal, rk.frame.matrix, { pdu: rk.pdu, length }) });
+          : { length, minLen: need, rack: true, sag: 0, out: 0, curve: rackRoute(a.pos, a.normal, p.pos, p.normal, rk.frame.matrix, { pdu: rk.pdu, length, power: rk.power }) });
       }
       return this._routes.get(key);
     }

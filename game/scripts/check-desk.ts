@@ -139,7 +139,7 @@ r = await send({ action: 'trunk', a: 'pp2', b: 'pp3', item: 'trunk-cat6-24' });
 check('Trunk Reihe A <-> Reihe B', r.type === 'ack', r.reason ?? '');
 const slots = new Map(manifest.slots.map((s: any) => [s.node, s]));
 const P: any = Object.create(Placement.prototype);
-Object.assign(P, { trays: manifest.trays, slots, kit: new Map(kit.templates.map((t: any) => [t.node, t])), placed: st.placed, racks: new Map() });
+Object.assign(P, { trays: manifest.trays, underfloor: manifest.underfloor, slots, kit: new Map(kit.templates.map((t: any) => [t.node, t])), placed: st.placed, racks: new Map() });
 P.rackSpec = P.kit.get('kit_rack');
 for (const p of st.placed.filter((x: any) => x.vorlage === 'kit_rack')) {
   const o = new THREE.Object3D();
@@ -157,7 +157,7 @@ st.trunks.forEach((t: any, lane: number) => {
   const high = sp.filter((p) => p.y > manifest.trays.z - 0.03);
   const cx = (x: number) => Math.abs(x - manifest.trays.cross_x) < 0.16 || Math.abs(x - manifest.trays.pole[0]) < 0.16;
   // Einstieg ueber die Seitenwand der Rinne: nur direkt am Rack (bis 25 cm von der Dach-Einfuehrung)
-  const racks = [...P.racks.values()].map((o: any) => new THREE.Vector3(0, 0, -0.8).applyMatrix4(o.matrixWorld));
+  const racks = [...P.racks.values()].map((o: any) => new THREE.Vector3(0, 0, -0.925).applyMatrix4(o.matrixWorld)); // Dachschlitz (Plan v11)
   const riser = (p: THREE.Vector3) => racks.some((q) => Math.hypot(p.x - q.x, p.z - q.z) < 0.25);
   const out = high.filter((p) => !inside(p.z) && !cx(p.x) && !riser(p));
   check(`${name}: bleibt in den Gitterrinnen`, high.length > 50 && out.length <= 12, `${out.length} Punkte am Uebergang Rack/Rinne`);
@@ -166,7 +166,7 @@ st.trunks.forEach((t: any, lane: number) => {
   const at = sp.findIndex((_, i) => i > 1 && sp[i].clone().sub(sp[i - 1]).angleTo(sp[i - 1].clone().sub(sp[i - 2])) === kink);
   check(`${name}: keine Knicke`, kink < (22 * Math.PI) / 180 * (curve.getLength() / 7.5) * 1.3, `max ${((kink * 180) / Math.PI).toFixed(0)} Grad bei ${sp[at].toArray().map((v) => v.toFixed(2))} (Schritt ${(curve.getLength() / 400 * 100).toFixed(1)} cm)`);
 });
-// --- Zuleitungen der Racks: jede endet oben in der PDU und beginnt im Abgangskasten (nichts haengt frei)
+// --- Zuleitungen der Racks (Plan v11): von der Unterverteilung durch den Doppelboden, enden unten in der PDU (nichts haengt frei)
 for (const p of st.placed.filter((x: any) => x.vorlage === 'kit_rack')) for (const side of [-1, 1]) {
   const f = P.feedPath(p.node, side);
   const name = `Zuleitung ${p.node} ${side < 0 ? 'A' : 'B'}`;
@@ -175,12 +175,16 @@ for (const p of st.placed.filter((x: any) => x.vorlage === 'kit_rack')) for (con
   const curve = new THREE.CatmullRomCurve3(f.pts, false, 'centripetal');
   const sp = curve.getSpacedPoints(Math.round(curve.getLength() * 100)); // 1 cm
   const end = sp.at(-1)!.clone().applyMatrix4(P.racks.get(p.node).matrixWorld.clone().invert());
-  check(`${name}: endet in der PDU`, Math.abs(end.x - side * 0.273) < 0.003 && end.y < 1.872 && end.y > 1.84 && Math.abs(end.z + 0.92) < 0.005, end.toArray().map((v) => v.toFixed(3)));
-  const tap = manifest.trays.power.taps[f.row];
-  check(`${name}: beginnt im Abgangskasten`, Math.abs(sp[0].x - tap[0]) < 0.03 && Math.abs(sp[0].z - tap[1]) < 0.045 && sp[0].y > manifest.trays.power.z);
-  let bend = 0;
-  for (let i = 2; i < sp.length; i++) bend = Math.max(bend, sp[i].clone().sub(sp[i - 1]).angleTo(sp[i - 1].clone().sub(sp[i - 2])));
-  check(`${name}: keine Knicke`, bend < (32 * Math.PI) / 180, `${((bend * 180) / Math.PI).toFixed(0)} Grad/cm, ${curve.getLength().toFixed(1)} m`);
+  check(`${name}: endet unten in der PDU`, Math.abs(end.x - side * 0.273) < 0.003 && end.y < 0.13 && end.y > 0.11 && Math.abs(end.z + 1.08) < 0.005, end.toArray().map((v) => v.toFixed(3)));
+  const uv = manifest.underfloor.uv;
+  check(`${name}: beginnt in der Unterverteilung`, Math.abs(sp[0].x - uv.x) < 0.03 && Math.abs(sp[0].z - uv.z) < 0.06 && sp[0].y > 0.3, sp[0].toArray().map((v) => v.toFixed(2)));
+  const under = sp.filter((q) => q.y < -0.05);
+  check(`${name}: liegt unter dem Boden in der Stromrinne`, under.length > 100 && under.every((q) => q.y > -0.26 && q.y < -0.04), `${under.length} cm unter dem Boden`);
+  let bend = 0, bi = 0;
+  for (let i = 2; i < sp.length; i++) { const a = sp[i].clone().sub(sp[i - 1]).angleTo(sp[i - 1].clone().sub(sp[i - 2])); if (a > bend) { bend = a; bi = i; } }
+  check(`${name}: keine Knicke`, bend < (32 * Math.PI) / 180, `${((bend * 180) / Math.PI).toFixed(0)} Grad/cm bei ${sp[bi].toArray().map((v) => v.toFixed(2))}, ${curve.getLength().toFixed(1)} m`);
+  const lo = sp.reduce((m, q) => Math.min(m, q.y), 9);
+  if (lo < -0.26) console.log('  tiefster Punkt', lo.toFixed(3));
 }
 r = await send({ action: 'desk_unpatch', device: 'td1' });
 check('Leitung der Tischdose geloest', r.type === 'ack' && !st.trunks.some((t: any) => t.desk), r.reason ?? '');

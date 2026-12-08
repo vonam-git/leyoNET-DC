@@ -115,7 +115,7 @@ const BETRIEB_RZ = {
     ...[38, 37, 36].map((u) => ({ vorlage: 'kit_server', rack: 'rack_8', u, strom: false })), { vorlage: 'kit_kvm', rack: 'rack_8', u: 34, strom: false },
     { vorlage: 'kit_notebook', slot: 'slot_nb_1' }],
   kabel: [...['sw1', 'srv1', 'srv2', 'srv3', 'kvm1'].map((d, k) => ({ from: `${d}/psu`, to: `pdu2/0${k + 1}`, item: 'strom-c13-2.0' })),
-    ...['srv1', 'srv2', 'srv3'].map((d, k) => ({ from: `${d}/01`, to: `sw1/0${k + 1}`, item: 'patch-cat6-1.5-rot' })),
+    ...['srv1', 'srv2', 'srv3'].map((d, k) => ({ from: `${d}/01`, to: `sw1/0${k + 1}`, item: 'patch-cat6-2.0-gruen' })),
     { from: 'nb1/01', to: 'sw1/10', item: 'patch-cat6-5.0-grau' }],
   konfig: [
     { action: 'power', device: 'nb1', on: true },
@@ -266,7 +266,7 @@ export const LEVELS = [
       + 'SRV3 = 192.168.1.82 sind Webserver (Reiter Webserver einschalten, Seite speichern). SRV1 = 192.168.1.80 wird der '
       + 'Load Balancer: Reiter Load Balancer, Port 80, Webserver .81 und .82. NB1 = 192.168.1.10. Öffne die Seiten im Browser '
       + 'von NB1 und lade die Seite des Load Balancers mehrmals: Wer antwortet? ' + BAU,
-    bauplan: { kaufen: { 'rack-42he': 1, 'switch-24': 1, 'server-1u': 3, notebook: 1, 'strom-c13-2.0': 4, 'patch-cat6-1.5-rot': 3, 'patch-cat6-5.0-grau': 1 },
+    bauplan: { kaufen: { 'rack-42he': 1, 'switch-24': 1, 'server-1u': 3, notebook: 1, 'strom-c13-2.0': 4, 'patch-cat6-2.0-gruen': 3, 'patch-cat6-5.0-grau': 1 },
       einbau: [RACK, at('switch-24', 41), at('server-1u', 38), at('server-1u', 37), at('server-1u', 36), nb(1)] },
     scenario: {
       id: 'L8-loadbalancer', modus: 'katalog', budget: 12000, hardware_katalog: KATALOG, inventar: {},
@@ -291,7 +291,7 @@ export const LEVELS = [
       + '(vrrp 1 priority 110, vrrp 2 priority 110) und abgeben, wenn sein anderes Bein ausfällt: auf eth0 vrrp 1 track eth1 decrement 20, '
       + 'auf eth1 vrrp 2 track eth0 decrement 20. Mit show vrrp brief prüfen. ' + BAU,
     bauplan: { kaufen: { 'rack-42he': 1, 'switch-24': 2, 'router-4': 2, 'server-1u': 1, 'kvm-1u': 1, notebook: 1, 'strom-c13-2.0': 6,
-      'patch-cat6-0.5-blau': 4, 'patch-cat6-1.5-rot': 1, 'patch-cat6-5.0-grau': 1 },
+      'patch-cat6-0.5-blau': 4, 'patch-cat6-2.0-gruen': 1, 'patch-cat6-5.0-grau': 1 },
     einbau: [RACK, at('switch-24', 41), at('switch-24', 40), at('router-4', 38), at('router-4', 37), at('server-1u', 35), at('kvm-1u', 33), nb(1)] },
     scenario: {
       id: 'L9-vrrp', modus: 'katalog', budget: 10500, hardware_katalog: KATALOG, inventar: {},
@@ -314,7 +314,7 @@ export const LEVELS = [
       + 'am Router username admin password <langes Passwort>, ip ssh, dann von NB1 ssh admin@192.168.1.1. Repudiation: Angriffe '
       + 'nachweisen – auf SRV1 den Syslog-Server einschalten, am Router logging host 192.168.1.80. ' + BAU,
     bauplan: { kaufen: { 'rack-42he': 1, 'switch-24': 1, 'router-4': 1, 'server-1u': 1, 'kvm-1u': 1, notebook: 1, 'strom-c13-2.0': 4,
-      'patch-cat6-0.5-blau': 1, 'patch-cat6-1.5-rot': 1, 'patch-cat6-5.0-grau': 1 },
+      'patch-cat6-0.5-blau': 1, 'patch-cat6-2.0-gruen': 1, 'patch-cat6-5.0-grau': 1 },
     einbau: [RACK, at('switch-24', 41), at('router-4', 39), at('server-1u', 37), at('kvm-1u', 35), nb(1)] },
     scenario: {
       id: 'L10-haerten', modus: 'katalog', budget: 7500, hardware_katalog: KATALOG, inventar: {},
@@ -339,7 +339,7 @@ export const LEVELS = [
       + 'port-security). Spoofing: Der Angreifer '
       + 'gibt sich per ARP als Gateway aus – auf NB1 unter Sicherheit den ARP-Wächter einschalten. ' + BAU,
     bauplan: { kaufen: { 'rack-42he': 1, 'switch-24': 1, 'router-4': 1, 'server-1u': 1, 'kvm-1u': 1, notebook: 1, 'strom-c13-2.0': 4,
-      'patch-cat6-0.5-blau': 1, 'patch-cat6-1.5-rot': 1, 'patch-cat6-5.0-grau': 1 },
+      'patch-cat6-0.5-blau': 1, 'patch-cat6-2.0-gruen': 1, 'patch-cat6-5.0-grau': 1 },
     einbau: [RACK, at('switch-24', 41), at('router-4', 39), at('server-1u', 37), at('kvm-1u', 35), nb(1)] },
     scenario: {
       id: 'L11-lan-angriff', modus: 'katalog', budget: 7500, hardware_katalog: KATALOG, inventar: {},
@@ -379,7 +379,7 @@ export const LEVELS = [
       + '10.0.0.1/30 und 10.0.0.2/30. Routen: auf RT1 ip route 192.168.2.0 255.255.255.0 10.0.0.2, auf RT2 ip route 192.168.1.0 255.255.255.0 10.0.0.1. '
       + 'Der Load Balancer SRV1 verteilt auf 192.168.1.81 und 192.168.2.81 – fällt Zürich aus, liefert Bern. ' + BAU,
     bauplan: { kaufen: { 'rack-42he': 2, 'patchpanel-24': 2, 'trunk-cat6-24': 1, 'switch-24': 2, 'router-4': 2, 'server-1u': 3, 'kvm-1u': 1, notebook: 1,
-      'strom-c13-2.0': 8, 'patch-cat6-0.5-blau': 4, 'patch-cat6-1.5-rot': 3, 'patch-cat6-5.0-grau': 1 },
+      'strom-c13-2.0': 8, 'patch-cat6-0.5-blau': 4, 'patch-cat6-2.0-gruen': 3, 'patch-cat6-5.0-grau': 1 },
     einbau: [RACK, at('patchpanel-24', 42), at('switch-24', 41), at('router-4', 39), at('server-1u', 37), at('server-1u', 36), at('kvm-1u', 34),
       { item: 'rack-42he', slot: 'slot_rack_1' }, at1('patchpanel-24', 42), at1('switch-24', 41), at1('router-4', 39), at1('server-1u', 37), nb(1)] },
     scenario: {
@@ -458,7 +458,7 @@ export const LEVELS = [
       kabel: [...['sw1', 'sw2', 'srv1', 'kvm1'].map((d, k) => ({ from: `${d}/psu`, to: `pdu2/0${k + 1}`, item: 'strom-c13-2.0' })),
         { from: 'pp1/07', to: 'sw1/07', item: 'patch-cat6-0.25-blau' },
         { from: 'sw1/24', to: 'sw2/24', item: 'patch-cat6-0.25-blau' },
-        { from: 'srv1/01', to: 'sw2/01', item: 'patch-cat6-1.5-rot' },
+        { from: 'srv1/01', to: 'sw2/01', item: 'patch-cat6-2.0-gruen' },
         { from: 'nb1/01', to: 'sw1/10', item: 'patch-cat6-5.0-grau' }],
       konfig: [
         { action: 'power', device: 'nb1', on: true },
@@ -555,7 +555,7 @@ export const LEVELS = [
         ...[38, 37, 36].map((u) => ({ vorlage: 'kit_server', rack: 'rack_8', u, strom: false })), { vorlage: 'kit_kvm', rack: 'rack_8', u: 34, strom: false },
         { vorlage: 'kit_notebook', slot: 'slot_nb_1' }],
       kabel: [...['cs1', 'srv1', 'srv2', 'srv3', 'kvm1'].map((d, k) => ({ from: `${d}/psu`, to: `pdu2/0${k + 1}`, item: 'strom-c13-2.0' })),
-        ...['srv1', 'srv2', 'srv3'].map((d, k) => ({ from: `${d}/01`, to: `cs1/0${k + 1}`, item: 'patch-cat6-1.5-rot' })),
+        ...['srv1', 'srv2', 'srv3'].map((d, k) => ({ from: `${d}/01`, to: `cs1/0${k + 1}`, item: 'patch-cat6-2.0-gruen' })),
         { from: 'nb1/01', to: 'cs1/10', item: 'patch-cat6-5.0-grau' }],
       konfig: [
         { action: 'power', device: 'nb1', on: true },
@@ -612,7 +612,7 @@ export const LEVELS = [
       aufbau: [{ vorlage: 'kit_rack', slot: 'slot_rack_8' }, { vorlage: 'kit_isp', rack: 'rack_8', u: 30 }, { vorlage: 'kit_router', rack: 'rack_8', u: 31 },
         { vorlage: 'kit_switch', rack: 'rack_8', u: 33 }, ...[36, 35].map((u) => ({ vorlage: 'kit_server', rack: 'rack_8', u })), { vorlage: 'kit_notebook', slot: 'slot_nb_1' }],
       kabel: [{ from: 'rt1/01', to: 'isp1/01', item: 'patch-cat6-1.0-gelb' }, { from: 'rt1/02', to: 'sw1/01', item: 'patch-cat6-1.0-gelb' },
-        { from: 'srv1/01', to: 'sw1/02', item: 'patch-cat6-1.5-rot' }, { from: 'srv2/01', to: 'sw1/03', item: 'patch-cat6-1.5-rot' },
+        { from: 'srv1/01', to: 'sw1/02', item: 'patch-cat6-2.0-gruen' }, { from: 'srv2/01', to: 'sw1/03', item: 'patch-cat6-2.0-gruen' },
         { from: 'nb1/01', to: 'sw1/10', item: 'patch-cat6-5.0-grau' }],
       konfig: [
         { action: 'power', device: 'nb1', on: true }, { action: 'set_ip', device: 'nb1', ip: '192.168.1.10', mask: '255.255.255.0', gateway: '192.168.1.1' },
@@ -641,7 +641,7 @@ export const LEVELS = [
       id: 'L23-ipv6', modus: 'katalog', ip_modus: 'dual', budget: 40, hardware_katalog: KATALOG, inventar: { 'konsolkabel-usb-3.0': 1 },
       aufbau: [{ vorlage: 'kit_rack', slot: 'slot_rack_8' }, { vorlage: 'kit_router', rack: 'rack_8', u: 31 }, { vorlage: 'kit_switch', rack: 'rack_8', u: 33 },
         { vorlage: 'kit_server', rack: 'rack_8', u: 29 }, { vorlage: 'kit_notebook', slot: 'slot_nb_1' }],
-      kabel: [{ from: 'rt1/02', to: 'sw1/01', item: 'patch-cat6-1.0-gelb' }, { from: 'rt1/03', to: 'srv1/01', item: 'patch-cat6-1.5-rot' },
+      kabel: [{ from: 'rt1/02', to: 'sw1/01', item: 'patch-cat6-1.0-gelb' }, { from: 'rt1/03', to: 'srv1/01', item: 'patch-cat6-2.0-gruen' },
         { from: 'nb1/01', to: 'sw1/10', item: 'patch-cat6-5.0-grau' }],
       konfig: [{ action: 'power', device: 'nb1', on: true },
         { action: 'server_web', device: 'srv1', enabled: true, file: { path: '/index.html', content: '<h1>Intranet</h1><p>Erreicht über IPv6</p>' } }],
@@ -670,7 +670,7 @@ export const LEVELS = [
       kabel: [{ from: 'rt1/01', to: 'isp1/01', item: 'patch-cat6-1.0-gelb' }, { from: 'rt1/02', to: 'sw1/01', item: 'patch-cat6-1.0-gelb' },
         { from: 'nb1/01', to: 'sw1/10', item: 'patch-cat6-5.0-grau' },
         { from: 'rt2/01', to: 'isp2/01', item: 'patch-cat6-1.0-gelb' }, { from: 'rt2/02', to: 'sw2/01', item: 'patch-cat6-1.0-gelb' },
-        { from: 'srv1/01', to: 'sw2/02', item: 'patch-cat6-1.5-rot' }],
+        { from: 'srv1/01', to: 'sw2/02', item: 'patch-cat6-2.0-gruen' }],
       konfig: [
         { action: 'power', device: 'nb1', on: true }, { action: 'set_ip', device: 'nb1', ip: '192.168.1.10', mask: '255.255.255.0', gateway: '192.168.1.1' },
         { action: 'set_ip', device: 'srv1', ip: '192.168.2.80', mask: '255.255.255.0', gateway: '192.168.2.1' },

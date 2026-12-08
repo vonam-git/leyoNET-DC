@@ -3,10 +3,14 @@
 // uebernommen (User-Entscheid 2026-11-20). Angaben vom User (2026-11-24) -
 // hier werden KEINE Adressdaten erfunden. Der DC-Abschnitt beschreibt nur, was dieses Spiel wirklich speichert.
 
-export const VERSION = '1.7.0';
+export const VERSION = '1.8.0';
 
 /** Versionsliste (neueste zuerst) */
 export const CHANGES = [
+  { v: '1.8.0', date: '2026-12-08', items: ['Racks 1,2 m tief: hinten eine Kabelführung für Datenkabel, Dachschlitz nach oben, Steckdosenleisten ganz hinten mit Zuleitung von unten',
+    'Doppelboden: Stromleitungen laufen unter dem Boden; mit dem Saugheber an der Wand hebst du Bodenplatten an und setzt sie wieder ein',
+    'Datenkabel zwischen Racks gehen durch den Dachschlitz in die Gitterrinne; Switch vorne zu Server hinten braucht jetzt 2 m',
+    'Aussenwelt: Wiese bis zum Horizont, blauer Himmel, die Sonne geht auf und unter; draussen steht eine Sehenswürdigkeit'] },
   { v: '1.7.0', date: '2026-12-08', items: ['Kabel im Rack laufen durch Seitenspalt und Kabelkanal hinten, nie mehr durch die Geräte; Platz für die Steckdosenleiste bleibt frei',
     'Echte Kabellängen: das Spiel rechnet den Weg im Rack nach, ein zu kurzes Kabel lässt sich nicht stecken; neu im Shop Patchkabel 1,5 m',
     'Bürostuhl fährt auf einer Schiene am Pult entlang, auch im Sitzen, und springt nicht mehr weg',

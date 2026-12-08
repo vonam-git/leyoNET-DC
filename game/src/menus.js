@@ -133,6 +133,12 @@ export function openSettings(ui, settings, { onBack = null, stats, aaNow, timer 
         r.addEventListener('input', () => { settings.set('volume', Number(r.value)); out.textContent = settings.volume ? `${Math.round(settings.volume * 100)} %` : 'aus'; });
         return el('label', { class: 'opt' }, el('span', {}, el('b', {}, 'Ton'), el('small', {}, 'Lüfter (lauter bei Last und Hitze), Stecker, Alarm, Zutritt. Ganz links = aus.')), r, out);
       })(),
+      (() => {
+        const opts = [[12, '12 Minuten'], [24, '24 Minuten'], [48, '48 Minuten'], [0, 'immer Tag']];
+        const sel = el('select', { 'aria-label': 'Tageslänge draussen' }, ...opts.map(([v, t]) => el('option', { value: String(v), ...(settings.dayMinutes === v ? { selected: '' } : {}) }, t)));
+        sel.addEventListener('change', () => settings.set('dayMinutes', Number(sel.value)));
+        return el('label', { class: 'opt' }, el('span', {}, el('b', {}, 'Tag draussen'), el('small', {}, 'So lange dauert ein Tag vor der Glasfront, von Sonnenaufgang bis Nacht.')), sel);
+      })(),
       ...(tripForce === null
         ? [toggle('Stolperfallen anzeigen', 'Gelber Ring, Hinweis und Busse (CHF 50 je Kabel), wenn ein Kabel im Gang auf dem Boden liegt.', settings.trip, (v) => settings.set('trip', v))]
         : [el('p', { class: 'muted' }, `Stolperfallen: von der Lehrperson für alle ${tripForce ? 'eingeschaltet' : 'ausgeschaltet'}.`)]),
