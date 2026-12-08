@@ -22,6 +22,9 @@ const HARDWARE_KATALOG = [
   { item: 'blank-2u', name: 'Blindplatte 2 HE', kurz: 'Blind 2 HE', typ: 'geraet', vorlage: 'kit_blank_2u', he: 2, farbe: '#2b2e33', preis: 12 },
   { item: 'pdu-1u', name: 'Stromleiste 1 HE (8 × C13)', kurz: 'Stromleiste', typ: 'geraet', vorlage: 'kit_pdu_1u', he: 1, farbe: '#c0262d', preis: 90 },
   { item: 'usv-2u', name: 'USV 2 HE (Online, 4 Ausgänge C13)', kurz: 'USV', typ: 'geraet', vorlage: 'kit_ups', he: 2, farbe: '#3c8c5a', preis: 900 },
+  // Plan v10 B1: Kuehlung
+  { item: 'kuehler-inrow', name: 'In-Row-Kühler 600 mm (6 kW, Umluft)', kurz: 'Kühler', typ: 'kuehler', vorlage: 'kit_cooler', farbe: '#2f7fb0', preis: 4200 },
+  { item: 'einhausung-kaltgang', name: 'Kaltgang-Einhausung (Schiebetüren + Dach)', kurz: 'Einhausung', typ: 'einhausung', vorlage: 'kit_containment', farbe: '#9fb4c4', preis: 1800 },
   { item: 'trunk-cat6-24', name: 'Trunk-Kabel 24 × Cat 6 (Rack ↔ Rack, über die Gitterrinne)', kurz: 'Trunk', typ: 'trunk', klasse: 'trunk', farbe: '#1f4fa8', farbe_name: 'blau', preis: 180 },
   // Plan v5 H: Werkzeug und Ersatzteile fuer physische Vorfaelle (kein Einbau, werden beim Benutzen verbraucht)
   { item: 'co2-loescher', name: 'CO₂-Feuerlöscher 2 kg (für Elektrik)', kurz: 'CO₂-Löscher', typ: 'werkzeug', vorlage_prop: 'kit_co2', farbe: '#c8202a', preis: 120 },
@@ -494,6 +497,260 @@ export const LEVELS = [
     },
   },
   {
+    // Plan v10 B1: Waerme und Kuehlung - mehr Server = mehr Waerme; In-Row-Kuehler, Kaltgang-Einhausung, N+1
+    id: 'L18', tags: ['Kühlung', 'Wärme', 'Einhausung', 'Betrieb'], title: 'Level 18 - Kühlung: Wärme abführen',
+    text: 'Die Shop AG hat neun neue Server geliefert, sie stecken schon im Rack (HE 20–28), aber noch ohne Strom. Jeder Server '
+      + 'gibt rund 400 W als Wärme ab – das Raumklima schafft nur 3 kW. Kaufe In-Row-Kühler (Shop, je 6 kW), stelle sie auf einen '
+      + 'freien Rack-Platz in derselben Reihe und gib ihnen Strom (hinten IN an eine PDU – jede PDU trägt höchstens 3.7 kW, verteile die Last). Eine Kaltgang-Einhausung (Türen + Dach) '
+      + 'verhindert, dass sich warme und kalte Luft mischen. Erst dann alle Server einschalten (Stromkabel an PSU). Das Display am '
+      + 'Kühler zeigt die Zuluft: bis 27 °C ist gut, über 35 °C schaltet sich das Rack nach einer Weile selbst ab. Später fällt '
+      + 'ein Kühler aus – reicht der andere allein (N+1), ist der Ausfall überbrückt.',
+    scenario: {
+      id: 'L18-kuehlung', modus: 'katalog', budget: 11000, hardware_katalog: KATALOG, inventar: {},
+      ...BETRIEB_RZ,
+      aufbau: [...BETRIEB_RZ.aufbau, ...[20, 21, 22, 23, 24, 25, 26, 27, 28].map((u) => ({ vorlage: 'kit_server', rack: 'rack_8', u, strom: false }))],
+      kuehlung: { raum_kw: 3 },
+      betrieb: { takt_s: 15, stoerung_alle: 0, dienste: DIENSTE, nochmal: ['cooling_fail'], vorfaelle: [{ tick: 16, kind: 'cooling_fail', target: 'ac1' }] },
+      ziele: [
+        { id: 'g1', typ: 'power', devices: ['srv4', 'srv5', 'srv6', 'srv7', 'srv8', 'srv9', 'srv10', 'srv11', 'srv12'], text: 'Alle neun neuen Server laufen (Stromkabel an PSU)' },
+        { id: 'g2', typ: 'einhausung', text: 'Kaltgang eingehaust (Türen + Dach)' },
+        { id: 'g3', typ: 'temperatur', max: 27, text: 'Zuluft in jedem Rack höchstens 27 °C' },
+        { id: 'g4', typ: 'tickets', kind: 'cooling_fail', how: 'überbrückt', min: 1, text: 'Ausfall eines Kühlers ohne Überhitzung überstanden (N+1)' },
+      ],
+    },
+  },
+  {
+    // Plan v10 B2: Strombudget - jede PDU traegt hoechstens 3.7 kW (16 A); A/B-Speisung nur bis zur Haelfte belastbar
+    id: 'L19', tags: ['Strom', 'Strombudget', 'Redundanz', 'Betrieb'], title: 'Level 19 - Strombudget: PDUs richtig belasten',
+    text: 'Sieben neue Server (HE 22–28) warten auf Strom. Jede 0U-PDU hat eine 16-A-Sicherung: höchstens 3.7 kW, sonst löst sie aus '
+      + 'und alles daran ist dunkel. Plane die Last: Jede PDU soll höchstens 80 % tragen (Monitoring und PDU anvisieren zeigen die Last). '
+      + 'Die Shop-Server SRV1–SRV3 bekommen A/B-Speisung (PSU2 an die andere PDU). Achtung: Für PDU2 ist eine Wartung angekündigt – '
+      + 'dann trägt PDU1 alles, was an beiden hängt, allein. Hängt zu viel doppelt, löst auch sie aus. SW1 hat nur ein Netzteil.',
+    scenario: {
+      id: 'L19-strombudget', modus: 'katalog', budget: 150, hardware_katalog: KATALOG, inventar: {},
+      ...BETRIEB_RZ,
+      aufbau: [...BETRIEB_RZ.aufbau, ...[22, 23, 24, 25, 26, 27, 28].map((u) => ({ vorlage: 'kit_server', rack: 'rack_8', u, strom: false }))],
+      betrieb: { takt_s: 15, stoerung_alle: 0, dienste: DIENSTE, nochmal: ['pdu_fail'], vorfaelle: [{ tick: 14, kind: 'pdu_fail', target: 'pdu2' }] },
+      ziele: [
+        { id: 'g1', typ: 'power', devices: ['srv4', 'srv5', 'srv6', 'srv7', 'srv8', 'srv9', 'srv10'], text: 'Alle sieben neuen Server laufen' },
+        { id: 'g2', typ: 'strombudget', max: 0.8, text: 'Jede belegte PDU höchstens 80 % ihres Budgets (2.96 kW), keine ausgelöst' },
+        { id: 'g3', typ: 'redundant', devices: ['srv1', 'srv2', 'srv3'], text: 'SRV1–SRV3 an zwei PDUs (PSU1 und PSU2)' },
+        { id: 'g4', typ: 'tickets', kind: 'pdu_fail', how: 'überbrückt', min: 1, text: 'Wartung PDU2 ohne Unterbruch der Kundendienste' },
+      ],
+    },
+  },
+  {
+    // Plan v10 B4: Change-Management - Core-Switch im angekuendigten Wartungsfenster tauschen, Konfiguration per TFTP sichern
+    id: 'L20', tags: ['Change', 'TFTP', 'Konsole', 'Betrieb'], title: 'Level 20 - Wartungsfenster: Core-Switch tauschen',
+    text: 'Der Core-Switch CS1 trennt die Server (VLAN 10, 192.168.10.0/24) vom Büronetz mit dem Notebook (VLAN 20, 192.168.20.0/24) und routet '
+      + 'dazwischen. Er wird bald getauscht (Ticket «Change» im Reiter Helpdesk) – das neue Gerät kommt mit Werkseinstellungen. '
+      + 'Vorher sichern: Am Server SRV1 im Reiter «Dienste» den TFTP-Server einschalten, dann an der Konsole von CS1 (Konsolkabel vom Laptop): '
+      + 'enable, copy running-config tftp://192.168.10.80/cs1-confg. Nach dem Tausch: interface vlan 10 / ip address 192.168.10.1 255.255.255.0 '
+      + 'und interface port1 / switchport access vlan 10 (damit CS1 den Server erreicht), dann copy tftp://192.168.10.80/cs1-confg running-config. '
+      + 'Im Wartungsfenster gibt es keine SLA-Strafe – danach schon.',
+    scenario: {
+      id: 'L20-change', modus: 'katalog', budget: 100, hardware_katalog: KATALOG, inventar: { 'konsolkabel-usb-3.0': 1 },
+      aufbau: [{ vorlage: 'kit_rack', slot: 'slot_rack_8' }, { vorlage: 'kit_coreswitch', rack: 'rack_8', u: 41, strom: false },
+        ...[38, 37, 36].map((u) => ({ vorlage: 'kit_server', rack: 'rack_8', u, strom: false })), { vorlage: 'kit_kvm', rack: 'rack_8', u: 34, strom: false },
+        { vorlage: 'kit_notebook', slot: 'slot_nb_1' }],
+      kabel: [...['cs1', 'srv1', 'srv2', 'srv3', 'kvm1'].map((d, k) => ({ from: `${d}/psu`, to: `pdu2/0${k + 1}`, item: 'strom-c13-2.0' })),
+        ...['srv1', 'srv2', 'srv3'].map((d, k) => ({ from: `${d}/01`, to: `cs1/0${k + 1}`, item: 'patch-cat6-0.5-blau' })),
+        { from: 'nb1/01', to: 'cs1/10', item: 'patch-cat6-5.0-grau' }],
+      konfig: [
+        { action: 'power', device: 'nb1', on: true },
+        { action: 'set_ip', device: 'nb1', ip: '192.168.20.10', mask: '255.255.255.0', gateway: '192.168.20.1' },
+        ...[['srv1', 80], ['srv2', 81], ['srv3', 82]].map(([device, x]) => ({ action: 'set_ip', device, ip: `192.168.10.${x}`, mask: '255.255.255.0', gateway: '192.168.10.1' })),
+        { action: 'cli', device: 'cs1', lines: ['enable', 'configure terminal', 'ip routing', 'vlan 10', 'exit', 'vlan 20', 'exit',
+          ...[1, 2, 3].flatMap((n) => [`interface port${n}`, 'switchport access vlan 10', 'exit']), 'interface port10', 'switchport access vlan 20', 'exit',
+          'interface vlan 10', 'ip address 192.168.10.1 255.255.255.0', 'exit', 'interface vlan 20', 'ip address 192.168.20.1 255.255.255.0', 'end'] },
+        { action: 'server_web', device: 'srv2', enabled: true, file: { path: '/index.html', content: '<h1>Shop AG</h1><p>Ausgeliefert von SRV2</p>' } },
+        { action: 'server_web', device: 'srv3', enabled: true, file: { path: '/index.html', content: '<h1>Shop AG · Praxis Meier</h1><p>Ausgeliefert von SRV3</p>' } },
+        { action: 'server_lb', device: 'srv1', config: { port: 80, method: 'roundRobin', backends: [{ ip: '192.168.10.81' }, { ip: '192.168.10.82' }] } },
+      ],
+      betrieb: { takt_s: 15, stoerung_alle: 0, dienste: [
+        { id: 'shop', name: 'Shop AG', from: 'nb1', url: 'http://192.168.10.80/', chf: 40 },
+        { id: 'praxis', name: 'Praxis Meier', from: 'nb1', url: 'http://192.168.10.82/', chf: 20 }],
+      changes: [{ id: 'CHG1', target: 'cs1', ankuendigung: 1, start: 10, dauer: 3 }] },
+      ziele: [
+        { id: 'g1', typ: 'config_backup', devices: ['cs1'], text: 'Konfiguration von CS1 auf dem TFTP-Server (SRV1)' },
+        { id: 'g2', typ: 'tickets', kind: 'change', how: 'planmässig', min: 1, text: 'Change CHG1 planmässig abgeschlossen (CS1 läuft mit der alten Konfiguration)' },
+        { id: 'g3', typ: 'verdient', min: 600, text: 'Mindestens CHF 600 eingenommen' },
+      ],
+    },
+  },
+  {
+    // Plan v10 N1: Internet und NAT - Provider-Uebergabe (ONT), Router mit Default-Route und NAT
+    id: 'L21', tags: ['Internet', 'NAT', 'Router', 'Konsole'], title: 'Level 21 - Internet: Router, Default-Route und NAT',
+    text: 'Der Provider hat seinen Übergabepunkt (ONT, HE 30) eingebaut: Anschluss LAN1, unser Netz 203.0.113.0/30 – der Provider ist .1, '
+      + 'wir bekommen .2. Das Büro (Notebook, 192.168.1.0/24) soll ins Internet: die Seite 198.51.100.10 laden. '
+      + 'Router RT1 (HE 31): ETH0 an LAN1 des ONT, ETH1 an SW1. An der Konsole: interface eth0 / ip address 203.0.113.2 255.255.255.252 / ip nat outside, '
+      + 'interface eth1 / ip address 192.168.1.1 255.255.255.0 / ip nat inside, dann ip route 0.0.0.0 0.0.0.0 203.0.113.1. '
+      + 'Ohne NAT kennt das Internet den Weg zurück zu 192.168.1.10 nicht – private Adressen werden dort nicht geroutet.',
+    scenario: {
+      id: 'L21-internet', modus: 'katalog', budget: 60, hardware_katalog: KATALOG, inventar: { 'konsolkabel-usb-3.0': 1, 'patch-cat6-1.0-gelb': 2 },
+      aufbau: [{ vorlage: 'kit_rack', slot: 'slot_rack_8' }, { vorlage: 'kit_isp', rack: 'rack_8', u: 30 }, { vorlage: 'kit_router', rack: 'rack_8', u: 31 },
+        { vorlage: 'kit_switch', rack: 'rack_8', u: 33 }, { vorlage: 'kit_notebook', slot: 'slot_nb_1' }],
+      kabel: [{ from: 'nb1/01', to: 'sw1/10', item: 'patch-cat6-5.0-grau' }],
+      konfig: [{ action: 'power', device: 'nb1', on: true }, { action: 'set_ip', device: 'nb1', ip: '192.168.1.10', mask: '255.255.255.0', gateway: '192.168.1.1' }],
+      ziele: [
+        { id: 'g1', typ: 'link', a: 'rt1/01', b: 'isp1/01', text: 'RT1 ETH0 am Übergabepunkt (LAN1)' },
+        { id: 'g2', typ: 'core', text: 'Notebook erreicht den Provider (Ping 203.0.113.1)', check: { type: 'ping', from: 'nb1', to: '203.0.113.1' } },
+        { id: 'g3', typ: 'core', text: 'Notebook lädt die Internet-Seite 198.51.100.10', check: { type: 'http', from: 'nb1', url: 'http://198.51.100.10/' } },
+      ],
+    },
+  },
+  {
+    // Plan v10 N2: DNS - eigener DNS-Server (Zone firma.test), Forwarder zum Provider, DNS am Notebook
+    id: 'L22', tags: ['DNS', 'Server', 'Internet'], title: 'Level 22 - DNS: Namen statt Adressen',
+    text: 'Das Internet läuft schon (RT1 mit NAT, wie in Level 21). Jetzt sollen Namen funktionieren. SRV1 (192.168.1.53) wird DNS-Server: '
+      + 'im Reiter «DNS» einschalten, den Eintrag shop.firma.test (Typ A) mit 192.168.1.80 anlegen – dort läuft der Shop auf SRV2. '
+      + 'Für alle anderen Namen fragt SRV1 beim Provider nach: Weiterleitung (Forwarder) 198.51.100.53. '
+      + 'Am Notebook im Netzwerk-Fenster als DNS-Server 192.168.1.53 eintragen. Dann im Browser shop.firma.test und www.provider.example öffnen.',
+    scenario: {
+      id: 'L22-dns', modus: 'katalog', budget: 50, hardware_katalog: KATALOG, inventar: {},
+      aufbau: [{ vorlage: 'kit_rack', slot: 'slot_rack_8' }, { vorlage: 'kit_isp', rack: 'rack_8', u: 30 }, { vorlage: 'kit_router', rack: 'rack_8', u: 31 },
+        { vorlage: 'kit_switch', rack: 'rack_8', u: 33 }, ...[36, 35].map((u) => ({ vorlage: 'kit_server', rack: 'rack_8', u })), { vorlage: 'kit_notebook', slot: 'slot_nb_1' }],
+      kabel: [{ from: 'rt1/01', to: 'isp1/01', item: 'patch-cat6-1.0-gelb' }, { from: 'rt1/02', to: 'sw1/01', item: 'patch-cat6-1.0-gelb' },
+        { from: 'srv1/01', to: 'sw1/02', item: 'patch-cat6-0.5-blau' }, { from: 'srv2/01', to: 'sw1/03', item: 'patch-cat6-0.5-blau' },
+        { from: 'nb1/01', to: 'sw1/10', item: 'patch-cat6-5.0-grau' }],
+      konfig: [
+        { action: 'power', device: 'nb1', on: true }, { action: 'set_ip', device: 'nb1', ip: '192.168.1.10', mask: '255.255.255.0', gateway: '192.168.1.1' },
+        { action: 'set_ip', device: 'srv1', ip: '192.168.1.53', mask: '255.255.255.0', gateway: '192.168.1.1' },
+        { action: 'set_ip', device: 'srv2', ip: '192.168.1.80', mask: '255.255.255.0', gateway: '192.168.1.1' },
+        { action: 'server_web', device: 'srv2', enabled: true, file: { path: '/index.html', content: '<h1>Shop AG</h1><p>Gefunden über DNS: shop.firma.test</p>' } },
+        { action: 'cli', device: 'rt1', lines: ['enable', 'configure terminal', 'interface eth0', 'ip address 203.0.113.2 255.255.255.252', 'ip nat outside', 'exit',
+          'interface eth1', 'ip address 192.168.1.1 255.255.255.0', 'ip nat inside', 'exit', 'ip route 0.0.0.0 0.0.0.0 203.0.113.1', 'end'] },
+      ],
+      ziele: [
+        { id: 'g1', typ: 'core', text: 'SRV1: Eintrag shop.firma.test → 192.168.1.80', check: { type: 'dnsRecord', device: 'srv1', name: 'shop.firma.test', value: '192.168.1.80' } },
+        { id: 'g2', typ: 'core', text: 'Notebook öffnet shop.firma.test', check: { type: 'http', from: 'nb1', url: 'http://shop.firma.test/' } },
+        { id: 'g3', typ: 'core', text: 'Notebook öffnet www.provider.example (über den Forwarder)', check: { type: 'http', from: 'nb1', url: 'http://www.provider.example/' } },
+      ],
+    },
+  },
+  {
+    // Plan v10 N3: IPv6 - Router mit zwei /64-Netzen, Notebook per SLAAC, Server fest
+    id: 'L23', tags: ['IPv6', 'SLAAC', 'Router', 'Konsole'], title: 'Level 23 - IPv6: SLAAC und zwei Netze',
+    text: 'Die Firma stellt auf IPv6 um. RT1 verbindet das Büro (ETH1, Netz 2001:db8:1::/64) mit dem Server SRV1 (ETH2, Netz 2001:db8:10::/64). '
+      + 'An der Konsole von RT1: interface eth1 / ipv6 address 2001:db8:1::1/64 und interface eth2 / ipv6 address 2001:db8:10::1/64. '
+      + 'Der Router kündigt seine Netze an (Router Advertisement): Das Notebook bezieht so automatisch eine Adresse (SLAAC) – im Netzwerk-Fenster '
+      + '«IPv6 automatisch» wählen. SRV1 bekommt eine feste Adresse: 2001:db8:10::80/64, Gateway 2001:db8:10::1. '
+      + 'Dann vom Notebook: Ping 2001:db8:10::80 und im Browser [2001:db8:10::80] öffnen.',
+    scenario: {
+      id: 'L23-ipv6', modus: 'katalog', ip_modus: 'dual', budget: 40, hardware_katalog: KATALOG, inventar: { 'konsolkabel-usb-3.0': 1 },
+      aufbau: [{ vorlage: 'kit_rack', slot: 'slot_rack_8' }, { vorlage: 'kit_router', rack: 'rack_8', u: 31 }, { vorlage: 'kit_switch', rack: 'rack_8', u: 33 },
+        { vorlage: 'kit_server', rack: 'rack_8', u: 29 }, { vorlage: 'kit_notebook', slot: 'slot_nb_1' }],
+      kabel: [{ from: 'rt1/02', to: 'sw1/01', item: 'patch-cat6-1.0-gelb' }, { from: 'rt1/03', to: 'srv1/01', item: 'patch-cat6-0.5-blau' },
+        { from: 'nb1/01', to: 'sw1/10', item: 'patch-cat6-5.0-grau' }],
+      konfig: [{ action: 'power', device: 'nb1', on: true },
+        { action: 'server_web', device: 'srv1', enabled: true, file: { path: '/index.html', content: '<h1>Intranet</h1><p>Erreicht über IPv6</p>' } }],
+      ziele: [
+        { id: 'g1', typ: 'core', text: 'Ping vom Notebook an SRV1 über IPv6 (2001:db8:10::80)', check: { type: 'ping', from: 'nb1', to: '2001:db8:10::80' } },
+        { id: 'g2', typ: 'core', text: 'Notebook öffnet die Seite von SRV1 über IPv6', check: { type: 'http', from: 'nb1', url: 'http://[2001:db8:10::80]/' } },
+      ],
+    },
+  },
+  {
+    // Plan v10 N4: Site-to-Site-VPN (IPsec/IKEv2) zwischen Zuerich (Rack 8) und Bern (Rack 1) ueber das Internet
+    id: 'L24', tags: ['VPN', 'IPsec', 'Internet', 'zwei Standorte', 'Konsole'], title: 'Level 24 - VPN: Zürich und Bern verbinden',
+    text: 'Zürich (Rack 8, Büro 192.168.1.0/24) und Bern (Rack 1, Server 192.168.2.0/24) sind je über einen eigenen Provider-Anschluss im Internet: '
+      + 'RT1 hat 203.0.113.2, RT2 hat 203.0.113.10. Private Netze werden im Internet nicht geroutet – das Notebook erreicht SRV1 in Bern nicht. '
+      + 'Ein VPN-Tunnel verschlüsselt den Verkehr zwischen den Routern. An der Konsole von RT1 (Konsolkabel) im Konfigurationsmodus: '
+      + 'crypto vpn ZH-BE peer 203.0.113.10 local 192.168.1.0/24 remote 192.168.2.0/24 key Rz2026sicher – '
+      + 'und spiegelverkehrt an RT2 (über die KVM-Konsole im Rack 1): crypto vpn BE-ZH peer 203.0.113.2 local 192.168.2.0/24 remote 192.168.1.0/24 '
+      + 'key Rz2026sicher. show crypto session zeigt den Tunnel.',
+    scenario: {
+      id: 'L24-vpn', modus: 'katalog', budget: 30, hardware_katalog: KATALOG, inventar: { 'konsolkabel-usb-3.0': 1 },
+      aufbau: [{ vorlage: 'kit_rack', slot: 'slot_rack_8' }, { vorlage: 'kit_isp', rack: 'rack_8', u: 30 }, { vorlage: 'kit_router', rack: 'rack_8', u: 31 },
+        { vorlage: 'kit_switch', rack: 'rack_8', u: 33 },
+        { vorlage: 'kit_rack', slot: 'slot_rack_1' }, { vorlage: 'kit_isp', rack: 'rack_1', u: 30 }, { vorlage: 'kit_router', rack: 'rack_1', u: 31 },
+        { vorlage: 'kit_switch', rack: 'rack_1', u: 33 }, { vorlage: 'kit_kvm', rack: 'rack_1', u: 34 }, { vorlage: 'kit_server', rack: 'rack_1', u: 36 },
+        { vorlage: 'kit_notebook', slot: 'slot_nb_1' }],
+      kabel: [{ from: 'rt1/01', to: 'isp1/01', item: 'patch-cat6-1.0-gelb' }, { from: 'rt1/02', to: 'sw1/01', item: 'patch-cat6-1.0-gelb' },
+        { from: 'nb1/01', to: 'sw1/10', item: 'patch-cat6-5.0-grau' },
+        { from: 'rt2/01', to: 'isp2/01', item: 'patch-cat6-1.0-gelb' }, { from: 'rt2/02', to: 'sw2/01', item: 'patch-cat6-1.0-gelb' },
+        { from: 'srv1/01', to: 'sw2/02', item: 'patch-cat6-0.5-blau' }],
+      konfig: [
+        { action: 'power', device: 'nb1', on: true }, { action: 'set_ip', device: 'nb1', ip: '192.168.1.10', mask: '255.255.255.0', gateway: '192.168.1.1' },
+        { action: 'set_ip', device: 'srv1', ip: '192.168.2.80', mask: '255.255.255.0', gateway: '192.168.2.1' },
+        { action: 'server_web', device: 'srv1', enabled: true, file: { path: '/index.html', content: '<h1>Intranet Bern</h1><p>Durch den VPN-Tunnel aus Zürich</p>' } },
+        ...[['rt1', '203.0.113.2', '192.168.1.1', '203.0.113.1'], ['rt2', '203.0.113.10', '192.168.2.1', '203.0.113.9']].map(([device, wan, lan, gw]) => ({ action: 'cli', device,
+          lines: ['enable', 'configure terminal', 'interface eth0', `ip address ${wan} 255.255.255.252`, 'ip nat outside', 'exit',
+            'interface eth1', `ip address ${lan} 255.255.255.0`, 'ip nat inside', 'exit', `ip route 0.0.0.0 0.0.0.0 ${gw}`, 'end'] })),
+      ],
+      ziele: [
+        { id: 'g1', typ: 'core', text: 'Ping vom Notebook (Zürich) an SRV1 in Bern (192.168.2.80)', check: { type: 'ping', from: 'nb1', to: '192.168.2.80' } },
+        { id: 'g2', typ: 'core', text: 'Notebook öffnet das Intranet in Bern (192.168.2.80)', check: { type: 'http', from: 'nb1', url: 'http://192.168.2.80/' } },
+      ],
+    },
+  },
+  {
+    // Plan v10 N5: Datensicherung - Sicherungsjob, Totalausfall (beide Disks), Wiederherstellung
+    id: 'L25', tags: ['Backup', 'Restore', 'Server', 'Betrieb'], title: 'Level 25 - Backup: Sichern, bevor es kracht',
+    text: 'Der Shop läuft auf SRV2 (Webseite) hinter dem Load Balancer SRV1. Ein RAID 1 schützt vor einer defekten Festplatte – nicht vor zwei. '
+      + 'SRV3 (192.168.1.82) wird Sicherungsserver: im Reiter «Dienste» einschalten. Dann an SRV2 im Reiter «Sicherung» den Sicherungsserver '
+      + '192.168.1.82 eintragen und «Jetzt sichern». Wenn bei SRV2 beide Platten ausfallen: zwei Ersatzdisks kaufen und tauschen (Reiter Speicher), '
+      + 'den Sicherungsserver wieder eintragen und die letzte Sicherung zurückholen. Ohne Sicherung muss die Webseite von Hand neu entstehen.',
+    scenario: {
+      id: 'L25-backup', modus: 'katalog', budget: 400, hardware_katalog: KATALOG, inventar: {},
+      ...BETRIEB_RZ,
+      betrieb: { takt_s: 15, stoerung_alle: 0, dienste: [DIENSTE[0]], vorfaelle: [{ tick: 8, kind: 'disk', target: 'srv2' }, { tick: 9, kind: 'disk', target: 'srv2' }] },
+      ziele: [
+        { id: 'g1', typ: 'backup', devices: ['srv2'], text: 'Sicherung von SRV2 auf dem Sicherungsserver SRV3' },
+        { id: 'g2', typ: 'tickets', kind: 'disk', min: 1, text: 'Beide Festplatten von SRV2 getauscht' },
+        { id: 'g3', typ: 'core', text: 'Shop wieder online (SRV2 aus der Sicherung)', check: { type: 'http', from: 'nb1', url: 'http://192.168.1.81/' } },
+      ],
+    },
+  },
+  {
+    // Plan v10 N6: Monitoring - Zeitserver (NTP), Protokolle (Syslog), Ueberwachung (SNMP)
+    id: 'L26', tags: ['Monitoring', 'NTP', 'SNMP', 'Konsole'], title: 'Level 26 - Monitoring: Zeit und Überwachung (NTP, SNMP)',
+    text: 'Wer weiss, was im Rechenzentrum passiert? SRV3 (192.168.1.82) wird Überwachungsserver: im Reiter «Dienste» den Zeitserver (NTP) '
+      + 'einschalten und unter «Überwachung (SNMP)» den Switch 192.168.1.2 mit der Community rzmon eintragen. '
+      + 'An der Konsole von SW1: ntp server 192.168.1.82, snmp-server community rzmon ro, snmp-server host 192.168.1.82 version 2c rzmon, '
+      + 'snmp-server enable traps. Prüfen: show ntp status (Uhr synchronisiert?), show snmp; der Reiter «Dienste» von SRV3 zeigt, was die Abfrage ergibt. '
+      + 'Fällt später ein Port aus, meldet SW1 das sofort per Trap (linkDown), statt bis zur nächsten Abfrage zu warten.',
+    scenario: {
+      id: 'L26-monitoring', modus: 'katalog', budget: 50, hardware_katalog: KATALOG, inventar: { 'konsolkabel-usb-3.0': 1 },
+      ...BETRIEB_RZ,
+      betrieb: undefined,
+      konfig: [...BETRIEB_RZ.konfig,
+        { action: 'cli', device: 'sw1', lines: ['enable', 'configure terminal', 'hostname SW1', 'interface vlan 1', 'ip address 192.168.1.2 255.255.255.0', 'end'] }],
+      ziele: [
+        { id: 'g1', typ: 'ntp', devices: ['sw1'], text: 'SW1 holt die Uhrzeit vom Zeitserver SRV3 (NTP)' },
+        { id: 'g2', typ: 'snmp', server: 'srv3', targets: ['192.168.1.2'], text: 'SRV3 überwacht SW1 per SNMP (Community rzmon)' },
+        { id: 'g3', typ: 'trap', server: 'srv3', devices: ['sw1'], text: 'SW1 meldet ausgefallene Ports per SNMP-Trap an SRV3' },
+      ],
+    },
+  },
+  {
+    id: 'L27', tags: ['Physische Sicherheit', 'Zutritt', 'Badge', 'Schloss', 'Least Privilege'], title: 'Level 27 - Zutritt: Badges, Schlösser, Protokoll',
+    text: 'Wer darf an die Server? Am Badge-Leser neben der Tür (E) verwaltest du, welcher Badge in den Raum und an welches Rack darf. '
+      + 'Nur so viel wie nötig (Least Privilege): Die Reinigung braucht den Raum, aber kein Rack. Der Techniker des Providers braucht Rack 8. '
+      + 'Dann am Rack 8 beide Türen schliessen (E auf die Tür) und abschliessen (R auf die Tür). Im Betrieb kommt eine Meldung vom Sicherheitsdienst: '
+      + 'Im Zutrittsprotokoll nachsehen, wessen Badge nachts benutzt wurde, und ihn sperren.',
+    scenario: {
+      id: 'L27-zutritt', modus: 'katalog', budget: 0, hardware_katalog: KATALOG, inventar: {},
+      ...BETRIEB_RZ,
+      betrieb: { takt_s: 15, stoerung_alle: 0, dienste: DIENSTE },
+      zutritt: {
+        badges: [
+          { id: 'B-001', name: 'Du (RZ-Team)', zones: ['raum', 'rack_8'] },
+          { id: 'B-101', name: 'Reinigung (Firma Blitzblank)', zones: ['raum', 'rack_8'] },
+          { id: 'B-207', name: 'Techniker Provider', zones: ['raum'] },
+          { id: 'B-314', name: 'Praktikant (Einsatz seit Freitag beendet)', zones: ['raum', 'rack_8'] },
+        ],
+        vorfall: { tick: 3, badge: 'B-314', zone: 'rack_8' },
+      },
+      ziele: [
+        { id: 'g1', typ: 'badge_rights', badge: 'B-101', zones: ['raum'], text: 'Reinigung: nur noch der Raum, kein Rack' },
+        { id: 'g2', typ: 'badge_rights', badge: 'B-207', zones: ['raum', 'rack_8'], text: 'Techniker Provider: Raum und Rack 8' },
+        { id: 'g3', typ: 'racks_locked', text: 'Rack 8 vorne und hinten zu und abgeschlossen' },
+        { id: 'g4', typ: 'badge_inactive', badge: 'B-314', text: 'Den Badge aus dem Vorfall sperren (Zutrittsprotokoll)' },
+      ],
+    },
+  },
+  {
     id: 'SB', tags: ['Sandbox', 'Budget ∞'], title: 'Sandbox - einfach drauflos bauen',
     text: 'Unbeschränktes Budget, leerer Raum: kaufe Racks, Switches, Router, Firewalls, Patchpanels, KVM und Notebooks '
       + 'und baue dein eigenes Netz. Keine Ziele - alles, was der leyoNET-Kern kann, funktioniert. ' + BAU,
@@ -511,6 +768,18 @@ export const LEVELS = [
 
 export const levelById = (id) => LEVELS.find((l) => l.id === id) ?? LEVELS[0];
 
+/** Plan v10 E2: eigene Levels der Klasse (vom Server, /api/me) oder ein Probelauf der Lehrperson - hinten an LEVELS,
+ *  ersetzt die vorherigen. Nur die gespeicherte Form wird uebernommen (Pruefung: levelcheck.js auf dem Server). */
+export function setCustomLevels(defs = []) {
+  for (let k = LEVELS.length - 1; k >= 0; k--) if (LEVELS[k].custom) LEVELS.splice(k, 1);
+  for (const d of defs) {
+    if (!d || !/^X[A-Z0-9]{5}$/.test(d.id ?? '') || !d.scenario?.ziele?.length) continue;
+    LEVELS.push({ id: d.id, title: String(d.title ?? d.id), text: String(d.text ?? ''), tags: Array.isArray(d.tags) ? d.tags.map(String).slice(0, 6) : ['Klasse'],
+      custom: true, ...(d.probe ? { probe: true } : {}), ...(Array.isArray(d.sterne) ? { sterne: d.sterne } : {}),
+      ...(Array.isArray(d.bauplan?.start) ? { bauplan: { start: d.bauplan.start, preis: d.bauplan.preis ?? 0 } } : {}), scenario: d.scenario });
+  }
+}
+
 /**
  * Plan v4 E: Szenario «fertig aufgebaut». Der Bauplan ist gestellt: Geraete eingebaut (ohne Strom, die Kabel steckt der
  * Spieler), uebrige Artikel des Bauplans (Kabel) im Inventar, Budget um den Kaufpreis kleiner - wie selbst gekauft.
@@ -518,6 +787,10 @@ export const levelById = (id) => LEVELS.find((l) => l.id === id) ?? LEVELS[0];
 export function readyScenario(level) {
   const sc = level.scenario;
   if (!level.bauplan) return sc;
+  // Eigenes Level (2026-12-08): Bauplan = Kauf- und Einbau-Schritte aus dem Probelauf, nach dem Startzustand nachgespielt
+  if (Array.isArray(level.bauplan.start)) {
+    return { ...sc, start: [...(sc.start ?? []), ...level.bauplan.start], budget: sc.budget === null ? null : Math.max(0, +(sc.budget - (level.bauplan.preis ?? 0)).toFixed(2)) };
+  }
   const byItem = new Map(sc.hardware_katalog.map((c) => [c.item, c]));
   const inventar = { ...(sc.inventar ?? {}) };
   let preis = 0;

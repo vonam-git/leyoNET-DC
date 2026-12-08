@@ -23,8 +23,9 @@ import * as leyonet from '@leyonet/core'; // Simulationskern (vendor/leyonet, AG
 import { RoomManifest, defaultCableLabel, defaultLabel, reduceState } from './kern.js';
 import { ATTACKS, EmbeddedKern, FAULTS } from './embedded-kern.js'; // leyoNET-Simulationskern (vendor/leyonet)
 import { verbundLevel } from './verbund.js';
-import { LEVELS, levelById, readyScenario } from './levels.js';
+import { LEVELS, levelById, readyScenario, setCustomLevels } from './levels.js';
 import { awardsFor } from './awards.js';
+import { cableGrade } from './ordnung.js';
 import { loadLocal, profileOf, recordRun } from './profile.js';
 import { GameUI, toast } from './ui.js';
 import { drawPlan, drawRoomMap, drawWall, fitView, planModel, roomMapScale, setWallLogo, THEME } from './netplan.js';
@@ -32,6 +33,9 @@ import { LOGO_URL } from './logo.js';
 import { SpeedTimer } from './timer.js';
 import { Classroom, errorText } from './classroom.js';
 import { initTouch } from './touch.js';
+import { initOffline } from './offline.js';
+import { CoolingView } from './cooling.js';
+const coolingView = new CoolingView(); // Plan v10 B1
 import { initGamepad } from './gamepad.js';
 import { Incidents } from './incidents.js';
 import { Team, teamError } from './team.js';
@@ -41,6 +45,8 @@ import { ACTIONS, normCode, pixelRatio, QUALITY, Settings } from './settings.js'
 import { buildSave, checkSave, compareMark, MAX_FILE, parseSave, saveName, saveSize, sizeText } from './saves.js';
 import { Unlock } from './freischaltung.js';
 import { openHelp, openSaves, openSettings, openUnlock, openWelcome } from './menus.js';
+import { Sound } from './sound.js';
+import { ZutrittView } from './zutritt.js';
 import './style.css'; // Designsystem
 // Raum-Manifest (E1): liegt beim Kern; LocalKern laedt es hier stellvertretend
 import roomManifest from '../../assets/out/room_v3.manifest.json';
@@ -65,6 +71,9 @@ const MOUSE_SENS = 0.0022;
 
 // ---------- Einstellungen + Zugangscode ----------
 const settings = new Settings(undefined, () => applySettings());
+// Klang: der Browser erlaubt ihn erst nach einer Eingabe
+const sound = new Sound(settings.volume);
+for (const ev of ['pointerdown', 'keydown', 'touchstart']) window.addEventListener(ev, () => sound.ensure(), { passive: true });
 const unlock = new Unlock();
 
 // ---------- Renderer / Szene ----------
@@ -277,6 +286,12 @@ function openMenu() {
     verbund: () => verbundInfo(),
     openVerbund: () => openVerbund(),
     team: { team, open: openTeam, join: joinTeam, leave: leaveTeam, list: () => team.list(), canList: () => classroom.joined, level: () => currentLevel },
+    // Plan v10 E1: Aufbau dieses Laufs fuer den Level-Editor merken (nur auf diesem Geraet, das Admin-Board liest ihn)
+    startzustand: currentLevel && !currentLevel.verbund ? () => {
+      const intents = classroom.log.filter((i) => i.action !== 'hello');
+      try { localStorage.setItem('leyonet-dc.startzustand', JSON.stringify({ level: currentLevel.id, ready: currentReady, title: currentLevel.title, intents, at: Date.now() })); } catch { return 'Konnte nicht gemerkt werden (Speicher voll oder gesperrt).'; }
+      return `Gemerkt: ${intents.length} Schritte aus «${currentLevel.title.replace(/^Level \d+ - /, '')}». Im Admin-Board unter Levels «Startzustand aus dem Spiel» wählen.`;
+    } : null,
   }));
 }
 document.getElementById('source')?.prepend(`v${VERSION} · `);
@@ -309,6 +324,7 @@ const gamepad = initGamepad({
   uiClose: () => ui?.close(),
 });
 
+initOffline((...a) => flash(...a));
 const touch = initTouch(renderer.domElement, {
   look: (dx, dy) => {
     const sens = MOUSE_SENS * 1.9 * (camera.fov / FOV);
@@ -325,6 +341,12 @@ const touch = initTouch(renderer.domElement, {
   shop: () => ui && WINDOW_ACTIONS.shop(),
   inventory: () => ui && WINDOW_ACTIONS.inventory(),
   plan: () => ui && WINDOW_ACTIONS.plan(),
+  help: () => ui && WINDOW_ACTIONS.help(),
+  clue: () => ui && WINDOW_ACTIONS.clue(),
+  can: {
+    cancel: () => !ui?.open && !!(room?.trunkFrom || room?.cables?.pending),
+    clue: () => !!room?.kernState?.puzzle,
+  },
 });
 
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -333,6 +355,7 @@ let lastPrompt = null;
 // ---------- Willkommen, Einstellungen, Spielstaende, Zugangscode ----------
 function applySettings() {
   renderer.setPixelRatio(pixelRatio(settings.quality, window.devicePixelRatio));
+  sound?.setVolume(settings.volume);
   document.getElementById('hud').hidden = !settings.hints;
   const f = document.getElementById('fps');
   f.hidden = !settings.fps;
@@ -451,6 +474,9 @@ const classroom = new Classroom({
   getState: () => ({ level: currentLevel?.id ?? null, goals: room?.kernState?.goals ?? [], kern: room?.kernState,
     attack: liveAttack ? { kind: liveAttack.kind, effect: attackStatus?.effect ?? 'noTarget', auto: liveAttack.auto } : null }),
   onChange: () => {
+    // Plan v10 E2: freigegebene eigene Levels der Klasse (Probelauf der Lehrperson bleibt)
+    const probe = LEVELS.filter((l) => l.probe);
+    if (!probe.length) setCustomLevels(classroom.joined ? classroom.info?.custom ?? [] : []);
     const text = classroom.blocked;
     if (text && lockEl.hidden) { keys.clear(); touch.reset(); zoomHeld = false; if (document.pointerLockElement) document.exitPointerLock(); }
     lockEl.hidden = !text;
@@ -486,7 +512,7 @@ async function openTeam() {
   if (!currentLevel || currentLevel.verbund) return 'Teams gibt es in den Levels, nicht in Verbundaufgaben.';
   try { await team.open(currentLevel.id, currentReady, [...classroom.log]); } catch (e) { return teamError(e.message); }
   teamDetach = team.attach(room.kern);
-  if (classroom.joined && currentLevel.scenario.ziele?.length) classroom.startRun(currentLevel.id, currentReady, true);
+  if (classroom.joined && currentLevel.scenario.ziele?.length && !currentLevel.probe) classroom.startRun(currentLevel.id, currentReady, true);
   return null;
 }
 /** Mit Code beitreten: Level des Teams starten und das Protokoll nachspielen */
@@ -610,8 +636,29 @@ async function loadRoom() {
       // Blick zum Tisch (Stuhl steht vor der Tischplatte)
       facing: room.supports[0] ? room.supports[0].getCenter(new THREE.Vector3()) : null };
   } else room.chair = null;
+  // Kollision 1: Stuhl als rollendes Hindernis (Kreis um die Mitte des ganzen Stuhls). Im Raum-GLB liegen die Teile
+  // (chair_1_base/_back/_seat) lose in der Szene -> in eine Gruppe chair_1 haengen (Weltlage bleibt), die bewegt wird.
+  let chairObj = gltf.scene.getObjectByName('chair_1');
+  const parts = ['base', 'back', 'seat'].map((x) => gltf.scene.getObjectByName(`chair_1_${x}`)).filter(Boolean);
+  if (!chairObj && parts.length) {
+    chairObj = new THREE.Group();
+    chairObj.name = 'chair_1';
+    gltf.scene.add(chairObj);
+    gltf.scene.updateMatrixWorld(true);
+    for (const o of parts) chairObj.attach(o);
+  }
+  if (room.chair && chairObj) {
+    const bb = new THREE.Box3().setFromObject(chairObj);
+    room.chair.obj = chairObj;
+    room.chair.center = bb.getCenter(new THREE.Vector3()).setY(0);
+    room.chair.r = Math.min(0.34, Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z) / 2);
+    room.chair.meshes = [];
+    chairObj.traverse((o) => o.isMesh && room.chair.meshes.push(o));
+  }
   room.wall = makeWall(gltf.scene);
   addGraffiti(gltf.scene, renderer.capabilities.getMaxAnisotropy());
+  const doorObj = gltf.scene.getObjectByName('door');
+  const doorBox = doorObj ? new THREE.Box3().setFromObject(doorObj) : null; // vor dem Buendeln (danach leer)
   room.static = batchRoom(gltf.scene); // Raum: statisch, einmal gebuendelt
   scene.remove(ground, grid);
   scene.fog = null;
@@ -621,6 +668,7 @@ async function loadRoom() {
     `${roomManifest.slots?.length ?? 0} Slots`, JSON.stringify(room.static.stats));
   room.kitScene = kitGltf.scene; // nur fuer warmShaders
   room.placement = new Placement({ scene, kitScene: kitGltf.scene, kit: kitJson, slots: roomManifest.slots ?? [], trays: roomManifest.trays ?? null });
+  room.zutritt = new ZutrittView({ scene, placement: room.placement, doorBox, bounds: room.bounds });
   // Plan v5 H: physische Vorfaelle im Raum (Stick, Loescher, Brand)
   room.incidents = new Incidents({ scene, placement: room.placement, nodeOf: (id) => room.cables?.manifest?.byId.get(id)?.node,
     tableSlot: (roomManifest.slots ?? []).find((x) => x.node === 'slot_nb_1') ?? { pos: [5.5, 0.74, -4.67] },
@@ -646,7 +694,13 @@ async function loadRoom() {
   rebuildDevices([]);
   // Level-Start erst, wenn Kabel, Oberflaeche und Interaktion stehen (?level=L1 ueberspringt das Menue)
   const params = new URLSearchParams(location.search);
-  const want = params.get('level');
+  let want = params.get('level');
+  // Plan v10 E3: Probelauf aus dem Admin-Board (Level liegt in localStorage, nur auf diesem Geraet)
+  if (params.has('probe')) {
+    let def = null;
+    try { def = JSON.parse(localStorage.getItem('leyonet-dc.probe') ?? 'null'); } catch { /* gesperrt */ }
+    if (def) { setCustomLevels([{ ...def, probe: true, title: `Probelauf: ${def.title}` }]); want = def.id; }
+  }
   if (!want) showWelcome();
   else if (unlock.open(levelById(want))) startSession(want, params.get('start') === 'fertig');
   else openUi(() => ui.onLocked(levelById(want)));
@@ -654,12 +708,24 @@ async function loadRoom() {
 
 /** Plan v3: Geraete-Gruppe aus der Kern-Liste `placed` neu aufbauen und alles daran haengen. */
 function rebuildDevices(placed) {
+  // Kollision 5: neu eingebaute Rack-Geraete gleiten auf den Schienen hinein (bleiben dafuer ungebuendelt)
+  const before = room.placedKey ? new Set(JSON.parse(room.placedKey).map(([n]) => n)) : null;
+  const fresh = before ? placed.filter((p) => !before.has(p.node) && p.rack) : [];
   const root = room.placement.buildDevices(placed);
   room.placedKey = JSON.stringify(placed.map((p) => [p.node, p.vorlage]));
   const hulls = deviceHulls(root);
   room.labels?.removeFromParent();
   room.interact?.dispose();
-  room.batch = batchRoom(root);
+  room.batch = batchRoom(root, new Set(fresh.map((p) => p.node)));
+  for (const p of fresh) {
+    const o = root.getObjectByName(p.node);
+    if (!o) continue;
+    slides.push({ o, z: o.position.z, t: 0 });
+    o.position.z += SLIDE_M;
+  }
+  if (fresh.length) sound.slide();
+  coolingView.bind(room.placement, root);
+  room.zutritt?.bind(root);
   room.labels = addPortLabels(scene, room.batch);
   room.deviceLabelKey = null; // Etiketten an die neuen Geraete-Plaetze
   room.cables.rebind(room.batch, hulls, rackWalls(room.placement.rackFrames()));
@@ -667,9 +733,9 @@ function rebuildDevices(placed) {
   const pad = (r, d) => ({ x0: r.x0 - d, x1: r.x1 + d, z0: r.z0 - d, z1: r.z1 + d });
   room.cables.tripZones = { bounds: room.bounds, keepOut: [...room.placement.rackColliders().map((r) => pad(r, 0.05)),
     ...room.supports.map((t) => pad({ x0: t.min.x, x1: t.max.x, z0: t.min.z, z1: t.max.z }, 0.05))] };
-  room.colliders = [...room.baseColliders, ...room.placement.rackColliders()];
+  room.colliders = [...room.baseColliders, ...room.placement.rackColliders(), ...(room.zutritt?.rects ?? [])];
   room.interact = new PortInteraction({
-    scene, camera, batch: room.batch, occluders: [...room.static.merged, ...room.batch.merged],
+    scene, camera, batch: room.batch, occluders: [...room.static.merged, ...room.batch.merged, ...room.batch.kept, ...(room.chair?.meshes ?? []), ...(room.zutritt?.meshes() ?? [])],
     getHead: () => headPos.set(player?.position.x ?? 0, eyeHeight(), player?.position.z ?? 0),
     onUse: (hover) => {
       const ev = room.cables.use(hover);
@@ -785,7 +851,8 @@ function renderGoals(st) {
     const awards = classroom.joined ? null : { badges, fresh: rec.fresh, xp: rec.xp, before: profileOf(local), after: profileOf(rec.results) };
     const k = LEVELS.indexOf(currentLevel);
     const bonus = autoAttack(run); // Plan v5 G: schnell fertig -> das Rechenzentrum wird angegriffen
-    setTimeout(() => openUi(() => ui.showDone(currentLevel, LEVELS[k + 1], timer.enabled ? run : null, verdict, bonus, awards)), 600);
+    const grade = typeof kern?.rejects === 'number' ? cableGrade(kern) : null; // Plan v10 B3
+    setTimeout(() => openUi(() => ui.showDone(currentLevel, LEVELS[k + 1], timer.enabled ? run : null, verdict, bonus, awards, grade)), 600);
   }
 }
 
@@ -1023,10 +1090,19 @@ async function startSession(levelId, ready = false, verbund = null, load = null,
     syncDeviceLabels(next);
     updatePlan(next);
     room.incidents?.sync(next);
+    coolingView.update(next, next.placed ?? []);
+    const wasOn = room.zutritt?.enabled;
+    room.zutritt?.sync(next, !!currentLevel?.scenario?.zutritt);
+    if (room.zutritt && wasOn !== room.zutritt.enabled && room.interact) room.interact.setOccluders([...room.static.merged, ...room.batch.merged, ...room.batch.kept, ...(room.chair?.meshes ?? []), ...room.zutritt.meshes()]);
     if (liveAttack) refreshAttack();
     renderGoals(next);
     renderHotbar(next);
     ui.refresh();
+    // Klang: Stecker rastet ein / wird abgezogen
+    if (msg.type === 'delta') {
+      if (msg.links_add?.length) sound.plug();
+      else if (msg.links_remove?.length) sound.unplug();
+    }
     // E3: vom Kern entfernte Kabel mit Grund anzeigen (nicht bei eigenem Abziehen)
     const foreign = (msg.links_remove ?? []).filter((r) => r.by !== 'player');
     if (foreign.length) flash(foreign.map((r) => r.reason).join(' · '), 4000);
@@ -1053,7 +1129,7 @@ async function startSession(levelId, ready = false, verbund = null, load = null,
   if (currentLevel.scenario.fehlersuche && !room.kernState?.puzzle && (!team.active || team.host)) {
     await room.kern.send({ action: 'puzzle', seed: crypto.getRandomValues(new Uint32Array(1))[0] });
   }
-  if (currentLevel.scenario.ziele?.length && classroom.joined && !verbund && !load) classroom.startRun(currentLevel.id, !!ready, !!opts.team).then((e) => e && flash(e, 5000, 'err'));
+  if (currentLevel.scenario.ziele?.length && classroom.joined && !verbund && !load && !currentLevel.probe) classroom.startRun(currentLevel.id, !!ready, !!opts.team).then((e) => e && flash(e, 5000, 'err'));
   if (currentLevel.scenario.ziele?.length && !verbund) timer.start(levelKey(currentLevel.id, ready), load ? { ms: load.save.ms, counts: false } : {});
   log(`[kern] hello ok (${currentLevel.id}): ${res.manifest.devices.length} Geraete, Modus ${res.modus}, `
     + `${missing.length ? `${missing.length} FEHLENDE Nodes` : 'Manifest ok'}`);
@@ -1141,6 +1217,9 @@ function useTarget() {
     return;
   }
   if (stickHover()) { openUi(() => ui.openUsb()); return; }
+  if (readerHover()) { openAccess(); return; }
+  const dh = !room.interact.hover && doorHover();
+  if (dh) { toggleDoor(dh); return; }
   if (room.interact.hover) { usePort(); return; }
   if (outletHover()) { openUi(() => ui.openDeskOutlet(outletHover())); return; }
   if (!seated && chairHover()) { sitDown(); return; }
@@ -1164,6 +1243,8 @@ function removeSfp() {
     room.kern.send(ev.intent).then((res) => flash(res.type === 'reject' ? res.reason : 'SFP-Modul entfernt'));
     return;
   }
+  const dh = doorHover(); // Zutritt: R auf die Rack-Tuer = ab-/aufschliessen
+  if (dh) { toggleLock(dh); return; }
   const td = outletHover(); // R auf der Tischdose: auf ein Patchpanel auflegen / loesen
   if (td) { openUi(() => ui.openDeskOutlet(td)); return; }
   // Plan v3: R auf ein eingebautes Geraet / Rack / Notebook = ausbauen (zurueck ins Inventar)
@@ -1311,6 +1392,37 @@ function setLights(on) {
 
 // ---------- Stuhl: hinsetzen / aufstehen ----------
 let seated = false;
+/** Zutritt: anvisierte Rack-Tuer { rack, side } bzw. der Badge-Leser */
+function doorHover() {
+  const h = room?.interact?.lastHit;
+  const m = h && h.distance <= 2.4 && room.zutritt?.enabled ? /^(rack_\d+)_door_(front|rear)/.exec(h.name ?? '') : null;
+  return m ? { rack: m[1], side: m[2] } : null;
+}
+function readerHover() {
+  const h = room?.interact?.lastHit;
+  return !!(h && h.distance <= 2.2 && /^badge_reader/.test(h.name ?? ''));
+}
+function toggleDoor(d) {
+  const s = room.kernState?.racksec?.[d.rack] ?? { front: true, rear: true };
+  room.kern.send({ action: 'rack_door', rack: d.rack, side: d.side, open: !s[d.side] }).then((r) => {
+    if (r.type === 'reject') { flash(r.reason, 2600, 'err'); sound.access(false); } else sound.door();
+  });
+}
+function toggleLock(d) {
+  const s = room.kernState?.racksec?.[d.rack] ?? {};
+  room.kern.send({ action: 'rack_lock', rack: d.rack, locked: !s.locked }).then((r) => {
+    if (r.type === 'reject') { flash(r.reason, 3000, 'err'); sound.access(false); return; }
+    sound.access(true);
+    flash(`${d.rack.replace('rack_', 'Rack ')} ${s.locked ? 'aufgeschlossen' : 'abgeschlossen'} (Badge B-001)`, 2400, 'ok');
+  });
+}
+function openAccess() {
+  if (!currentLevel?.scenario?.zutritt) { room.zutritt?.blink(false); sound.access(false); flash('Badge-Leser: In diesem Level ist das Zutrittssystem nicht eingerichtet.', 2600); return; }
+  room.zutritt?.blink(true);
+  sound.access(true);
+  openUi(() => ui.openAccess());
+}
+
 function chairHover() {
   const h = room?.interact?.lastHit;
   return !!(room?.chair && h && h.distance <= 1.8 && /^chair_1/.test(h.name ?? ''));
@@ -1332,7 +1444,8 @@ function standUp() {
   player.position.addScaledVector(new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), 0.55);
 }
 function eyeHeight() {
-  return (seated ? HEAD_H_SIT : crouched ? HEAD_H_CROUCH : HEAD_H) + hop.y;
+  const dip = stumble.t > 0 ? Math.sin(Math.PI * (1 - stumble.t / STUMBLE_S)) * 0.14 : 0;
+  return (seated ? HEAD_H_SIT : crouched ? HEAD_H_CROUCH : HEAD_H) + hop.y - dip;
 }
 
 // Springen (Leertaste, Controller R3): einfacher Sprung mit Schwerkraft, etwa 45 cm hoch
@@ -1359,7 +1472,7 @@ function cancelCable() {
 }
 
 const KIND = { switch: 'Switch', coreswitch: 'Core-Switch', patchpanel: 'Patchpanel', router: 'Router', firewall: 'Firewall',
-  notebook: 'Notebook', kvm: 'KVM', server: 'Server', blank: 'Blindplatte', pdu: 'Stromleiste', ups: 'USV' };
+  notebook: 'Notebook', kvm: 'KVM', server: 'Server', blank: 'Blindplatte', pdu: 'Stromleiste', ups: 'USV', isp: 'Übergabepunkt Provider (ONT)' };
 /** "r1_switch_U41" -> "Switch U41", "t1_notebook_1" -> "Notebook NB1" */
 function niceDevice(node) {
   const id = room?.cables?.manifest?.byNode.get(node)?.id;
@@ -1368,8 +1481,14 @@ function niceDevice(node) {
   if (node === 't1_strip_1') return 'Steckdosenleiste am Pult';
   const rk = /^rack_(\d+)$/.exec(node ?? '');
   if (rk) return `Rack ${rk[1]}`;
+  if (/^cooler_\d+$/.test(node ?? '')) return id ? `Kühler ${id.toUpperCase()}` : 'Kühler'; // Plan v10 B1
+  if (/^containment_\d+/.test(node ?? '')) return 'Kaltgang-Einhausung';
   const pdu = /_pdu_0u_([LR])$/.exec(node);
-  if (pdu) return `PDU ${pdu[1] === 'L' ? 'links' : 'rechts'}`;
+  if (pdu) { // Plan v10 B2: Last der PDU gleich mit anzeigen
+    const pl = id && room?.kernState?.pduLoad?.[id];
+    const side = `PDU ${pdu[1] === 'L' ? 'links' : 'rechts'}`;
+    return pl ? `${side} (${id.toUpperCase()}) · ${pl.tripped ? 'Sicherung ausgelöst!' : `${pl.kw.toFixed(2)} von ${pl.limit} kW (${pl.pct} %)`}` : side;
+  }
   const m = /_([a-z]+)_(U\d+|\d+)$/.exec(node);
   if (!m) return node;
   const kind = KIND[m[1]] ?? m[1];
@@ -1433,6 +1552,9 @@ function updatePrompt() {
       : wallHover() ? 'Wandbildschirm — E: Netzplan öffnen'
       : outletHover() ? 'Tischdose — E: auf ein Patchpanel auflegen'
       : chairHover() ? 'Bürostuhl — E: hinsetzen'
+      : readerHover() ? 'Badge-Leser — E: Zutrittssystem (Badges, Protokoll)'
+      : doorHover() ? (() => { const d = doorHover(); const s = room.kernState?.racksec?.[d.rack] ?? { front: true, rear: true }; const name = `${d.rack.replace('rack_', 'Rack ')}, Tür ${d.side === 'front' ? 'vorne' : 'hinten'}`;
+        return s.locked ? `${name} (abgeschlossen) — R: aufschliessen` : `${name} — E: ${s[d.side] ? 'schliessen' : 'öffnen'}${!s.front && !s.rear ? ' · R: abschliessen' : ''}`; })()
       : fireHover() ? `Brand an ${fireHover().toUpperCase()} — E: mit dem CO₂-Löscher löschen`
       : stickHover() ? 'USB-Stick, gefunden — E: untersuchen'
       : serverHover() ? `Server ${serverHover().toUpperCase()} — E: verwalten (IP, Webserver, Load Balancer, Speicher) · R: ausbauen`
@@ -1575,9 +1697,17 @@ function updatePlayer(dt) {
 
   if (moving) {
     move.normalize();
-    const speed = crouched ? SPEED.crouch : running ? SPEED.run : SPEED.walk;
-    player.position.addScaledVector(move, speed * dt);
-    if (room) resolveCollisions(player.position, PLAYER_R, room.colliders);
+    const speed = (crouched ? SPEED.crouch : running ? SPEED.run : SPEED.walk) * (stumble.t > 0 ? 0.35 : 1);
+    // in Teilschritten (hoechstens 8 cm): bei wenig fps und Rennen nicht durch duenne Waende/Einhausung tunneln
+    const step = speed * dt;
+    const n = Math.max(1, Math.ceil(step / 0.08));
+    for (let k = 0; k < n; k++) {
+      player.position.addScaledVector(move, step / n);
+      if (room) resolveCollisions(player.position, PLAYER_R, room.colliders);
+      pushFromAvatars(player.position);
+      pushChair(player.position, move);
+      if (!crouched) checkStumble(player.position);
+    }
     // Figur (Mixamo-Forward = +Z) in Laufrichtung drehen, kuerzester Winkel
     const targetRot = Math.atan2(move.x, move.z);
     let d = targetRot - player.rotation.y;
@@ -1595,6 +1725,91 @@ function updatePlayer(dt) {
   blob.visible = !firstPerson && CHARACTER;
   stateEl.textContent = anim ? `${firstPerson ? 'Ego' : 'Third'} · ${anim.current}`
     : `Ego${seated ? ' · sitzt' : crouched ? ' · geduckt' : ''}`;
+}
+
+const boxHit = new THREE.Vector3();
+/** Klang im Raum: Luefter nach Last und Waerme, naechstes Rack; Alarm bei Hitze oder Brand */
+let soundT = 0;
+function updateSound(dt) {
+  soundT -= dt;
+  if (soundT > 0 || !sound.ctx) return;
+  soundT = 0.25;
+  const st = room?.kernState;
+  if (!st || !player) { sound.ambient({ load: 0 }); return; }
+  const pw = Object.values(st.power ?? {});
+  const load = pw.length ? pw.filter((x) => x === 'on').length / Math.max(6, pw.length) : 0;
+  const racks = Object.values(st.thermal?.racks ?? {});
+  const tmax = racks.reduce((m, r) => Math.max(m, r.t), 0);
+  const heat = THREE.MathUtils.clamp((tmax - 27) / 13, 0, 1);
+  const p = player.position;
+  let dist = 6;
+  for (const b of room.placement?.rackBoxes() ?? []) dist = Math.min(dist, Math.hypot(Math.max(b.min.x - p.x, 0, p.x - b.max.x), Math.max(b.min.z - p.z, 0, p.z - b.max.z)));
+  sound.ambient({ load, heat, dist });
+  if (racks.some((r) => r.state === 'kritisch') || (st.tickets ?? []).some((t) => t.kind === 'fire' && t.solved === null)) sound.alarm();
+}
+// Kollision 5: Einschub-Animation (Rack-lokal: Front = +z)
+const slides = [];
+const SLIDE_M = 0.45, SLIDE_S = 0.45;
+function updateSlides(dt) {
+  for (let k = slides.length - 1; k >= 0; k--) {
+    const s = slides[k];
+    s.t = Math.min(1, s.t + dt / SLIDE_S);
+    const e = 1 - (1 - s.t) ** 3; // ausrollen
+    s.o.position.z = s.z + SLIDE_M * (1 - e);
+    if (s.t >= 1) slides.splice(k, 1);
+  }
+}
+/** Kollision 1: in den Stuhl laufen schiebt ihn weg (rollt), an Wand/Tisch/Rack bleibt er haengen - dann blockiert er */
+const chairWas = new THREE.Vector3();
+function pushChair(pos, dir) {
+  const c = room?.chair;
+  if (!c?.center || seated) return;
+  const dx = c.center.x - pos.x, dz = c.center.z - pos.z;
+  const d = Math.hypot(dx, dz), min = PLAYER_R + c.r;
+  if (d >= min) return;
+  chairWas.copy(c.center);
+  const nx = d > 1e-4 ? dx / d : dir.x, nz = d > 1e-4 ? dz / d : dir.z;
+  c.center.x += nx * (min - d);
+  c.center.z += nz * (min - d);
+  resolveCollisions(c.center, c.r, room.colliders);
+  const mx = c.center.x - chairWas.x, mz = c.center.z - chairWas.z;
+  c.obj.position.x += mx;
+  c.obj.position.z += mz;
+  c.pos.x += mx;
+  c.pos.z += mz;
+  c.obj.rotation.y += (nx * dir.z - nz * dir.x) * 0.15; // dreht sich beim Schieben etwas
+  // Stuhl blockiert (Wand/Tisch): Figur bleibt davor
+  const ex = pos.x - c.center.x, ez = pos.z - c.center.z, e = Math.hypot(ex, ez);
+  if (e < min && e > 1e-4) { pos.x += (ex / e) * (min - e); pos.z += (ez / e) * (min - e); }
+}
+/** Kollision 2: ueber ein Kabel am Boden (Stolperfalle) laufen - kurz stolpern (Kamera knickt ein, langsamer) */
+const stumble = { t: 0, last: 0 };
+const STUMBLE_S = 0.55;
+function checkStumble(pos) {
+  if (stumble.t > 0 || !tripOn() || hop.y > 0) return;
+  const now = performance.now();
+  if (now - stumble.last < 1500) return;
+  for (const t of room?.cables?.trips ?? []) {
+    if (!(t.pts ?? []).some((p) => Math.hypot(p.x - pos.x, p.z - pos.z) < 0.16)) continue;
+    stumble.t = STUMBLE_S;
+    stumble.last = now;
+    sound.stumble?.();
+    flash(`Gestolpert! Ein Kabel liegt im Gang – geduckt gehen (${settings.key('crouch')}) oder das Kabel richtig verlegen.`, 3000, 'warn');
+    return;
+  }
+}
+/** Team: nicht durch die anderen Figuren laufen (Kreis gegen Kreis, nur man selbst weicht aus) */
+function pushFromAvatars(pos) {
+  for (const a of avatars?.byId?.values() ?? []) {
+    const o = a.group.position;
+    const dx = pos.x - o.x, dz = pos.z - o.z;
+    const d = Math.hypot(dx, dz), min = PLAYER_R * 2;
+    if (d >= min) continue;
+    if (d < 1e-4) { pos.x += min; continue; }
+    pos.x += (dx / d) * (min - d);
+    pos.z += (dz / d) * (min - d);
+  }
+  if (room) resolveCollisions(pos, PLAYER_R, room.colliders); // nicht in eine Wand geschoben
 }
 
 function updateCamera(dt) {
@@ -1618,6 +1833,12 @@ function updateCamera(dt) {
       ray.far = THIRD_DIST + CAM_MARGIN;
       const hit = ray.intersectObjects(room.cameraBlockers, false)[0];
       if (hit) dist = Math.max(0.3, hit.distance - CAM_MARGIN);
+      // gekaufte Racks und Kuehler (nicht in den Blockern des Raum-GLB): Strahl gegen ihre Boxen
+      for (const b of room.placement?.rackBoxes() ?? []) {
+        if (!ray.ray.intersectBox(b, boxHit)) continue;
+        const d = boxHit.distanceTo(pivot);
+        if (d < dist + CAM_MARGIN) dist = Math.max(0.3, d - CAM_MARGIN);
+      }
     }
     camTarget.set(base.x, THIRD_H, base.z).addScaledVector(lookDir, -dist);
     camTarget.y = THREE.MathUtils.clamp(camTarget.y, 0.3, 2.8);
@@ -1661,11 +1882,16 @@ function trackFps() {
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.1);
+  coolingView.tick(dt, player?.position);
   gamepad.poll(dt);
   room?.incidents?.tick(dt);
   avatars.tick(dt);
   updatePlayer(dt);
   updateHop(dt);
+  updateSlides(dt);
+  if (room?.zutritt?.tick(dt)) room.colliders = [...room.baseColliders, ...room.placement.rackColliders(), ...room.zutritt.rects];
+  if (stumble.t > 0) stumble.t = Math.max(0, stumble.t - dt);
+  updateSound(dt);
   updateCamera(dt);
   updatePrompt();
   moveMapArrow();

@@ -70,6 +70,9 @@ SETS = {
                                 color=(0.012, 0.012, 0.013)),        # RAL 9005 powder coat
     "rack_powder":         dict(asset="Metal027", tile=0.5, rough=0.50, noise=0.03,
                                 color=(0.040, 0.041, 0.045)),        # Rack-Gehaeuse RAL 9005 matt (~4 % Reflexion)
+    # Rack-Tueren (2026-12-08): Lochblech schwarz pulverbeschichtet, Loecher per Opacity-Map (man sieht die Geraete dahinter)
+    "rack_door_perf":      dict(asset="SheetMetal002", tile=0.15, size=1024, rough=0.50, metal=0.0,
+                                color=(0.040, 0.041, 0.045), opacity=True),
     "rack_plinth":         dict(asset="Metal027", tile=0.5, rough=0.70,
                                 color=(0.008, 0.008, 0.009)),
     "steel_zinc":          dict(asset="Metal009", tile=0.3, rough=0.36, metal=1.0),

@@ -17,7 +17,19 @@ const REACH_DESK = 1.6;
 const GHOST_OK = 0x22c55e;
 const GHOST_BAD = 0xff5a5a;
 
-export const HARDWARE = new Set(['rack', 'geraet', 'notebook']);
+/** Box eines Racks/Kuehlers ohne die Tueren (offen ragen sie 60 cm heraus; ihre Kollision macht zutritt.js) */
+function bodyBox(obj) {
+  const box = new THREE.Box3();
+  obj.updateMatrixWorld(true);
+  obj.traverse((o) => {
+    if (!o.isMesh) return;
+    for (let q = o; q && q !== obj; q = q.parent) if (/_door_(front|rear)$/.test(q.name)) return;
+    box.union(new THREE.Box3().setFromObject(o));
+  });
+  return box;
+}
+
+export const HARDWARE = new Set(['rack', 'geraet', 'notebook', 'kuehler', 'einhausung']);
 export const KIT_ENV = 2.0; // x scene.environmentIntensity (User-Entscheid 2026-11-23 nach Vergleich 1x/2x/3x)
 
 export class Placement {
@@ -111,6 +123,7 @@ export class Placement {
     const root = new THREE.Group();
     root.name = 'devices';
     this.racks.clear();
+    this._coolers = new Map();
     // zuerst Racks + Notebooks (Slots), dann Geraete in die Racks
     for (const p of placed.filter((q) => q.slot)) {
       const sl = this.slots.get(p.slot);
@@ -120,6 +133,15 @@ export class Placement {
       c.applyMatrix4(this._slotMatrix(sl));
       root.add(c);
       if (isFrame(p)) this.racks.set(p.node, c);
+      if (p.vorlage === 'kit_cooler') this._coolers.set(p.node, c);
+    }
+    // Plan v10 B1: Kaltgang-Einhausung ueber dem Gang zwischen den Reihen (Mitte aus den Rack-Plaetzen)
+    for (const p of placed.filter((q) => q.vorlage === 'kit_containment')) {
+      const a = this.aisle();
+      if (!a) continue;
+      const c = this._clone(p.vorlage, p.node);
+      c.position.set(a.x, 0, a.z);
+      root.add(c);
     }
     for (const p of placed.filter((q) => q.rack)) {
       const rack = this.racks.get(p.rack);
@@ -134,14 +156,31 @@ export class Placement {
     this.root = root;
     this._labelSpots = this._measureLabelSpots(placed);
     // jetzt messen: batchRoom nimmt die Meshes gleich aus der Gruppe, danach waeren die Boxen leer
-    this._rackRects = [...this.racks].filter(([node]) => node.startsWith('rack_')).map(([, r]) => {
-      const b = new THREE.Box3().setFromObject(r);
+    this._rackRects = [...[...this.racks].filter(([node]) => node.startsWith('rack_')), ...this._coolers].map(([, r]) => {
+      const b = bodyBox(r);
       return { x0: b.min.x, x1: b.max.x, z0: b.min.z, z1: b.max.z };
     });
+    // Kamera-Kollision (Third-Person): volle Boxen der gekauften Racks und Kuehler (Mesh-Raycast waere zu teuer)
+    this._rackBoxes = [...[...this.racks].filter(([node]) => node.startsWith('rack_')), ...this._coolers].map(([, r]) => bodyBox(r));
     this._rackFrames = [...this.racks].filter(([node]) => node.startsWith('rack_'))
       .map(([node, r]) => ({ name: node, matrix: r.matrixWorld.clone() }));
     return root;
   }
+
+  /** Plan v10 B1: Kaltgang = Rechteck zwischen den Frontlinien der Reihen A und B -> { x, z, len, w } (Welt), sonst null */
+  aisle() {
+    const rs = [...this.slots.values()].filter((s) => s.kind === 'rack');
+    const a = rs.filter((s) => s.row === 'A'), b = rs.filter((s) => s.row === 'B');
+    if (!a.length || !b.length) return null;
+    const xs = rs.map((s) => s.pos[0]);
+    const half = (this.rackSpec?.width ?? 0.6) / 2;
+    const x0 = Math.min(...xs) - half, x1 = Math.max(...xs) + half;
+    const za = a[0].pos[2], zb = b[0].pos[2];
+    return { x: (x0 + x1) / 2, z: (za + zb) / 2, len: x1 - x0, w: Math.abs(za - zb) };
+  }
+
+  /** Plan v10 B1: Weltlage der Kuehler (fuer Temperatur-Displays) */
+  coolers() { return this._coolers ?? new Map(); }
 
   /** Plan v5 H: freie Kopie einer Bausatz-Vorlage (USB-Stick, CO2-Loescher) - nicht gebuendelt, das Spiel stellt sie selbst auf */
   propClone(tplNode, name) {
@@ -220,6 +259,11 @@ export class Placement {
     return this._rackRects ?? [];
   }
 
+  /** Kamera-Kollision: Box3 je Rack/Kuehler (Welt) */
+  rackBoxes() {
+    return this._rackBoxes ?? [];
+  }
+
   /** Plan v7 Ebene 2: Weltmatrix je Rack (Ursprung Boden/Frontmitte) fuer die Kabel-Kollision. */
   rackFrames() {
     return this._rackFrames ?? [];
@@ -253,7 +297,20 @@ export class Placement {
     this.ray.setFromCamera(new THREE.Vector2(0, 0), camera);
     const r = this.ray.ray;
     const name = c.kurz ?? c.name;
-    if (c.typ === 'rack') {
+    if (c.typ === 'einhausung') {
+      // Plan v10 B1: in den Kaltgang zielen
+      const a = this.aisle();
+      if (!a) return null;
+      this._p.set(new THREE.Vector3(0, 1, 0), 0);
+      const hit = r.intersectPlane(this._p, this._v);
+      const inside = hit && Math.abs(hit.x - a.x) <= a.len / 2 + 0.6 && Math.abs(hit.z - a.z) <= a.w / 2 + 0.3 && hit.distanceTo(head) <= REACH_RACK + 1;
+      if (!inside) return null;
+      const taken = this.placed.some((p) => p.vorlage === c.vorlage);
+      this._showGhost(new THREE.Matrix4().makeTranslation(a.x, 0, a.z), new THREE.Vector3(a.len, 2.02, a.w), new THREE.Vector3(0, 1.01, 0), !taken);
+      return taken ? { ok: false, text: 'Der Kaltgang ist schon eingehaust' }
+        : { ok: true, text: `${name} → Kaltgang — E: aufbauen`, intent: { action: 'install', item: c.item } };
+    }
+    if (c.typ === 'rack' || c.typ === 'kuehler') {
       this._p.set(new THREE.Vector3(0, 1, 0), 0);
       const hit = r.intersectPlane(this._p, this._v);
       if (!hit || hit.distanceTo(head) > REACH_RACK) return null;

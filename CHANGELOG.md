@@ -2,6 +2,39 @@
 
 Alle Versionen von leyoNET DC. Copyright © 2026 Mark v. A., AGPL-3.0-or-later.
 
+## 1.6.0 – 2026-12-08
+
+### Neu
+
+- Rechenzentrum-Betrieb:
+  - Level 18 Kühlung: In-Row-Kühler, Kaltgang-Einhausung, Wärme je Rack, Schutzabschaltung bei Überhitzung
+  - Level 19 Strombudget: Last je PDU, Sicherung fällt bei Überlast (auch in Kaskade)
+  - Level 20 Change-Management: Wartungsfenster, Gerätetausch mit Werkseinstellungen, Konfiguration auf dem TFTP-Server sichern
+  - Note für die Kabelordnung am Level-Ende und Abzeichen «Ordnung im Rack»
+- Netzwerk-Lehrstoff:
+  - Level 21 Internet und NAT: Übergabepunkt des Providers (ONT) und Provider-Netz mit Webseite
+  - Level 22 DNS: DNS-Server mit Forwarder, DNS am Notebook
+  - Level 23 IPv6: Doppelbetrieb, SLAAC und feste Adressen
+  - Level 24 VPN: zweiter Provider, IPsec-Tunnel Zürich–Bern
+  - Level 25 Backup: Sicherungsjob und Wiederherstellung nach Totalausfall
+  - Level 26 Monitoring: NTP, SNMP-Überwachung und Traps
+- Level 27 Zutritt:
+  - Badge-Leser an der Raumtür; Badges je Raum und Rack nach Least Privilege; Zutrittsprotokoll mit Vorfall in der Nacht
+  - Rack-Türen vorne und hinten zum Schliessen und Abschliessen. An einem abgeschlossenen Rack lässt sich nichts stecken oder ausbauen
+- Level-Editor für Lehrpersonen (Admin-Board):
+  - Eigene Levels aus einem eingebauten oder leer, mit Zielen, Katalog, Budget und Störungen
+  - Startzustand im Spiel bauen, Bauplan «fertig aufgebaut», Sterne-Zeiten, Vorschau des Startzustands
+  - Prüfung im Kern, Probelauf, Freigabe je Klasse, Austausch als Datei
+- Physik: Bürostuhl lässt sich wegschieben, Stolpern über Kabel im Gang, Kabel ohne Durchhang rutschen im Betrieb heraus, neue Geräte gleiten ins Rack
+- Klang: Lüfter je nach Last und Hitze, Alarm bei Überhitzung oder Brand, Klick beim Stecken, Türen und Badge-Leser. Lautstärke im Menü (Anzeige → Ton)
+- Offline-Modus: Das Spiel startet auch ohne Internet und lässt sich als App installieren
+- Touch: Knöpfe für Hüpfen, Hilfe, Tipp und Abbrechen je nach Lage; Hilfe-Reiter für Tablets
+- leyoNET-Kern 1.15.0 (NTP, SNMP, TFTP, Datensicherung, VPN in der Konsole)
+
+### Behoben
+
+- Kollision: Bei wenigen Bildern pro Sekunde lief man nicht mehr durch Wände und Racks; Team-Figuren blockieren; die Kamera stösst an gekaufte Racks
+
 ## 1.5.1 – 2026-12-02
 
 ### Neu

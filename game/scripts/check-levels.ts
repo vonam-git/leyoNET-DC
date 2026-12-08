@@ -6,6 +6,7 @@ import { reduceState } from '../src/kern.js';
 import { LEVELS, levelById, readyScenario } from '../src/levels.js';
 import { READ_ONLY, replay } from '../src/server-kern.js';
 import { awardsFor } from '../src/awards.js';
+import { cableGrade } from '../src/ordnung.js';
 import { puzzleFixed } from '../src/fehlersuche.js';
 
 let ok = true;
@@ -708,6 +709,343 @@ async function secBase(id: string) {
   check('L17: alle Ziele, Ausfaelle ueberbrueckt', done().every(Boolean) && tk.filter((x: string) => x.endsWith('überbrückt')).length === 3, JSON.stringify([g(), tk]));
   await send({ action: 'unlink', port: 'ups1/psu' });
   check('L17: USV-Eingang ab -> USV aus, SW1 aus, Server ueber PSU1 weiter an', !k.powered.has('ups1') && !k.powered.has('sw1') && k.powered.has('srv1') && st().leds['ups1/led_line'] === 'off');
+}
+// --- L18 Kuehlung (Plan v10 B1): Waerme, In-Row-Kuehler, Einhausung, Ueberhitzung, Kuehlungsausfall ------------------
+{
+  const { computeThermal, stateOf } = await import('../src/thermal.js');
+  const one = (kw: number, cont: boolean, coolers: number) => computeThermal({ racks: [{ node: 'r', row: 'B', x: 3.7, ids: Array.from({ length: Math.round(kw / 0.4) }, (_, i) => `srv${i}`) }],
+    coolers: Array.from({ length: coolers }, (_, i) => ({ id: `ac${i}`, node: `c${i}`, row: 'B', x: 3.1 - i * 0.6, on: true })),
+    powered: new Set(Array.from({ length: 20 }, (_, i) => `srv${i}`)), containment: cont, raumKw: 3 }).racks.r.t;
+  check('Waerme: mehr Last = waermer, Einhausung + Kuehler = kuehler', one(4.8, false, 0) > one(1.2, false, 0) && one(4.8, true, 2) < one(4.8, false, 2) && one(4.8, true, 2) <= 27,
+    JSON.stringify([one(1.2, false, 0), one(4.8, false, 0), one(4.8, false, 2), one(4.8, true, 2)]));
+  check('Waerme: Grenzen 27/32/35', stateOf(27) === 'ok' && stateOf(30) === 'warm' && stateOf(34) === 'heiss' && stateOf(36) === 'kritisch');
+
+  const { k, send, st, done } = await play('L18', false);
+  const T = () => st().thermal.racks.rack_8;
+  check('L18: Start - 3 Server laufen, Rack kuehl, neue Server aus', T().t <= 27 && !k.powered.has('srv4') && k.powered.has('srv1'), JSON.stringify(st().thermal));
+  const L = (from: string, to: string) => send({ action: 'link', from, to, cable: { item: 'strom-c13-2.0' } });
+  await send({ action: 'buy', item: 'strom-c13-2.0', qty: 12 });
+  // zuerst ohne Kuehlung alle Server einschalten -> zu heiss, nach OVERHEAT_TICKS Schutzabschaltung
+  for (let n = 4; n <= 12; n++) await L(`srv${n}/psu`, `pdu1/${String(n).padStart(2, '0')}`);
+  check('L18: 12 Server ohne Kuehlung -> kritisch', T().state === 'kritisch' && !done()[2], JSON.stringify(T()));
+  for (let i = 0; i < 8; i++) await send({ action: 'betrieb_tick' });
+  check('L18: Schutzabschaltung - Rack aus, Dienste weg', !k.powered.has('srv2') && !k.powered.has('sw1') && st().thermal.overheated.includes('rack_8'));
+  // Kuehler kaufen, auf Platz 7 (neben Rack 8) und 6, Strom; Einhausung
+  check('L18: 2 Kuehler + Einhausung kaufen', (await send({ action: 'buy', item: 'kuehler-inrow', qty: 2 })).type === 'ack' && (await send({ action: 'buy', item: 'einhausung-kaltgang', qty: 1 })).type === 'ack');
+  let r = await send({ action: 'install', item: 'kuehler-inrow', slot: 'slot_rack_7' });
+  check('L18: Kuehler auf Rack-Platz 7 -> ac1', r.type === 'ack' && st().devices.some((d: any) => d.id === 'ac1'), JSON.stringify(r));
+  check('L18: Kuehler nicht ins Rack', (await send({ action: 'install', item: 'kuehler-inrow', rack: 'rack_8', u: 5 })).type === 'reject');
+  check('L18: Platz besetzt', (await send({ action: 'install', item: 'kuehler-inrow', slot: 'slot_rack_8' })).type === 'reject');
+  await send({ action: 'install', item: 'kuehler-inrow', slot: 'slot_rack_6' });
+  check('L18: Kuehler ohne Strom kuehlt nicht', !st().thermal.coolers.ac1);
+  await L('ac1/psu', 'pdu2/20'); // Plan v10 B2: PDU1 traegt schon die 9 neuen Server (3.6 kW von 3.7)
+  await L('ac2/psu', 'pdu2/21');
+  check('L18: Kuehler mit Strom laufen, LED run an', st().thermal.coolers.ac1 && st().thermal.coolers.ac2 && st().leds['ac1/led_run'] === 'on');
+  r = await send({ action: 'install', item: 'einhausung-kaltgang' });
+  check('L18: Einhausung aufgebaut, nur einmal', r.type === 'ack' && st().thermal.contained && !!k._install({ vorlage: 'kit_containment' }).error, JSON.stringify(r));
+  await send({ action: 'betrieb_tick' });
+  check('L18: abgekuehlt -> Rack laeuft wieder, alle Server an, Ziele 1-3', !st().thermal.overheated.length && k.powered.has('srv12') && k.powered.has('sw1') && done().slice(0, 3).every(Boolean),
+    JSON.stringify([T(), done()]));
+  // Kuehler 1 faellt aus: Kuehler 2 allein reicht (N+1)
+  r = await send({ action: 'fault', kind: 'cooling_fail', target: 'ac1' });
+  check('L18: Kuehlungsausfall ac1 -> STOERUNG, LED alarm, Rack bleibt unter 35', r.type === 'ack' && !st().thermal.coolers.ac1 && st().leds['ac1/led_alarm'] === 'on' && T().t <= 35, JSON.stringify(T()));
+  for (let i = 0; i < 4; i++) await send({ action: 'betrieb_tick' });
+  const tk = st().tickets.find((t: any) => t.kind === 'cooling_fail');
+  check('L18: Ausfall vorbei, ueberbrueckt, alle Ziele', tk?.how === 'überbrückt' && done().every(Boolean), JSON.stringify([tk, done()]));
+  check('L18: Kuehler mit Kabel nicht ausbaubar', (await send({ action: 'uninstall', device: 'ac2' })).type === 'reject');
+}
+// --- L19 Strombudget (Plan v10 B2): Last je PDU, Sicherung, Kaskade, A/B nur bis zur Haelfte ------------------------
+{
+  const { k, send, st, done } = await play('L19', false);
+  const L = (from: string, to: string) => send({ action: 'link', from, to, cable: { item: 'strom-c13-2.0' } });
+  const up = () => st().betrieb.services.map((x: any) => x.up);
+  await send({ action: 'buy', item: 'strom-c13-2.0', qty: 14 });
+  check('L19: Start - PDU2 traegt 1.31 kW', Math.abs(st().pduLoad.pdu2.kw - 1.31) < 0.02 && !st().pduLoad.pdu2.tripped, JSON.stringify(st().pduLoad));
+  // alle neuen Server an PDU2 -> 4.1 kW > 3.7: Sicherung loest aus, alles an PDU2 dunkel, Ticket
+  for (let n = 4; n <= 10; n++) await L(`srv${n}/psu`, `pdu2/${String(n + 2).padStart(2, '0')}`);
+  check('L19: Ueberlast -> PDU2 ausgeloest, SW1 aus, Ticket', st().pduLoad.pdu2.tripped && !k.powered.has('sw1') && st().tickets.some((t: any) => t.kind === 'overload' && t.solved === null),
+    JSON.stringify(st().pduLoad.pdu2));
+  // drei Server umstecken auf PDU1 -> PDU2 passt wieder, geht von selbst ein
+  for (const n of [8, 9, 10]) { await send({ action: 'unlink', port: `srv${n}/psu` }); await L(`srv${n}/psu`, `pdu1/${String(n).padStart(2, '0')}`); }
+  check('L19: Last verteilt -> PDU2 wieder ein, Ticket geloest', !st().pduLoad.pdu2.tripped && k.powered.has('sw1') && st().tickets.find((t: any) => t.kind === 'overload').solved !== null,
+    JSON.stringify(st().pduLoad));
+  // A/B nur fuer die Shop-Server, SW1 an PDU1 (ein Netzteil), die neuen Server einfach gespeist
+  for (const n of [1, 2, 3]) await L(`srv${n}/psu2`, `pdu1/${String(n).padStart(2, '0')}`);
+  await send({ action: 'unlink', port: 'sw1/psu' });
+  await L('sw1/psu', 'pdu1/20');
+  const g = () => Object.fromEntries(st().goals.map((x: any) => [x.id, x.done]));
+  check('L19: A/B + Budget -> g1-g3', g().g1 && g().g2 && g().g3, JSON.stringify([g(), st().pduLoad]));
+  await send({ action: 'betrieb_tick' });
+  let r = await send({ action: 'fault', kind: 'pdu_fail', target: 'pdu2' });
+  check('L19: Wartung PDU2 -> PDU1 traegt allein, Dienste laufen', r.type === 'ack' && !st().pduLoad.pdu1.tripped && k.powered.has('srv2') && k.powered.has('sw1'), JSON.stringify(st().pduLoad));
+  for (let i = 0; i < 4; i++) await send({ action: 'betrieb_tick' });
+  const tk = st().tickets.find((t: any) => t.kind === 'pdu_fail');
+  check('L19: Wartung ueberbrueckt, alle Ziele', tk?.how === 'überbrückt' && done().every(Boolean), JSON.stringify([tk, g()]));
+  // Kaskade: alle sieben neuen Server doppelt -> beim Ausfall von PDU2 traegt PDU1 > 3.7 kW
+  const k2 = (await play('L19', false));
+  await k2.send({ action: 'buy', item: 'strom-c13-2.0', qty: 17 });
+  const L2 = (from: string, to: string) => k2.send({ action: 'link', from, to, cable: { item: 'strom-c13-2.0' } });
+  for (let n = 4; n <= 10; n++) { await L2(`srv${n}/psu`, `pdu1/${String(n).padStart(2, '0')}`); await L2(`srv${n}/psu2`, `pdu2/${String(n + 2).padStart(2, '0')}`); }
+  for (const n of [1, 2, 3]) await L2(`srv${n}/psu2`, `pdu1/${String(n).padStart(2, '0')}`);
+  check('L19: alles doppelt - im Normalbetrieb je PDU ~2 kW', !k2.st().pduLoad.pdu1.tripped && !k2.st().pduLoad.pdu2.tripped, JSON.stringify(k2.st().pduLoad));
+  await k2.send({ action: 'betrieb_tick' });
+  r = await k2.send({ action: 'fault', kind: 'pdu_fail', target: 'pdu2' });
+  check('L19: alles doppelt -> Ausfall PDU2 loest PDU1 aus (Kaskade)', k2.st().pduLoad.pdu1.tripped && !k2.k.powered.has('srv4'), JSON.stringify(k2.st().pduLoad));
+}
+// --- Kabelordnung (Plan v10 B3): Note aus Laenge, Struktur, Fahnen, Strom, Gang ------------------------------------
+{
+  const { k, send } = await play('L19', false);
+  check('B3: ohne eigene Kabel keine Note', cableGrade(k) === null);
+  await send({ action: 'buy', item: 'strom-c13-2.0', qty: 10 });
+  await send({ action: 'buy', item: 'patch-cat6-0.25-blau', qty: 2 });
+  await send({ action: 'buy', item: 'patch-cat6-5.0-grau', qty: 1 });
+  for (let n = 4; n <= 7; n++) await send({ action: 'link', from: `srv${n}/psu`, to: `pdu1/0${n}`, cable: { item: 'strom-c13-2.0' } });
+  for (let n = 8; n <= 10; n++) await send({ action: 'link', from: `srv${n}/psu`, to: `pdu2/${n + 2}`, cable: { item: 'strom-c13-2.0' } });
+  let g: any = cableGrade(k);
+  check('B3: nur sauberer Strom -> Note 6', g?.note === 6, JSON.stringify(g?.teile.map((x: any) => [x.id, x.ok, x.n])));
+  // SRV1 mit beiden Netzteilen an PDU2 -> Abzug Strom
+  await send({ action: 'link', from: 'srv1/psu2', to: 'pdu2/20', cable: { item: 'strom-c13-2.0' } });
+  g = cableGrade(k);
+  check('B3: zwei Netzteile an einer PDU -> Abzug', g.note < 6 && g.fehler.some((f: string) => /SRV1/.test(f)), JSON.stringify([g.note, g.fehler]));
+  await send({ action: 'unlink', port: 'srv1/psu2' });
+  await send({ action: 'link', from: 'srv1/psu2', to: 'pdu1/20', cable: { item: 'strom-c13-2.0' } });
+  // Datenkabel: 5 m zwischen zwei benachbarten Servern im selben Rack ist zu lang, 0.25 m passt
+  await send({ action: 'link', from: 'srv4/01', to: 'sw1/04', cable: { item: 'patch-cat6-5.0-grau' } });
+  await send({ action: 'link', from: 'srv5/01', to: 'srv6/01', cable: { item: 'patch-cat6-0.25-blau' } });
+  g = cableGrade(k);
+  const laenge = g.teile.find((x: any) => x.id === 'laenge');
+  check('B3: Ueberlaenge erkannt, passendes Kabel ok', laenge.n === 2 && laenge.ok === 1 && g.fehler.some((f: string) => /zu lang/.test(f)), JSON.stringify([laenge, g.fehler]));
+  check('B3: Datenkabel ohne Fahne -> Abzug Fahnen', g.teile.find((x: any) => x.id === 'fahnen').wert === 0);
+  await send({ action: 'trip', links: [k.links.at(-1).id], watch: true });
+  g = cableGrade(k);
+  check('B3: Kabel im Gang -> Abzug Gang', g.teile.find((x: any) => x.id === 'gang').wert === 0, JSON.stringify(g.note));
+  check('B3: schlechte Note -> kein Abzeichen Ordnung', !awardsFor(k, {}).includes('ordnung'), `Note ${g.note}`);
+}
+// --- Kollision 3: Kabel unter Zug - schlechtere Note, Stecker rutscht im Betrieb heraus, Ticket ----------------------
+{
+  const { k, send } = await play('L19', false);
+  await send({ action: 'buy', item: 'patch-cat6-0.25-blau', qty: 2 });
+  await send({ action: 'link', from: 'srv5/01', to: 'srv6/01', cable: { item: 'patch-cat6-0.25-blau', zug: true } });
+  const l = k.links.at(-1);
+  let g: any = cableGrade(k);
+  check('Zug: straffes Kabel gemerkt, Note zieht ab', l.zug === true && g.fehler.some((f: string) => /zu knapp/.test(f)), JSON.stringify(g?.fehler));
+  const inv = k.inventory['patch-cat6-0.25-blau'];
+  for (let n = 0; n < 3; n++) await send({ action: 'betrieb_tick' });
+  const t = k.tickets.find((x: any) => x.kind === 'zug');
+  check('Zug: nach 3 Takten Stecker heraus, Ticket, Kabel im Inventar', !!t && !k.linkAt('srv5/01') && k.inventory['patch-cat6-0.25-blau'] === inv + 1, JSON.stringify(t?.text));
+  await send({ action: 'link', from: 'srv5/01', to: 'srv6/01', cable: { item: 'patch-cat6-0.25-blau', zug: true } });
+  await send({ action: 'betrieb_tick' });
+  check('Zug: wieder straff eingesteckt -> Ticket offen', t.solved === null);
+  await send({ action: 'unlink', port: 'srv5/01' });
+  await send({ action: 'link', from: 'srv5/01', to: 'srv6/01', cable: { item: 'patch-cat6-0.25-blau' } });
+  await send({ action: 'betrieb_tick' });
+  check('Zug: mit Durchhang eingesteckt -> Ticket geloest', t.solved !== null, JSON.stringify(t));
+}
+// --- L20 Change-Management (Plan v10 B4): TFTP sichern, Wartungsfenster, Werkseinstellungen, zurueckspielen -----------
+{
+  const run20 = async (withBackup: boolean, restoreAt: number) => {
+    const { k, send, st, done } = await play('L20', false);
+    const tick = () => send({ action: 'betrieb_tick' });
+    const sh = async (sid: string, lines: string[]) => { const out: string[] = []; for (const line of lines) out.push(...((await send({ action: 'console', session: sid, line })) as any).lines); return out; };
+    await send({ action: 'link', from: 'nb1/con', to: 'cs1/con', cable: { item: 'konsolkabel-usb-3.0' } });
+    let r: any = await send({ action: 'console_open', device: 'cs1', from: 'nb1' });
+    const sid = r.session;
+    await tick();
+    const up0 = st().betrieb.services.map((x: any) => x.up);
+    const tk = () => st().tickets.find((t: any) => t.kind === 'change');
+    let out: string[] = [];
+    if (withBackup) {
+      r = await send({ action: 'host_service', device: 'srv1', service: 'tftpServer', on: true });
+      out = await sh(sid, ['enable', 'copy running-config tftp://192.168.10.80/cs1-confg']);
+    }
+    return { k, send, st, done, tick, sh, sid, up0, tk, out, r };
+  };
+  let x = await run20(true, 0);
+  check('L20: Start - Dienste laufen ueber CS1 (Routing VLAN 10/20), Change angekuendigt', x.up0.every(Boolean) && x.tk()?.phase === 'angekündigt', JSON.stringify([x.up0, x.tk()?.text]));
+  check('L20: TFTP-Server an, copy running-config tftp -> Datei auf SRV1', x.r.type === 'ack' && x.out.some((l) => /bytes copied/.test(l)) && x.done()[0], JSON.stringify(x.out));
+  const info: any = await x.send({ action: 'device_info', device: 'srv1' });
+  check('L20: Server zeigt Dienst und Datei', info.services?.tftpServer && info.files?.[0]?.name === 'cs1-confg' && /ip routing/.test(info.files[0].content), JSON.stringify(info.files?.map((f: any) => f.name)));
+  for (let n = 2; n <= 10; n++) await x.tick();
+  check('L20: Fenster - CS1 aus, Dienste weg, aber keine SLA-Strafe', !x.k.powered.has('cs1') && x.st().betrieb.services.every((s: any) => !s.up) && x.st().betrieb.penalty === 0 && x.tk().backup,
+    JSON.stringify([x.st().betrieb.penalty, x.tk().phase]));
+  check('L20: Konsole im Fenster weg', ((await x.send({ action: 'console', session: x.sid, line: 'show version' })) as any).type === 'reject');
+  for (let n = 11; n <= 13; n++) await x.tick();
+  check('L20: neuer CS1 mit Werkseinstellungen - Dienste weiter aus', x.k.powered.has('cs1') && x.tk().phase === 'zurück' && x.st().betrieb.services.every((s: any) => !s.up), JSON.stringify(x.tk().text));
+  const sid2 = ((await x.send({ action: 'console_open', device: 'cs1', from: 'nb1' })) as any).session;
+  const back = await x.sh(sid2, ['enable', 'configure terminal', 'vlan 10', 'exit', 'interface port1', 'switchport access vlan 10', 'exit', 'interface vlan 10', 'ip address 192.168.10.1 255.255.255.0', 'end',
+    'copy tftp://192.168.10.80/cs1-confg running-config']);
+  await x.tick();
+  check('L20: Konfig per TFTP zurueck -> Dienste laufen, Change planmaessig, alle Ziele', x.tk().how === 'planmässig' && x.st().betrieb.services.every((s: any) => s.up), JSON.stringify([back.slice(-3), x.tk().how, x.tk().phase]));
+  for (let n = 0; n < 6; n++) await x.tick();
+  check('L20: alle Ziele erfuellt', x.done().every(Boolean), JSON.stringify(x.done()));
+  // ohne Sicherung: Ziel 1 offen, Ticket meldet es; Kern verweigert «cli» ausserhalb des Szenarios
+  x = await run20(false, 0);
+  check('L20: cli-Absicht nur beim Aufbau', ((await x.send({ action: 'cli', device: 'cs1', lines: ['enable'] })) as any).type === 'reject');
+  for (let n = 2; n <= 10; n++) await x.tick();
+  check('L20: ohne Sicherung - Ticket warnt, Ziel 1 offen', !x.tk().backup && /keine Sicherung/.test(x.tk().text) && !x.done()[0]);
+  for (let n = 11; n <= 16; n++) await x.tick();
+  check('L20: zu spaet zurueck -> SLA-Strafe nach dem Fenster', x.st().betrieb.penalty > 0, JSON.stringify(x.st().betrieb.penalty));
+}
+// --- L21 Internet und NAT (Plan v10 N1): ONT, Default-Route, NAT --------------------------------------------------
+{
+  const { k, send, st, done } = await play('L21', false);
+  const cab = (item: string) => ({ item });
+  await send({ action: 'buy', item: 'strom-c13-2.0', qty: 3 });
+  for (const [d, o] of [['isp1', '01'], ['rt1', '02'], ['sw1', '03']]) await send({ action: 'link', from: `${d}/psu`, to: `pdu2/${o}`, cable: cab('strom-c13-2.0') });
+  let r: any = await send({ action: 'uninstall', device: 'isp1' });
+  check('L21: Uebergabepunkt nicht ausbaubar', r.type === 'reject' && /Provider/.test(r.reason), r.reason);
+  await send({ action: 'link', from: 'rt1/01', to: 'isp1/01', cable: cab('patch-cat6-1.0-gelb') });
+  await send({ action: 'link', from: 'rt1/02', to: 'sw1/01', cable: cab('patch-cat6-1.0-gelb') });
+  await send({ action: 'link', from: 'nb1/con', to: 'rt1/con', cable: cab('konsolkabel-usb-3.0') });
+  const sid = ((await send({ action: 'console_open', device: 'rt1', from: 'nb1' })) as any).session;
+  const sh = async (lines: string[]) => { for (const line of lines) await send({ action: 'console', session: sid, line }); };
+  await sh(['enable', 'configure terminal', 'interface eth0', 'ip address 203.0.113.2 255.255.255.252', 'exit', 'interface eth1', 'ip address 192.168.1.1 255.255.255.0', 'exit',
+    'ip route 0.0.0.0 0.0.0.0 203.0.113.1', 'end']);
+  r = await send({ action: 'host_ping', device: 'nb1', target: '203.0.113.1' });
+  let http: any = await send({ action: 'host_http', device: 'nb1', url: 'http://198.51.100.10/' });
+  check('L21: ohne NAT - Ping zum Provider? Seite laedt nicht', !/Willkommen im Internet/.test(http.body ?? ''), JSON.stringify([r.ok ?? r.lines?.slice(-1), (http.body ?? http.reason ?? '').slice(0, 60)]));
+  await sh(['configure terminal', 'interface eth0', 'ip nat outside', 'exit', 'interface eth1', 'ip nat inside', 'end']);
+  await send({ action: 'host_ping', device: 'nb1', target: '203.0.113.1' });
+  http = await send({ action: 'host_http', device: 'nb1', url: 'http://198.51.100.10/' });
+  check('L21: mit NAT - Internet-Seite laedt', /Willkommen im Internet/.test(http.body ?? ''), (http.body ?? http.reason ?? '').slice(0, 80));
+  check('L21: alle Ziele', done().every(Boolean), JSON.stringify(st().goals.map((g: any) => g.done)));
+}
+// --- L22 DNS (Plan v10 N2): eigener DNS-Server, Forwarder, DNS am Notebook ------------------------------------------
+{
+  const { send, done } = await play('L22', false);
+  const page = async (url: string) => (((await send({ action: 'host_http', device: 'nb1', url })) as any).body ?? '');
+  check('L22: Start - Internet per IP geht schon', /Willkommen/.test(await page('http://198.51.100.10/')));
+  check('L22: ohne DNS - Name geht nicht', !/Shop AG/.test(await page('http://shop.firma.test/')));
+  let r: any = await send({ action: 'server_dns', device: 'srv1', add: { name: 'shop.firma.test', value: '192.168.1.80' } });
+  check('L22: Eintrag erst mit eingeschaltetem DNS', r.type === 'reject' && /einschalten/.test(r.reason), r.reason);
+  await send({ action: 'server_dns', device: 'srv1', enabled: true });
+  r = await send({ action: 'server_dns', device: 'srv1', add: { name: 'shop.firma.test', value: '192.168.1.80' } });
+  const bad: any = await send({ action: 'server_dns', device: 'srv1', add: { name: 'x y', value: '1.2.3.4' } });
+  check('L22: Eintrag angelegt, ungueltiger Name abgelehnt', r.type === 'ack' && bad.type === 'reject', bad.reason);
+  await send({ action: 'set_ip', device: 'nb1', ip: '192.168.1.10', mask: '255.255.255.0', gateway: '192.168.1.1', dns: '192.168.1.53' });
+  const info: any = await send({ action: 'device_info', device: 'srv1' });
+  check('L22: DNS am Notebook, Server zeigt Eintraege', info.dnsServer?.records?.length === 1 && ((await send({ action: 'device_info', device: 'nb1' })) as any).dns === '192.168.1.53');
+  check('L22: shop.firma.test laedt', /Shop AG/.test(await page('http://shop.firma.test/')));
+  check('L22: ohne Forwarder kein Internet-Name', !/Willkommen/.test(await page('http://www.provider.example/')));
+  await send({ action: 'server_dns', device: 'srv1', forwarder: '198.51.100.53' });
+  check('L22: mit Forwarder laedt www.provider.example', /Willkommen/.test(await page('http://www.provider.example/')));
+  check('L22: alle Ziele', done().every(Boolean), JSON.stringify(done()));
+}
+// --- L23 IPv6 (Plan v10 N3): Router-Adressen, SLAAC am Notebook, feste Adresse am Server -----------------------------
+{
+  const { send, done } = await play('L23', false);
+  await send({ action: 'buy', item: 'strom-c13-2.0', qty: 3 });
+  for (const [d, o] of [['rt1', '01'], ['sw1', '02'], ['srv1', '03']]) await send({ action: 'link', from: `${d}/psu`, to: `pdu2/${o}`, cable: { item: 'strom-c13-2.0' } });
+  await send({ action: 'link', from: 'nb1/con', to: 'rt1/con', cable: { item: 'konsolkabel-usb-3.0' } });
+  const sid = ((await send({ action: 'console_open', device: 'rt1', from: 'nb1' })) as any).session;
+  for (const line of ['enable', 'configure terminal', 'interface eth1', 'ipv6 address 2001:db8:1::1/64', 'exit', 'interface eth2', 'ipv6 address 2001:db8:10::1/64', 'end'])
+    await send({ action: 'console', session: sid, line });
+  let r: any = await send({ action: 'set_ip6', device: 'srv1', auto: false, address: '2001:db8:10::80', gateway: '2001:db8:10::1' });
+  const bad: any = await send({ action: 'set_ip6', device: 'srv1', auto: false, address: '2001:zz::1/64' });
+  check('L23: feste IPv6 am Server, ungueltige abgelehnt', (r.type === 'ack' || /Praefix|Präfix/.test(r.reason ?? '')) && bad.type === 'reject', JSON.stringify([r.reason, bad.reason]));
+  if (r.type !== 'ack') r = await send({ action: 'set_ip6', device: 'srv1', auto: false, address: '2001:db8:10::80/64', gateway: '2001:db8:10::1' });
+  r = await send({ action: 'set_ip6', device: 'nb1', auto: true });
+  const info: any = await send({ action: 'device_info', device: 'nb1' });
+  check('L23: Notebook bezieht per SLAAC eine Adresse aus 2001:db8:1::/64', r.type === 'ack' && info.ipv6?.auto && info.ipv6.learned.some((a: string) => a.startsWith('2001:db8:1:')), JSON.stringify(info.ipv6));
+  const ping: any = await send({ action: 'host_ping', device: 'nb1', target: '2001:db8:10::80' });
+  const http: any = await send({ action: 'host_http', device: 'nb1', url: 'http://[2001:db8:10::80]/' });
+  check('L23: Ping und Seite ueber IPv6', ping.ok && /Intranet/.test(http.body ?? ''), JSON.stringify([ping.lines?.at(-1), (http.body ?? http.reason ?? '').slice(0, 40)]));
+  check('L23: alle Ziele', done().every(Boolean), JSON.stringify(done()));
+}
+// --- L24 VPN (Plan v10 N4): zwei Standorte, zwei Provider-Anschluesse, IPsec-Tunnel --------------------------------
+{
+  const { send, done } = await play('L24', false);
+  const page = async (url: string) => (((await send({ action: 'host_http', device: 'nb1', url })) as any).body ?? '');
+  check('L24: beide Standorte im Internet (NAT)', /Willkommen/.test(await page('http://198.51.100.10/')));
+  check('L24: ohne VPN kein Weg nach Bern', !/Intranet Bern/.test(await page('http://192.168.2.80/')));
+  await send({ action: 'link', from: 'nb1/con', to: 'rt1/con', cable: { item: 'konsolkabel-usb-3.0' } });
+  const s1 = ((await send({ action: 'console_open', device: 'rt1', from: 'nb1' })) as any).session;
+  const s2 = ((await send({ action: 'console_open', device: 'rt2', from: 'kvm2' })) as any).session ?? ((await send({ action: 'console_open', device: 'rt2', from: 'kvm1' })) as any).session;
+  check('L24: Konsole RT1 (Kabel) und RT2 (KVM Bern)', !!s1 && !!s2, JSON.stringify([s1, s2]));
+  const run = async (sid: string, lines: string[]) => { let out: string[] = []; for (const line of lines) out = ((await send({ action: 'console', session: sid, line })) as any).lines ?? []; return out; };
+  await run(s1, ['enable', 'configure terminal', 'crypto vpn ZH-BE peer 203.0.113.10 local 192.168.1.0/24 remote 192.168.2.0/24 key Rz2026sicher', 'end']);
+  check('L24: nur eine Seite -> noch kein Tunnel', !/Intranet Bern/.test(await page('http://192.168.2.80/')));
+  await run(s2, ['enable', 'configure terminal', 'crypto vpn BE-ZH peer 203.0.113.2 local 192.168.2.0/24 remote 192.168.1.0/24 key Rz2026sicher', 'end']);
+  await send({ action: 'host_ping', device: 'nb1', target: '192.168.2.80' });
+  check('L24: Tunnel steht - Intranet Bern laedt', /Intranet Bern/.test(await page('http://192.168.2.80/')));
+  const sess = await run(s1, ['show crypto session']);
+  check('L24: show crypto session', sess.length > 0, sess.slice(0, 3).join(' | '));
+  check('L24: alle Ziele', done().every(Boolean), JSON.stringify(done()));
+}
+// --- L25 Backup (Plan v10 N5): Sicherungsjob, Totalausfall, Wiederherstellung -----------------------------------------
+{
+  const { send, st, done } = await play('L25', false);
+  const page = async () => (((await send({ action: 'host_http', device: 'nb1', url: 'http://192.168.1.81/' })) as any).body ?? '');
+  check('L25: Start - Shop auf SRV2', /Shop AG/.test(await page()));
+  let r: any = await send({ action: 'backup_now', device: 'srv2' });
+  check('L25: ohne Job keine Sicherung', r.type === 'reject' && /Sicherungsserver/.test(r.reason), r.reason);
+  await send({ action: 'backup_job', device: 'srv2', server: '192.168.1.82' });
+  r = await send({ action: 'backup_now', device: 'srv2' });
+  check('L25: Sicherungsserver aus -> Fehler', r.type === 'reject', r.reason);
+  await send({ action: 'host_service', device: 'srv3', service: 'backupServer', on: true });
+  r = await send({ action: 'backup_now', device: 'srv2' });
+  const info: any = await send({ action: 'device_info', device: 'srv2' });
+  check('L25: gesichert, Liste zeigt die Sicherung', r.type === 'ack' && info.backups?.length >= 1 && done()[0], JSON.stringify([r.reason, info.backups]));
+  await send({ action: 'betrieb_tick' });
+  await send({ action: 'fault', kind: 'disk', target: 'srv2' });
+  await send({ action: 'fault', kind: 'disk', target: 'srv2' });
+  const lost: any = await send({ action: 'device_info', device: 'srv2' });
+  check('L25: beide Disks weg -> Shop weg, Job weg', !/Shop AG/.test(await page()) && !lost.backupJob, JSON.stringify(lost.backupJob));
+  await send({ action: 'buy', item: 'disk-2tb', qty: 2 });
+  await send({ action: 'disk_replace', device: 'srv2', slot: 0 });
+  await send({ action: 'disk_replace', device: 'srv2', slot: 1 });
+  await send({ action: 'backup_job', device: 'srv2', server: '192.168.1.82' });
+  r = await send({ action: 'backup_restore', device: 'srv2', name: info.backups[0].name });
+  check('L25: Wiederherstellung -> Shop wieder da, alle Ziele', r.type === 'ack' && /Shop AG/.test(await page()) && done().every(Boolean), JSON.stringify([r.reason, done()]));
+}
+// --- L26 Monitoring (Plan v10 N6): NTP, Syslog, SNMP ---------------------------------------------------------------
+{
+  const { send, st } = await play('L26', false);
+  const g = () => Object.fromEntries(st().goals.map((x: any) => [x.id, x.done]));
+  await send({ action: 'host_service', device: 'srv3', service: 'ntpServer', on: true });
+  let r: any = await send({ action: 'snmp_manager', device: 'srv3', community: 'rzmon', targets: ['192.168.1.2'] });
+  const bad: any = await send({ action: 'snmp_manager', device: 'srv3', community: 'rzmon', targets: ['192.168.1.300'] });
+  check('L26: SNMP-Manager eingerichtet, falsche Adresse abgelehnt', r.type === 'ack' && bad.type === 'reject', bad.reason);
+  check('L26: Switch noch nicht eingerichtet -> nichts erfuellt', !g().g1 && !g().g2 && !g().g3, JSON.stringify(g()));
+  await send({ action: 'link', from: 'nb1/con', to: 'sw1/con', cable: { item: 'konsolkabel-usb-3.0' } });
+  const sid = ((await send({ action: 'console_open', device: 'sw1', from: 'nb1' })) as any).session;
+  for (const line of ['enable', 'configure terminal', 'ntp server 192.168.1.82', 'snmp-server community rzmon ro', 'end'])
+    await send({ action: 'console', session: sid, line });
+  check('L26: NTP und SNMP-Abfrage erfuellt, ohne Trap-Ziel noch kein Trap', g().g1 && g().g2 && !g().g3, JSON.stringify(g()));
+  for (const line of ['configure terminal', 'snmp-server host 192.168.1.82 version 2c rzmon', 'snmp-server enable traps', 'end'])
+    await send({ action: 'console', session: sid, line });
+  const info: any = await send({ action: 'device_info', device: 'srv3' });
+  check('L26: Server zeigt den ueberwachten Switch', info.snmpManager?.devices?.[0]?.status === 'ok', JSON.stringify(info.snmpManager?.devices?.[0]));
+  check('L26: Trap linkDown/linkUp von SW1 kommt bei SRV3 an', g().g3, JSON.stringify(g()));
+}
+// --- L27 Zutritt: Badges, Schloesser, Protokoll, Vorfall in der Nacht ----------------------------------------------
+{
+  const { k, send, done } = await play('L27', false);
+  const g = () => Object.fromEntries(k.goals().map((x: any) => [x.id, x.done]));
+  check('L27: Start - nichts erfuellt, Tueren offen', !Object.values(g()).some(Boolean) && k.state().racksec?.rack_8 === undefined, JSON.stringify(g()));
+  let r: any = await send({ action: 'rack_lock', rack: 'rack_8', locked: true });
+  check('L27: offene Tueren lassen sich nicht abschliessen', r.type === 'reject' && /Türen schliessen/.test(r.reason), r.reason);
+  await send({ action: 'rack_door', rack: 'rack_8', side: 'front', open: false });
+  await send({ action: 'rack_door', rack: 'rack_8', side: 'rear', open: false });
+  r = await send({ action: 'rack_lock', rack: 'rack_8', locked: true });
+  check('L27: Tueren zu -> abgeschlossen', r.type === 'ack' && g().g3, JSON.stringify(k.state().racksec));
+  r = await send({ action: 'unlink', port: 'srv1/01' });
+  check('L27: am abgeschlossenen Rack geht nichts', r.type === 'reject' && r.code === 'locked', r.reason);
+  r = await send({ action: 'rack_door', rack: 'rack_8', side: 'front', open: true });
+  check('L27: abgeschlossene Tuer geht nicht auf', r.type === 'reject');
+  r = await send({ action: 'badge_set', badge: 'B-101', zones: ['raum', 'rack_99'] });
+  check('L27: unbekannte Zone abgelehnt', r.type === 'reject');
+  await send({ action: 'badge_set', badge: 'B-101', zones: ['raum'] });
+  await send({ action: 'badge_set', badge: 'B-207', zones: ['raum', 'rack_8'] });
+  check('L27: Rechte nach Least Privilege', g().g1 && g().g2 && !g().g4, JSON.stringify(g()));
+  for (let n = 0; n < 3; n++) await send({ action: 'betrieb_tick' });
+  const st: any = k.state();
+  const t = st.tickets.find((x: any) => x.kind === 'zutritt');
+  const entry = st.zutritt.log.find((e: any) => e.badge === 'B-314');
+  check('L27: Vorfall nachts -> Protokoll (02:14, B-314, Rack 8) und Ticket', !!t && entry?.time === '02:14' && entry.zone === 'rack_8', JSON.stringify(st.zutritt.log));
+  await send({ action: 'badge_set', badge: 'B-314', active: false });
+  await send({ action: 'betrieb_tick' });
+  check('L27: Badge gesperrt -> Ticket geloest, alle Ziele', t && k.tickets.find((x: any) => x.id === t.id).solved !== null && done(), JSON.stringify(g()));
 }
 // --- Geraete-Etiketten (Plan v9) ----------------------------------------------------------------
 {

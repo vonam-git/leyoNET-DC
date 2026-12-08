@@ -19,11 +19,13 @@
 //                         Endgeraet: Kabel liegt, aber kein Link (LED aus) - wie in echt.
 import * as core from '../../vendor/leyonet/src/core/index.ts';
 import { LocalKern } from './kern.js';
+import { OVERHEAT_TICKS, PDU_KW, RECOVER_T, T_CRIT, computeThermal, elecOf } from './thermal.js';
 import { UEBERGABE, partnerGoal, verbundTopology } from './verbund.js';
 import { nextHint, puzzleFixed, rollPuzzle } from './fehlersuche.js';
 
 const SIM_BOOT_MS = 10_000; // wie leyoNET tasks.ts: Netz hochfahren (STP, DHCP, OSPF/BGP), dann die Aktion
 const SIM_ACTION_MS = 15_000;
+const CHANGE_GRACE = 2; // Plan v10 B4: so viele Takte nach dem Fenster gilt ein Change noch als planmaessig
 /** Meldungen der Simulation im Geraetestil (wie leyoNET CliTerminal) */
 function pingLine(code, p = {}) {
   switch (code) {
@@ -45,7 +47,20 @@ const val = (r) => {
 };
 
 /** Geraete mit Netzteil, die erst mit Stromkabel laufen (Anschluesse im Kern sonst shutdown) */
-const NET_POWER = /^(sw|cs|rt|fw|srv)/;
+const NET_POWER = /^(sw|cs|rt|fw|srv|isp)/;
+/** Plan v10 N1: Provider-Netz hinter dem Uebergabepunkt (ONT). Kundenanschluss LAN1 = 203.0.113.0/30 (Provider .1, Kunde .2),
+ *  LAN2 = 203.0.113.4/30; dahinter (unsichtbar) das «Internet» 198.51.100.0/24 mit einer Webseite. Kein Weg zurueck in
+ *  private Netze - ohne NAT am Kunden-Router kommt keine Antwort an.
+ *  Plan v10 N4: jeder weitere ONT (zweiter Standort) bekommt den naechsten /29 (isp2: LAN1 203.0.113.8/30, LAN2 .12/30)
+ *  und haengt am selben Provider-Netz (198.51.100.2, .3 ...). */
+export const ispLines = (k) => [0, 4].map((o) => ({ ip: `203.0.113.${8 * k + o + 1}`, mask: '255.255.255.252', customer: `203.0.113.${8 * k + o + 2}` }));
+export const INTERNET = {
+  lines: ispLines(0),
+  net: { ip: '198.51.100.1', mask: '255.255.255.0' },
+  sites: [{ name: 'web', ip: '198.51.100.10', page: '<h1>Willkommen im Internet</h1><p>Diese Seite liegt beim Provider (198.51.100.10). Wenn du sie siehst, funktionieren Route und NAT.</p>' }],
+  // Plan v10 N2: Resolver des Providers (Forwarder fuer eigene DNS-Server, oder direkt am Notebook)
+  dns: { name: 'dns', ip: '198.51.100.53', records: [{ name: 'www.provider.example', type: 'A', value: '198.51.100.10', ttl: 3600 }] },
+};
 // Plan v5 F: Abwehr am Rechner (leyoNET-Kern) und Texte der Waechter-Warnungen
 const PROTECT = ['arpGuard', 'synCookies', 'syslogServer'];
 /** Plan v7: Busse je Kabel, das im Gang auf dem Boden liegt (Stolperfalle, Arbeitssicherheit) */
@@ -63,9 +78,44 @@ export const FAULTS = {
   // Plan v9: Strom - kommen im Betrieb, enden von selbst; Praemie nur, wenn kein Dienst ausgefallen ist (ueberbrueckt)
   pdu_fail: { name: 'Stromausfall PDU', bonus: 200 },
   blackout: { name: 'Netzausfall (Blackout)', bonus: 300 },
+  // Plan v10 B1: ein Kuehler faellt aus (Kompressor), endet von selbst; Praemie nur ohne Ueberhitzung (N+1)
+  cooling_fail: { name: 'Kühlung ausgefallen', bonus: 250 },
+  // Plan v10 B2: Sicherung einer PDU hat wegen Ueberlast ausgeloest (kommt von selbst, nicht als Stoerung waehlbar)
+  overload: { name: 'Überlast PDU', bonus: 100 },
+  // Plan v10 B4: geplanter Change (Geraetetausch im Wartungsfenster), kommt aus scenario.betrieb.changes
+  change: { name: 'Change', bonus: 300 },
+  // Kollision 3: Kabel unter Zug - der Stecker rutscht im Betrieb nach ZUG_TICKS Takten heraus (nicht waehlbar)
+  zug: { name: 'Stecker herausgerutscht', bonus: 80 },
+  // Zutritt: ein Badge wurde nachts an einem Rack benutzt (scenario.zutritt.vorfall) - geloest, wenn der Badge gesperrt ist
+  zutritt: { name: 'Unbekannter Zutritt', bonus: 200 },
+};
+/** Zutritt: Uhrzeit eines Protokolleintrags (Betriebstakt -> Tageszeit, Takt 0 = 07:00, 1 Takt = 15 min) */
+const accessTime = (n, night = false) => (night ? '02:14' : `${String(7 + Math.floor(n / 4)).padStart(2, '0')}:${String((n % 4) * 15).padStart(2, '0')}`);
+const ZUG_TICKS = 3;
+/** Plan v10 B4: Meldungen der TFTP-Uebertragung im Geraetestil */
+function tftpLine(code, p = {}) {
+  if (code === 'tftp.copied') return `!!\n${p.bytes} bytes copied in ${(Number(p.ms) / 1000).toFixed(3)} secs`;
+  if (code === 'tftp.failed') return `%Error ${p.error === 'notFound' ? 'opening' : 'writing'} tftp://${p.server}/${p.file} (${{ timeout: 'Timed out', notFound: 'No such file or directory', accessViolation: 'Permission denied', noRoute: 'No route to host', diskFull: 'No space left on device' }[p.error] ?? 'Error'})`;
+  return null;
+}
+const HOST_SERVICES = ['tftpServer', 'ntpServer', 'backupServer'];
+const V6_ERR = { invalidIp6: 'keine gültige IPv6-Adresse (z. B. 2001:db8:10::80/64)', invalidPrefix6: 'Präfixlänge fehlt oder ist ungültig (z. B. /64)',
+  invalidGateway6: 'ungültiges Gateway (IPv6-Adresse des Routers)', invalidDns6: 'ungültiger DNS-Server (IPv6-Adresse)' };
+const DNS_ERR = { serviceDisabled: 'zuerst den DNS-Server einschalten', invalidIp: 'keine gültige IP-Adresse', duplicateRecord: 'diesen Eintrag gibt es schon',
+  invalidDnsName: 'ungültiger Name (Buchstaben, Ziffern, Punkte, Bindestriche)', invalidAaaa: 'keine gültige IPv6-Adresse', unknownRecord: 'Eintrag nicht gefunden' };
+/** Abschnitt|Zeile einer Konfiguration (ohne Kommentare), um eine zurueckgespielte Konfiguration zu vergleichen */
+const configPairs = (lines) => {
+  let sec = '';
+  const out = [];
+  for (const l of lines) {
+    if (!l.trim() || l.startsWith('!') || l === 'end') continue;
+    if (!l.startsWith(' ')) sec = l;
+    out.push(`${sec}|${l.trim()}`);
+  }
+  return out;
 };
 /** Plan v9: so viele Betriebstakte dauert ein Stromausfall (Elektriker / Netz zurueck) */
-export const OUTAGE_TICKS = { pdu_fail: 3, blackout: 2 };
+export const OUTAGE_TICKS = { pdu_fail: 3, blackout: 2, cooling_fail: 3 };
 export const CO2_ITEM = 'co2-loescher';
 export const DISK_ITEM = 'disk-2tb';
 const SLA_GRACE = 2; // Betrieb (Plan v5 J): so viele Takte darf ein Dienst ausfallen, danach SLA-Strafe
@@ -141,6 +191,8 @@ export class EmbeddedKern extends LocalKern {
   constructor({ manifest, scenario, kit = null }) {
     super({ manifest, scenario, kit });
     this.t = core.emptyTopology();
+    // Plan v10 N3: IPv6-Level schalten den Doppelbetrieb ein (IPv4 + IPv6); alle anderen bleiben reines IPv4
+    if (scenario?.ip_modus === 'dual' || scenario?.ip_modus === 'ipv6') this.t = val(core.setIpMode(this.t, scenario.ip_modus));
     this.coreId = new Map(); // Kern-ID (sw1) -> leyoNET-Geraete-ID (d1)
     this.dosen = new Map(); // 'pp1/07' -> leyoNET-ID des Endgeraets hinter der Dose
     this.sessions = new Map(); // Konsole: Sitzungs-ID -> { session, device }
@@ -163,7 +215,12 @@ export class EmbeddedKern extends LocalKern {
     this.broken = new Set();
     this.disks = new Map();
     this.compromised = new Set();
-    this.outages = []; // Plan v9: Stromausfaelle { kind: 'pdu_fail'|'blackout', target, until (Betriebstakt) }
+    this.racksec = {}; // Zutritt: { rack_8: { front: true (offen), rear: true, locked: false } }
+    this.zutritt = this.scenario?.zutritt ? { badges: (this.scenario.zutritt.badges ?? []).map((b) => ({ active: true, ...structuredClone(b) })), log: [] } : null;
+    this.outages = []; // Plan v9: Stromausfaelle { kind: 'pdu_fail'|'blackout'|'cooling_fail', target, until (Betriebstakt) }
+    // Plan v10 B1: Ueberhitzung - Takte ueber T_CRIT je Rack, abgeschaltete Racks (Geraete aus, bis kuehl genug)
+    this.hotTicks = new Map();
+    this.overheated = new Set();
     this.puzzle = null; // Plan v9: Fehlersuche { seed, faults: [{ kind, t, shown }], hints: [Text] }
     this.hintsUsed = 0;
     this.betrieb = scenario?.betrieb ? { ticks: 0, income: 0, penalty: 0, bonus: 0,
@@ -204,10 +261,12 @@ export class EmbeddedKern extends LocalKern {
     if (!first) return;
     const ls = this.listeners; // noch kein Zustand gesendet: keine Deltas
     this.listeners = [];
+    this._inSetup = true;
     for (const i of this.scenario?.konfig ?? []) {
       const r = this._handle(i, 0);
       if (r?.type === 'reject') console.warn('[kern] Konfig', i.action, i.device, r.reason);
     }
+    this._inSetup = false;
     this.listeners = ls;
   }
 
@@ -232,6 +291,46 @@ export class EmbeddedKern extends LocalKern {
       // Plan v5 D: Server = leyoNET 'server' (eine Schnittstelle = NIC1): IP, Webserver, Load Balancer
       r = val(core.addDevice(this.t, 'server', d.id, pos()));
     }
+    else if (d.id.startsWith('isp')) {
+      // Plan v10 N1: Provider (leyoNET 'internet'): Anschluesse LAN1/LAN2 + eine unsichtbare Schnittstelle ins Internet
+      r = val(core.addDevice(this.t, 'internet', d.id, pos(), { ports: 3 }));
+      let t = r.topology;
+      const k = this._isp ? this._isp.count : 0;
+      ispLines(k).forEach((l, n) => { t = val(core.setInterfaceAddress(t, r.id, n, l.ip, l.mask)); });
+      if (this._isp) {
+        // weiterer Standort: am bestehenden Provider-Netz, Routen in beide Richtungen
+        const own = `198.51.100.${1 + k}`;
+        t = val(core.setInterfaceAddress(t, r.id, 2, own, INTERNET.net.mask));
+        t = val(core.connect(t, this._isp.net, r.id, 'tp', { a: 2 + k, b: 2 })).topology;
+        t = val(core.addStaticRoute(t, r.id, { network: '0.0.0.0', mask: '0.0.0.0', gateway: INTERNET.net.ip }));
+        t = val(core.addStaticRoute(t, this._isp.first, { network: `203.0.113.${8 * k}`, mask: '255.255.255.248', gateway: own }));
+        this._isp.count++;
+        r = { ...r, topology: t };
+        this.t = r.topology;
+        this.coreId.set(d.id, r.id);
+        return;
+      }
+      t = val(core.setInterfaceAddress(t, r.id, 2, INTERNET.net.ip, INTERNET.net.mask));
+      // unsichtbarer Switch im Provider-Netz: Webseite und DNS-Resolver dahinter
+      const hs = val(core.addDevice(t, 'switch', `${d.id}-net`, { x: (this._x += 120), y: -200 }, { ports: 8 }));
+      t = val(core.connect(hs.topology, r.id, hs.id, 'tp', { a: 2, b: 0 })).topology;
+      this._isp = { first: r.id, net: hs.id, count: 1 };
+      const host = (name, ip, port) => {
+        const h = val(core.addDevice(t, 'server', `${d.id}-${name}`, { x: (this._x += 120), y: -100 }));
+        t = val(core.configureHost(h.topology, h.id, { ip, mask: INTERNET.net.mask, gateway: INTERNET.net.ip, dns: '', dhcp: false }));
+        t = val(core.connect(t, hs.id, h.id, 'tp', { a: port, b: 0 })).topology;
+        return h.id;
+      };
+      INTERNET.sites.forEach((site, k) => {
+        const id = host(site.name, site.ip, 1 + k);
+        t = val(core.setWebServerEnabled(t, id, true));
+        t = val(core.saveWebFile(t, id, { path: '/index.html', content: site.page }));
+      });
+      const dnsId = host(INTERNET.dns.name, INTERNET.dns.ip, 7);
+      t = val(core.setDnsServerEnabled(t, dnsId, true));
+      for (const rec of INTERNET.dns.records) t = val(core.addDnsRecord(t, dnsId, rec));
+      r = { ...r, topology: t };
+    }
     if (!r) return; // Patchpanels passiv, PDU ohne Netz (alte Server-Vorlage ohne NIC-Port ebenso)
     this.t = r.topology;
     this.coreId.set(d.id, r.id);
@@ -242,7 +341,7 @@ export class EmbeddedKern extends LocalKern {
     for (const d of rows) {
       this._coreAdd(d);
       this._restore(d);
-      if (/^(kvm|srv|ups)/.test(d.id) && !this.coreId.has(d.id)) { if (powered) { this.hardwired.add(d.id); this.powered.add(d.id); } continue; }
+      if (/^(kvm|srv|ups|ac)/.test(d.id) && !this.coreId.has(d.id)) { if (powered) { this.hardwired.add(d.id); this.powered.add(d.id); } continue; }
       if (!NET_POWER.test(d.id) || !this.coreId.has(d.id)) continue;
       if (powered) { this.hardwired.add(d.id); this.powered.add(d.id); } else this._setPower(d.id, false, true);
     }
@@ -316,11 +415,71 @@ export class EmbeddedKern extends LocalKern {
   // ---------- Plan v9: berechneter Strom (A/B-Speisung, USV) ----------
   /** Steckdose liefert Strom? PDU/Pult-Leiste: Netz da und PDU nicht ausgefallen. USV-Ausgang: USV am Eingang
    *  verkabelt (der Akku ueberbrueckt jeden Ausfall, der im Spiel vorkommt). */
-  _outletLive(ref, links = this.links) {
+  _outletLive(ref, links = this.links, outages = this.outages) {
     const dev = ref.split('/')[0];
     if (dev.startsWith('ups')) return !this.broken.has(dev) && links.some((l) => l.power === dev);
-    if (this.outages.some((o) => o.kind === 'blackout' || (o.kind === 'pdu_fail' && o.target === dev))) return false;
+    if (outages.some((o) => o.kind === 'blackout' || ((o.kind === 'pdu_fail' || o.kind === 'overload') && o.target === dev))) return false;
     return true;
+  }
+
+  // ---------- Plan v10 B2: Strombudget je PDU ----------
+  _pduLimit() { return this.scenario?.strom?.pdu_kw ?? PDU_KW; }
+
+  /** Last je Quelle in kW: jedes gespeiste Geraet teilt seine Leistung auf seine lebenden Steckdosen auf (A/B je halb);
+   *  eine USV gibt Ausgangslast + Eigenbedarf an die Quelle(n) ihres Eingangs weiter. */
+  _pduLoads(links = this.links, outages = this.outages) {
+    const load = new Map();
+    const add = (src, kw) => load.set(src, (load.get(src) ?? 0) + kw);
+    const feeds = (id) => links.filter((l) => l.power === id && l.outlet && this._outletLive(l.outlet, links, outages)).map((l) => l.outlet.split('/')[0]);
+    const ids = new Set(links.filter((l) => l.power && !l.power.startsWith('ups')).map((l) => l.power));
+    for (const id of ids) {
+      if (this.broken.has(id) || this.overheated.has(this._rackOf(id)) || this.outages.some((o) => o.kind === 'change' && o.target === id)) continue;
+      const src = feeds(id);
+      for (const x of src) add(x, elecOf(id) / 1000 / src.length);
+    }
+    for (const ups of new Set(links.filter((l) => l.power?.startsWith('ups')).map((l) => l.power))) {
+      const src = feeds(ups);
+      const kw = (load.get(ups) ?? 0) + elecOf(ups) / 1000;
+      for (const x of src) add(x, kw / src.length);
+    }
+    return load;
+  }
+
+  /** Sicherungen: PDU ueber dem Budget loest aus (auch als Kaskade: faellt A, traegt B alles); eine ausgeloeste PDU
+   *  geht wieder ein, sobald ihre Last wieder passt (die Elektrikerin drueckt die Sicherung). */
+  _overloadSync(links) {
+    const lim = this._pduLimit();
+    for (let pass = 0; pass < 8; pass++) {
+      let changed = false;
+      for (const o of this.outages.filter((x) => x.kind === 'overload')) {
+        const trial = this.outages.filter((x) => x !== o);
+        if ((this._pduLoads(links, trial).get(o.target) ?? 0) <= lim + 1e-9) { this.outages = trial; changed = true; }
+      }
+      for (const [pdu, kw] of this._pduLoads(links)) {
+        if (!/^pdu\d/.test(pdu) || kw <= lim + 1e-9 || this.outages.some((o) => o.kind === 'overload' && o.target === pdu)) continue;
+        this.outages.push({ kind: 'overload', target: pdu, until: Infinity });
+        if (!this.tickets.some((t) => t.kind === 'overload' && t.target === pdu && t.solved === null)) {
+          this.tickets.push({ id: `T${this.tickets.length + 1}`, kind: 'overload', name: FAULTS.overload.name, target: pdu, opened: this.betrieb?.ticks ?? 0, solved: null, bonus: 0,
+            text: `Sicherung von ${pdu.toUpperCase()} ausgelöst: ${kw.toFixed(2)} kW angeschlossen, erlaubt sind ${lim} kW (16 A). Last auf die andere PDU verteilen oder Geräte abhängen – dann geht sie wieder ein.` });
+        }
+        changed = true;
+      }
+      if (!changed) break;
+    }
+  }
+
+  /** Last und Budget je PDU fuer Anzeige und Ziele */
+  pduLoad() {
+    const lim = this._pduLimit();
+    const loads = this._pduLoads();
+    const out = {};
+    for (const d of this.manifest.json.devices) {
+      if (!/^pdu\d/.test(d.id)) continue;
+      const hypo = this.outages.some((o) => o.kind === 'overload' && o.target === d.id) ? this._pduLoads(this.links, this.outages.filter((o) => !(o.kind === 'overload' && o.target === d.id))) : loads;
+      const kw = Math.round((hypo.get(d.id) ?? 0) * 100) / 100;
+      out[d.id] = { kw, limit: lim, pct: Math.round((100 * kw) / lim), tripped: this.outages.some((o) => o.kind === 'overload' && o.target === d.id) };
+    }
+    return out;
   }
   /** USV am Netz (Eingang an einer lebenden Steckdose) - sonst laeuft sie auf Akku */
   upsOnLine(id) { return this.links.some((l) => l.power === id && this._outletLive(l.outlet)); }
@@ -329,14 +488,34 @@ export class EmbeddedKern extends LocalKern {
    *  Steckdose steckt. extra: Kabel, das gerade dazukommt; skip: Kabel, das gerade wegfaellt. */
   _powerSync(extra = null, skip = null) {
     const links = [...this.links.filter((l) => l !== skip), ...(extra ? [extra] : [])];
+    this._overloadSync(links); // Plan v10 B2
     const fed = new Set();
     for (const l of links) if (l.power && l.outlet && this._outletLive(l.outlet, links)) fed.add(l.power);
     const ids = new Set([...links.filter((l) => l.power).map((l) => l.power), ...this.powered]);
     for (const id of ids) {
       if (id.startsWith('nb') || !this.manifest.byId.has(id)) continue; // Notebooks: Akku + Einschaltknopf
-      const on = this.hardwired.has(id) || (id.startsWith('ups') ? links.some((l) => l.power === id) : fed.has(id));
+      const on = (this.hardwired.has(id) || (id.startsWith('ups') ? links.some((l) => l.power === id) : fed.has(id)))
+        && !this.overheated.has(this._rackOf(id)) // Plan v10 B1: ueberhitztes Rack schaltet ab
+        && !this.outages.some((o) => o.kind === 'change' && o.target === id); // Plan v10 B4: im Wartungsfenster ausgebaut
       if (on !== this.powered.has(id)) this._setPower(id, on);
     }
+  }
+
+  /** Rack-Node eines Geraets (Kern-ID), sonst null */
+  _rackOf(id) { return this.placed.find((p) => p.ids.includes(id))?.rack ?? null; }
+
+  /** Plan v10 B1: Waerme - Racks mit ihren Geraeten, Kuehler (laufen = Strom und nicht ausgefallen), Einhausung */
+  thermal(extraOn = null) {
+    const powered = extraOn ? new Set([...this.powered, ...extraOn]) : this.powered;
+    const pos = (slot) => this.slots.get(slot)?.pos?.[0] ?? 0;
+    const racks = this.placed.filter((p) => p.vorlage === 'kit_rack').map((r) => ({ node: r.node, row: r.row, x: pos(r.slot),
+      ids: this.placed.filter((p) => p.rack === r.node).flatMap((p) => p.ids) }));
+    const coolers = this.placed.filter((p) => p.vorlage === 'kit_cooler').map((c) => {
+      const id = c.ids[0];
+      return { id, node: c.node, row: c.row, x: pos(c.slot), on: this.powered.has(id) && !this.outages.some((o) => o.kind === 'cooling_fail' && o.target === id) };
+    });
+    return { ...computeThermal({ racks, coolers, powered, containment: this.placed.some((p) => p.vorlage === 'kit_containment'),
+      raumKw: this.scenario?.kuehlung?.raum_kw ?? 6 }), coolers: Object.fromEntries(coolers.map((c) => [c.id, c.on])), overheated: [...this.overheated] };
   }
 
   /** Quellen, aus denen ein Geraet Strom bekommt (je PDU bzw. USV eine) */
@@ -451,6 +630,7 @@ export class EmbeddedKern extends LocalKern {
 
   _leds() {
     const leds = {};
+    this._ledThermal = null;
     for (const l of this.portLeds) {
       const [dev, led] = l.split('/');
       const id = this.coreId.get(dev);
@@ -482,6 +662,13 @@ export class EmbeddedKern extends LocalKern {
           leds[`${d.id}/led_${led}`] = m ? (on && Number(m[1]) <= load ? 'on' : 'off')
             : led === 'line' ? (line ? 'on' : 'off') : led === 'batt' ? (on && !line ? 'act' : 'off') : 'off';
         }
+      } else if (d.id.startsWith('ac')) { // Plan v10 B1: Kuehler - Betrieb gruen, Alarm rot (ausgefallen oder Rack zu warm)
+        const th = this._ledThermal ?? (this._ledThermal = this.thermal());
+        const on = !!th.coolers[d.id];
+        const row = this.placed.find((p) => p.ids.includes(d.id))?.row;
+        const warm = Object.entries(th.racks).some(([n, r]) => r.state !== 'ok' && this.placed.find((p) => p.node === n)?.row === row);
+        const failed = this.outages.some((o) => o.kind === 'cooling_fail' && o.target === d.id);
+        for (const led of d.leds) leds[`${d.id}/led_${led}`] = led === 'run' ? (on ? 'on' : 'off') : (this.powered.has(d.id) && (failed || warm) ? 'on' : 'off');
       } else if (/^(pdu|sl)\d/.test(d.id)) {
         for (const led of d.leds) if (led === 'ok' || led === 'switch') leds[`${d.id}/led_${led}`] = this._outletLive(`${d.id}/01`) ? 'on' : 'off';
       }
@@ -651,6 +838,52 @@ export class EmbeddedKern extends LocalKern {
         const ok = g.devices.filter((d) => [...this.powerSources(d)].some((x) => x.startsWith('ups') && this.upsOnLine(x)));
         return { id: g.id, text: g.text, done: ok.length === g.devices.length, progress: `${ok.length} von ${g.devices.length}` };
       }
+      // Plan v10 B1: alle Racks mit laufenden Geraeten hoechstens g.max Grad Zuluft (und es laeuft etwas)
+      if (g.typ === 'temperatur') {
+        const th = this.thermal();
+        const hot = Object.values(th.racks).filter((r) => r.kw > 0);
+        const ok = hot.filter((r) => r.t <= (g.max ?? 27));
+        return { id: g.id, text: g.text, done: hot.length > 0 && ok.length === hot.length, progress: `${ok.length} von ${hot.length} Racks` };
+      }
+      // Plan v10 N6: Monitoring aus der laufenden Simulation - Uhr per NTP, SNMP-Abfrage, Syslog-Eingang
+      if (g.typ === 'ntp' || g.typ === 'snmp' || g.typ === 'syslog' || g.typ === 'trap') {
+        const sim = this._liveSim();
+        const stOf = (x) => { const cid = this.coreId.get(x); return cid ? sim.getDeviceState(cid) ?? {} : {}; };
+        let list = [];
+        if (g.typ === 'ntp') list = (g.devices ?? []).map((x) => !!stOf(x).clock?.synchronized && !!stOf(x).clock?.ntp);
+        if (g.typ === 'snmp') { const m = stOf(g.server).snmpManager?.devices ?? []; list = (g.targets ?? []).map((ip) => m.some((x) => x.target === ip && x.status === 'ok')); }
+        if (g.typ === 'syslog' || g.typ === 'trap') list = (g.devices ?? []).map((x) => this._eventProbe(x, g.server, g.typ));
+        return { id: g.id, text: g.text, done: list.length > 0 && list.every(Boolean), progress: `${list.filter(Boolean).length} von ${list.length}` };
+      }
+      // Plan v10 N5: Sicherung der Server liegt auf einem Sicherungsserver
+      if (g.typ === 'backup') {
+        const names = (g.devices ?? []).map((x) => [x, core.getDevice(this.t, this.coreId.get(x))?.name]);
+        const ok = names.filter(([, n]) => this.t.devices.some((x) => x.backupServer && (x.files ?? []).some((f) => f.kind === 'backup' && f.from === n)));
+        return { id: g.id, text: g.text, done: ok.length === names.length, progress: `${ok.length} von ${names.length}` };
+      }
+      // Plan v10 B4: Konfiguration der Geraete liegt auf einem TFTP-Server
+      if (g.typ === 'config_backup') {
+        const ok = (g.devices ?? []).filter((x) => this._hasConfigBackup(x));
+        return { id: g.id, text: g.text, done: ok.length === (g.devices ?? []).length, progress: `${ok.length} von ${(g.devices ?? []).length}` };
+      }
+      // Plan v10 B2: jede belegte PDU hoechstens g.max (Anteil) ihres Budgets, keine ausgeloest
+      if (g.typ === 'strombudget') {
+        const pl = Object.values(this.pduLoad()).filter((x) => x.kw > 0 || x.tripped);
+        const ok = pl.filter((x) => !x.tripped && x.kw <= (g.max ?? 0.8) * x.limit + 1e-9);
+        return { id: g.id, text: g.text, done: pl.length > 0 && ok.length === pl.length, progress: `${ok.length} von ${pl.length} PDUs` };
+      }
+      // Zutritt: alle Racks mit Geraeten abgeschlossen / Badge hat genau diese Zonen / Badge gesperrt
+      if (g.typ === 'racks_locked') {
+        const racks = this.placed.filter((p) => p.vorlage === 'kit_rack' && this.placed.some((q) => q.rack === p.node));
+        return { id: g.id, text: g.text, done: racks.length > 0 && racks.every((r) => this.racksec[r.node]?.locked), progress: `${racks.filter((r) => this.racksec[r.node]?.locked).length} von ${racks.length}` };
+      }
+      if (g.typ === 'badge_rights') {
+        const b = this.zutritt?.badges.find((x) => x.id === g.badge);
+        const want = [...(g.zones ?? [])].sort().join(','), have = [...(b?.zones ?? [])].sort().join(',');
+        return { id: g.id, text: g.text, done: !!b?.active && want === have };
+      }
+      if (g.typ === 'badge_inactive') return { id: g.id, text: g.text, done: !!this.zutritt?.badges.some((x) => x.id === g.badge && !x.active) };
+      if (g.typ === 'einhausung') return { id: g.id, text: g.text, done: this.placed.some((p) => p.vorlage === 'kit_containment') };
       if (g.typ === 'ssh_login') return { id: g.id, text: g.text, done: this.sshLogins.has(g.device) };
       if (g.typ === 'fiber_link') {
         // Glasfaser-Uplink zwischen zwei Geraeten, der im leyoNET-Kern auch wirklich "up" ist
@@ -699,14 +932,14 @@ export class EmbeddedKern extends LocalKern {
   /** Eingesetzte SFP-Module: { 'sw1/25': '1G-SX', ... } (aus dem leyoNET-Kern) */
   _extraState() {
     const power = {};
-    for (const d of this.manifest.json.devices) if (/^(nb|sw|cs|rt|fw|kvm|srv|ups)/.test(d.id)) power[d.id] = this.powered.has(d.id) ? 'on' : 'off';
+    for (const d of this.manifest.json.devices) if (/^(nb|sw|cs|rt|fw|kvm|srv|ups|ac)/.test(d.id)) power[d.id] = this.powered.has(d.id) ? 'on' : 'off';
     const sfp = {};
     for (const [id, coreId] of this.coreId) {
       const d = core.getDevice(this.t, coreId);
       d?.interfaces.forEach((i, k) => { if (i.sfpSlot && i.sfp) sfp[`${id}/${String(k + 1).padStart(2, '0')}`] = i.sfp; });
     }
-    return { sfp, power, trunks: this.trunks.map((t) => ({ ...t })), trips: { links: [...this.trips], fines: this.tripFines, watch: this.tripState.on }, plan: this._plan(), attack: this.attack ?? null,
-      tickets: this.tickets.map((t) => ({ ...t })),
+    return { sfp, power, thermal: this.thermal(), pduLoad: this.pduLoad(), racksec: structuredClone(this.racksec), zutritt: this.zutritt ? structuredClone(this.zutritt) : null, trunks: this.trunks.map((t) => ({ ...t })), trips: { links: [...this.trips], fines: this.tripFines, watch: this.tripState.on }, plan: this._plan(), attack: this.attack ?? null,
+      tickets: this.tickets.map(({ snapshot, ...t }) => t), // Plan v10 B4: Konfig-Vergleich bleibt im Kern
       puzzle: this.puzzle ? { count: this.puzzle.faults.length, open: this.puzzle.faults.filter((f) => !puzzleFixed(this, f)).length, hints: [...this.puzzle.hints] } : null,
       incidents: { usb: this.usb ? { ...this.usb } : null, fires: [...this.fires], broken: [...this.broken], disks: Object.fromEntries(this.disks),
         compromised: [...this.compromised] }, betrieb: this.betrieb ? { ...this.betrieb, takt_s: this.scenario.betrieb.takt_s,
@@ -802,6 +1035,8 @@ export class EmbeddedKern extends LocalKern {
       const fed = new Set(this.links.filter((l) => l.outlet && /^pdu\d/.test(l.outlet)).map((l) => l.outlet.split('/')[0]));
       for (const p of fed) if (!this.outages.some((o) => o.target === p)) out.push({ kind: 'pdu_fail', target: p, about: [] });
       if (fed.size && !this.outages.some((o) => o.kind === 'blackout')) out.push({ kind: 'blackout', target: 'netz', about: [] });
+      // Plan v10 B1: ein laufender Kuehler faellt aus
+      for (const p of this.placed) if (p.vorlage === 'kit_cooler' && this.powered.has(p.ids[0]) && !this.outages.some((o) => o.target === p.ids[0])) out.push({ kind: 'cooling_fail', target: p.ids[0], about: [] });
     }
     // Plan v5 H: Stick (wenn keiner liegt und es ein Notebook gibt), Brand an einem Geraet mit Strom, Disk eines Servers
     if (!this.usb && [...this.coreId.keys()].some((id) => id.startsWith('nb'))) out.push({ kind: 'badusb', target: 'tisch', about: [] });
@@ -831,6 +1066,7 @@ export class EmbeddedKern extends LocalKern {
     }
     if (kind === 'pdu_fail') return `Stromausfall: Die Sicherung von ${up(target)} hat ausgelöst. Der Elektriker ist unterwegs (ca. ${OUTAGE_TICKS.pdu_fail} Takte). Was nur an dieser PDU hängt, ist jetzt aus – zwei Netzteile an zwei PDUs hätten das überbrückt.`;
     if (kind === 'blackout') return `Netzausfall im ganzen Gebäude! Nur was an der USV hängt, läuft weiter. Der Strom kommt in ca. ${OUTAGE_TICKS.blackout} Takten zurück.`;
+    if (kind === 'cooling_fail') return `Alarm vom Klimagerät ${up(target)}: Kompressor ausgefallen, der Techniker kommt in ca. ${OUTAGE_TICKS.cooling_fail} Takten. Reicht die übrige Kühlung, bleibt alles kühl – sonst wird es in den Racks heiss.`;
     if (kind === 'badusb') return 'Auf dem Tisch liegt ein USB-Stick mit der Aufschrift «Lohnliste 2026 – vertraulich». Niemand weiss, wem er gehört.';
     if (kind === 'fire') return `Rauchmelder im Rack: Rauch an ${up(target)}! Sofort mit CO₂ löschen (kein Wasser, kein Pulver), sonst ist das Gerät verloren.`;
     if (kind === 'disk') return `${up(target)} meldet: RAID 1 degradiert, eine Festplatte ist ausgefallen. Der Server läuft noch – fällt die zweite aus, sind die Daten weg.`;
@@ -865,6 +1101,7 @@ export class EmbeddedKern extends LocalKern {
       return {};
     }
     if (kind === 'badusb') { this.usb = { state: 'liegt' }; return {}; }
+    if (kind === 'cooling_fail') { this.outages.push({ kind, target, until: (this.betrieb?.ticks ?? 0) + OUTAGE_TICKS[kind] }); return {}; }
     if (kind === 'pdu_fail' || kind === 'blackout') {
       this.outages.push({ kind, target, until: (this.betrieb?.ticks ?? 0) + OUTAGE_TICKS[kind] });
       this._powerSync();
@@ -889,6 +1126,12 @@ export class EmbeddedKern extends LocalKern {
     this.t = val(core.setWebServerEnabled(this.t, cid, false));
     const r = core.setLoadBalancer(this.t, cid, null);
     if (r.ok) this.t = r.value;
+    // Plan v10 N5: alles auf den Platten ist weg - DNS-Zone, abgelegte Dateien, Sicherungsjob (die IP-Einstellung bleibt)
+    const d = core.getDevice(this.t, cid);
+    if (d) {
+      const { dnsServer: _a, files: _b, backupJob: _c, ...rest } = d;
+      this.t = { ...this.t, devices: this.t.devices.map((x) => (x.id === cid ? rest : x)) };
+    }
   }
 
   /** Ist die Stoerung behoben? Kabel: defektes raus, beide Ports wieder mit funktionierendem Kabel. */
@@ -900,6 +1143,10 @@ export class EmbeddedKern extends LocalKern {
       const d = e.device && core.getDevice(this.t, e.device);
       return !!d && this.powered.has(t.target.split('/')[0]) && !d.interfaces[e.iface]?.shutdown;
     }
+    if (t.kind === 'change') return t.phase === 'zurück' && this._configRestored(t); // Plan v10 B4
+    if (t.kind === 'zutritt') return !!this.zutritt?.badges.some((b) => b.id === t.target && !b.active);
+    if (t.kind === 'zug') return t.ports.every((p) => this.linkAt(p) && !this.linkAt(p).zug);
+    if (t.kind === 'cooling_fail' || t.kind === 'overload') return !this.outages.some((o) => o.kind === t.kind && o.target === t.target);
     if (t.kind === 'pdu_fail' || t.kind === 'blackout') return !this.outages.some((o) => o.kind === t.kind && o.target === t.target);
     if (t.kind === 'badusb') return this.usb?.state === 'gemeldet' || (this.usb?.state === 'eingesteckt' && !this.compromised.has(this.usb.nb));
     if (t.kind === 'fire') return !this.fires.has(t.target) && !this.broken.has(t.target);
@@ -919,6 +1166,8 @@ export class EmbeddedKern extends LocalKern {
       t.solved = now;
       t.bonus = this.betrieb ? Math.max(Math.round(base / 2), base - 10 * (now - t.opened)) : base;
       if (t.kind === 'pdu_fail' || t.kind === 'blackout') { t.how = t.hit ? 'Dienste ausgefallen' : 'überbrückt'; t.bonus = t.hit ? 0 : base; }
+      if (t.kind === 'cooling_fail') { t.how = t.hit ? 'überhitzt' : 'überbrückt'; t.bonus = t.hit ? 0 : base; }
+      if (t.kind === 'change') { const late = now - t.end > CHANGE_GRACE; t.how = late ? 'verspätet' : 'planmässig'; t.bonus = late ? Math.round(base / 3) : base; t.phase = 'erledigt'; }
       if (!this.unlimited) this.budget = +(this.budget + t.bonus).toFixed(2);
       if (this.betrieb) this.betrieb.bonus += t.bonus;
       if (t.kind === 'badusb') this.usb = null; // erledigt: der naechste Stick kann kommen
@@ -942,11 +1191,16 @@ export class EmbeddedKern extends LocalKern {
     // Plan v9: Stromausfaelle enden (Sicherung wieder drin, Netz zurueck)
     const ended = this.outages.filter((o) => o.until <= b.ticks);
     if (ended.length) { this.outages = this.outages.filter((o) => o.until > b.ticks); this._powerSync(); }
+    this._heatTick();
+    this._changeTick(b.ticks);
+    this._zugTick(b.ticks);
+    this._zutrittTick(b.ticks);
     const net = this._simT();
+    const window = this.outages.some((o) => o.kind === 'change'); // Plan v10 B4: angekuendigtes Wartungsfenster - keine SLA-Strafe
     for (const x of b.services) {
       x.up = core.evaluateGoal(net, { id: 'svc', text: '', check: { type: 'http', from: x.from, url: x.url } }).passed;
       let delta = 0;
-      if (x.up) { x.down = 0; x.upTicks++; delta = x.chf; b.income += x.chf; } else {
+      if (x.up) { x.down = 0; x.upTicks++; delta = x.chf; b.income += x.chf; } else if (window) { x.down = 0; } else {
         x.down++;
         if (x.down > SLA_GRACE) { const pen = Math.round(x.chf / 2); b.penalty += pen; delta = -pen; }
       }
@@ -954,6 +1208,198 @@ export class EmbeddedKern extends LocalKern {
     }
     // Plan v9: faellt waehrend eines Stromausfalls ein Dienst aus, war er nicht ueberbrueckt
     if (b.services.some((x) => !x.up)) for (const t of this.tickets) if (t.solved === null && /^(pdu_fail|blackout)$/.test(t.kind)) t.hit = true;
+  }
+
+  /** Kollision 3: straffe Kabel (link.zug) rutschen nach ZUG_TICKS Takten aus dem Port - Ticket, Kabel ins Inventar */
+  _zugTick(n) {
+    for (const l of this.links.filter((x) => x.zug && n - (x.zugSince ?? 0) >= ZUG_TICKS)) {
+      const host = [l.a, l.b].map((p) => p.split('/')[0]).find((d) => /^(srv|nb)/.test(d)) ?? l.b.split('/')[0];
+      if (l.item) this.inventory[l.item] = (this.inventory[l.item] ?? 0) + 1;
+      this._remove(l, 'Stecker herausgerutscht (Kabel unter Zug)', 'fault');
+      this.tickets.push({ id: `T${this.tickets.length + 1}`, kind: 'zug', name: FAULTS.zug.name, target: l.a, ports: [l.a, l.b], opened: n, solved: null, bonus: 0,
+        text: `${host.toUpperCase()} ist plötzlich offline. Am Rack hängt ein Stecker lose heraus – das Kabel war zu straff gespannt. Wieder einstecken, diesmal mit einem längeren Kabel (Durchhang).` });
+    }
+  }
+
+  // ---------- Zutritt (2026-12-08): Rack-Tueren, Schloesser, Badges, Protokoll ----------
+  _rackSec(rack) { return (this.racksec[rack] ??= { front: true, rear: true, locked: false }); }
+  /** Rack eines Geraets (Id) oder eines Ports (sw1/03); ein Rack selbst (rack_8) */
+  _secRackOf(ref) {
+    if (typeof ref !== 'string') return null;
+    if (/^rack_\d+$/.test(ref)) return ref;
+    const id = ref.split('/')[0];
+    const e = this.placed.find((p) => p.ids?.includes(id) || p.node === id);
+    return e?.rack ?? (e?.vorlage === 'kit_rack' ? e.node : null);
+  }
+  /** Grund, warum diese Absicht an einem abgeschlossenen Rack nicht geht, sonst null */
+  _lockedFor(i) {
+    if (this._inSetup || !Object.values(this.racksec).some((r) => r.locked)) return null;
+    const refs = { link: [i.from, i.to], unlink: [i.port], sfp_insert: [i.port], sfp_remove: [i.port], cable_label: [i.port],
+      install: [i.rack], uninstall: [i.device], label: [i.device], extinguish: [i.device], disk_swap: [i.device] }[i.action] ?? [];
+    const rack = refs.map((r) => this._secRackOf(r)).find((r) => r && this.racksec[r]?.locked);
+    return rack ? `${rack.replace('rack_', 'Rack ')} ist abgeschlossen – zuerst mit dem Badge aufschliessen` : null;
+  }
+  _accessLog(badge, zone, ok, n = this.betrieb?.ticks ?? 0, night = false) {
+    if (!this.zutritt) return;
+    this.zutritt.log.push({ n, time: accessTime(n, night), badge, zone, ok });
+    if (this.zutritt.log.length > 200) this.zutritt.log.shift();
+  }
+  /** scenario.zutritt.vorfall { tick, badge, zone }: nachts benutzt jemand einen Badge -> Protokoll + Ticket */
+  _zutrittTick(n) {
+    const v = this.scenario?.zutritt?.vorfall;
+    if (!v || n !== v.tick || !this.zutritt) return;
+    const b = this.zutritt.badges.find((x) => x.id === v.badge);
+    const ok = !!b?.active && (b.zones ?? []).includes(v.zone);
+    this._accessLog(v.badge, v.zone, ok, n, true);
+    this.tickets.push({ id: `T${this.tickets.length + 1}`, kind: 'zutritt', name: FAULTS.zutritt.name, target: v.badge, opened: n, solved: null, bonus: 0,
+      text: `Der Sicherheitsdienst meldet: Heute Nacht um 02:14 hat jemand ${v.zone === 'raum' ? 'den Serverraum' : v.zone.replace('rack_', 'Rack ')} geöffnet${ok ? '' : ' (versucht)'}. Im Zutrittsprotokoll (Badge-Leser an der Tür) nachsehen, wessen Badge das war, und ihn sperren, wenn die Person keinen Zutritt mehr braucht.` });
+  }
+
+  // ---------- Plan v10 B4: Change-Management ----------
+  /** scenario.betrieb.changes: [{ id, target, ankuendigung, start, dauer }] - Ticket bei der Ankuendigung, im Fenster ist
+   *  das Geraet ausgebaut, danach kommt ein neues mit Werkseinstellungen: Konfiguration zurueckspielen (TFTP) */
+  _changeTick(n) {
+    for (const c of this.scenario?.betrieb?.changes ?? []) {
+      const cid = this.coreId.get(c.target);
+      if (!cid) continue;
+      const end = c.start + (c.dauer ?? 3);
+      let t = this.tickets.find((x) => x.kind === 'change' && x.change === c.id);
+      if (n === (c.ankuendigung ?? 1) && !t) {
+        this.tickets.push({ id: `T${this.tickets.length + 1}`, kind: 'change', change: c.id, name: `${FAULTS.change.name} ${c.id}`, target: c.target,
+          opened: n, solved: null, bonus: 0, phase: 'angekündigt', start: c.start, end, backup: false, text: '' });
+        t = this.tickets.at(-1);
+      }
+      if (!t || t.solved !== null) continue;
+      const name = c.target.toUpperCase();
+      if (n === c.start) {
+        t.backup = this._hasConfigBackup(c.target);
+        t.snapshot = configPairs(core.runningConfig(core.getDevice(this.t, cid)));
+        this.outages.push({ kind: 'change', target: c.target, until: end });
+        t.phase = 'läuft';
+        this._powerSync();
+      }
+      if (n === end && t.phase === 'läuft') {
+        this._factoryReset(c.target);
+        t.phase = 'zurück';
+        this._powerSync();
+      }
+      t.text = {
+        angekündigt: `Geplant: ${name} wird in Takt ${c.start}–${end} getauscht (Wartungsfenster, ${end - n} Takte ab jetzt). Das neue Gerät kommt mit Werkseinstellungen. Jetzt die Konfiguration sichern: TFTP-Server auf einem Server einschalten, dann an der Konsole von ${name}: copy running-config tftp://<Server-IP>/${c.target}-confg`,
+        läuft: `Wartungsfenster läuft: ${name} ist ausgebaut (bis Takt ${end}). Keine SLA-Strafe im Fenster.${t.backup ? ' Die Konfiguration ist gesichert.' : ' Achtung: Es gibt keine Sicherung – die Konfiguration muss danach von Hand neu eingegeben werden.'}`,
+        zurück: `Neuer ${name} eingebaut (Werkseinstellungen). Konfiguration zurückspielen – zuerst eine Adresse im Netz des TFTP-Servers (interface vlan 1), dann copy tftp://<Server-IP>/${c.target}-confg running-config. Bis Takt ${end + CHANGE_GRACE} gilt der Change als planmässig.`,
+      }[t.phase] ?? t.text;
+    }
+  }
+
+  /** Liegt auf einem Server mit TFTP-Dienst eine Konfiguration dieses Geraets? */
+  _hasConfigBackup(dev) {
+    const cid = this.coreId.get(dev);
+    const name = cid && core.getDevice(this.t, cid)?.name;
+    const re = new RegExp(`^hostname ${name}$`, 'm'); // f.from ist die IP-Adresse des Absenders
+    return this.t.devices.some((d) => d.tftpServer && (d.files ?? []).some((f) => f.kind === 'config' && re.test(f.content)));
+  }
+
+  /** Laufende Konfiguration enthaelt wieder alles, was vor dem Tausch drin war */
+  _configRestored(t) {
+    const cid = this.coreId.get(t.target);
+    const d = cid && core.getDevice(this.t, cid);
+    if (!d || !this.powered.has(t.target)) return false;
+    const now = new Set(configPairs(core.runningConfig(d)));
+    return (t.snapshot ?? []).every((x) => now.has(x));
+  }
+
+  /** Neues Geraet gleichen Typs mit Werkseinstellungen an derselben Stelle (Kabel und SFP-Module bleiben) */
+  _factoryReset(dev) {
+    const cid = this.coreId.get(dev);
+    const old = core.getDevice(this.t, cid);
+    const opts = ['switch', 'l3switch'].includes(old.type) ? { ports: SWITCH_PORTS, sfpSlots: SWITCH_SFP } : ['router', 'firewall'].includes(old.type) ? { ports: 4 } : undefined;
+    const r = val(core.addDevice(core.emptyTopology(), old.type, old.name, old.position ?? { x: 0, y: 0 }, opts));
+    const fresh = core.getDevice(r.topology, r.id);
+    const dev2 = { ...fresh, id: old.id, name: old.name, position: old.position,
+      interfaces: fresh.interfaces.map((i, k) => ({ ...i, mac: old.interfaces[k]?.mac ?? i.mac, ...(old.interfaces[k]?.sfp ? { sfp: old.interfaces[k].sfp } : {}) })) };
+    this.t = { ...this.t, devices: this.t.devices.map((d) => (d.id === cid ? dev2 : d)) };
+    this.savedShut.delete(dev);
+    for (const [sid, x] of this.sessionDev) if (x === dev) { this.sessions.delete(sid); this.sessionDev.delete(sid); }
+  }
+
+  /** Plan v10 N6: Kommt eine Meldung von `dev` beim Server an (kind 'trap': SNMP-Trap linkDown/linkUp beim Manager;
+   *  'syslog': Eintrag im Syslog)? Deterministisch: Netz booten, an `dev` einen verbundenen Port kurz ab- und wieder
+   *  einschalten, dann beim Server nach dem Geraet suchen (Name oder eine seiner Adressen). */
+  _eventProbe(dev, server, kind) {
+    const cid = this.coreId.get(dev);
+    const sid = this.coreId.get(server);
+    const d = cid && core.getDevice(this.t, cid);
+    if (!d || !sid || !this.powered.has(dev)) return false;
+    const key = `${kind}:${dev}>${server}`;
+    this._probeMemo ??= new Map();
+    const memo = this._probeMemo.get(key);
+    if (memo && memo.t === this.t) return memo.ok;
+    const k = d.interfaces.findIndex((i, n) => !i.shutdown && this.t.cables.some((c) => (c.a.device === cid && c.a.iface === n) || (c.b.device === cid && c.b.iface === n)));
+    let ok = false;
+    if (k >= 0) {
+      const sim = new core.Simulation(this.t);
+      sim.runUntil(SIM_BOOT_MS);
+      sim.updateTopology(val(core.setInterfaceShutdown(this.t, cid, k, true)));
+      sim.runUntil(sim.now + 2000);
+      sim.updateTopology(this.t);
+      sim.runUntil(sim.now + 3000);
+      const n = d.name.toLowerCase();
+      const ips = new Set([...(d.interfaces ?? []), ...(d.svis ?? [])].map((i) => String(i.ip ?? '').split('/')[0]).filter(Boolean));
+      const st = sim.getDeviceState(sid) ?? {};
+      ok = kind === 'trap' ? (st.snmpManager?.traps ?? []).some((x) => ips.has(x.from) && /^link/.test(x.trap))
+        : (st.syslog ?? []).some((e) => String(e.host ?? '').toLowerCase() === n);
+    }
+    this._probeMemo.set(key, { t: this.t, ok });
+    return ok;
+  }
+
+  /** Plan v10 N5: Aktion in der laufenden Simulation (Sicherung, Wiederherstellung) - Meldungen + bleibende Aenderungen */
+  _simAction(cid, act) {
+    const sim = this._liveSim();
+    const from = sim.getDeviceState(cid).console.length;
+    act(sim);
+    sim.runUntil(sim.now + SIM_ACTION_MS);
+    const codes = sim.getDeviceState(cid).console.slice(from).map((l) => l.code);
+    let t = this.t;
+    for (const f of sim.takePersisted()) t = f(t);
+    if (t !== this.t) this.t = t;
+    return codes;
+  }
+
+  /** Konsole: TFTP-Uebertragung in der Simulation; abgelegte Dateien bzw. geholte Konfiguration bleiben (auch beim Nachspielen) */
+  _consoleTftp(cid, action) {
+    if (this.scenario?.verbund) return { lines: ['% TFTP ist in der Verbundaufgabe nicht verfügbar'] };
+    const sim = this._liveSim();
+    const from = sim.getDeviceState(cid).console.length;
+    sim.tftp(cid, action);
+    sim.runUntil(sim.now + SIM_ACTION_MS);
+    const lines = sim.getDeviceState(cid).console.slice(from).map((l) => tftpLine(l.code, l.params)).filter(Boolean).flatMap((l) => l.split('\n'));
+    let t = this.t;
+    for (const f of sim.takePersisted()) t = f(t);
+    return { lines, t: t !== this.t ? t : null };
+  }
+
+  /** Plan v10 B1: je Betriebstakt - Rack ueber T_CRIT zaehlt hoch, nach OVERHEAT_TICKS schaltet es ab (Schutzabschaltung);
+   *  abgeschaltet und unter RECOVER_T laeuft es wieder. Waehrend eines Kuehlungsausfalls: kritisch = nicht ueberbrueckt. */
+  _heatTick() {
+    const th = this.thermal();
+    let change = false;
+    for (const [node, r] of Object.entries(th.racks)) {
+      if (this.overheated.has(node)) {
+        // wie warm waere das Rack, wenn seine Geraete wieder liefen?
+        const ids = this.placed.filter((p) => p.rack === node).flatMap((p) => p.ids).filter((id) => this.hardwired.has(id) || this.links.some((l) => l.power === id));
+        if (this.thermal(ids).racks[node].t < RECOVER_T) { this.overheated.delete(node); this.hotTicks.delete(node); change = true; }
+        for (const t of this.tickets) if (t.solved === null && t.kind === 'cooling_fail') t.hit = true;
+        continue;
+      }
+      if (r.t > T_CRIT && r.kw > 0) {
+        const n = (this.hotTicks.get(node) ?? 0) + 1;
+        this.hotTicks.set(node, n);
+        if (n >= OVERHEAT_TICKS) { this.overheated.add(node); change = true; }
+      } else this.hotTicks.delete(node);
+      if (r.state === 'kritisch') for (const t of this.tickets) if (t.solved === null && t.kind === 'cooling_fail') t.hit = true;
+    }
+    if (change) this._powerSync();
   }
 
   _handle(intent, seq) {
@@ -1080,6 +1526,41 @@ export class EmbeddedKern extends LocalKern {
       this._delta(before, [], []);
       return { type: 'ack', seq, rev: this.rev };
     }
+    // ---------- Zutritt ----------
+    if (intent.action === 'rack_door') {
+      const rack = this._secRackOf(intent.rack);
+      if (!rack || !this.placed.some((p) => p.node === rack)) return reject('rule', 'dieses Rack gibt es nicht');
+      if (!['front', 'rear'].includes(intent.side)) return reject('rule', 'Tür vorne oder hinten');
+      const s = this._rackSec(rack);
+      if (s.locked) return reject('locked', `${rack.replace('rack_', 'Rack ')} ist abgeschlossen`);
+      s[intent.side] = !!intent.open;
+      this._delta(this._leds(), [], []);
+      return { type: 'ack', seq, rev: this.rev };
+    }
+    if (intent.action === 'rack_lock') {
+      const rack = this._secRackOf(intent.rack);
+      if (!rack || !this.placed.some((p) => p.node === rack)) return reject('rule', 'dieses Rack gibt es nicht');
+      const s = this._rackSec(rack);
+      if (intent.locked && (s.front || s.rear)) return reject('rule', 'zuerst beide Türen schliessen (vorne und hinten)');
+      s.locked = !!intent.locked;
+      this._accessLog('B-001', rack, true);
+      this._delta(this._leds(), [], []);
+      return { type: 'ack', seq, rev: this.rev };
+    }
+    if (intent.action === 'badge_set') {
+      if (!this.zutritt) return reject('rule', 'in diesem Level gibt es kein Zutrittssystem');
+      const b = this.zutritt.badges.find((x) => x.id === intent.badge);
+      if (!b) return reject('rule', 'diesen Badge gibt es nicht');
+      if (b.id === 'B-001') return reject('rule', 'deinen eigenen Badge kannst du hier nicht ändern');
+      if (intent.zones !== undefined) {
+        const racks = new Set(this.placed.filter((p) => p.vorlage === 'kit_rack').map((p) => p.node));
+        if (!Array.isArray(intent.zones) || intent.zones.some((z) => z !== 'raum' && !racks.has(z))) return reject('rule', 'unbekannte Zone');
+        b.zones = [...new Set(intent.zones)];
+      }
+      if (intent.active !== undefined) b.active = !!intent.active;
+      this._delta(this._leds(), [], []);
+      return { type: 'ack', seq, rev: this.rev };
+    }
     if (intent.action === 'betrieb_tick') {
       if (!this.betrieb) return reject('rule', 'kein Betrieb in diesem Level');
       const before = this._leds();
@@ -1193,12 +1674,108 @@ export class EmbeddedKern extends LocalKern {
       // Plan v5 F: Schutz (ARP-Waechter, SYN-Cookies, Syslog-Server), Warnungen und empfangene Syslog-Meldungen
       const sec = ['notebook', 'server'].includes(d.type) ? this._security(d, on) : {};
       if (d.type === 'server') sec.disks = [...this._disks(intent.device)];
+      if (d.type === 'server') { // Plan v10 B4: Dienste und abgelegte Dateien
+        sec.services = Object.fromEntries(HOST_SERVICES.map((k) => [k, !!d[k]]));
+        sec.backupJob = d.backupJob ? { ...d.backupJob } : null; // Plan v10 N5
+        // Plan v10 N6: SNMP-Ueberwachung (Einstellung + was die Abfragen ergeben)
+        const mon = on && d.snmpManager ? this._liveSim().getDeviceState(d.id)?.snmpManager ?? null : null;
+        sec.snmpManager = d.snmpManager ? { ...d.snmpManager, devices: (mon?.devices ?? []).map((x) => ({ target: x.target, status: x.status, name: x.name ?? '', uptime: x.uptime ?? null,
+          location: x.location ?? '', up: (x.interfaces ?? []).filter((i) => i.up).length, ifs: (x.interfaces ?? []).length })),
+          traps: (mon?.traps ?? []).slice(-10).map((x) => ({ ...x })) } : null;
+        sec.backups = this.t.devices.flatMap((x) => (x.backupServer ? (x.files ?? []).filter((f) => f.kind === 'backup' && f.from === d.name).map((f) => ({ name: f.name, server: x.name, bytes: f.content.length })) : []));
+        sec.files = (d.files ?? []).map((f) => ({ name: f.name, kind: f.kind, from: f.from ?? '', time: f.time ?? '', bytes: f.content.length, content: f.content.slice(0, 4000) }));
+      }
       if (this.compromised.has(intent.device)) sec.compromised = true;
       // DHCP: bezogene Adresse aus der laufenden Simulation
       const lease = d.dhcp && on ? this._liveSim().getDeviceState(d.id)?.address ?? null : null;
-      return { type: 'ack', seq, rev: this.rev, ip: i.ip ?? '', mask: i.mask ?? '', gateway: d.gateway ?? '',
+      // Plan v10 N3: IPv6 - fest eingetragen oder automatisch bezogen (aus der laufenden Simulation)
+      const v6 = on && d.ipv6Auto ? this._liveSim().getDeviceState(d.id)?.ipv6 ?? null : null;
+      if (this.t.ipMode === 'dual' || this.t.ipMode === 'ipv6') sec.ipv6 = { auto: !!d.ipv6Auto, address: i.ipv6 ?? '', gateway: d.gateway6 ?? '', dns: d.dns6 ?? '',
+        learned: (v6?.addresses ?? []).filter((a) => a.origin === 'slaac' || a.origin === 'dhcpv6').map((a) => `${a.address}/${a.prefix}`), router: v6?.gateway ?? '', state: v6?.config ?? '' };
+      if (d.type === 'server') sec.dnsServer = d.dnsServer ? { records: d.dnsServer.records.map((x) => ({ ...x })), forwarder: d.dnsServer.forwarder ?? '' } : null; // Plan v10 N2
+      return { type: 'ack', seq, rev: this.rev, ip: i.ip ?? '', mask: i.mask ?? '', gateway: d.gateway ?? '', dns: d.dns ?? '',
         ...(d.dhcp ? { dhcp: true, lease: lease?.ip ? { ip: lease.ip, mask: lease.mask ?? '', gateway: lease.gateway ?? '' } : null } : {}),
         console: this.consoleOf(intent.device), power: on ? 'on' : 'off', ...srv, ...sec };
+    }
+    if (intent.action === 'backup_job' || intent.action === 'backup_now' || intent.action === 'backup_restore') {
+      // Plan v10 N5: Datensicherung - Job (Sicherungsserver), jetzt sichern, Sicherung zurueckholen (laeuft auch beim Nachspielen)
+      const d = this._dev(intent.device);
+      if (!d || d.type !== 'server') return reject('rule', 'nur für Server');
+      if (!this.powered.has(intent.device)) return reject('rule', `${intent.device.toUpperCase()} hat keinen Strom`);
+      if (this.scenario?.verbund) return reject('rule', 'in der Verbundaufgabe nicht verfügbar');
+      const before = this._leds();
+      if (intent.action === 'backup_job') {
+        const server = String(intent.server ?? '').trim();
+        const r = core.setBackupJob(this.t, d.id, server ? { server, interval: 60, keep: 5 } : null);
+        if (!r.ok) return reject('rule', r.error.code === 'invalidIp' ? 'keine gültige IP-Adresse' : `nicht möglich (${r.error.code})`);
+        this.t = r.value;
+      } else {
+        if (!d.backupJob) return reject('rule', 'zuerst den Sicherungsserver eintragen');
+        const codes = this._simAction(d.id, (sim) => (intent.action === 'backup_now' ? sim.backupNow(d.id) : sim.restoreBackup(d.id, String(intent.name ?? ''))));
+        const ok = codes.includes(intent.action === 'backup_now' ? 'backup.done' : 'backup.restored');
+        if (!ok) {
+          this._delta(before, [], []);
+          return reject('rule', codes.includes('backup.nothing') ? 'nichts zu sichern (kein Dienst eingerichtet)'
+            : 'Sicherungsserver antwortet nicht – Dienst «Sicherungsserver» an? Adresse erreichbar?');
+        }
+      }
+      this._delta(before, [], []);
+      return { type: 'ack', seq, rev: this.rev };
+    }
+    if (intent.action === 'snmp_manager') {
+      // Plan v10 N6: Ueberwachung per SNMP am Server - { device, community, targets: [ip] } (leere Liste = aus)
+      const d = this._dev(intent.device);
+      if (!d || d.type !== 'server') return reject('rule', 'nur für Server');
+      if (!this.powered.has(intent.device)) return reject('rule', `${intent.device.toUpperCase()} hat keinen Strom`);
+      const targets = (intent.targets ?? []).map((x) => String(x).trim()).filter(Boolean);
+      const r = core.setSnmpManager(this.t, d.id, targets.length ? { community: String(intent.community ?? '').trim(), targets, interval: 30 } : null);
+      if (!r.ok) return reject('rule', { invalidIp: 'eine Adresse ist ungültig', invalidCommunity: 'Community: Buchstaben und Ziffern, ohne Leerzeichen' }[r.error.code] ?? `nicht möglich (${r.error.code})`);
+      const before = this._leds();
+      this.t = r.value;
+      this._delta(before, [], []);
+      return { type: 'ack', seq, rev: this.rev };
+    }
+    if (intent.action === 'server_dns') {
+      // Plan v10 N2: DNS-Server am Server - { device, enabled } | { device, add: { name, type, value } } | { device, remove: index } | { device, forwarder }
+      const d = this._dev(intent.device);
+      if (!d || d.type !== 'server') return reject('rule', 'nur für Server');
+      if (!this.powered.has(intent.device)) return reject('rule', `${intent.device.toUpperCase()} hat keinen Strom`);
+      const before = this._leds();
+      let r;
+      if ('enabled' in intent) r = core.setDnsServerEnabled(this.t, d.id, !!intent.enabled);
+      else if (intent.add) r = core.addDnsRecord(this.t, d.id, { name: String(intent.add.name ?? '').trim().toLowerCase(), type: intent.add.type ?? 'A', value: String(intent.add.value ?? '').trim(), ttl: 3600 });
+      else if (Number.isInteger(intent.remove)) r = core.removeDnsRecord(this.t, d.id, intent.remove);
+      else if ('forwarder' in intent) r = core.setDnsForwarder(this.t, d.id, String(intent.forwarder ?? ''));
+      else return reject('rule', 'nichts zu tun');
+      if (!r.ok) return reject('rule', DNS_ERR[r.error.code] ?? `nicht möglich (${r.error.code})`);
+      this.t = r.value;
+      this._delta(before, [], []);
+      return { type: 'ack', seq, rev: this.rev };
+    }
+    if (intent.action === 'host_service') {
+      // Plan v10 B4/N5/N6: Dienst auf einem Server ein-/ausschalten (TFTP, Zeitserver, Sicherungsserver)
+      const d = this._dev(intent.device);
+      if (!d || d.type !== 'server') return reject('rule', 'nur für Server');
+      if (!this.powered.has(intent.device)) return reject('rule', `${intent.device.toUpperCase()} hat keinen Strom`);
+      if (!HOST_SERVICES.includes(intent.service)) return reject('rule', 'unbekannter Dienst');
+      const before = this._leds();
+      this.t = val(core.setHostService(this.t, d.id, intent.service, !!intent.on));
+      this._delta(before, [], []);
+      return { type: 'ack', seq, rev: this.rev };
+    }
+    if (intent.action === 'cli') {
+      // Plan v10 B4: Konfiguration im Szenario (scenario.konfig) per Befehlszeile - nur beim Aufbau, nicht fuer Spielende
+      if (!this._inSetup) return reject('rule', 'nur beim Aufbau des Szenarios');
+      const d = this._dev(intent.device);
+      if (!d || !core.hasCli(d.type)) return reject('rule', 'Gerät ohne Befehlszeile');
+      let session = core.startSession(d).session;
+      for (const line of intent.lines ?? []) {
+        const o = core.execute(session, line, { topology: this.t });
+        if (o.topology) this.t = o.topology;
+        session = o.session;
+        if (o.lines.some((l) => l.startsWith('%'))) console.warn('[kern] cli', intent.device, line, o.lines.join(' '));
+      }
+      return { type: 'ack', seq, rev: this.rev };
     }
     if (intent.action === 'host_protect') {
       // Plan v5 F: Abwehr am Rechner ein-/ausschalten
@@ -1248,8 +1825,21 @@ export class EmbeddedKern extends LocalKern {
       // Plan v5 F: Notebooks auch per DHCP (Adresse, Maske, Gateway vom DHCP-Server, z.B. Pool auf dem Router)
       const dhcp = !!intent.dhcp && d.type === 'notebook';
       const r = core.configureHost(this.t, d.id, dhcp ? { ip: '', mask: '', gateway: '', dns: '', dhcp: true }
-        : { ip: intent.ip ?? '', mask: intent.mask ?? '', gateway: intent.gateway ?? '', dns: d.dns ?? '' });
+        : { ip: intent.ip ?? '', mask: intent.mask ?? '', gateway: intent.gateway ?? '', dns: intent.dns ?? d.dns ?? '' }); // Plan v10 N2: DNS-Server
       if (!r.ok) return reject('rule', `ungueltige Eingabe (${r.error.code}${r.error.field ? `: ${r.error.field}` : ''})`);
+      this.t = r.value;
+      this._delta(before, [], []);
+      return { type: 'ack', seq, rev: this.rev };
+    }
+    if (intent.action === 'set_ip6') {
+      // Plan v10 N3: IPv6 am Notebook/Server - automatisch (SLAAC/DHCPv6 vom Router) oder fest (Adresse/Praefix, Gateway, DNS)
+      const d = this._dev(intent.device);
+      if (!d || !['notebook', 'server'].includes(d.type)) return reject('rule', 'nur für Notebooks und Server');
+      if (d.type === 'server' && !this.powered.has(intent.device)) return reject('rule', `${intent.device.toUpperCase()} hat keinen Strom`);
+      const auto = !!intent.auto;
+      const r = core.configureHost6(this.t, d.id, auto ? { auto: true } : { auto: false, address: String(intent.address ?? '').trim(), gateway: String(intent.gateway ?? '').trim(), dns: String(intent.dns ?? '').trim() });
+      if (!r.ok) return reject('rule', V6_ERR[r.error.code] ?? `ungültige Eingabe (${r.error.code}${r.error.field ? `: ${r.error.field}` : ''})`);
+      const before = this._leds();
       this.t = r.value;
       this._delta(before, [], []);
       return { type: 'ack', seq, rev: this.rev };
@@ -1353,11 +1943,16 @@ export class EmbeddedKern extends LocalKern {
       const cid = this.coreId.get(this.sessionDev.get(intent.session));
       const live = !this.quiet && cid && /^\s*(do\s+)?sh(o|ow)?\s/i.test(String(intent.line ?? '')) ? this._liveSim() : null;
       const out = core.execute(session, intent.line, { topology: this.t, ...(live ? { state: live.getDeviceState(cid), now: live.now } : {}) });
-      const lines = out.action?.kind === 'ping' && cid && !this.quiet ? [...out.lines, ...this._consolePing(cid, out.action)] : out.lines;
+      let lines = out.action?.kind === 'ping' && cid && !this.quiet ? [...out.lines, ...this._consolePing(cid, out.action)] : out.lines;
       this.sessions.set(intent.session, out.session);
       if (out.close) this.sessions.delete(intent.session);
+      if (out.topology) this.t = out.topology;
+      if (out.action?.kind === 'tftp' && cid) { // Plan v10 B4: laeuft auch beim Nachspielen (legt Dateien ab)
+        const r = this._consoleTftp(cid, out.action);
+        lines = [...lines, ...r.lines];
+        if (r.t) { this.t = r.t; out.topology = r.t; }
+      }
       if (out.topology) {
-        this.t = out.topology;
         this._delta(before, [], []); // Konfiguration geaendert -> LEDs/Ziele neu (z.B. shutdown)
       }
       return { type: 'ack', seq, rev: this.rev, lines, prompt: out.close ? null : core.prompt(this.t, out.session),

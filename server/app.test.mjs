@@ -202,6 +202,67 @@ test('Klassensteuerung: Zwischenstopp, Sperren, Levels, Schluss', async () => {
   ctx.pid = pid;
 });
 
+test('Eigene Levels (Plan v10 E1-E3): prüfen, speichern, je Klasse freigeben, Szenario vom Server, löschen', async () => {
+  const { customFrom } = require('./kern.cjs');
+  const id = ctx.cls.id;
+  const def = customFrom('L1', 'XTEST1');
+  def.text = 'Zwei Notebooks verbinden.';
+  const lv = (p, t = ctx.lp1) => post('/api/admin/levels', p, t);
+  let r = (await lv({ level: def, save: false })).json;
+  assert.deepEqual([r.saved, r.errors], [false, []], JSON.stringify(r));
+  assert.deepEqual((await get('/api/admin/levels', ctx.lp1)).json.levels, [], 'nur geprüft, nicht gespeichert');
+  r = (await lv({ level: { ...def, scenario: { ...def.scenario, ziele: [] } }, save: true })).json;
+  assert.equal(r.saved, false);
+  assert.ok(r.errors.length);
+  r = (await lv({ level: { ...def, scenario: { ...def.scenario, budget: 0, start: [] } }, save: false })).json;
+  assert.ok(r.errors.some((e) => /Budget/.test(e)), 'Budget reicht nicht fuer die Notebooks');
+  assert.equal((await lv({ level: { ...def, id: 'L1' }, save: true })).status, 400);
+  r = (await lv({ level: def, save: true })).json;
+  assert.equal(r.saved, true, JSON.stringify(r));
+  assert.equal((await get('/api/admin/levels/XTEST1', ctx.lp2)).status, 404, 'fremdes Level unsichtbar');
+  assert.equal((await lv({ level: def, save: true }, ctx.lp2)).json.error, 'exists', 'fremdes Level nicht überschreiben');
+  assert.equal((await get('/api/admin/levels/XTEST1', ctx.lp1)).json.level.title, def.title);
+  // Freigabe je Klasse
+  assert.equal((await post('/api/run', { level: 'XTEST1', ready: false }, ctx.p.token)).json.error, 'levelLocked');
+  assert.equal((await post(`/api/admin/classes/${id}/settings`, { custom: ['XTEST1'] }, ctx.lp2)).status, 404);
+  assert.equal((await post(`/api/admin/classes/${id}/settings`, { custom: ['XNOPE1'] }, ctx.lp1)).status, 404);
+  assert.equal((await post(`/api/admin/classes/${id}/settings`, { custom: ['XTEST1'] }, ctx.lp1)).status, 200);
+  const me = (await get('/api/me', ctx.p.token)).json;
+  assert.deepEqual(me.custom.map((x) => x.id), ['XTEST1']);
+  assert.deepEqual((await get('/api/admin/levels', ctx.lp1)).json.levels[0].classes, ['INF22a']);
+  // Spielen: das Szenario (mit Startzustand) kommt vom Server
+  assert.equal((await post('/api/run', { level: 'XTEST1', ready: true }, ctx.p.token)).status, 400, 'kein Bauplan');
+  const run = (await post('/api/run', { level: 'XTEST1', ready: false }, ctx.p.token)).json.run;
+  clock += 60_000;
+  const fin = await post('/api/finish', { run, intents: L1 }, ctx.p.token);
+  assert.equal(fin.status, 200, JSON.stringify(fin.json));
+  assert.ok((await get('/api/me', ctx.p.token)).json.results.XTEST1.best);
+  // Sterne-Zeiten und Bauplan («fertig aufgebaut»): Kaeufe und Einbauten, Preis geht vom Budget ab, Vorschau vom Server
+  const { planFrom } = require('./kern.cjs');
+  const plan = planFrom(def.scenario.start, def.scenario.hardware_katalog);
+  const def2 = { ...def, sterne: [60, 120, 300], bauplan: plan, scenario: { ...def.scenario, start: [] } };
+  r = (await lv({ level: { ...def2, sterne: [300, 120, 60] }, save: false })).json;
+  assert.ok(r.errors.some((e) => /Sterne/.test(e)), 'Sterne absteigend abgelehnt');
+  r = (await lv({ level: { ...def2, bauplan: { start: [{ action: 'link', a: 'nb1/01', b: 'nb2/01' }], preis: 0 } }, save: false })).json;
+  assert.ok(r.errors.some((e) => /Bauplan/.test(e)), 'nur kaufen/einbauen');
+  r = (await lv({ level: def2, save: true })).json;
+  assert.equal(r.saved, true, JSON.stringify(r));
+  assert.equal(r.info.preview.placed.filter((x) => x.vorlage === 'kit_notebook').length, 0, 'ohne Bauplan: keine Notebooks');
+  assert.equal(r.info.ready.placed.filter((x) => x.vorlage === 'kit_notebook').length, 2, JSON.stringify(r.info.ready));
+  assert.equal(r.info.ready.budget, def.scenario.budget - plan.preis);
+  const run2 = (await post('/api/run', { level: 'XTEST1', ready: true }, ctx.p.token)).json.run;
+  assert.ok(run2, 'mit Bauplan: fertig aufgebaut spielbar');
+  clock += 60_000;
+  const fin2 = await post('/api/finish', { run: run2, intents: L1 }, ctx.p.token);
+  assert.equal(fin2.status, 200, JSON.stringify(fin2.json));
+  assert.ok((await get('/api/me', ctx.p.token)).json.custom[0].sterne, 'Sterne-Zeiten gehen an die Klasse');
+  // Loeschen: Freigabe weg, Lauf nicht mehr moeglich
+  assert.equal((await post('/api/admin/levels/XTEST1/delete', {}, ctx.lp2)).status, 404);
+  assert.equal((await post('/api/admin/levels/XTEST1/delete', {}, ctx.lp1)).status, 200);
+  assert.deepEqual((await get('/api/me', ctx.p.token)).json.custom, []);
+  assert.equal((await post('/api/run', { level: 'XTEST1', ready: false }, ctx.p.token)).json.error, 'levelLocked');
+});
+
 test('Live-Beobachtung nur auf Anfrage und nur im Speicher', async () => {
   const u = `/api/admin/classes/${ctx.cls.id}/players/${ctx.pid}`;
   assert.equal((await post('/api/beat', { plan: { devices: ['geheim'] } }, ctx.p.token)).json.observe, false);
@@ -305,7 +366,7 @@ test('Statistik: nur Zahlen, Rechte, Summen und Tageswerte', async () => {
   assert.equal(before.server.days.length, 30);
   const today = before.server.days.at(-1);
   assert.equal(today.levels, before.server.total.levels);
-  assert.deepEqual([before.server.total.levels, before.levels.find((l) => l.id === 'L1').count, before.levels.find((l) => l.id === 'L1').players], [3, 3, 1]);
+  assert.deepEqual([before.server.total.levels, before.levels.find((l) => l.id === 'L1').count, before.levels.find((l) => l.id === 'L1').players], [5, 3, 1]); // 3x L1 + 2x eigenes Level (selbst + fertig aufgebaut)
   assert.equal(before.levels.find((l) => l.id === 'L1').ready.best, 42_000);
   await get('/api/status');
   await get('/api/status');
@@ -348,7 +409,7 @@ test('Datenschutz: keine Adresse, kein Klartext-Geheimnis, kein Protokoll auf de
   const walk = (d) => { for (const f of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, f.name); if (f.isDirectory()) walk(p); else all.push([p, fs.readFileSync(p, 'latin1')]); } };
   walk(DIR);
   const text = all.map(([, t]) => t).join('\n');
-  for (const bad of ['10.0.0.', '10.9.9.', 'ein langes Passwort', 'Anna', ctx.adminSecret, ctx.p.token, ctx.p.code.replace('-', ''), 'set_ip', 'patch-cat6', 'geheim', ctx.recovery[1]]) assert.ok(!text.includes(bad), `gefunden: ${bad}`);
+  for (const bad of ['10.0.0.', '10.9.9.', 'ein langes Passwort', 'Anna', ctx.adminSecret, ctx.p.token, ctx.p.code.replace('-', ''), 'set_ip', 'patch-cat6', 'geheim', ctx.recovery[1]]) assert.ok(!text.includes(bad), `gefunden: ${bad} in ${all.filter(([, t]) => t.includes(bad)).map(([p]) => path.basename(p)).join(', ')}`);
   for (const [p] of all) if (!p.endsWith('.htaccess')) assert.equal(fs.statSync(p).mode & 0o077, 0, `Rechte ${p}`);
 });
 

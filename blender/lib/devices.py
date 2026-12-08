@@ -471,6 +471,42 @@ def build_firewall_1u(name="firewall_1u", collection=None):
     return _appliance_1u(name, "firewall_1u", ("WAN", "LAN", "DMZ", "OPT1"), "extinguisher_red", collection=collection)
 
 
+def build_isp_ont_1u(name="isp_ont_1u", depth=0.22, collection=None):
+    """Plan v10 N1: Provider-Uebergabepunkt (ONT, 1U, gehoert dem Provider): links Glasfaser-Eingang (SC/APC gruen,
+    fest gesteckt, mit Faser-Stummel nach hinten), Status-LEDs PWR/PON/LOS/INET, Typenschild, 2x RJ45 LAN1/LAN2 zum
+    Kunden-Router (Ports _port_01/_02, LEDs p01/p02), Lueftung; hinten C14 (Port psu).
+    leyoNET: Geraet 'internet' (Provider); im Spiel nur die Kundenseite steckbar."""
+    mb = MeshBuilder("isp_ont_1u__high")
+    z0, z1 = panel_z(1)
+    bw = 0.2195
+    yf = -0.0025
+    mb.box(-bw, bw, yf, depth, z0, z1, "device_silver")
+    _ears(mb, 1, bw)
+    # Glasfaser-Eingang SC/APC (gruen) mit Knickschutz
+    mb.front(-0.2030, -0.1870, 0.0070, 0.0350, yf, 0.0040, "plastic_black")
+    mb.front(-0.1995, -0.1905, 0.0120, 0.0300, yf - 0.0040, 0.0060, "plastic_grey")
+    mb.cyl_y(-0.1950, 0.0210, 0.0030, yf - 0.0100, 0.0120, "plastic_black", seg=10)
+    for k, (lid, mat) in enumerate((("pwr", "led_green"), ("pon", "led_green"), ("los", "led_off"), ("inet", "led_green"))):
+        lx = -0.1700 + k * 0.0120
+        mb.led(lid, lx, lx + 0.0035, 0.0300, 0.0325, yf - 0.0003, mat)
+        mb.front(lx - 0.0010, lx + 0.0045, 0.0230, 0.0270, yf, 0.0001, "label_white")   # Beschriftung darunter
+    mb.front(-0.1000, -0.0200, 0.0260, 0.0370, yf, 0.0003, "label_white")              # Typenschild Provider
+    mb.front(-0.1000, -0.0600, 0.0080, 0.0180, yf, 0.0002, "port_black")               # Reset-Mulde
+    for k, lab in enumerate(("LAN1", "LAN2")):
+        _rj45(mb, 0.0100 + k * 0.0200, 0.0110, yf, led_top=True, link=False, pid=f"{k + 1:02d}", label=lab)
+    for k in range(5):                                                                 # Lueftung
+        sx = 0.0800 + k * 0.0210
+        mb.front(sx, sx + 0.0120, 0.0060, 0.0380, yf, 0.0002, "port_black")
+    yr = depth
+    mb.rear(-0.2000, -0.1700, 0.0080, 0.0360, yr, 0.0030, "plastic_black")
+    mb.rear(-0.1950, -0.1750, 0.0140, 0.0300, yr + 0.0030, 0.0003, "port_black")
+    mb.port("psu", "power", -0.1950, -0.1750, 0.0140, 0.0300, yr + 0.0033, facing=1, label="PSU")
+    lb = MeshBuilder(name)
+    lb.box(-bw, bw, yf, depth, z0, z1, "device_silver")
+    _low_ears(lb, 1, bw)
+    return retrofit.finish_device("isp_ont_1u", mb, lb, "device", 1, depth, collection, rear_y=depth)
+
+
 def build_patchpanel_24(name="patchpanel_24", collection=None):
     """1U Cat6 patch panel: 24 keystone ports in 4 blocks of 6, label strips,
     keystone bodies and a rear cable-support bar. Ports _port_01..24 (left to right)."""
@@ -646,6 +682,190 @@ def build_ups_2u(name="ups_2u", depth=0.50, collection=None):
     lb.box(-0.1950, 0.1950, yf - 0.0060, yf, z0 + 0.0040, z1 - 0.0040, "plastic_black", skip=("+y",))
     _low_ears(lb, 2, bw)
     return retrofit.finish_device("ups_2u", mb, lb, "device", 2, depth, collection, rear_y=depth)
+
+
+def build_inrow_cooler(name="inrow_cooler", width=0.600, depth=1.000, height=2.000, collection=None):
+    """Plan v10 B1: In-Row-Kuehler (Umluft-Klimageraet zwischen den Racks, 600 x 1000 x 2000 mm, steht auf einem
+    Rack-Platz). Origin wie das Rack: Boden, Vorderkante, Mitte in x; Front -y blaest kalte Luft in den Kaltgang.
+    Front: Lochtuer (Ansaugung/Ausblas), Bedienfeld oben (Display-Feld, LEDs run/alarm, Typenschild), Griff.
+    Hinten: 3 Luefter, Stromeingang C14 (Port _port_psu). Display-Feld fuer die Temperatur zeichnet das Spiel."""
+    hw = width / 2
+    mb = MeshBuilder(f"{name}__high")
+    mb.box(-hw, hw, 0.0, depth, 0.050, height, "rack_powder")
+    mb.box(-hw + 0.010, hw - 0.010, 0.010, depth - 0.010, 0.0, 0.050, "rack_plinth")
+    yd = -0.004                                                                    # Tuer vor der Front
+    mb.front(-hw + 0.005, hw - 0.005, 0.060, height - 0.010, 0.0, 0.004, "rack_powder")
+    # Lochfeld (Sechseck-Raster aus Rechtecken), 2 Felder: unten Ansaugung, Mitte Ausblas
+    for (zb, zt) in ((0.120, 0.760), (0.840, 1.560)):
+        rows = int((zt - zb) / 0.016)
+        for r in range(rows):
+            zc = zb + r * 0.016
+            off = 0.0 if r % 2 == 0 else 0.009
+            x = -hw + 0.050 + off
+            while x < hw - 0.058:
+                mb.quad_front(x, x + 0.009, zc, zc + 0.009, yd - 0.0001, "port_black")
+                x += 0.018
+    # Bedienfeld oben
+    zp0, zp1 = 1.620, 1.940
+    mb.front(-0.180, 0.180, zp0, zp1, yd, 0.006, "plastic_black")
+    yp = yd - 0.006
+    mb.front(-0.120, 0.060, 1.760, 1.880, yp, 0.0006, "display_glass")           # Temperatur-Display
+    mb.led("run", 0.090, 0.100, 1.850, 1.860, yp - 0.0003, "led_green")
+    mb.led("alarm", 0.120, 0.130, 1.850, 1.860, yp - 0.0003, "led_off")
+    for k in range(3):                                                               # Tasten
+        mb.cyl_y(0.095 + k * 0.025, 1.800, 0.007, yp - 0.0020, 0.0020, "plastic_grey", seg=12)
+    mb.front(-0.120, 0.000, 1.660, 1.720, yp, 0.0003, "label_white")               # Typenschild
+    mb.front(0.050, 0.160, 1.680, 1.700, yp, 0.0003, "label_white")                # Warnschild
+    # Griff rechts, Scharniere links
+    mb.front(hw - 0.050, hw - 0.030, 0.900, 1.200, yd, 0.025, "steel_zinc")
+    for zc in (0.300, 1.000, 1.700):
+        mb.front(-hw + 0.008, -hw + 0.022, zc, zc + 0.070, yd, 0.008, "steel_zinc")
+    # Rueckseite: Luefter, Stromeingang
+    yr = depth
+    for k in range(3):
+        zc = 0.500 + k * 0.480
+        mb.rear(-0.210, 0.210, zc - 0.210, zc + 0.210, yr, 0.004, "steel_zinc")
+        for j in range(13):
+            sz = zc - 0.180 + j * 0.030
+            mb.rear(-0.180, 0.180, sz, sz + 0.012, yr + 0.004, 0.0003, "port_black")
+        mb.cyl_y(0.0, zc, 0.040, yr + 0.004, 0.006, "plastic_black", seg=16, cap="back")
+    mb.rear(-0.230, -0.180, 0.120, 0.170, yr, 0.004, "plastic_black")               # C14
+    mb.rear(-0.220, -0.190, 0.130, 0.160, yr + 0.004, 0.0003, "port_black")
+    mb.port("psu", "power", -0.220, -0.190, 0.130, 0.160, yr + 0.0043, facing=1, label="IN")
+    mb.rear(0.120, 0.240, 0.110, 0.180, yr, 0.0003, "label_white")
+    lb = MeshBuilder(name)
+    lb.box(-hw, hw, 0.0, depth, 0.0, height, "rack_powder")
+    lb.box(-hw + 0.005, hw - 0.005, yd, 0.0, 0.060, height - 0.010, "rack_powder", skip=("+y",))
+    # hochkant: lange Atlas-Seite = Hoehe (sonst 1024 x 8192)
+    obj = retrofit.finish_device("inrow_cooler", mb, lb, "cooler", 0, depth, collection, rear_y=depth, transpose=True)
+    obj["width"] = width
+    obj["height"] = height
+    return obj
+
+
+def build_containment(name="containment", length=2.400, width=1.200, height=2.000, collection=None):
+    """Plan v10 B1: Kaltgang-Einhausung - je Ende eine Schiebetuer (2 Fluegel, Glas in Alu-Rahmen) und ein Dach aus
+    Polycarbonat ueber dem Gang (liegt auf den Racks). Origin: Mitte des Gangs am Boden, x = Ganglaenge,
+    y = quer. Tuerfluegel sind eigene Kinder <name>_door_<1..4> (das Spiel schiebt sie auf).
+    Grosses Objekt: Bevel 2 mm / 3 Segmente (Realismus-Regel 1)."""
+    hl, hw = length / 2, width / 2
+    p = 0.040                                                       # Profil
+    mb = MeshBuilder(name)
+    for sx in (-1, 1):                                              # Tuerrahmen je Ende
+        x0, x1 = sx * hl - p / 2, sx * hl + p / 2
+        for sy in (-1, 1):
+            mb.box(x0, x1, sy * hw - (p if sy > 0 else 0), sy * hw + (0 if sy > 0 else p), 0.0, height, "alu")
+        mb.box(x0, x1, -hw, hw, height - 0.120, height, "alu")      # Sturz mit Laufschiene
+        mb.box(x0 - 0.002, x1 + 0.002, -0.200, 0.200, height - 0.100, height - 0.060, "label_white")  # Schild
+    # Dach: Rahmen + 4 Felder Polycarbonat
+    zr = height + 0.006
+    mb.box(-hl, hl, -hw, -hw + p, height, zr + 0.030, "alu")
+    mb.box(-hl, hl, hw - p, hw, height, zr + 0.030, "alu")
+    n = 4
+    for k in range(n + 1):
+        xc = -hl + k * length / n
+        mb.box(xc - p / 2, xc + p / 2, -hw, hw, height, zr + 0.030, "alu")
+    mb.box(-hl, hl, -hw + p, hw - p, zr + 0.010, zr + 0.016, "polycarbonate")
+    obj = mb.finish("containment", collection=collection)
+    _bevel_big(obj)
+    obj["length"], obj["width"], obj["height"] = length, width, height
+    # Tuerfluegel (geschlossen); das Spiel schiebt sie entlang y zur Seite
+    k = 0
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            k += 1
+            dm = MeshBuilder(f"{name}_door_{k}")
+            ya, yb = sorted((0.0, sy * (hw - p)))                   # Fluegel von der Mitte bis zum Pfosten
+            xa, xb = sx * hl - 0.012, sx * hl + 0.012
+            dm.box(xa, xb, ya, yb, 0.010, height - 0.125, "alu")
+            gi = 0.030
+            dm.box(xa - 0.001, xb + 0.001, ya + gi, yb - gi, 0.010 + gi, height - 0.125 - gi, "glass")
+            hy0, hy1 = sorted((sy * 0.030, sy * 0.060))             # Griffmulde nahe der Mitte
+            dm.box(xa - 0.025, xb + 0.025, hy0, hy1, 0.950, 1.150, "steel_zinc")
+            d = dm.finish("containment_door", collection=collection)
+            _bevel_big(d)
+            d.parent = obj
+            d["leyonet_overlay"] = "door"
+    return obj
+
+
+def build_badge_reader(name="badge_reader", collection=None):
+    """Zutritt (2026-12-08): Badge-Leser neben der Raumtuer, 85 x 135 x 28 mm, Wandmontage. Schwarzes Gehaeuse,
+    dunkles Lesefeld mit Badge-Symbol, LED-Leiste (das Spiel: gruen = Zutritt, rot = abgelehnt), Typenschild.
+    Ursprung: Wand (y = 0), unten Mitte; Front zeigt nach -Y. LEDs als Overlays <name>_led_ok / <name>_led_deny."""
+    w, h, d = 0.085, 0.135, 0.028
+    hw = w / 2
+    mb = MeshBuilder(name)
+    mb.box(-hw, hw, -d, 0.0, 0.0, h, "plastic_black")                                   # Gehaeuse
+    mb.box(-hw + 0.004, hw - 0.004, -d - 0.0008, -d, 0.004, h - 0.004, "plastic_black")  # Frontplatte
+    yf = -d - 0.0008
+    mb.front(-0.030, 0.030, 0.040, 0.100, yf, 0.0006, "display_glass")                   # Lesefeld
+    for k in range(3):                                                                    # Symbol: Funkwellen
+        r = 0.006 + k * 0.006
+        mb.front(-r, r, 0.068 + r * 0.6, 0.0695 + r * 0.6, yf - 0.0006, 0.0002, "label_white")
+    mb.front(-0.020, 0.020, 0.012, 0.024, yf, 0.0003, "label_white")                     # Typenschild
+    mb.led("ok", -0.026, -0.004, 0.110, 0.116, yf - 0.0003, "led_off")
+    mb.led("deny", 0.004, 0.026, 0.110, 0.116, yf - 0.0003, "led_off")
+    obj = mb.finish("device", collection=collection)
+    m = obj.modifiers.new("Bevel", "BEVEL")                                               # 0.5 mm / 2
+    m.width, m.segments, m.limit_method, m.angle_limit, m.use_clamp_overlap = 0.0005, 2, "ANGLE", 0.5236, True
+    obj["depth"] = d
+    return obj
+
+
+def build_rack_doors(rack, depth=1.000, width=0.600, height=2.000, plinth_h=0.050, collection=None):
+    """Rack-Tueren (2026-12-08): vorne und hinten je ein Fluegel aus Lochblech (80 % offen) in einem Rahmen, Griff mit
+    Schwenkhebel und Schliesszylinder (das Spiel schliesst ab). Ursprung jedes Fluegels = Scharnier, damit das Spiel ihn
+    um die Hochachse drehen kann: vorne links (x = -hw, vor der Front), hinten rechts (von hinten gesehen links).
+    Kinder <rack>_door_front / <rack>_door_rear, leyonet_overlay = "door" (bleiben beweglich)."""
+    hw = width / 2
+    fw = 0.030                                                  # Rahmenprofil
+    t = 0.020                                                   # Fluegelstaerke
+    z0, z1 = plinth_h + 0.005, height - 0.005
+    doors = []
+    for side, sgn, hinge in (("front", 1, (-hw, -0.004, 0.0)), ("rear", -1, (hw, depth + 0.004, 0.0))):
+        dm = MeshBuilder(f"{rack.name}_door_{side}")
+        x0, x1 = sorted((0.0, sgn * (width - 0.004)))
+        y0, y1 = (-t, 0.0) if side == "front" else (0.0, t)
+        yo = y0 if side == "front" else y1                      # Aussenseite
+        # Rahmen (vier Profile) und Lochblech-Feld
+        dm.box(x0, x1, y0, y1, z0, z0 + fw, "rack_powder")
+        dm.box(x0, x1, y0, y1, z1 - fw, z1, "rack_powder")
+        dm.box(x0, x0 + fw, y0, y1, z0, z1, "rack_powder")
+        dm.box(x1 - fw, x1, y0, y1, z0, z1, "rack_powder")
+        ym = (y0 + y1) / 2
+        dm.box(x0 + fw, x1 - fw, ym - 0.0008, ym + 0.0008, z0 + fw, z1 - fw, "rack_door_perf")
+        # Scharniere (3) am Drehpunkt
+        for zh in (0.25, 1.0, 1.75):
+            dm.box(-0.006 if sgn > 0 else -0.006, 0.006, y0 - 0.004, y1 + 0.004, zh - 0.04, zh + 0.04, "steel_zinc")
+        # Schwenkhebelgriff mit Schloss auf der Oeffnungsseite
+        xg = sgn * (width - 0.060)
+        go = -1 if side == "front" else 1                       # nach aussen
+        gy0, gy1 = sorted((yo, yo + go * 0.012))
+        dm.box(xg - 0.020, xg + 0.020, gy0, gy1, 0.95, 1.25, "plastic_black")          # Muldenplatte
+        hy0, hy1 = sorted((yo + go * 0.012, yo + go * 0.026))
+        dm.box(xg - 0.009, xg + 0.009, hy0, hy1, 1.00, 1.20, "steel_zinc")             # Hebel
+        cy0, cy1 = sorted((yo + go * 0.012, yo + go * 0.016))
+        dm.box(xg - 0.007, xg + 0.007, cy0, cy1, 1.215, 1.235, "steel_zinc")           # Schliesszylinder
+        d = dm.finish("rack_door", collection=collection)
+        m = d.modifiers.new("Bevel", "BEVEL")                   # Realismus-Regel 1, Detailteil: 0.5 mm / 2
+        m.width, m.segments, m.limit_method, m.angle_limit, m.use_clamp_overlap = 0.0005, 2, "ANGLE", 0.5236, True
+        d.location = hinge
+        d.parent = rack
+        d["leyonet_overlay"] = "door"
+        d["hinge"] = side
+        doors.append(d)
+    return doors
+
+
+def _bevel_big(obj):
+    """Realismus-Regel 1, Raeume/grosse Objekte: 2 mm, 3 Segmente."""
+    m = obj.modifiers.new("Bevel", "BEVEL")
+    m.width, m.segments = 0.002, 3
+    m.limit_method = "ANGLE"
+    m.angle_limit = 0.5236
+    m.use_clamp_overlap = True
+    return m
 
 
 def build_desk_strip(name="desk_strip", collection=None):

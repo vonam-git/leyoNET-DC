@@ -1,4 +1,6 @@
-import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 
@@ -8,12 +10,30 @@ const LOGO = readFileSync(fileURLToPath(new URL('../vendor/leyonet/branding/leyo
   .replace(/\s(width|height)="\d+"/g, '').replace(/\saria-labelledby="[^"]*"/, ' aria-label="leyoNET"').replace(/<title[^>]*>[\s\S]*?<\/title>/, '');
 const logoHtml = { name: 'leyonet-logo', transformIndexHtml: (html) => html.replace('<!--leyonet-logo-->', LOGO) };
 
+// Offline (Plan v10 P1): nach dem Build sw.js aus src/sw-template.js erzeugen - Dateiliste = alles in dist ausser
+// Admin-Seite und Server-Konfiguration; Version = Pruefsumme der Dateien (neuer Build -> neuer Cache).
+const SKIP = /^(\.htaccess|sw\.js|admin\.html|assets\/admin-[^/]+|decoders\/.*\.md|decoders\/draco\/draco_encoder\.js)$/;
+const offline = {
+  name: 'offline',
+  apply: 'build',
+  closeBundle() {
+    const out = fileURLToPath(new URL('./dist/', import.meta.url));
+    const walk = (dir) => readdirSync(dir).flatMap((n) => (statSync(join(dir, n)).isDirectory() ? walk(join(dir, n)) : [join(dir, n)]));
+    const files = walk(out).map((f) => relative(out, f).split('\\').join('/')).filter((f) => !SKIP.test(f)).sort();
+    const hash = createHash('sha256');
+    for (const f of files) hash.update(f).update(readFileSync(join(out, f)));
+    const tpl = readFileSync(fileURLToPath(new URL('./src/sw-template.js', import.meta.url)), 'utf8');
+    const list = JSON.stringify(files.map((f) => (f === 'index.html' ? './index.html' : `./${f}`)));
+    writeFileSync(join(out, 'sw.js'), tpl.replace('__VERSION__', hash.digest('hex').slice(0, 12)).replace('__FILES__', list));
+  },
+};
+
 const LEYONET_CORE = fileURLToPath(new URL('../vendor/leyonet/src/core/index.ts', import.meta.url));
 
 export default defineConfig({
   // relativ: laeuft auf dev-dc.leyonet.ch/, dc.leyonet.ch/ oder in einem Unterordner gleich
   base: './',
-  plugins: [logoHtml],
+  plugins: [logoHtml, offline],
   // GLBs liegen in ../assets/out und werden per `?url` importiert (Hash-Namen im Build).
   assetsInclude: ['**/*.glb'],
   resolve: { alias: { '@leyonet/core': LEYONET_CORE } },

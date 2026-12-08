@@ -421,6 +421,25 @@
    "depth": 0.5
   },
   {
+   "node": "kit_isp",
+   "type": "isp_ont_1u",
+   "he": 1,
+   "ports": {
+    "01": "rj45",
+    "02": "rj45",
+    "psu": "power"
+   },
+   "leds": [
+    "inet",
+    "los",
+    "p01",
+    "p02",
+    "pon",
+    "pwr"
+   ],
+   "depth": 0.22
+  },
+  {
    "node": "kit_notebook",
    "type": "notebook",
    "he": 0,
@@ -502,6 +521,38 @@
   },
   {
    "node": "kit_co2",
+   "type": "device",
+   "he": 0,
+   "ports": {},
+   "leds": []
+  },
+  {
+   "node": "kit_cooler",
+   "type": "inrow_cooler",
+   "he": 0,
+   "ports": {
+    "psu": "power"
+   },
+   "leds": [
+    "alarm",
+    "run"
+   ],
+   "width": 0.6,
+   "height": 2.0,
+   "depth": 1.0
+  },
+  {
+   "node": "kit_containment",
+   "type": "containment",
+   "he": 0,
+   "ports": {},
+   "leds": [],
+   "length": 2.4,
+   "width": 1.2,
+   "height": 2.0
+  },
+  {
+   "node": "kit_badge",
    "type": "device",
    "he": 0,
    "ports": {},

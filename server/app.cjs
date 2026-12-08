@@ -108,7 +108,8 @@ function createApp(opts = {}) {
   const CLASSES = path.join(DATA, 'classes');
   const AUDIT = path.join(DATA, 'audit');
   const SAVES = path.join(DATA, 'saves'); // Spielstände: eine Datei je Spieler-ID
-  for (const d of [DATA, CLASSES, AUDIT, SAVES]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
+  const LEVELS_DIR = path.join(DATA, 'levels'); // Plan v10 E2: eigene Levels der Lehrpersonen
+  for (const d of [DATA, CLASSES, AUDIT, SAVES, LEVELS_DIR]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
   fs.writeFileSync(path.join(DATA, '.htaccess'), 'Require all denied\n');
   if (!path.relative(__dirname, DATA).startsWith('..')) warnings.push('DATA_DIR liegt im Programmordner – besser ausserhalb des Web-Verzeichnisses (docs/ADMIN_SERVER.md)');
 
@@ -132,6 +133,17 @@ function createApp(opts = {}) {
     if (c) classes.set(c.id, c);
   }
   const saveClass = (c) => writeJson(path.join(CLASSES, `${c.id}.json`), c);
+  // Plan v10 E2: eigene Levels { id, owner, updated, def } - eine Datei je Level
+  const CUSTOM = /^X[A-Z0-9]{5}$/;
+  const customs = new Map();
+  for (const f of fs.readdirSync(LEVELS_DIR)) {
+    if (!/^X[A-Z0-9]{5}\.json$/.test(f)) continue;
+    const x = readJson(path.join(LEVELS_DIR, f));
+    if (x && CUSTOM.test(x.id)) customs.set(x.id, x);
+  }
+  const saveCustom = (x) => writeJson(path.join(LEVELS_DIR, `${x.id}.json`), x);
+  /** freigegebene eigene Levels einer Klasse (fuer /api/me: das Spiel braucht das Szenario) */
+  const customOf = (c) => (c.settings.custom ?? []).map((id) => customs.get(id)).filter(Boolean).map((x) => x.def);
   // Token-/Code-Prüfsumme -> [Klasse, Spieler-ID]
   const byToken = new Map(), byCode = new Map();
   const index = (c, pid) => { const p = c.players[pid]; byToken.set(p.token, [c.id, pid]); byCode.set(p.code, [c.id, pid]); };
@@ -467,7 +479,7 @@ function createApp(opts = {}) {
   const ATTACK = /^(arpSpoof|dhcpRogue|portScan|synFlood|sshGuess)$/;
   const EFFECT = /^(effective|blocked|noTarget)$/;
   let attackSeq = 0;
-  const FAULT = /^(any|cable|power|shutdown|webOff|badusb|fire|disk|pdu_fail|blackout)$/;
+  const FAULT = /^(any|cable|power|shutdown|webOff|badusb|fire|disk|pdu_fail|blackout|cooling_fail)$/;
   /** Plan v5 I: Stoerung schicken - das Spiel waehlt ein passendes Ziel im Aufbau und meldet sie als Ticket */
   const sendFault = (pid, kind) => { liveOf(pid).fault = { id: ++attackSeq, kind }; };
   /** Angriff an einen Spieler schicken (kind) oder beenden (null) */
@@ -521,7 +533,9 @@ function createApp(opts = {}) {
     const l = liveOf(pid);
     const level = str(b.level, LEVEL, 'level');
     if (!classOpen(c) || p.locked || c.settings.paused) throw err(403, 'notAllowed');
-    if (c.settings.levels && !c.settings.levels.includes(level)) throw err(403, 'levelLocked');
+    const custom = CUSTOM.test(level);
+    if (custom ? !(c.settings.custom ?? []).includes(level) || !customs.has(level) : c.settings.levels && !c.settings.levels.includes(level)) throw err(403, 'levelLocked');
+    if (custom && b.ready === true && !customs.get(level)?.def?.bauplan) throw err(400, 'invalid:ready'); // «fertig aufgebaut» nur mit Bauplan
     l.closed = false;
     l.run = { id: crypto.randomBytes(8).toString('hex'), level, ready: bool(b.ready, 'ready'), start: now(), ...(b.team === true ? { team: true } : {}) };
     Object.assign(l, { seen: now(), level, ready: l.run.ready, done: 0, total: 0, plan: null });
@@ -540,7 +554,10 @@ function createApp(opts = {}) {
     run.busy = true; // ein Lauf zählt einmal, auch bei gleichzeitigen Anfragen
     let r;
     // Plan v8: Zeit, Team und Spielstand kennt nur der Server -> Abzeichen aus dem Nachspiel
-    try { r = await verify({ level: run.level, ready: run.ready, intents: b.intents, ms, resumed: !!run.resumed, team: !!run.team }); } finally { run.busy = false; }
+    // Plan v10 E2: eigenes Level - das Szenario kommt aus dem Speicher des Servers, nie vom Spiel
+    const custom = CUSTOM.test(run.level) ? customs.get(run.level)?.def : null;
+    if (CUSTOM.test(run.level) && (!custom || !(c.settings.custom ?? []).includes(run.level))) throw err(403, 'levelLocked');
+    try { r = await verify({ level: run.level, ready: run.ready, intents: b.intents, ms, resumed: !!run.resumed, team: !!run.team, ...(custom ? { custom } : {}) }); } finally { run.busy = false; }
     if (r.done !== r.total || !r.total) throw err(422, 'notSolved');
     if (!run.resumed && !run.team && r.minMs && ms < r.minMs) throw err(422, 'tooFast'); // Betriebstakte schneller als die Uhr
     if (!classes.has(c.id) || !c.players[pid]) throw err(401, 'join'); // inzwischen gelöscht
@@ -582,7 +599,7 @@ function createApp(opts = {}) {
   });
   on('GET', '/api/me', (req) => {
     const { c, p, pid } = player(req);
-    return { name: p.name, class: publicClass(c), results: p.results, verbundResults: vbPublic(p), ...stateFor(c, p, liveOf(pid)), ...(c.settings.leaderboard ? { leaderboard: leaderboard(c) } : {}) };
+    return { name: p.name, class: publicClass(c), custom: customOf(c), results: p.results, verbundResults: vbPublic(p), ...stateFor(c, p, liveOf(pid)), ...(c.settings.leaderboard ? { leaderboard: leaderboard(c) } : {}) };
   });
   on('POST', '/api/leave', (req) => { // Recht auf Löschung: Pseudonym + Ergebnisse weg
     const { c, pid } = player(req);
@@ -949,6 +966,11 @@ function createApp(opts = {}) {
       if (b.levels !== null && (!Array.isArray(b.levels) || b.levels.length > 40)) throw err(400, 'invalid:levels');
       s.levels = b.levels === null ? null : b.levels.map((x) => str(x, LEVEL, 'levels'));
     }
+    if (b.custom !== undefined) { // Plan v10 E2: eigene Levels freigeben (nur eigene, Admin: alle)
+      if (!Array.isArray(b.custom) || b.custom.length > 20) throw err(400, 'invalid:custom');
+      s.custom = [...new Set(b.custom.map((x) => str(x, CUSTOM, 'custom')))];
+      for (const id of s.custom) { const x = customs.get(id); if (!x || (a.role !== 'admin' && x.owner !== a.id)) throw err(404, 'levelUnknown'); }
+    }
     if (b.until !== undefined) {
       if (!isDate(b.until) || Date.parse(b.until) > now() + 400 * DAY) throw err(400, 'invalid:until');
       c.until = b.until;
@@ -1154,6 +1176,43 @@ function createApp(opts = {}) {
     const invite = newInvite(x);
     saveAccounts();
     return { user: x.user, invite };
+  });
+  // ---------- Plan v10 E1-E3: eigene Levels ----------
+  const myLevel = (a, id) => { const x = customs.get(id); if (!x || (a.role !== 'admin' && x.owner !== a.id)) throw err(404, 'levelUnknown'); return x; };
+  const levelRow = (x) => ({ id: x.id, title: x.def.title, goals: x.def.scenario.ziele.length, updated: x.updated, owner: ownerName(x.owner),
+    classes: [...classes.values()].filter((c) => (c.settings.custom ?? []).includes(x.id)).map((c) => c.label) });
+  on('GET', '/api/admin/levels', (req) => {
+    const a = account(req);
+    return { levels: [...customs.values()].filter((x) => a.role === 'admin' || x.owner === a.id).map(levelRow).sort((x, y) => y.updated - x.updated) };
+  });
+  on('GET', '/api/admin/levels/:id', (req, b, m) => ({ level: myLevel(account(req), m.id).def }));
+  /** Pruefen (Form + Probelauf im Kern, im Worker) und - mit save - speichern. Fehler verhindern das Speichern. */
+  on('POST', '/api/admin/levels', async (req, b) => {
+    const a = account(req);
+    if (count(`lvl:${a.id}`) > 30) throw err(429, 'tooMany');
+    const def = b.level;
+    if (!def || typeof def !== 'object' || !CUSTOM.test(def.id ?? '')) throw err(400, 'invalid:level');
+    const old = customs.get(def.id);
+    if (old && a.role !== 'admin' && old.owner !== a.id) throw err(409, 'exists'); // fremde ID (z. B. Import einer fremden Datei): neue ID nehmen
+    if (!old && b.save && [...customs.values()].filter((x) => x.owner === a.id).length >= 50) throw err(400, 'invalid:limit');
+    const r = await verify({ kind: 'check', def });
+    if (b.save && !r.errors.length) {
+      const x = { id: def.id, owner: old ? old.owner : a.id, updated: now(), def: { ...def, custom: true } };
+      customs.set(x.id, x);
+      saveCustom(x);
+      audit(a.user, 'level.saved', x.def.title);
+      return { saved: true, errors: [], warnings: r.warnings, info: r.info, row: levelRow(x) };
+    }
+    return { saved: false, errors: r.errors, warnings: r.warnings, info: r.info };
+  }, 96 * 1024);
+  on('POST', '/api/admin/levels/:id/delete', (req, b, m) => {
+    const a = account(req);
+    const x = myLevel(a, m.id);
+    for (const c of classes.values()) if ((c.settings.custom ?? []).includes(x.id)) { c.settings.custom = c.settings.custom.filter((y) => y !== x.id); saveClass(c); }
+    customs.delete(x.id);
+    try { fs.unlinkSync(path.join(LEVELS_DIR, `${x.id}.json`)); } catch { /* schon weg */ }
+    audit(a.user, 'level.deleted', x.def.title);
+    return { ok: true };
   });
   on('GET', '/api/admin/audit', (req) => {
     const a = account(req);

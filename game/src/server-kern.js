@@ -8,14 +8,17 @@ import { createLoesungen } from './loesungen.js';
 import manifest from '../../assets/out/room_v3.manifest.json';
 import kit from '../../assets/out/kit.kit.json';
 import { awardsFor } from './awards.js';
+import { goalDevices, levelFrom, validateLevel } from './levelcheck.js';
+import { roleOf } from './kern.js';
 
 /** Absichten, die am Zustand nichts aendern, gehoeren nicht ins Protokoll (auch im Spiel: classroom.js). */
 export const READ_ONLY = new Set(['device_info', 'console_complete']);
 export const LEVEL_LIST = LEVELS.map((l) => ({ id: l.id, title: l.title, goals: l.scenario.ziele?.length ?? 0, plan: !!l.bauplan }));
 
 /** Protokoll eines Levels nachspielen -> { done, total } nach dem Urteil des Kerns. */
-export async function replay({ level, ready = false, intents, ms = null, resumed = false, team = false }) {
-  const lv = LEVELS.find((l) => l.id === level);
+export async function replay({ level, ready = false, intents, ms = null, resumed = false, team = false, custom = null }) {
+  // Plan v10 E2: eigenes Level der Lehrperson - das Szenario kommt vom Server (gespeichert), nie vom Spiel
+  const lv = custom && custom.id === level ? custom : LEVELS.find((l) => l.id === level);
   if (!lv || !lv.scenario.ziele?.length) throw new Error('levelUnknown');
   const kern = new EmbeddedKern({ manifest, scenario: ready ? readyScenario(lv) : lv.scenario, kit });
   await kern.send({ action: 'hello' });
@@ -33,8 +36,76 @@ export async function replay({ level, ready = false, intents, ms = null, resumed
   return { done: goals.filter((g) => g.done).length, total: goals.length, minMs, awards };
 }
 
+/**
+ * Plan v10 E3: eigenes Level pruefen - Form (levelcheck.js), dann im Kern aufbauen: startet es, gibt es die Geraete der Ziele
+ * (oder lassen sie sich kaufen), reicht das Budget, ist nicht schon alles erfuellt? -> { errors, warnings, info }
+ */
+export async function checkLevel(def) {
+  const { errors, warnings } = validateLevel(def);
+  if (errors.length) return { errors, warnings, info: null };
+  let kern;
+  try {
+    kern = new EmbeddedKern({ manifest, scenario: def.scenario, kit });
+    kern.quiet = true;
+    await kern.send({ action: 'hello' });
+  } catch (e) { return { errors: [`Der Aufbau lässt sich nicht starten (${String(e?.message ?? e).slice(0, 120)}).`], warnings, info: null }; }
+  if (kern.startRejects) warnings.push(`${kern.startRejects} Schritte des Startzustands lehnt der Kern ab (z. B. Artikel nicht im Katalog) – mit «Testen» ansehen.`);
+  const have = new Set([...kern.manifest.json.devices.map((d) => d.id), ...kern.coreId.keys()]);
+  const shop = new Map(); // Rolle -> guenstigster Preis (ein Rack bringt seine PDUs mit)
+  for (const c of def.scenario.hardware_katalog) {
+    const tpl = c.vorlage ? kern.kit.get(c.vorlage) : null;
+    for (const t of tpl ? [tpl, ...(tpl.parts ?? [])] : []) {
+      const role = roleOf(t.type);
+      if (role && (!shop.has(role) || shop.get(role) > (c.preis ?? 0))) shop.set(role, c.preis ?? 0);
+    }
+  }
+  const need = new Map(); // fehlende Geraete je Rolle (hoechste Nummer zaehlt: sw3 -> 3 Switches, wenn keiner da ist)
+  for (const g of def.scenario.ziele) {
+    for (const id of goalDevices(g)) {
+      if (have.has(id)) continue;
+      const role = id.replace(/\d+$/, '');
+      if (!shop.has(role)) { errors.push(`Ziel «${g.text}»: ${id.toUpperCase()} gibt es im Aufbau nicht und der Katalog verkauft so ein Gerät nicht.`); continue; }
+      const n = Number(id.slice(role.length)) - [...have].filter((x) => x.replace(/\d+$/, '') === role).length;
+      need.set(role, Math.max(need.get(role) ?? 0, n));
+    }
+  }
+  // Vorschau (2026-12-08): was beim Start steht - und mit Bauplan («fertig aufgebaut»)
+  let ready = null;
+  if (def.bauplan) {
+    try {
+      const k2 = new EmbeddedKern({ manifest, scenario: readyScenario({ ...def, custom: true }), kit });
+      k2.quiet = true;
+      await k2.send({ action: 'hello' });
+      if (k2.startRejects) warnings.push(`${k2.startRejects} Schritte des Bauplans lehnt der Kern ab – mit «Testen» und «Fertig aufgebaut» ansehen.`);
+      ready = preview(k2);
+    } catch (e) { errors.push(`Der Bauplan lässt sich nicht aufbauen (${String(e?.message ?? e).slice(0, 120)}).`); }
+  }
+  const cost = [...need].reduce((sum, [role, n]) => sum + n * shop.get(role), 0);
+  if (cost > def.scenario.budget) errors.push(`Das Budget reicht nicht: Allein die Geräte für die Ziele kosten mindestens CHF ${cost} (Budget CHF ${def.scenario.budget}).`);
+  let goals = [];
+  try { goals = kern.goals(); } catch (e) { errors.push(`Ein Ziel lässt sich nicht prüfen (${String(e?.message ?? e).slice(0, 120)}).`); }
+  if (goals.length && goals.every((x) => x.done)) warnings.push('Alle Ziele sind schon beim Start erfüllt.');
+  return { errors, warnings, info: { devices: [...have].filter((x) => /^[a-z]+\d+$/.test(x)).sort(), done: goals.filter((x) => x.done).map((x) => x.id), buy: Object.fromEntries(need),
+    preview: preview(kern), ready } };
+}
+
+/** Startzustand fuer die Vorschau im Admin-Board: Racks mit Belegung, Geraete am Platz, Kabel, Inventar, Budget */
+function preview(kern) {
+  const placed = kern.placed.map((p) => ({ node: p.node, vorlage: p.vorlage, item: p.item ?? null, rack: p.rack ?? null, u: p.u ?? null, he: p.he ?? null, ids: [...(p.ids ?? [])] }));
+  return { placed, links: kern.links.map((l) => [l.a, l.b]), inventory: { ...kern.inventory }, budget: kern.unlimited ? null : kern.budget };
+}
+
+/** Fuer Tests: eigenes Level aus einem eingebauten, der Bauplan wird zum Startzustand */
+export function customFrom(id, newId) {
+  const lv = LEVELS.find((l) => l.id === id);
+  const def = levelFrom(lv, newId);
+  if (lv?.bauplan) def.scenario.start = [...Object.entries(lv.bauplan.kaufen ?? {}).map(([item, qty]) => ({ action: 'buy', item, qty })), ...(lv.bauplan.einbau ?? []).map((e) => ({ action: 'install', ...e }))];
+  return def;
+}
+
 // ---------- Verbundsaufgaben ----------
 export { TASK_LIST, auftragsblatt, createLoesungen, partnerSeat };
+export { planFrom } from './levelcheck.js';
 export { verbundAwards } from './awards.js';
 
 /**

@@ -45,6 +45,10 @@ function curveFor(pA, nA, pB, nB, sag, extraOut = 0) {
   return new THREE.CatmullRomCurve3([pA, a1, a2, m, b2, b1, pB], false, 'centripetal');
 }
 
+/** Kollision 3: Kabel unter Zug = kaum Durchhang (kuerzester Weg ueber 92 % der Kabellaenge). Stromkabel ausgenommen. */
+export const TAUT = 0.92;
+export const taut = (r) => !!r && !r.blocked && r.minLen > 0 && r.minLen / r.length > TAUT;
+
 /** Durchhang so loesen, dass die Kurve `length` lang ist. null = zu kurz fuer diese Form. */
 // Performance (Levelstart: ~60 % der Kabelzeit lag hier): Bisektion bis 0.5 mm statt 24 Schritte (~0.1 um),
 // Laenge mit 50 statt 200 Stuetzstellen (Sehnenfehler < 0.2 %, Test erlaubt 1 %).
@@ -144,7 +148,9 @@ export function cableCollision(curve, hulls, clearance = CLEARANCE) {
 export function routeCable(pA, nA, pB, nB, hulls = [], lengths = LENGTHS) {
   const minLen = curveFor(pA, nA, pB, nB, 0).getLength();
   let lastHit = null;
-  for (const length of lengths) {
+  // Kollision 3: zuerst nur Laengen mit Durchhang (nicht unter Zug), dann auch knappe
+  const slack = lengths.filter((l) => l >= minLen / TAUT);
+  for (const length of [...slack, ...lengths.filter((l) => !slack.includes(l))]) {
     if (length < minLen * 1.02) continue;
     for (const extra of OUT_STEPS) {
       const sag = solveSag(pA, nA, pB, nB, length, extra);
@@ -328,7 +334,8 @@ export function tripHazards(cables, { bounds, keepOut = [] }) {
     };
     for (const p of pts) { if (p.y < bounds.max.y + TRIP_Y && inside(p)) run.push(p); else flush(); }
     flush();
-    if (best) out.push({ cable: c, point: best[best.length >> 1].clone(), length: +((best.length - 1) * (L / n)).toFixed(2) });
+    // pts: Punkte am Boden alle ~5 cm (Kollision 2: darueber stolpert man)
+    if (best) out.push({ cable: c, point: best[best.length >> 1].clone(), length: +((best.length - 1) * (L / n)).toFixed(2), pts: best.filter((_, k) => k % 5 === 0).map((p) => p.clone()) });
   }
   return out;
 }
@@ -446,7 +453,7 @@ export class CableManager {
     if (r.blocked) return { action: 'invalid', text: r.reason };
     if (this.modus === 'katalog') {
       const it = this.itemFor(r.length, a.cls);
-      return { action: 'connect', text: `E: verbinden (${r.length} m, ${it.farbe_name ?? it.item}, noch ${this.inventory[it.item]})` };
+      return { action: 'connect', text: `E: verbinden (${r.length} m, ${it.farbe_name ?? it.item}, noch ${this.inventory[it.item]})${taut(r) ? ' – Achtung: kaum Durchhang, Kabel unter Zug' : ''}` };
     }
     return { action: 'connect', text: `E: verbinden (${r.length} m Kabel)` };
   }
@@ -479,7 +486,7 @@ export class CableManager {
     let cable;
     if (this.modus === 'katalog') {
       const it = this.itemFor(r.length, a.cls); // E2: Artikel aus dem Inventar, Farbe/Laenge daraus
-      cable = { item: it.item, length: it.laenge, color: it.farbe };
+      cable = { item: it.item, length: it.laenge, color: it.farbe, ...(taut(r) ? { zug: true } : {}) };
       this.preview.material.color.set(it.farbe);
     } else {
       cable = { length: r.length, color: `#${COLORS[this.cables.length % COLORS.length].toString(16).padStart(6, '0')}` };

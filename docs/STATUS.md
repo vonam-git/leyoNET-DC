@@ -1,5 +1,8 @@
-# Status - Stand 2026-12-02 (1.5.0: Kabel-Etiketten, Fehlersuche L16, Strom-Redundanz L17; danach Logo)
+# Status - Stand 2026-12-08 (1.6.0: Plan v10, Level 18-27, Level-Editor, Offline, Touch, Physik, Klang)
 
+- 2026-12-08: Release 1.6.0 vorbereitet (Plan v10 komplett, docs/PLAN_V10.md "Stand"; offen: `show environment` in core, Sprachen P3).
+
+- 2026-12-02: Release 1.5.1 live (PR #13, Tag v1.5.1, GitHub-Release veroeffentlicht; dc.leyonet.ch 8f5c904, `/assets/` immutable bestaetigt).
 - 2026-12-02: Performance 1.5.1 - Levelstart ohne Haenger (Shader/Texturen hinter dem Ladeschirm, `warmShaders`;
   `solveSag` Bisektion 0.5 mm/50 Stuetzstellen, 1.26 s -> 0.12 s), `/assets/` Cache-Header unter mod_headers.
   Raum neu gebaut (room_v3.py, `textures.NORMAL_SIZE`): Normals 512 fuer PaintedMetal004, Plastic012A, Metal009,

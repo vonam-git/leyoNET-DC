@@ -12,11 +12,11 @@
 export const PORT_CLASS = { rj45: 'copper', keystone: 'copper', sfp: 'sfp', console: 'console', power: 'power' };
 
 // Plan v3: Kern-Rolle je Geraetetyp (wie blender/lib/bake.py ROLE) und Node-Name je Bausatz-Vorlage
-export const ROLE = [['coreswitch', 'cs'], ['switch', 'sw'], ['patchpanel', 'pp'], ['server', 'srv'], ['pdu', 'pdu'],
+export const ROLE = [['inrow_cooler', 'ac'], ['isp_ont', 'isp'], ['coreswitch', 'cs'], ['switch', 'sw'], ['patchpanel', 'pp'], ['server', 'srv'], ['pdu', 'pdu'],
   ['notebook', 'nb'], ['router', 'rt'], ['firewall', 'fw'], ['kvm', 'kvm'], ['desk_strip', 'sl'], ['table_outlet', 'td'], ['ups', 'ups']];
 export const roleOf = (type) => ROLE.find(([k]) => String(type).startsWith(k))?.[1] ?? null;
 const NODE_KIND = { kit_switch: 'switch', kit_coreswitch: 'coreswitch', kit_patchpanel: 'patchpanel', kit_server: 'server',
-  kit_router: 'router', kit_firewall: 'firewall', kit_kvm: 'kvm', kit_blank_1u: 'blank', kit_blank_2u: 'blank', kit_pdu_1u: 'pdu', kit_ups: 'ups' };
+  kit_router: 'router', kit_firewall: 'firewall', kit_kvm: 'kvm', kit_blank_1u: 'blank', kit_blank_2u: 'blank', kit_pdu_1u: 'pdu', kit_ups: 'ups', kit_isp: 'isp' };
 // Plan v4 D: feste Einrichtung des Pults (Raum-Manifest slots kind 'fixed'): Node-Name je Vorlage
 const FIXED_NODE = { kit_bench: 'bench_1', kit_desk_strip: 't1_strip_1', kit_table_outlet: 't1_outlet_1' };
 /** Einbau-Gestell mit Hoeheneinheiten: Rack oder 19-Zoll-Gestell auf dem Pult */
@@ -146,6 +146,10 @@ export function reduceState(prev, msg) {
     tickets: msg.tickets ?? prev.tickets,
     incidents: msg.incidents ?? prev.incidents,
     betrieb: msg.betrieb !== undefined ? msg.betrieb : prev.betrieb,
+    thermal: msg.thermal ?? prev.thermal, // Plan v10 B1
+    pduLoad: msg.pduLoad ?? prev.pduLoad, // Plan v10 B2
+    racksec: msg.racksec ?? prev.racksec, // Zutritt: Tueren/Schloesser je Rack
+    zutritt: msg.zutritt ?? prev.zutritt, // Zutritt: Badges und Protokoll
     placed: prev.placed,
     devices: prev.devices,
     unlimited: prev.unlimited,
@@ -235,6 +239,18 @@ export class LocalKern {
         const r = row(part, `r${sl.index}_${part.suffix}`, node);
         if (r) rows.push(r);
       }
+    } else if (tpl.type === 'inrow_cooler') {
+      // Plan v10 B1: In-Row-Kuehler steht wie ein Rack auf einem Rack-Platz (Kern-ID ac1, ac2 ...)
+      const sl = this.slots.get(spec.slot);
+      if (!sl || sl.kind !== 'rack') return err('rule', 'der Kühler gehört auf einen Rack-Platz in der Reihe');
+      if (this.placed.some((p) => p.slot === sl.node)) return err('occupied', 'Rack-Platz ist schon belegt');
+      entry = { node: `cooler_${sl.index}`, vorlage: tpl.node, item: spec.item ?? null, slot: sl.node, rack: null, u: 0, he: 0, row: sl.row };
+      const r = row(tpl, entry.node, '');
+      if (r) rows.push(r);
+    } else if (tpl.type === 'containment') {
+      // Plan v10 B1: Kaltgang-Einhausung - eine je Raum, ueber dem Gang zwischen den Reihen
+      if (this.placed.some((p) => p.vorlage === tpl.node)) return err('occupied', 'der Kaltgang ist schon eingehaust');
+      entry = { node: 'containment_1', vorlage: tpl.node, item: spec.item ?? null, slot: null, rack: null, u: 0, he: 0 };
     } else if (tpl.type === 'notebook') {
       const sl = this.slots.get(spec.slot);
       if (!sl || sl.kind !== 'notebook') return err('rule', 'Notebooks gehören auf einen Platz am Tisch');
@@ -269,6 +285,7 @@ export class LocalKern {
     const entry = this.placed.find((p) => p.node === target || p.ids.includes(target));
     if (!entry) return { code: 'rule', reason: 'hier ist nichts zum Ausbauen' };
     if (entry.fixed) return { code: 'rule', reason: 'gehört fest zum Pult' };
+    if (entry.vorlage === 'kit_isp') return { code: 'rule', reason: 'der Übergabepunkt gehört dem Provider – nicht ausbauen' }; // Plan v10 N1
     if (entry.vorlage === 'kit_rack' && this.placed.some((p) => p.rack === entry.node)) {
       return { code: 'rule', reason: 'Rack ist nicht leer – zuerst die Geräte ausbauen' };
     }
@@ -403,6 +420,31 @@ export class LocalKern {
     this._delta(before, [], [{ id: link.id, reason, by }]);
   }
 
+  /** Plan v10 E1: Startzustand eines eigenen Levels (scenario.start: Absichten, im 3D-Spiel gebaut) - beim ersten hello
+   *  nachgespielt, kostet kein Budget, zaehlt nicht als Fehlgriff, gehoert nicht ins Protokoll (Spiel und Server gleich). */
+  async _applyStart() {
+    this._startDone = true;
+    const list = Array.isArray(this.scenario?.start) ? this.scenario.start : [];
+    if (!list.length) return;
+    const ls = this.listeners;
+    const quiet = this.quiet;
+    const budget = this.budget;
+    const unlimited = this.unlimited;
+    this.listeners = [];
+    this.quiet = true;
+    this.unlimited = true; // Kaeufe des Startzustands gehen nicht aufs Budget
+    this.startRejects = 0;
+    for (const i of list) {
+      if (!i || typeof i !== 'object' || typeof i.action !== 'string' || i.action === 'hello' || AUTO_ACTIONS.has(i.action)) continue;
+      try { if ((await this._send(i))?.type === 'reject') this.startRejects++; } catch { this.startRejects++; }
+    }
+    this.unlimited = unlimited;
+    this.budget = budget;
+    this.quiet = quiet;
+    this.listeners = ls;
+    this.rev++;
+  }
+
   async send(intent) {
     const r = await this._send(intent);
     // Plan v8: Fehlgriffe zaehlen - nicht die Schritte, die das Spiel selbst ausloest (Takt, Stoerung, Meldungen)
@@ -416,12 +458,16 @@ export class LocalKern {
     if (intent.action === 'hello') {
       this._setup();
       this.started = true;
+      if (!this._startDone) await this._applyStart();
       const ack = { type: 'ack', seq, rev: this.rev, manifest: this.manifest.json, modus: this.modus,
         catalog: [...this.catalog.values()] };
       queueMicrotask(() => this._emit(this.state()));
       return ack;
     }
     if (!this.started) return reject('rule', 'erst hello senden');
+    // Zutritt (2026-12-08): an einem abgeschlossenen Rack geht nichts (Kabel, Ein-/Ausbau, Module, Etiketten)
+    const locked = this._lockedFor?.(intent);
+    if (locked) return reject('locked', locked);
     if (intent.action === 'link') {
       const a = this.ports.get(intent.from);
       const b = this.ports.get(intent.to);
@@ -444,6 +490,8 @@ export class LocalKern {
       }
       const before = this._leds();
       const link = { id: `L${this.nextId++}`, a: a.ref, b: b.ref, length, color, item };
+      // Kollision 3: das Spiel meldet, dass das Kabel kaum Durchhang hat (Weg fast so lang wie das Kabel) - unter Zug
+      if (intent.cable?.zug === true && a.cls !== 'power') Object.assign(link, { zug: true, zugSince: this.betrieb?.ticks ?? 0 });
       const err = this._applyLink(link);
       if (err) {
         if (item && this.modus === 'katalog') this.inventory[item]++; // Kabel zurueck, nichts passiert

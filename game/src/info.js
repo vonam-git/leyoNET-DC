@@ -3,10 +3,15 @@
 // uebernommen (User-Entscheid 2026-11-20). Angaben vom User (2026-11-24) -
 // hier werden KEINE Adressdaten erfunden. Der DC-Abschnitt beschreibt nur, was dieses Spiel wirklich speichert.
 
-export const VERSION = '1.5.1';
+export const VERSION = '1.6.0';
 
 /** Versionsliste (neueste zuerst) */
 export const CHANGES = [
+  { v: '1.6.0', date: '2026-12-08', items: ['Zehn neue Levels 18–27: Kühlung, Strombudget, Change-Management, Internet und NAT, DNS, IPv6, VPN, Backup, Monitoring (NTP, SNMP), Zutritt mit Badges und Rack-Schlössern',
+    'Offline spielbar und als App installierbar; Touch-Steuerung für Tablets ergänzt',
+    'Level-Editor für Lehrpersonen: eigene Levels mit Startzustand, Bauplan, Sterne-Zeiten, Probelauf und Freigabe je Klasse',
+    'Physik und Klang: Stuhl wegschieben, Stolpern über Kabel, Kabel unter Zug, Rack-Türen, Lüfter, Alarm und Steckerklick',
+    'Note für die Kabelordnung am Level-Ende'] },
   { v: '1.5.1', date: '2026-12-02', items: ['Original-Logo von leyoNET mit Intro-Animation im Ladeschirm, in den Menüs, im Admin-Board, auf Zertifikat und Netzplan', 'Schneller: Spiel-Dateien bleiben im Browser-Cache, Levelstart ohne Stocken'] },
   { v: '1.5.0', date: '2026-12-02', items: ['Level 16: Fehlersuche im fremden Rechenzentrum – jedes Mal andere Fehler, Taste G gibt Hinweise',
     'Level 17: Strom-Redundanz mit zwei Netzteilen je Server und USV; Stromausfall und Blackout im Betrieb',
@@ -106,9 +111,9 @@ export const DATENSCHUTZ = [
   H('Das Spiel'),
   P('Das Spiel läuft vollständig in deinem Browser, auch der Netzwerk-Simulator. Es gibt kein Konto und keinen Namen. '
     + 'Ohne Klasse werden nur deine geschafften Levels, deine Abzeichen, deine Bestzeiten und ob der Timer eingeschaltet ist gespeichert – im Speicher deines '
-    + 'Browsers (localStorage, Einträge «leyonet-dc.won», «leyonet-dc.awards», «leyonet-dc.best», «leyonet-dc.timer», «leyonet-dc.settings» mit Tasten und Grafik, «leyonet-dc.frei» nach dem '
+    + 'Browsers (localStorage, Einträge «leyonet-dc.won», «leyonet-dc.awards», «leyonet-dc.best», «leyonet-dc.timer», «leyonet-dc.settings» mit Tasten, Grafik und Lautstärke, «leyonet-dc.frei» nach dem '
     + 'Freischalten), nicht auf dem Server. Ein als Datei gespeicherter Spielstand liegt nur bei dir. Du kannst sie jederzeit '
-    + 'über die Browser-Einstellungen löschen. Ein Name, den du auf ein Zertifikat tippst, wird nur gedruckt und nirgends gespeichert.'),
+    + 'über die Browser-Einstellungen löschen. Damit das Spiel auch ohne Internet startet, legt der Browser die Spieldateien (Code, 3D-Modelle) in seinen Cache; darin sind keine Angaben über dich. Lehrpersonen: Der Level-Editor merkt sich einen Probelauf und einen gebauten Aufbau nur in diesem Browser («leyonet-dc.probe», «leyonet-dc.startzustand»). Ein Name, den du auf ein Zertifikat tippst, wird nur gedruckt und nirgends gespeichert.'),
   H('Klassen'),
   P('Wer mit einem Klassencode beitritt, erhält vom Server ein zufälliges Pseudonym; einen Namen kann man nicht eingeben. Gespeichert werden '
     + 'Pseudonym, Klassenbezeichnung, bestätigte Levels mit Bestzeit, Anzahl, Datum und Abzeichen sowie Prüfsummen der Zugangscodes. Welche Person hinter einem '

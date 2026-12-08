@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CHANGES, DATENSCHUTZ, IMPRESSUM, LINKS, UEBER, VERSION } from './info.js';
 import { drawPlan, fitView, planModel, THEME } from './netplan.js';
 import { formatTime } from './timer.js';
+import { starsFor } from './levelcheck.js';
 import { errorText } from './classroom.js';
 import { CABLE_LABEL_MAX, LABEL_MAX } from './kern.js';
 import { BADGES, BADGE_BY_ID, RANKS } from './awards.js';
@@ -15,6 +16,14 @@ import { logoEl } from './logo.js';
 
 // Styles: src/style.css (Designsystem)
 const POWER_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.3 7.2a8 8 0 1 0 11.4 0"/></svg>';
+
+/** Sterne-Zeiten eines eigenen Levels: ★★★/★★/★ je nach Zeit, mit der Schwelle fuer den naechsten Stern */
+function starsBox(sterne, ms) {
+  const n = starsFor(sterne, ms);
+  const next = n < 3 ? sterne[2 - n] : null;
+  return el('div', { class: 'stars' }, el('b', { 'aria-label': `${n} von 3 Sternen` }, '★'.repeat(n) + '☆'.repeat(3 - n)),
+    el('span', {}, n === 3 ? 'Alle drei Sterne!' : `${n + 1}. Stern: unter ${formatTime(next * 1000)}`));
+}
 
 export function el(tag, attrs = {}, ...kids) {
   const e = document.createElement(tag);
@@ -166,6 +175,9 @@ export class GameUI {
       Webserver: () => this._webTab(srv, info),
       'Load Balancer': () => this._lbTab(srv, info),
       Speicher: () => this._diskTab(srv, info),
+      Dienste: () => this._svcTab(srv, info),
+      DNS: () => this._dnsTab(srv, info),
+      Sicherung: () => this._backupTab(srv, info),
       Sicherheit: () => this._secTab(srv, info),
     };
     const w = this._win(label, tabs, { icon: 'SRV', sub: `Server · NIC1 ${info.ip || 'noch keine IP'}` });
@@ -250,20 +262,21 @@ export class GameUI {
     const ip = f('ip', info.ip, '192.168.1.10');
     const mask = f('mask', info.mask || '255.255.255.0', '255.255.255.0');
     const gw = f('gw', info.gateway, '(leer = keins)');
+    const dns = f('dns', info.dns, '(leer = keiner)'); // Plan v10 N2
     const msg = el('div', { class: 'ui-msg' });
     // Plan v5 F: Notebooks koennen die Adresse per DHCP beziehen
     const isNb = nb.startsWith('nb');
     const dhcp = el('input', { type: 'checkbox', ...(info.dhcp ? { checked: '' } : {}) });
     const leaseInfo = el('div', { class: 'lead' });
     const sync = () => {
-      for (const i of [ip, mask, gw]) { i.disabled = dhcp.checked; i.closest('label')?.toggleAttribute('hidden', dhcp.checked); }
+      for (const i of [ip, mask, gw, dns]) { i.disabled = dhcp.checked; i.closest('label')?.toggleAttribute('hidden', dhcp.checked); }
       leaseInfo.textContent = !dhcp.checked ? '' : info.lease ? `Vom DHCP-Server: ${info.lease.ip} / ${info.lease.mask}, Gateway ${info.lease.gateway || '–'}`
         : 'Noch keine Adresse vom DHCP-Server (Pool eingerichtet? Kabel gesteckt?)';
     };
     dhcp.addEventListener('change', sync);
     const apply = el('button', { class: 'btn', onclick: async () => {
       const r = await this.kern().send(dhcp.checked ? { action: 'set_ip', device: nb, dhcp: true }
-        : { action: 'set_ip', device: nb, ip: ip.value.trim(), mask: mask.value.trim(), gateway: gw.value.trim() });
+        : { action: 'set_ip', device: nb, ip: ip.value.trim(), mask: mask.value.trim(), gateway: gw.value.trim(), dns: dns.value.trim() });
       msg.className = `ui-msg ${r.type === 'ack' ? 'ok' : 'err'}`;
       msg.textContent = r.type === 'ack' ? 'Gespeichert.' : r.reason;
       if (r.type !== 'ack') return;
@@ -272,19 +285,50 @@ export class GameUI {
         const now = await this.kern().send({ action: 'device_info', device: nb });
         info.lease = now.lease ?? null;
         sync();
-      } else { info.ip = ip.value.trim(); info.mask = mask.value.trim(); info.gateway = gw.value.trim(); }
+      } else { info.ip = ip.value.trim(); info.mask = mask.value.trim(); info.gateway = gw.value.trim(); info.dns = dns.value.trim(); }
     } }, 'Übernehmen');
-    for (const i of [ip, mask, gw]) {
+    for (const i of [ip, mask, gw, dns]) {
       i.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); if (e.key === 'Enter') apply.click(); });
     }
     const field = (label, input) => el('label', { class: 'field' }, el('span', {}, label), input);
     const form = el('div', { class: 'ui-form' },
       el('div', { class: 'lead' }, `${nb.startsWith('srv') ? 'NIC1' : 'Netzwerkadapter «Ethernet»'} · Internetprotokoll Version 4 (TCP/IPv4)`),
       ...(isNb ? [el('label', { class: 'check' }, dhcp, el('span', {}, 'IP-Adresse automatisch beziehen (DHCP)')), leaseInfo] : []),
-      field('IPv4-Adresse', ip), field('Subnetzmaske', mask), field('Standardgateway', gw),
+      field('IPv4-Adresse', ip), field('Subnetzmaske', mask), field('Standardgateway', gw), field('Bevorzugter DNS-Server', dns),
       el('div', {}, apply), msg);
     sync();
+    if (info.ipv6) form.append(this._net6(nb, info)); // Plan v10 N3
     return form;
+  }
+
+  /** Plan v10 N3: Internetprotokoll Version 6 - automatisch (SLAAC/DHCPv6) oder fest */
+  _net6(dev, info) {
+    const v6 = info.ipv6;
+    const f = (value, ph) => { const i = el('input', { value: value ?? '', placeholder: ph }); i.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); }); return i; };
+    const addr = f(v6.address, '2001:db8:10::80/64');
+    const gw = f(v6.gateway, '2001:db8:10::1');
+    const dns = f(v6.dns, '(leer = keiner)');
+    const auto = el('input', { type: 'checkbox', ...(v6.auto ? { checked: '' } : {}) });
+    const msg = el('div', { class: 'ui-msg' });
+    const learned = el('div', { class: 'lead' });
+    const field = (label, input) => el('label', { class: 'field' }, el('span', {}, label), input);
+    const fields = [field('IPv6-Adresse/Präfix', addr), field('Standardgateway', gw), field('Bevorzugter DNS-Server', dns)];
+    const sync = () => {
+      for (const x of fields) x.toggleAttribute('hidden', auto.checked);
+      learned.textContent = !auto.checked ? '' : v6.learned?.length ? `Automatisch bezogen: ${v6.learned.join(', ')}${v6.router ? ` · Router ${v6.router}` : ''}`
+        : 'Noch keine Adresse – kündigt ein Router sein Netz an (ipv6 address auf der Router-Schnittstelle)?';
+    };
+    auto.addEventListener('change', sync);
+    const apply = el('button', { class: 'btn', onclick: async () => {
+      const r = await this.kern().send(auto.checked ? { action: 'set_ip6', device: dev, auto: true }
+        : { action: 'set_ip6', device: dev, auto: false, address: addr.value.trim(), gateway: gw.value.trim(), dns: dns.value.trim() });
+      msg.className = `ui-msg ${r.type === 'ack' ? 'ok' : 'err'}`;
+      msg.textContent = r.type === 'ack' ? 'Gespeichert.' : r.reason;
+      if (r.type === 'ack') { const now = await this.kern().send({ action: 'device_info', device: dev }); Object.assign(v6, now.ipv6 ?? {}); sync(); }
+    } }, 'IPv6 übernehmen');
+    sync();
+    return el('div', { class: 'ui-form' }, el('div', { class: 'lead' }, 'Internetprotokoll Version 6 (TCP/IPv6)'),
+      el('label', { class: 'check' }, auto, el('span', {}, 'IPv6-Adresse automatisch beziehen (SLAAC / DHCPv6)')), learned, ...fields, el('div', {}, apply), msg);
   }
 
   /** Plan v5 H: RAID 1 des Servers - Disk 1 + 2 (Einschub 1 + 2 vorne), defekte im laufenden Betrieb tauschen (Hot-Swap) */
@@ -367,6 +411,56 @@ export class GameUI {
     this._show(box);
   }
 
+  /** Zutritt (2026-12-08): Badge-Leser an der Tuer - Badges und Rechte je Zone, Zutrittsprotokoll */
+  openAccess() {
+    const box = (kind) => {
+      const b = el('div', { class: 'ui-form wide' });
+      b.render = () => {
+        const st = this.state() ?? {};
+        const z = st.zutritt;
+        if (!z) { b.replaceChildren(el('div', { class: 'lead' }, 'Kein Zutrittssystem in diesem Level.')); return; }
+        const racks = (st.placed ?? []).filter((p) => p.vorlage === 'kit_rack').map((p) => p.node).sort();
+        const zones = ['raum', ...racks];
+        const zname = (x) => (x === 'raum' ? 'Raum' : x.replace('rack_', 'Rack '));
+        const msg = el('div', { class: 'ui-msg' });
+        const send = async (intent) => {
+          const r = await this.kern().send(intent);
+          if (r.type !== 'ack') { msg.className = 'ui-msg err'; msg.textContent = r.reason; }
+        };
+        if (kind === 'badges') {
+          const rows = z.badges.map((bd) => {
+            const own = bd.id === 'B-001';
+            const cells = zones.map((zn) => {
+              const i = el('input', { type: 'checkbox', 'aria-label': `${bd.name}: ${zname(zn)}` });
+              i.checked = (bd.zones ?? []).includes(zn); // el() setzt Attribute auch fuer false - darum als Eigenschaft
+              i.disabled = own || !bd.active;
+              i.addEventListener('change', () => send({ action: 'badge_set', badge: bd.id, zones: zones.filter((x) => (x === zn ? i.checked : (bd.zones ?? []).includes(x))) }));
+              return el('td', { class: 'c' }, i);
+            });
+            const act = own ? el('span', { class: 'muted' }, 'eigener Badge')
+              : el('button', { class: `btn ${bd.active ? 'secondary' : ''}`, onclick: () => send({ action: 'badge_set', badge: bd.id, active: !bd.active }) }, bd.active ? 'Sperren' : 'Entsperren');
+            return el('tr', { class: bd.active ? '' : 'off' }, el('td', { class: 'mono' }, bd.id), el('td', {}, bd.name), ...cells, el('td', {}, act));
+          });
+          b.replaceChildren(el('div', { class: 'lead' }, 'Wer darf wohin? Nur so viel Zutritt wie nötig (Least Privilege). Gesperrte Badges öffnen nichts mehr.'),
+            el('table', { class: 'mon' }, el('thead', {}, el('tr', {}, el('th', {}, 'Badge'), el('th', {}, 'Person'), ...zones.map((x) => el('th', {}, zname(x))), el('th', {}, ''))), el('tbody', {}, ...rows)), msg);
+          return;
+        }
+        const log = [...(z.log ?? [])].reverse();
+        const who = (id) => z.badges.find((x) => x.id === id)?.name ?? 'unbekannt';
+        b.replaceChildren(el('div', { class: 'lead' }, log.length ? 'Jede Benutzung eines Badges wird hier festgehalten (neueste oben).' : 'Noch keine Einträge.'),
+          ...(log.length ? [el('table', { class: 'mon' }, el('thead', {}, el('tr', {}, ...['Zeit', 'Badge', 'Person', 'Ort', 'Ergebnis'].map((h) => el('th', {}, h)))),
+            el('tbody', {}, ...log.map((e) => el('tr', { class: e.time === '02:14' ? 'warn' : '' }, el('td', { class: 'mono' }, e.time), el('td', { class: 'mono' }, e.badge), el('td', {}, who(e.badge)), el('td', {}, zname(e.zone)),
+              el('td', {}, el('span', { class: `pill ${e.ok ? 'up' : 'down'}` }, e.ok ? 'geöffnet' : 'abgelehnt'))))))] : []));
+      };
+      b.render();
+      this._access = b;
+      return b;
+    };
+    const w = this._win('Zutrittssystem', { Badges: () => box('badges'), Protokoll: () => box('log') }, { icon: 'ID', sub: 'Badge-Leser an der Raumtür' });
+    this._show(w.win);
+    w.select('Badges');
+  }
+
   /** Helpdesk (Tickets) und Monitoring (Kundendienste, Einnahmen) - zeichnet sich bei jeder Aenderung neu */
   _opsTab(kind) {
     const box = el('div', { class: 'ui-form wide ops' });
@@ -395,11 +489,157 @@ export class GameUI {
             el('td', {}, String(x.chf)), el('td', {}, b.ticks ? `${Math.round((100 * x.upTicks) / b.ticks)} %` : '–'))))),
         el('div', { class: 'mon-sum' }, ...[['Einnahmen', b.income], ['Prämien', b.bonus], ['SLA-Strafen', -b.penalty], ['Total', total]].map(([k, v]) =>
           el('div', {}, el('small', {}, k), el('b', { class: v < 0 ? 'neg' : '' }, `CHF ${Math.round(v)}`)))),
+        ...this._powerRows(st.pduLoad),
+        ...this._thermalRows(st.thermal),
         el('div', { class: 'lead' }, `${b.ticks} Takte. Lernziel: Redundanz lohnt sich – die Shop AG läuft über den Load Balancer auf zwei Servern.`));
     };
     box.render();
     this._ops = box;
     return box;
+  }
+
+  /** Plan v10 B2: Last je PDU (nur belegte) */
+  _powerRows(pl) {
+    const rows = Object.entries(pl ?? {}).filter(([, x]) => x.kw > 0 || x.tripped);
+    if (!rows.length) return [];
+    const head = el('thead', {}, el('tr', {}, ...['PDU', 'Last', 'Budget', 'Zustand'].map((h) => el('th', {}, h))));
+    return [el('div', { class: 'lead' }, 'Strom: Jede PDU hat eine 16-A-Sicherung (3.7 kW). Über 80 % wird es eng – bei A/B-Speisung muss eine Seite im Notfall alles tragen.'),
+      el('table', { class: 'mon' }, head, el('tbody', {}, ...rows.map(([id, x]) => el('tr', {}, el('td', {}, id.toUpperCase()), el('td', {}, `${x.kw.toFixed(2)} kW`),
+        el('td', {}, `${x.pct} % von ${x.limit} kW`), el('td', {}, el('span', { class: `pill ${!x.tripped && x.pct <= 80 ? 'up' : 'down'}` }, x.tripped ? 'ausgelöst' : x.pct <= 80 ? 'gut' : 'zu hoch'))))))];
+  }
+
+  /** Plan v10 B1: Temperaturen je Rack (nur mit Waermelast oder Kuehlern) */
+  _thermalRows(th) {
+    if (!th || (!th.loadKw && !Object.keys(th.coolers ?? {}).length)) return [];
+    const word = { ok: 'gut', warm: 'zu warm', heiss: 'heiss', kritisch: 'kritisch' };
+    const pill = (ok, text) => el('span', { class: `pill ${ok ? 'up' : 'down'}` }, text);
+    const rackRows = Object.entries(th.racks).filter(([, r]) => r.kw > 0).map(([n, r]) => el('tr', {},
+      el('td', {}, n.replace('rack_', 'Rack ')), el('td', {}, `${r.kw} kW`), el('td', {}, `${r.t.toFixed(1)} °C`),
+      el('td', {}, pill(r.state === 'ok', (th.overheated ?? []).includes(n) ? 'abgeschaltet' : word[r.state]))));
+    const coolerRows = Object.entries(th.coolers ?? {}).map(([id, on]) => el('tr', {},
+      el('td', {}, `Kühler ${id.toUpperCase()}`), el('td', {}, '6 kW'), el('td', {}, '–'), el('td', {}, pill(on, on ? 'läuft' : 'aus'))));
+    const head = el('thead', {}, el('tr', {}, ...['Rack', 'Last', 'Zuluft', 'Zustand'].map((h) => el('th', {}, h))));
+    const lead = `Kühlung: Last ${th.loadKw} kW, wirksame Kühlleistung ${th.coolKw} kW`
+      + `${th.contained ? ' (Kaltgang eingehaust)' : ' – ohne Einhausung wirken nur 70 %'}. Zuluft bis 27 °C ist gut.`;
+    return [el('div', { class: 'lead' }, lead), el('table', { class: 'mon' }, head, el('tbody', {}, ...rackRows, ...coolerRows))];
+  }
+
+  /** Plan v10 N6: Ueberwachung per SNMP - Community, Geraete-Adressen, Ergebnis der Abfragen */
+  _snmpBox(dev, info) {
+    const m = info.snmpManager;
+    const stop = (i) => { i.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); }); return i; };
+    const community = stop(el('input', { value: m?.community ?? '', placeholder: 'Community, z. B. rzmon' }));
+    const targets = stop(el('input', { value: (m?.targets ?? []).join(', '), placeholder: 'Adressen, z. B. 192.168.1.2' }));
+    const msg = el('div', { class: 'ui-msg' });
+    const save = el('button', { class: 'btn', onclick: async () => {
+      const r = await this.kern().send({ action: 'snmp_manager', device: dev, community: community.value, targets: targets.value.split(/[\s,;]+/).filter(Boolean) });
+      msg.className = `ui-msg ${r.type === 'ack' ? 'ok' : 'err'}`;
+      msg.textContent = r.type === 'ack' ? 'Gespeichert – die erste Abfrage läuft nach wenigen Sekunden.' : r.reason;
+    } }, 'Überwachung speichern');
+    const word = { ok: 'antwortet', waiting: 'wartet', timeout: 'keine Antwort', unreachable: 'nicht erreichbar' };
+    const rows = (m?.devices ?? []).map((x) => el('tr', {}, el('td', { class: 'mono' }, x.target), el('td', {}, x.name || '–'),
+      el('td', {}, el('span', { class: `pill ${x.status === 'ok' ? 'up' : 'down'}` }, word[x.status] ?? x.status)),
+      el('td', {}, x.ifs ? `${x.up} von ${x.ifs} Ports aktiv` : '–'), el('td', {}, x.uptime === null ? '–' : `${Math.round(x.uptime / 100)} s`)));
+    return [el('div', { class: 'lead' }, 'Überwachung (SNMP): Dieser Server fragt die Geräte regelmässig ab (UDP 161) und nimmt Traps an (UDP 162). Am Gerät: snmp-server community <Community> ro.'),
+      el('div', { class: 'row' }, community, targets, save), msg,
+      ...(rows.length ? [el('table', { class: 'mon' }, el('thead', {}, el('tr', {}, ...['Adresse', 'Name', 'Status', 'Ports', 'Laufzeit'].map((h) => el('th', {}, h)))), el('tbody', {}, ...rows))] : [])];
+  }
+
+  /** Plan v10 N5: Datensicherung - Sicherungsserver, jetzt sichern, Sicherung zurueckholen */
+  _backupTab(dev, info) {
+    const box = el('div', { class: 'ui-form wide' });
+    const msg = el('div', { class: 'ui-msg' });
+    const send = async (x, ok) => {
+      msg.className = 'ui-msg';
+      msg.textContent = 'Läuft …';
+      const r = await this.kern().send({ device: dev, ...x });
+      msg.className = `ui-msg ${r.type === 'ack' ? 'ok' : 'err'}`;
+      msg.textContent = r.type === 'ack' ? ok : r.reason;
+      if (r.type === 'ack') { Object.assign(info, await this.kern().send({ action: 'device_info', device: dev })); render(); }
+    };
+    const render = () => {
+      const server = el('input', { value: info.backupJob?.server ?? '', placeholder: '192.168.1.82' });
+      server.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); });
+      const list = info.backups ?? [];
+      box.replaceChildren(
+        el('div', { class: 'lead' }, 'Gesichert werden die Dienste dieses Servers (Webseiten, DNS-Zone, Load Balancer, DHCP) – auf einen anderen Rechner mit eingeschaltetem «Sicherungsserver» (Reiter Dienste). Der Job sichert jede Stunde; «Jetzt sichern» sofort.'),
+        el('label', { class: 'field' }, el('span', {}, 'Sicherungsserver (IP-Adresse)'), server),
+        el('div', { class: 'row' }, el('button', { class: 'btn', onclick: () => send({ action: 'backup_job', server: server.value }, 'Sicherungsjob gespeichert.') }, 'Job speichern'),
+          el('button', { class: 'btn secondary', onclick: () => send({ action: 'backup_now' }, 'Gesichert.') }, 'Jetzt sichern')),
+        el('div', { class: 'lead' }, list.length ? `Sicherungen von ${dev.toUpperCase()} (${list.length}):` : 'Noch keine Sicherung vorhanden.'),
+        ...(list.length ? [el('table', { class: 'mon' }, el('thead', {}, el('tr', {}, ...['Sicherung', 'auf', 'Grösse', ''].map((h) => el('th', {}, h)))),
+          el('tbody', {}, ...list.map((b) => el('tr', {}, el('td', { class: 'mono' }, b.name), el('td', {}, b.server.toUpperCase()), el('td', {}, `${b.bytes} B`),
+            el('td', {}, el('button', { class: 'btn secondary', onclick: () => send({ action: 'backup_restore', name: b.name }, 'Wiederhergestellt.') }, 'zurückholen'))))))] : []),
+        msg);
+    };
+    render();
+    return box;
+  }
+
+  /** Plan v10 N2: DNS-Server - einschalten, Eintraege (A, AAAA, CNAME), Weiterleitung zum Provider */
+  _dnsTab(dev, info) {
+    const box = el('div', { class: 'ui-form wide' });
+    const msg = el('div', { class: 'ui-msg' });
+    const send = async (x) => {
+      const r = await this.kern().send({ action: 'server_dns', device: dev, ...x });
+      msg.className = `ui-msg ${r.type === 'ack' ? 'ok' : 'err'}`;
+      msg.textContent = r.type === 'ack' ? 'Gespeichert.' : r.reason;
+      if (r.type === 'ack') { const now = await this.kern().send({ action: 'device_info', device: dev }); info.dnsServer = now.dnsServer; render(); }
+      return r;
+    };
+    const stop = (i) => { i.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); }); return i; };
+    const render = () => {
+      const d = info.dnsServer;
+      const on = el('input', { type: 'checkbox', ...(d ? { checked: '' } : {}) });
+      on.addEventListener('change', () => send({ enabled: on.checked }));
+      const name = stop(el('input', { placeholder: 'shop.firma.test' }));
+      const type = el('select', {}, ...['A', 'AAAA', 'CNAME'].map((t) => el('option', { value: t }, t)));
+      const value = stop(el('input', { placeholder: '192.168.1.80' }));
+      const fwd = stop(el('input', { value: d?.forwarder ?? '', placeholder: '198.51.100.53' }));
+      box.replaceChildren(
+        el('div', { class: 'lead' }, 'DNS übersetzt Namen in Adressen. Die Notebooks tragen diesen Server als DNS-Server ein; Namen, die er nicht kennt, fragt er bei der Weiterleitung nach.'),
+        el('label', { class: 'check' }, on, el('span', {}, 'DNS-Server', el('small', { class: 'hint' }, 'beantwortet Anfragen auf UDP 53'))),
+        ...(d ? [
+          el('table', { class: 'mon' }, el('thead', {}, el('tr', {}, ...['Name', 'Typ', 'Wert', ''].map((h) => el('th', {}, h)))),
+            el('tbody', {}, ...d.records.map((x, k) => el('tr', {}, el('td', { class: 'mono' }, x.name), el('td', {}, x.type), el('td', { class: 'mono' }, x.value),
+              el('td', {}, el('button', { class: 'btn secondary', onclick: () => send({ remove: k }) }, 'löschen')))))),
+          el('div', { class: 'row' }, name, type, value, el('button', { class: 'btn', onclick: () => send({ add: { name: name.value, type: type.value, value: value.value } }) }, 'Eintrag hinzufügen')),
+          el('label', { class: 'field' }, el('span', {}, 'Weiterleitung (Forwarder)'), fwd),
+          el('div', {}, el('button', { class: 'btn', onclick: () => send({ forwarder: fwd.value }) }, 'Weiterleitung speichern'))] : []),
+        msg);
+    };
+    render();
+    return box;
+  }
+
+  /** Plan v10 B4: Dienste am Server (TFTP, Zeitserver, Sicherungsserver) und abgelegte Dateien */
+  _svcTab(dev, info) {
+    const svc = info.services ?? {};
+    const msg = el('div', { class: 'ui-msg' });
+    const box = (key, label, hint) => {
+      const c = el('input', { type: 'checkbox', ...(svc[key] ? { checked: '' } : {}) });
+      c.addEventListener('change', async () => {
+        const r = await this.kern().send({ action: 'host_service', device: dev, service: key, on: c.checked });
+        msg.className = `ui-msg ${r.type === 'ack' ? 'ok' : 'err'}`;
+        msg.textContent = r.type === 'ack' ? `${label}: ${c.checked ? 'ein' : 'aus'}` : r.reason;
+        if (r.type === 'ack') svc[key] = c.checked; else c.checked = !c.checked;
+      });
+      return el('label', { class: 'check' }, c, el('span', {}, label, el('small', { class: 'hint' }, hint)));
+    };
+    const files = info.files ?? [];
+    const view = el('pre', { class: 'br-src', style: 'max-height:220px;overflow:auto;display:none' });
+    return el('div', { class: 'ui-form wide' },
+      el('div', { class: 'lead' }, `Netzdienste auf ${dev.toUpperCase()} (${info.ip || 'noch keine IP'}).`),
+      box('tftpServer', 'TFTP-Server', 'nimmt Konfigurationen von Switches und Routern an (UDP 69): copy running-config tftp://<diese IP>/<Datei>'),
+      box('ntpServer', 'Zeitserver (NTP)', 'gibt Geräten die Uhrzeit (UDP 123) – Protokolle bekommen richtige Zeitstempel'),
+      box('backupServer', 'Sicherungsserver', 'nimmt Sicherungen von anderen Rechnern an'),
+      msg,
+      ...this._snmpBox(dev, info),
+      el('div', { class: 'lead' }, files.length ? `Abgelegte Dateien (${files.length}):` : 'Noch keine Dateien abgelegt.'),
+      ...(files.length ? [el('table', { class: 'mon' }, el('thead', {}, el('tr', {}, ...['Datei', 'Art', 'von', 'Grösse', ''].map((h) => el('th', {}, h)))),
+        el('tbody', {}, ...files.map((f) => el('tr', {}, el('td', { class: 'mono' }, f.name), el('td', {}, f.kind === 'config' ? 'Konfiguration' : 'Sicherung'),
+          el('td', { class: 'mono' }, f.from || '–'), el('td', {}, `${f.bytes} B`),
+          el('td', {}, el('button', { class: 'btn secondary', onclick: () => { view.style.display = ''; view.textContent = f.content; } }, 'anzeigen')))))), view] : []));
   }
 
   /** Sicherheit (Plan v5 F): Abwehr ein-/ausschalten, Warnungen des Waechters, beim Syslog-Server die empfangenen Meldungen */
@@ -652,7 +892,7 @@ export class GameUI {
         el('div', { class: 'meta' }, 'kürzestes passendes Kabel aus dem Inventar'));
       const cards = have.map((c, i) => {
         const on = sel === c.item;
-        const meta = c.typ === 'rack' ? 'auf einen Rack-Platz' : c.typ === 'geraet' ? `${c.he ?? 1} HE · ins Rack`
+        const meta = c.typ === 'rack' || c.typ === 'kuehler' ? 'auf einen Rack-Platz' : c.typ === 'einhausung' ? 'über den Kaltgang' : c.typ === 'geraet' ? `${c.he ?? 1} HE · ins Rack`
         : c.typ === 'notebook' ? 'auf den Tisch' : c.typ === 'sfp' ? `${c.modul} · für SFP-Einschübe` : c.typ === 'werkzeug' ? 'E auf ein brennendes Gerät' : c.typ === 'etikett' ? 'E auf ein Gerät: beschriften' : c.typ === 'kabeletikett' ? 'E auf einen gesteckten Port: Kabel beschriften' : c.typ === 'ersatzteil' ? 'Server → Speicher → tauschen' : `${c.laenge} m · ${c.farbe_name}`;
         return el('div', { class: `card pick ${on ? 'on' : ''}`, onclick: () => pick(c.item), title: 'Anklicken: in die Hand nehmen' },
           el('span', { class: 'stock' }, on ? 'in der Hand' : `${st.inventory[c.item]}×`),
@@ -682,6 +922,8 @@ export class GameUI {
       werkzeug: `<svg width="60" height="56" viewBox="0 0 60 56"><rect x="22" y="12" width="16" height="40" rx="6" fill="${col}"/><rect x="22" y="40" width="16" height="3" fill="#8d96a0"/><rect x="27" y="5" width="6" height="8" fill="#b9c2cc"/><rect x="18" y="3" width="18" height="3" rx="1" fill="#2b2e33"/><path d="M33 8 C 46 10, 48 24, 44 30" fill="none" stroke="#2b2e33" stroke-width="2.5"/><path d="M41 30 l8 14 h-10 z" fill="#2b2e33"/></svg>`,
       kabeletikett: `<svg width="90" height="44" viewBox="0 0 90 44"><path d="M4 30 H86" stroke="#2f6fd6" stroke-width="5" stroke-linecap="round"/><rect x="24" y="6" width="42" height="18" rx="2" fill="#f5f3e6" stroke="#c9ccd2"/><path d="M40 24 v6" stroke="#c9ccd2" stroke-width="3"/><text x="45" y="19" font-family="monospace" font-weight="bold" font-size="9" text-anchor="middle" fill="#111">SW1/07</text></svg>`,
       etikett: `<svg width="90" height="44" viewBox="0 0 90 44"><rect x="8" y="12" width="74" height="20" rx="2" fill="#f2f1ea" stroke="#c9ccd2"/><text x="45" y="27" font-family="monospace" font-weight="bold" font-size="13" text-anchor="middle" fill="#111">SW1</text></svg>`,
+      kuehler: `<svg width="50" height="56" viewBox="0 0 50 56"><rect x="10" y="2" width="30" height="52" rx="2" fill="#2b2e33"/><rect x="15" y="6" width="20" height="9" fill="#081016"/><text x="25" y="13.5" font-family="monospace" font-size="7" text-anchor="middle" fill="#3ddc84">22.4</text><g fill="#11161b">${Array.from({ length: 8 }, (_, k) => `<rect x="14" y="${20 + k * 4}" width="22" height="2"/>`).join('')}</g></svg>`,
+      einhausung: `<svg width="90" height="50" viewBox="0 0 90 50"><rect x="6" y="6" width="78" height="5" fill="#b9c2cc"/><rect x="6" y="6" width="4" height="40" fill="#b9c2cc"/><rect x="80" y="6" width="4" height="40" fill="#b9c2cc"/><rect x="11" y="12" width="33" height="34" fill="#cfe3ee" stroke="#9fb4c4"/><rect x="46" y="12" width="33" height="34" fill="#cfe3ee" stroke="#9fb4c4"/></svg>`,
       ersatzteil: `<svg width="90" height="44" viewBox="0 0 90 44"><rect x="10" y="8" width="70" height="28" rx="3" fill="#8d96a0"/><rect x="14" y="12" width="44" height="20" rx="2" fill="#c9ced6"/><circle cx="68" cy="22" r="6" fill="#6b7480"/><rect x="62" y="30" width="14" height="3" fill="#2b2e33"/></svg>`,
     }[c.typ] ?? '';
     const art = el('div', { class: 'art' });
@@ -691,7 +933,7 @@ export class GameUI {
 
   _shopTab() {
     const box = el('div');
-    const FILTER = { Alle: () => true, Hardware: (c) => ['rack', 'geraet', 'notebook'].includes(c.typ), Kupfer: (c) => c.typ === 'patchkabel', Glasfaser: (c) => c.typ === 'glasfaser',
+    const FILTER = { Alle: () => true, Hardware: (c) => ['rack', 'geraet', 'notebook', 'kuehler', 'einhausung'].includes(c.typ), Kupfer: (c) => c.typ === 'patchkabel', Glasfaser: (c) => c.typ === 'glasfaser',
       Module: (c) => c.typ === 'sfp', Konsole: (c) => c.typ === 'konsolkabel', Strom: (c) => c.typ === 'stromkabel',
       Sicherheit: (c) => ['werkzeug', 'ersatzteil'].includes(c.typ), Zubehör: (c) => ['etikett', 'kabeletikett'].includes(c.typ) };
     let filter = 'Alle';
@@ -711,6 +953,8 @@ export class GameUI {
         } }, 'Kaufen');
         if (!st.unlimited && (c.preis ?? 0) > (st.budget ?? 0)) btn.disabled = true;
         const meta = c.typ === 'rack' ? '42 HE · 2 PDUs · auf einen Rack-Platz'
+          : c.typ === 'kuehler' ? '6 kW Kühlleistung · auf einen Rack-Platz · braucht Strom (hinten IN)'
+          : c.typ === 'einhausung' ? 'Türen + Dach über dem Kaltgang: kalte und warme Luft mischen sich nicht'
           : c.typ === 'geraet' ? `${c.he ?? 1} HE · ins Rack` : c.typ === 'notebook' ? 'auf einen Platz am Tisch'
           : c.typ === 'sfp' ? `${c.modul} · für SFP-Einschübe` : c.typ === 'werkzeug' ? 'CO₂ löscht ohne Rückstände – nie Wasser oder Pulver an Elektronik'
           : c.typ === 'etikett' ? 'Ein Etikett je Gerät: zeigt, welches Gerät welches ist'
@@ -738,6 +982,7 @@ export class GameUI {
     else if (this.overlay && this._renderShop && this.overlay.querySelector('.shop-grid')) this._renderShop();
     this._renderPlan?.();
     if (this._ops?.isConnected) this._ops.render(); // Helpdesk / Monitoring live
+    if (this._access?.isConnected) this._access.render(); // Zutritt live
     this.drawScreens();
   }
 
@@ -944,7 +1189,9 @@ export class GameUI {
         el('p', {}, actions.classroom?.server ? 'Für Lehrpersonen: Klassen eröffnen, Fortschritt und Zeiten sehen, live zuschauen, anhalten und freigeben. Anmeldung mit Passwort und Authenticator-App.'
           : 'Das Admin-Board braucht den leyoNET-DC-Server. Auf dieser Seite läuft er nicht.'),
         ...(actions.classroom?.server ? [el('div', { class: 'row' }, ext('Admin-Board öffnen', './admin.html', 'btn'))] : []),
-        el('p', {}, `Geschaffte Levels in diesem Browser: ${loadWon().size} von ${this.levels.filter((l) => !l.sandbox).length}`)),
+        el('p', {}, `Geschaffte Levels in diesem Browser: ${loadWon().size} von ${this.levels.filter((l) => !l.sandbox).length}`),
+        ...(actions.startzustand ? [el('h3', {}, 'Eigenes Level'), el('p', {}, 'Den Aufbau, der gerade im Rechenzentrum steht, für ein eigenes Level merken – als Startzustand oder, aus einem Probelauf, als Bauplan «fertig aufgebaut» (Admin-Board, Levels).'),
+          el('div', { class: 'row' }, el('button', { class: 'btn secondary', onclick: (e) => { const t = actions.startzustand(); e.currentTarget.after(el('span', { class: 'ui-msg ok' }, t)); } }, 'Aufbau als Startzustand merken'))] : [])),
       Version: () => el('div', { class: 'ui-doc' }, el('h3', {}, `leyoNET DC ${VERSION}`),
         ...CHANGES.map((c) => el('div', { class: 'ver' }, el('div', { class: 'ver-head' }, el('b', {}, c.v), el('span', {}, c.date)),
           el('ul', {}, ...c.items.map((t) => el('li', {}, t)))))),
@@ -1173,12 +1420,14 @@ export class GameUI {
 
   /** "Level geschafft"-Dialog */
   /** awards (Plan v8): { badges, fresh, xp, before, after } allein; in der Klasse kommt es mit dem Urteil des Servers */
-  showDone(level, next, run = null, verdict = null, bonus = null, awards = null) {
+  showDone(level, next, run = null, verdict = null, bonus = null, awards = null, grade = null) {
     markWon(level.id);
     const box = el('div', { class: 'ui-win done-box', style: 'height:auto' },
       el('div', { class: 'check' }), el('h2', {}, 'Level geschafft!'), el('p', {}, level.title),
       run ? el('div', { class: 'time' }, el('b', {}, formatTime(run.ms)), el('span', {}, run.record ? (run.best === null ? 'erste Bestzeit!' : `neue Bestzeit! bisher ${formatTime(run.best)}`) : run.best === null ? 'aus einem Spielstand, ohne Bestzeit' : `Bestzeit ${formatTime(run.best)}`)) : '',
       ...(verdict ? [this._verdict(verdict)] : []),
+      ...(run && level.sterne ? [starsBox(level.sterne, run.ms)] : []),
+      ...(grade ? [gradeBox(grade)] : []),
       ...(awards ? [awardsBox(awards)] : []),
       // Plan v5 G: schnell fertig -> Bonus-Angriff auf das eben gebaute Rechenzentrum
       ...(bonus ? [el('div', { class: 'bonus-attack' }, el('b', {}, `Bonus: Dein Rechenzentrum wird angegriffen – ${bonus.name} (STRIDE ${bonus.stride})`),
@@ -1270,6 +1519,16 @@ export class GameUI {
 
 // geschaffte Level nur im Browser dieses Spielers (kein Konto, keine Personendaten)
 /** Plan v8: Abzeichen eines geschafften Laufs + XP/Rang (awards: { badges, fresh, xp?, before?, after? }) */
+/** Plan v10 B3: Note der Kabelordnung mit den fuenf Kriterien und den ersten Maengeln */
+function gradeBox(g) {
+  const cls = g.note >= 5.5 ? 'good' : g.note >= 4 ? 'ok' : 'bad';
+  return el('div', { class: `grade ${cls}` },
+    el('div', { class: 'gh' }, el('b', {}, `Kabelordnung: Note ${g.note.toFixed(1)}`), el('span', {}, `${g.punkte} von 100 Punkten`)),
+    el('ul', {}, ...g.teile.map((t) => el('li', { class: t.wert >= 1 ? 'ok' : 'miss', title: t.hint },
+      `${t.wert >= 1 ? '✓' : '✗'} ${t.name}${t.n ? ` (${t.ok}/${t.n})` : ''}`))),
+    ...(g.fehler.length ? [el('small', {}, g.fehler.slice(0, 4).join(' · '))] : []));
+}
+
 function awardsBox({ badges = [], fresh = [], xp = null, before = null, after = null }) {
   const isNew = new Set(fresh);
   const list = badges.map((b) => BADGE_BY_ID.get(b)).filter(Boolean);
