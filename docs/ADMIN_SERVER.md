@@ -74,7 +74,7 @@ wird damit nicht erkannt – für Noten taugen die Zeiten nicht.
 | Verbundaufgabe: Spielschritte, Netze | Arbeitsspeicher | höchstens 24 h (12 h unbenutzt) bzw. bis Neustart |
 | Verbundaufgabe: Platznummer, Abnahme-Ergebnis | `DATA_DIR/classes` | wie Klasse |
 | Spielstände (höchstens 5 je Pseudonym, je 128 KB, zusammen 256 MB) | `DATA_DIR/saves`, verschlüsselt mit `secret.key` | bis selbst gelöscht, sonst mit dem Pseudonym |
-| Statistik: Summen und Tageswerte (Spielstarts, Beitritte, Levels, Abnahmen, Spitze online), ohne Personenbezug | `DATA_DIR/stats.json` | Tageswerte 400 Tage, Summen unbegrenzt |
+| Statistik: Summen und Tageswerte (Spielstarts, Beitritte, Levels, Abnahmen, Spitze online) und Abschlüsse je Level, ohne Personenbezug | `DATA_DIR/stats.json`, Sicherung `stats.prev.json` (beschädigte Datei bleibt als `stats.json.defekt-<Zeit>`, wird nie überschrieben) | Tageswerte 400 Tage, Summen unbegrenzt |
 | Audit-Log (Konto, Aktion, Klasse/Pseudonym) | `DATA_DIR/audit` | 2 Jahre |
 | IP-Adressen, Namen, E-Mail, Cookies | nirgends | – |
 

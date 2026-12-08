@@ -24,8 +24,9 @@ export function statsPanel({ el, formatTime, day }, d) {
   const n = d.players.now;
   return el('div', {}, el('h1', {}, 'Statistik'), el('p', { class: 'muted' }, s ? 'Alle Klassen dieses Servers. Nur Zahlen, keine Namen und keine Adressen; aktualisiert sich alle 30 Sekunden.' : 'Deine Klassen. Nur Zahlen, keine Namen; aktualisiert sich alle 30 Sekunden.'),
     tiles, charts,
-    el('h2', {}, 'Levels'), table(['Level', 'geschafft von', '', 'Abschlüsse', 'Bestzeit selbst gebaut', 'Median', 'Bestzeit fertig aufgebaut', 'Median'],
-      d.levels.map((l) => [el('b', {}, l.title.replace(/^Level (\d+) - /, '$1 · ')), `${NF.format(l.players)} (${pct(l.players, n)})`, bar(l.players, n), NF.format(l.count), t(l.self.best), t(l.self.median), t(l.ready?.best), t(l.ready?.median)])),
+    el('h2', {}, 'Levels'), table(['Level', 'geschafft von', '', 'Abschlüsse', ...(s ? ['seit Beginn'] : []), 'Bestzeit selbst gebaut', 'Median', 'Bestzeit fertig aufgebaut', 'Median'],
+      d.levels.map((l) => [el('b', {}, l.title.replace(/^Level (\d+) - /, '$1 · ')), `${NF.format(l.players)} (${pct(l.players, n)})`, bar(l.players, n), NF.format(l.count),
+        ...(s ? [el('span', { title: 'alle Abschlüsse auf diesem Server, auch aus gelöschten Klassen' }, NF.format(l.ever ?? 0))] : []), t(l.self.best), t(l.self.median), t(l.ready?.best), t(l.ready?.median)])),
     el('h2', {}, 'Verbundaufgaben'), table(['Aufgabe', 'Abnahme versucht', 'bestanden', ''], d.verbund.map((v) => [el('b', {}, `${'★'.repeat(v.sterne)} ${v.titel}`), NF.format(v.tried), `${NF.format(v.passed)} (${pct(v.passed, v.tried)})`, bar(v.passed, v.tried)])),
     el('h2', {}, 'Klassen'), d.byClass.length ? table(['Klasse', ...(s ? ['Lehrperson'] : []), 'Zustand', 'Spieler', 'online', 'aktiv 7 Tage', 'Levels je Spieler', 'Abnahmen'],
       d.byClass.map((c) => [el('b', {}, c.label), ...(s ? [c.owner] : []), c.open ? 'offen' : 'geschlossen', NF.format(c.players), NF.format(c.online), NF.format(c.active7), c.players ? (c.levels / c.players).toFixed(1) : '–', NF.format(c.verbund)]))

@@ -211,9 +211,30 @@ function createApp(opts = {}) {
   const STATS_FILE = path.join(DATA, 'stats.json');
   const STAT_KEYS = ['starts', 'joins', 'levels', 'verbund'];
   const zeros = () => Object.fromEntries(STAT_KEYS.map((k) => [k, 0]));
+  // Die Statistik wird nie überschrieben (2026-12-08): vor jedem Schreiben bleibt die bisherige Fassung als stats.prev.json;
+  // eine beschädigte stats.json wird umbenannt (stats.json.defekt-<Zeit>), nicht ersetzt, und die Sicherung übernimmt.
+  const STATS_PREV = path.join(DATA, 'stats.prev.json');
+  const loadStats = (f) => {
+    const s = readJson(f);
+    if (s === null) return null; // gibt es nicht
+    if (typeof s !== 'object' || !s.total || !s.days) throw new Error('form');
+    return s;
+  };
   let stats = null;
-  try { stats = readJson(STATS_FILE); } catch { warnings.push('stats.json ist nicht lesbar – die Statistik beginnt neu'); }
-  if (!stats || typeof stats !== 'object' || !stats.total || !stats.days) { // erster Start: bisherige Spieler und Ergebnisse mitzählen
+  try { stats = loadStats(STATS_FILE); } catch {
+    const keep = `${STATS_FILE}.defekt-${new Date(now()).toISOString().replace(/[:.]/g, '-')}`;
+    try { fs.renameSync(STATS_FILE, keep); } catch { /* schon weg */ }
+    try { stats = loadStats(STATS_PREV); } catch { stats = null; }
+    warnings.push(`stats.json war beschädigt – aufbewahrt als ${path.basename(keep)}; ${stats ? 'weiter mit der letzten Sicherung (stats.prev.json)' : 'keine Sicherung lesbar, Zählung neu aus den Klassen'}`);
+  }
+  // Abschlüsse je Level (Schlüssel wie in den Ergebnissen: L5, L5+ = fertig aufgebaut, X... = eigenes Level) - bleiben,
+  // auch wenn eine Klasse nach der Löschfrist verschwindet. Beim ersten Mal aus den vorhandenen Klassen nachgezählt.
+  const recountLevels = () => {
+    const by = {};
+    for (const c of classes.values()) for (const p of Object.values(c.players)) for (const [k, r] of Object.entries(p.results)) by[k] = (by[k] ?? 0) + (r.count ?? 0);
+    return by;
+  };
+  if (!stats) { // erster Start: bisherige Spieler und Ergebnisse mitzählen
     stats = { since: today(now()), total: zeros(), days: {} };
     for (const c of classes.values()) for (const p of Object.values(c.players)) {
       stats.total.joins++;
@@ -221,8 +242,16 @@ function createApp(opts = {}) {
       stats.total.verbund += Object.values(p.verbund ?? {}).filter((r) => r.passed).length;
     }
   }
+  if (!stats.byLevel || typeof stats.byLevel !== 'object') stats.byLevel = recountLevels();
   let statsTimer = null;
-  function flushStats() { clearTimeout(statsTimer); statsTimer = null; try { writeJson(STATS_FILE, stats); } catch (e) { console.error('Statistik', e.message); } }
+  function flushStats() {
+    clearTimeout(statsTimer);
+    statsTimer = null;
+    try {
+      if (fs.existsSync(STATS_FILE)) fs.copyFileSync(STATS_FILE, STATS_PREV); // letzte gute Fassung
+      writeJson(STATS_FILE, stats);
+    } catch (e) { console.error('Statistik', e.message); }
+  }
   const statsSoon = () => { if (!statsTimer) { statsTimer = setTimeout(flushStats, 10_000); statsTimer.unref(); } };
   const statDay = () => (stats.days[today(now())] ??= { ...zeros(), peak: 0 });
   function bump(key) { stats.total[key]++; statDay()[key]++; statsSoon(); }
@@ -573,6 +602,7 @@ function createApp(opts = {}) {
     p.results[key] = { best: record ? ms : old ? old.best : null, count: (old ? old.count : 0) + 1, day: today(now()), ...(badges.length ? { badges } : {}) };
     p.day = today(now());
     saveClass(c);
+    stats.byLevel[key] = (stats.byLevel[key] ?? 0) + 1;
     bump('levels');
     Object.assign(l, { done: r.done, total: r.total });
     return { ok: true, ms, record, best: p.results[key].best, awards, fresh: awards.filter((x) => !had.has(x)), ...(run.resumed ? { resumed: true } : {}), ...(c.settings.leaderboard ? { top: leaderboard(c)[key] } : {}) };
@@ -913,11 +943,15 @@ function createApp(opts = {}) {
     const active = (list, days) => list.filter(([, p]) => p.day >= since(days)).length;
     const median = (xs) => { if (!xs.length) return null; const s = [...xs].sort((x, y) => x - y); const m = s.length >> 1; return s.length % 2 ? s[m] : Math.round((s[m - 1] + s[m]) / 2); };
     const bests = (k) => all.map(([, p]) => p.results[k]?.best).filter(Boolean);
-    const lv = levels().filter((l) => l.goals).map((l) => {
+    // eingebaute Levels und die eigenen Levels (Lehrperson: ihre, Admin: alle)
+    const own = [...customs.values()].filter((x) => a.role === 'admin' || x.owner === a.id)
+      .map((x) => ({ id: x.id, title: `Eigenes Level: ${x.def.title}`, goals: x.def.scenario?.ziele?.length ?? 0, plan: !!x.def.bauplan }));
+    const lv = [...levels(), ...own].filter((l) => l.goals).map((l) => {
       const keys = l.plan ? [l.id, `${l.id}+`] : [l.id];
       const times = (k) => { const xs = bests(k); return { best: xs.length ? Math.min(...xs) : null, median: median(xs) }; };
       return { id: l.id, title: l.title, players: all.filter(([, p]) => keys.some((k) => p.results[k])).length,
-        count: all.reduce((n, [, p]) => n + keys.reduce((m, k) => m + (p.results[k]?.count ?? 0), 0), 0), self: times(l.id), ready: l.plan ? times(`${l.id}+`) : null };
+        count: all.reduce((n, [, p]) => n + keys.reduce((m, k) => m + (p.results[k]?.count ?? 0), 0), 0), self: times(l.id), ready: l.plan ? times(`${l.id}+`) : null,
+        ...(a.role === 'admin' ? { ever: keys.reduce((m, k) => m + (stats.byLevel[k] ?? 0), 0) } : {}) };
     });
     const out = { role: a.role, classes: { total: mine.length, open: mine.filter(classOpen).length }, players: { now: all.length, online: all.filter(([pid]) => online(pid)).length, active7: active(all, 7), active30: active(all, 30),
       solved: all.filter(([, p]) => Object.keys(p.results).length).length }, levels: lv,
