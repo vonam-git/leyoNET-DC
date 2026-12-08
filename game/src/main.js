@@ -1611,8 +1611,14 @@ function updatePlayer(dt) {
   if (moving) {
     move.normalize();
     const speed = crouched ? SPEED.crouch : running ? SPEED.run : SPEED.walk;
-    player.position.addScaledVector(move, speed * dt);
-    if (room) resolveCollisions(player.position, PLAYER_R, room.colliders);
+    // in Teilschritten (hoechstens 8 cm): bei wenig fps und Rennen nicht durch duenne Waende/Einhausung tunneln
+    const step = speed * dt;
+    const n = Math.max(1, Math.ceil(step / 0.08));
+    for (let k = 0; k < n; k++) {
+      player.position.addScaledVector(move, step / n);
+      if (room) resolveCollisions(player.position, PLAYER_R, room.colliders);
+      pushFromAvatars(player.position);
+    }
     // Figur (Mixamo-Forward = +Z) in Laufrichtung drehen, kuerzester Winkel
     const targetRot = Math.atan2(move.x, move.z);
     let d = targetRot - player.rotation.y;
@@ -1630,6 +1636,21 @@ function updatePlayer(dt) {
   blob.visible = !firstPerson && CHARACTER;
   stateEl.textContent = anim ? `${firstPerson ? 'Ego' : 'Third'} · ${anim.current}`
     : `Ego${seated ? ' · sitzt' : crouched ? ' · geduckt' : ''}`;
+}
+
+const boxHit = new THREE.Vector3();
+/** Team: nicht durch die anderen Figuren laufen (Kreis gegen Kreis, nur man selbst weicht aus) */
+function pushFromAvatars(pos) {
+  for (const a of avatars?.byId?.values() ?? []) {
+    const o = a.group.position;
+    const dx = pos.x - o.x, dz = pos.z - o.z;
+    const d = Math.hypot(dx, dz), min = PLAYER_R * 2;
+    if (d >= min) continue;
+    if (d < 1e-4) { pos.x += min; continue; }
+    pos.x += (dx / d) * (min - d);
+    pos.z += (dz / d) * (min - d);
+  }
+  if (room) resolveCollisions(pos, PLAYER_R, room.colliders); // nicht in eine Wand geschoben
 }
 
 function updateCamera(dt) {
@@ -1653,6 +1674,12 @@ function updateCamera(dt) {
       ray.far = THIRD_DIST + CAM_MARGIN;
       const hit = ray.intersectObjects(room.cameraBlockers, false)[0];
       if (hit) dist = Math.max(0.3, hit.distance - CAM_MARGIN);
+      // gekaufte Racks und Kuehler (nicht in den Blockern des Raum-GLB): Strahl gegen ihre Boxen
+      for (const b of room.placement?.rackBoxes() ?? []) {
+        if (!ray.ray.intersectBox(b, boxHit)) continue;
+        const d = boxHit.distanceTo(pivot);
+        if (d < dist + CAM_MARGIN) dist = Math.max(0.3, d - CAM_MARGIN);
+      }
     }
     camTarget.set(base.x, THIRD_H, base.z).addScaledVector(lookDir, -dist);
     camTarget.y = THREE.MathUtils.clamp(camTarget.y, 0.3, 2.8);

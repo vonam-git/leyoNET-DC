@@ -148,6 +148,8 @@ export class Placement {
       const b = new THREE.Box3().setFromObject(r);
       return { x0: b.min.x, x1: b.max.x, z0: b.min.z, z1: b.max.z };
     });
+    // Kamera-Kollision (Third-Person): volle Boxen der gekauften Racks und Kuehler (Mesh-Raycast waere zu teuer)
+    this._rackBoxes = [...[...this.racks].filter(([node]) => node.startsWith('rack_')), ...this._coolers].map(([, r]) => new THREE.Box3().setFromObject(r));
     this._rackFrames = [...this.racks].filter(([node]) => node.startsWith('rack_'))
       .map(([node, r]) => ({ name: node, matrix: r.matrixWorld.clone() }));
     return root;
@@ -243,6 +245,11 @@ export class Placement {
   /** Kollisionsrechtecke (XZ) der aufgestellten Racks */
   rackColliders() {
     return this._rackRects ?? [];
+  }
+
+  /** Kamera-Kollision: Box3 je Rack/Kuehler (Welt) */
+  rackBoxes() {
+    return this._rackBoxes ?? [];
   }
 
   /** Plan v7 Ebene 2: Weltmatrix je Rack (Ursprung Boden/Frontmitte) fuer die Kabel-Kollision. */
