@@ -1,6 +1,6 @@
 # Status - Stand 2026-12-08 (1.9.0: Gang hinter der Tuer, Leuchtbuchstaben, Netzplan-Bildschirm ausschaltbar)
 
-- 2026-12-08: Release 1.9.0 (Plan v12, docs/PLAN_V12.md). Offen: Buerokomplex hinter den Gang-Tueren (eigener Plan), `show environment`, Sprachen P3
+- 2026-12-08: Release 1.9.0 veröffentlicht (PR #20, Tag v1.9.0; Plan v12, docs/PLAN_V12.md). Offen: Buerokomplex hinter den Gang-Tueren (eigener Plan), `show environment`, Sprachen P3
 
 - 2026-12-08: Release 1.8.0 veröffentlicht (PR #19, Tag v1.8.0). Plan v11 R1–R4 (docs/PLAN_V11.md): Rack 1,2 m mit Kabelfuehrung und Dachschlitz, Doppelboden (boden.js, Unterverteilung, Stromrinnen), Aussenwelt (aussen.js: Sky, Wiese, Tageslauf, Statue mit Lichterkette). Offen: `show environment`, Sprachen P3
 
