@@ -836,6 +836,16 @@ export class EmbeddedKern extends LocalKern {
         const ok = hot.filter((r) => r.t <= (g.max ?? 27));
         return { id: g.id, text: g.text, done: hot.length > 0 && ok.length === hot.length, progress: `${ok.length} von ${hot.length} Racks` };
       }
+      // Plan v10 N6: Monitoring aus der laufenden Simulation - Uhr per NTP, SNMP-Abfrage, Syslog-Eingang
+      if (g.typ === 'ntp' || g.typ === 'snmp' || g.typ === 'syslog' || g.typ === 'trap') {
+        const sim = this._liveSim();
+        const stOf = (x) => { const cid = this.coreId.get(x); return cid ? sim.getDeviceState(cid) ?? {} : {}; };
+        let list = [];
+        if (g.typ === 'ntp') list = (g.devices ?? []).map((x) => !!stOf(x).clock?.synchronized && !!stOf(x).clock?.ntp);
+        if (g.typ === 'snmp') { const m = stOf(g.server).snmpManager?.devices ?? []; list = (g.targets ?? []).map((ip) => m.some((x) => x.target === ip && x.status === 'ok')); }
+        if (g.typ === 'syslog' || g.typ === 'trap') list = (g.devices ?? []).map((x) => this._eventProbe(x, g.server, g.typ));
+        return { id: g.id, text: g.text, done: list.length > 0 && list.every(Boolean), progress: `${list.filter(Boolean).length} von ${list.length}` };
+      }
       // Plan v10 N5: Sicherung der Server liegt auf einem Sicherungsserver
       if (g.typ === 'backup') {
         const names = (g.devices ?? []).map((x) => [x, core.getDevice(this.t, this.coreId.get(x))?.name]);
@@ -1243,6 +1253,37 @@ export class EmbeddedKern extends LocalKern {
     for (const [sid, x] of this.sessionDev) if (x === dev) { this.sessions.delete(sid); this.sessionDev.delete(sid); }
   }
 
+  /** Plan v10 N6: Kommt eine Meldung von `dev` beim Server an (kind 'trap': SNMP-Trap linkDown/linkUp beim Manager;
+   *  'syslog': Eintrag im Syslog)? Deterministisch: Netz booten, an `dev` einen verbundenen Port kurz ab- und wieder
+   *  einschalten, dann beim Server nach dem Geraet suchen (Name oder eine seiner Adressen). */
+  _eventProbe(dev, server, kind) {
+    const cid = this.coreId.get(dev);
+    const sid = this.coreId.get(server);
+    const d = cid && core.getDevice(this.t, cid);
+    if (!d || !sid || !this.powered.has(dev)) return false;
+    const key = `${kind}:${dev}>${server}`;
+    this._probeMemo ??= new Map();
+    const memo = this._probeMemo.get(key);
+    if (memo && memo.t === this.t) return memo.ok;
+    const k = d.interfaces.findIndex((i, n) => !i.shutdown && this.t.cables.some((c) => (c.a.device === cid && c.a.iface === n) || (c.b.device === cid && c.b.iface === n)));
+    let ok = false;
+    if (k >= 0) {
+      const sim = new core.Simulation(this.t);
+      sim.runUntil(SIM_BOOT_MS);
+      sim.updateTopology(val(core.setInterfaceShutdown(this.t, cid, k, true)));
+      sim.runUntil(sim.now + 2000);
+      sim.updateTopology(this.t);
+      sim.runUntil(sim.now + 3000);
+      const n = d.name.toLowerCase();
+      const ips = new Set([...(d.interfaces ?? []), ...(d.svis ?? [])].map((i) => String(i.ip ?? '').split('/')[0]).filter(Boolean));
+      const st = sim.getDeviceState(sid) ?? {};
+      ok = kind === 'trap' ? (st.snmpManager?.traps ?? []).some((x) => ips.has(x.from) && /^link/.test(x.trap))
+        : (st.syslog ?? []).some((e) => String(e.host ?? '').toLowerCase() === n);
+    }
+    this._probeMemo.set(key, { t: this.t, ok });
+    return ok;
+  }
+
   /** Plan v10 N5: Aktion in der laufenden Simulation (Sicherung, Wiederherstellung) - Meldungen + bleibende Aenderungen */
   _simAction(cid, act) {
     const sim = this._liveSim();
@@ -1532,6 +1573,11 @@ export class EmbeddedKern extends LocalKern {
       if (d.type === 'server') { // Plan v10 B4: Dienste und abgelegte Dateien
         sec.services = Object.fromEntries(HOST_SERVICES.map((k) => [k, !!d[k]]));
         sec.backupJob = d.backupJob ? { ...d.backupJob } : null; // Plan v10 N5
+        // Plan v10 N6: SNMP-Ueberwachung (Einstellung + was die Abfragen ergeben)
+        const mon = on && d.snmpManager ? this._liveSim().getDeviceState(d.id)?.snmpManager ?? null : null;
+        sec.snmpManager = d.snmpManager ? { ...d.snmpManager, devices: (mon?.devices ?? []).map((x) => ({ target: x.target, status: x.status, name: x.name ?? '', uptime: x.uptime ?? null,
+          location: x.location ?? '', up: (x.interfaces ?? []).filter((i) => i.up).length, ifs: (x.interfaces ?? []).length })),
+          traps: (mon?.traps ?? []).slice(-10).map((x) => ({ ...x })) } : null;
         sec.backups = this.t.devices.flatMap((x) => (x.backupServer ? (x.files ?? []).filter((f) => f.kind === 'backup' && f.from === d.name).map((f) => ({ name: f.name, server: x.name, bytes: f.content.length })) : []));
         sec.files = (d.files ?? []).map((f) => ({ name: f.name, kind: f.kind, from: f.from ?? '', time: f.time ?? '', bytes: f.content.length, content: f.content.slice(0, 4000) }));
       }
@@ -1569,6 +1615,19 @@ export class EmbeddedKern extends LocalKern {
             : 'Sicherungsserver antwortet nicht – Dienst «Sicherungsserver» an? Adresse erreichbar?');
         }
       }
+      this._delta(before, [], []);
+      return { type: 'ack', seq, rev: this.rev };
+    }
+    if (intent.action === 'snmp_manager') {
+      // Plan v10 N6: Ueberwachung per SNMP am Server - { device, community, targets: [ip] } (leere Liste = aus)
+      const d = this._dev(intent.device);
+      if (!d || d.type !== 'server') return reject('rule', 'nur für Server');
+      if (!this.powered.has(intent.device)) return reject('rule', `${intent.device.toUpperCase()} hat keinen Strom`);
+      const targets = (intent.targets ?? []).map((x) => String(x).trim()).filter(Boolean);
+      const r = core.setSnmpManager(this.t, d.id, targets.length ? { community: String(intent.community ?? '').trim(), targets, interval: 30 } : null);
+      if (!r.ok) return reject('rule', { invalidIp: 'eine Adresse ist ungültig', invalidCommunity: 'Community: Buchstaben und Ziffern, ohne Leerzeichen' }[r.error.code] ?? `nicht möglich (${r.error.code})`);
+      const before = this._leds();
+      this.t = r.value;
       this._delta(before, [], []);
       return { type: 'ack', seq, rev: this.rev };
     }

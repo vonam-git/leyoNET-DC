@@ -978,6 +978,26 @@ async function secBase(id: string) {
   r = await send({ action: 'backup_restore', device: 'srv2', name: info.backups[0].name });
   check('L25: Wiederherstellung -> Shop wieder da, alle Ziele', r.type === 'ack' && /Shop AG/.test(await page()) && done().every(Boolean), JSON.stringify([r.reason, done()]));
 }
+// --- L26 Monitoring (Plan v10 N6): NTP, Syslog, SNMP ---------------------------------------------------------------
+{
+  const { send, st } = await play('L26', false);
+  const g = () => Object.fromEntries(st().goals.map((x: any) => [x.id, x.done]));
+  await send({ action: 'host_service', device: 'srv3', service: 'ntpServer', on: true });
+  let r: any = await send({ action: 'snmp_manager', device: 'srv3', community: 'rzmon', targets: ['192.168.1.2'] });
+  const bad: any = await send({ action: 'snmp_manager', device: 'srv3', community: 'rzmon', targets: ['192.168.1.300'] });
+  check('L26: SNMP-Manager eingerichtet, falsche Adresse abgelehnt', r.type === 'ack' && bad.type === 'reject', bad.reason);
+  check('L26: Switch noch nicht eingerichtet -> nichts erfuellt', !g().g1 && !g().g2 && !g().g3, JSON.stringify(g()));
+  await send({ action: 'link', from: 'nb1/con', to: 'sw1/con', cable: { item: 'konsolkabel-usb-3.0' } });
+  const sid = ((await send({ action: 'console_open', device: 'sw1', from: 'nb1' })) as any).session;
+  for (const line of ['enable', 'configure terminal', 'ntp server 192.168.1.82', 'snmp-server community rzmon ro', 'end'])
+    await send({ action: 'console', session: sid, line });
+  check('L26: NTP und SNMP-Abfrage erfuellt, ohne Trap-Ziel noch kein Trap', g().g1 && g().g2 && !g().g3, JSON.stringify(g()));
+  for (const line of ['configure terminal', 'snmp-server host 192.168.1.82 version 2c rzmon', 'snmp-server enable traps', 'end'])
+    await send({ action: 'console', session: sid, line });
+  const info: any = await send({ action: 'device_info', device: 'srv3' });
+  check('L26: Server zeigt den ueberwachten Switch', info.snmpManager?.devices?.[0]?.status === 'ok', JSON.stringify(info.snmpManager?.devices?.[0]));
+  check('L26: Trap linkDown/linkUp von SW1 kommt bei SRV3 an', g().g3, JSON.stringify(g()));
+}
 // --- Geraete-Etiketten (Plan v9) ----------------------------------------------------------------
 {
   const { k, send, st } = await play('L2', false);

@@ -213,3 +213,10 @@ Je Thema ein Level (Nummern ab 18 nach Reihenfolge der Fertigstellung), Musterl�
   (beide Disks) löscht jetzt auch DNS-Zone, Dateien und Sicherungsjob. Ziel-Art `backup`. Server-Reiter «Sicherung».
   Level 25 «Backup: Sichern, bevor es kracht» (Vorfall Takt 8 + 9: beide Disks SRV2). Hilfe «Backup» (3-2-1).
   Tests 650 OK, Server 28 OK, Browser: Reiter Sicherung mit zwei Sicherungen.
+- 2026-12-08: **N6 Monitoring erledigt**: Ziel-Arten `ntp` (Uhr per NTP synchronisiert, aus der Simulation), `snmp`
+  (Manager-Abfrage «ok»), `trap` und `syslog` (deterministische Probe `_eventProbe`: Netz booten, einen verbundenen
+  Port des Geräts kurz ab-/einschalten, beim Server nach Trap linkDown/linkUp bzw. Syslog-Eintrag suchen; memoisiert
+  je Topologie). Hinweis: core-Switches schicken Syslog nur bei Sicherheitsverstössen, MAC-Tabelle voll, VRRP - nicht
+  bei Link-Wechseln; darum prüft L26 Traps. Absicht `snmp_manager` (community, targets), `device_info.snmpManager`
+  (Abfrage-Ergebnis, Traps). Reiter «Dienste»: Abschnitt «Überwachung (SNMP)». Level 26 «Monitoring: Zeit und
+  Überwachung (NTP, SNMP)». Hilfe «Monitoring». Tests 656 OK, Server 28 OK, Browser: SNMP-Abschnitt.

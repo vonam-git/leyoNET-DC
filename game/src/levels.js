@@ -703,6 +703,27 @@ export const LEVELS = [
     },
   },
   {
+    // Plan v10 N6: Monitoring - Zeitserver (NTP), Protokolle (Syslog), Ueberwachung (SNMP)
+    id: 'L26', tags: ['Monitoring', 'NTP', 'SNMP', 'Konsole'], title: 'Level 26 - Monitoring: Zeit und Überwachung (NTP, SNMP)',
+    text: 'Wer weiss, was im Rechenzentrum passiert? SRV3 (192.168.1.82) wird Überwachungsserver: im Reiter «Dienste» den Zeitserver (NTP) '
+      + 'einschalten und unter «Überwachung (SNMP)» den Switch 192.168.1.2 mit der Community rzmon eintragen. '
+      + 'An der Konsole von SW1: ntp server 192.168.1.82, snmp-server community rzmon ro, snmp-server host 192.168.1.82 version 2c rzmon, '
+      + 'snmp-server enable traps. Prüfen: show ntp status (Uhr synchronisiert?), show snmp; der Reiter «Dienste» von SRV3 zeigt, was die Abfrage ergibt. '
+      + 'Fällt später ein Port aus, meldet SW1 das sofort per Trap (linkDown), statt bis zur nächsten Abfrage zu warten.',
+    scenario: {
+      id: 'L26-monitoring', modus: 'katalog', budget: 50, hardware_katalog: KATALOG, inventar: { 'konsolkabel-usb-3.0': 1 },
+      ...BETRIEB_RZ,
+      betrieb: undefined,
+      konfig: [...BETRIEB_RZ.konfig,
+        { action: 'cli', device: 'sw1', lines: ['enable', 'configure terminal', 'hostname SW1', 'interface vlan 1', 'ip address 192.168.1.2 255.255.255.0', 'end'] }],
+      ziele: [
+        { id: 'g1', typ: 'ntp', devices: ['sw1'], text: 'SW1 holt die Uhrzeit vom Zeitserver SRV3 (NTP)' },
+        { id: 'g2', typ: 'snmp', server: 'srv3', targets: ['192.168.1.2'], text: 'SRV3 überwacht SW1 per SNMP (Community rzmon)' },
+        { id: 'g3', typ: 'trap', server: 'srv3', devices: ['sw1'], text: 'SW1 meldet ausgefallene Ports per SNMP-Trap an SRV3' },
+      ],
+    },
+  },
+  {
     id: 'SB', tags: ['Sandbox', 'Budget ∞'], title: 'Sandbox - einfach drauflos bauen',
     text: 'Unbeschränktes Budget, leerer Raum: kaufe Racks, Switches, Router, Firewalls, Patchpanels, KVM und Notebooks '
       + 'und baue dein eigenes Netz. Keine Ziele - alles, was der leyoNET-Kern kann, funktioniert. ' + BAU,

@@ -465,6 +465,27 @@ export class GameUI {
     return [el('div', { class: 'lead' }, lead), el('table', { class: 'mon' }, head, el('tbody', {}, ...rackRows, ...coolerRows))];
   }
 
+  /** Plan v10 N6: Ueberwachung per SNMP - Community, Geraete-Adressen, Ergebnis der Abfragen */
+  _snmpBox(dev, info) {
+    const m = info.snmpManager;
+    const stop = (i) => { i.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); }); return i; };
+    const community = stop(el('input', { value: m?.community ?? '', placeholder: 'Community, z. B. rzmon' }));
+    const targets = stop(el('input', { value: (m?.targets ?? []).join(', '), placeholder: 'Adressen, z. B. 192.168.1.2' }));
+    const msg = el('div', { class: 'ui-msg' });
+    const save = el('button', { class: 'btn', onclick: async () => {
+      const r = await this.kern().send({ action: 'snmp_manager', device: dev, community: community.value, targets: targets.value.split(/[\s,;]+/).filter(Boolean) });
+      msg.className = `ui-msg ${r.type === 'ack' ? 'ok' : 'err'}`;
+      msg.textContent = r.type === 'ack' ? 'Gespeichert – die erste Abfrage läuft nach wenigen Sekunden.' : r.reason;
+    } }, 'Überwachung speichern');
+    const word = { ok: 'antwortet', waiting: 'wartet', timeout: 'keine Antwort', unreachable: 'nicht erreichbar' };
+    const rows = (m?.devices ?? []).map((x) => el('tr', {}, el('td', { class: 'mono' }, x.target), el('td', {}, x.name || '–'),
+      el('td', {}, el('span', { class: `pill ${x.status === 'ok' ? 'up' : 'down'}` }, word[x.status] ?? x.status)),
+      el('td', {}, x.ifs ? `${x.up} von ${x.ifs} Ports aktiv` : '–'), el('td', {}, x.uptime === null ? '–' : `${Math.round(x.uptime / 100)} s`)));
+    return [el('div', { class: 'lead' }, 'Überwachung (SNMP): Dieser Server fragt die Geräte regelmässig ab (UDP 161) und nimmt Traps an (UDP 162). Am Gerät: snmp-server community <Community> ro.'),
+      el('div', { class: 'row' }, community, targets, save), msg,
+      ...(rows.length ? [el('table', { class: 'mon' }, el('thead', {}, el('tr', {}, ...['Adresse', 'Name', 'Status', 'Ports', 'Laufzeit'].map((h) => el('th', {}, h)))), el('tbody', {}, ...rows))] : [])];
+  }
+
   /** Plan v10 N5: Datensicherung - Sicherungsserver, jetzt sichern, Sicherung zurueckholen */
   _backupTab(dev, info) {
     const box = el('div', { class: 'ui-form wide' });
@@ -554,6 +575,7 @@ export class GameUI {
       box('ntpServer', 'Zeitserver (NTP)', 'gibt Geräten die Uhrzeit (UDP 123) – Protokolle bekommen richtige Zeitstempel'),
       box('backupServer', 'Sicherungsserver', 'nimmt Sicherungen von anderen Rechnern an'),
       msg,
+      ...this._snmpBox(dev, info),
       el('div', { class: 'lead' }, files.length ? `Abgelegte Dateien (${files.length}):` : 'Noch keine Dateien abgelegt.'),
       ...(files.length ? [el('table', { class: 'mon' }, el('thead', {}, el('tr', {}, ...['Datei', 'Art', 'von', 'Grösse', ''].map((h) => el('th', {}, h)))),
         el('tbody', {}, ...files.map((f) => el('tr', {}, el('td', { class: 'mono' }, f.name), el('td', {}, f.kind === 'config' ? 'Konfiguration' : 'Sicherung'),
