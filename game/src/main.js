@@ -636,7 +636,7 @@ async function loadRoom() {
       // Blick zum Tisch (Stuhl steht vor der Tischplatte)
       facing: room.supports[0] ? room.supports[0].getCenter(new THREE.Vector3()) : null };
   } else room.chair = null;
-  // Kollision 1: Stuhl als rollendes Hindernis (Kreis um die Mitte des ganzen Stuhls). Im Raum-GLB liegen die Teile
+  // Kollision 1: Stuhl als Hindernis auf einer Schiene am Pult (Kreis um die Mitte des ganzen Stuhls). Im Raum-GLB liegen die Teile
   // (chair_1_base/_back/_seat) lose in der Szene -> in eine Gruppe chair_1 haengen (Weltlage bleibt), die bewegt wird.
   let chairObj = gltf.scene.getObjectByName('chair_1');
   const parts = ['base', 'back', 'seat'].map((x) => gltf.scene.getObjectByName(`chair_1_${x}`)).filter(Boolean);
@@ -1441,7 +1441,7 @@ function standUp() {
   if (!seated) return;
   seated = false;
   // einen halben Schritt hinter den Stuhl, damit man nicht im Tisch steht
-  player.position.addScaledVector(new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), 0.55);
+  player.position.addScaledVector(new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), room?.chair?.r ? room.chair.r + PLAYER_R + 0.03 : 0.55);
 }
 function eyeHeight() {
   const dip = stumble.t > 0 ? Math.sin(Math.PI * (1 - stumble.t / STUMBLE_S)) * 0.14 : 0;
@@ -1680,13 +1680,19 @@ function updatePlayer(dt) {
     const side = (down('right') || tm.x > 0.3 ? 1 : 0) - (down('left') || tm.x < -0.3 ? 1 : 0);
     const desk = room?.supports?.[0];
     if (side && desk) {
-      // entlang der langen Tischkante, Blick bleibt zum Tisch
+      // entlang der langen Tischkante, Blick bleibt zum Tisch - der Stuhl rollt mit (Schiene am Pult)
       const along = desk.max.x - desk.min.x >= desk.max.z - desk.min.z ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 0, 1);
       const r = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw)); // rechts vom Blick (forward x up)
       const dir = Math.sign(along.dot(r)) || 1;
-      player.position.addScaledVector(along, side * dir * 0.9 * dt);
-      player.position.x = THREE.MathUtils.clamp(player.position.x, desk.min.x + 0.25, desk.max.x - 0.25);
-      player.position.z = along.z ? THREE.MathUtils.clamp(player.position.z, desk.min.z + 0.25, desk.max.z - 0.25) : player.position.z;
+      const rail = chairRail();
+      if (rail) {
+        moveChairBy(side * dir * 0.9 * dt);
+        player.position[rail.ax] = room.chair.pos[rail.ax];
+      } else {
+        player.position.addScaledVector(along, side * dir * 0.9 * dt);
+        player.position.x = THREE.MathUtils.clamp(player.position.x, desk.min.x + 0.25, desk.max.x - 0.25);
+        player.position.z = along.z ? THREE.MathUtils.clamp(player.position.z, desk.min.z + 0.25, desk.max.z - 0.25) : player.position.z;
+      }
     }
     move.set(0, 0, 0);
   }
@@ -1759,28 +1765,50 @@ function updateSlides(dt) {
     if (s.t >= 1) slides.splice(k, 1);
   }
 }
-/** Kollision 1: in den Stuhl laufen schiebt ihn weg (rollt), an Wand/Tisch/Rack bleibt er haengen - dann blockiert er */
-const chairWas = new THREE.Vector3();
+/** Kollision 1: Der Stuhl laeuft auf einer Schiene entlang der langen Pultkante - er bleibt immer am Pult.
+ *  Hineinlaufen: festes Hindernis; seitlich angeschoben rollt er hoechstens mit Schrittgeschwindigkeit an der Kante entlang.
+ *  Im Sitzen: links/rechts rollt der Stuhl mit der Figur. Pult-Enden und Hindernisse (Rack, Wand) halten ihn an. */
+function chairRail() {
+  const c = room?.chair, desk = room?.supports?.[0];
+  if (!c?.center || !desk) return null;
+  const ax = desk.max.x - desk.min.x >= desk.max.z - desk.min.z ? 'x' : 'z';
+  return { ax, lo: desk.min[ax] + 0.25, hi: desk.max[ax] - 0.25 };
+}
+const chairProbe = new THREE.Vector3();
+/** Stuhl um d (m) entlang der Schiene rollen -> tatsaechlich gerollte Strecke */
+function moveChairBy(d) {
+  const c = room.chair, rail = chairRail();
+  if (!rail || !d) return 0;
+  const want = THREE.MathUtils.clamp(c.center[rail.ax] + d, rail.lo, rail.hi);
+  let step = want - c.center[rail.ax];
+  if (Math.abs(step) < 1e-5) return 0;
+  // blockiert ein Hindernis die Richtung entlang der Schiene, bleibt der Stuhl stehen
+  chairProbe.copy(c.center);
+  chairProbe[rail.ax] += step;
+  const before = chairProbe[rail.ax];
+  resolveCollisions(chairProbe, c.r * 0.8, room.colliders);
+  if (Math.sign(before - chairProbe[rail.ax]) === Math.sign(step) && Math.abs(before - chairProbe[rail.ax]) > 1e-3) return 0;
+  c.center[rail.ax] += step;
+  c.obj.position[rail.ax] += step;
+  c.pos[rail.ax] += step;
+  return step;
+}
 function pushChair(pos, dir) {
   const c = room?.chair;
   if (!c?.center || seated) return;
   const dx = c.center.x - pos.x, dz = c.center.z - pos.z;
   const d = Math.hypot(dx, dz), min = PLAYER_R + c.r;
   if (d >= min) return;
-  chairWas.copy(c.center);
-  const nx = d > 1e-4 ? dx / d : dir.x, nz = d > 1e-4 ? dz / d : dir.z;
-  c.center.x += nx * (min - d);
-  c.center.z += nz * (min - d);
-  resolveCollisions(c.center, c.r, room.colliders);
-  const mx = c.center.x - chairWas.x, mz = c.center.z - chairWas.z;
-  c.obj.position.x += mx;
-  c.obj.position.z += mz;
-  c.pos.x += mx;
-  c.pos.z += mz;
-  c.obj.rotation.y += (nx * dir.z - nz * dir.x) * 0.15; // dreht sich beim Schieben etwas
-  // Stuhl blockiert (Wand/Tisch): Figur bleibt davor
+  const rail = chairRail();
+  if (rail && Math.abs(dir[rail.ax]) > 0.35) {
+    // nur der Anteil entlang der Pultkante, hoechstens 4 cm je Teilschritt (kein Wegspicken)
+    const n = d > 1e-4 ? (rail.ax === 'x' ? dx : dz) / d : dir[rail.ax];
+    if (Math.sign(n) === Math.sign(dir[rail.ax])) moveChairBy(THREE.MathUtils.clamp(n * (min - d), -0.04, 0.04));
+  }
+  // die Figur bleibt immer vor dem Stuhl
   const ex = pos.x - c.center.x, ez = pos.z - c.center.z, e = Math.hypot(ex, ez);
   if (e < min && e > 1e-4) { pos.x += (ex / e) * (min - e); pos.z += (ez / e) * (min - e); }
+  else if (e <= 1e-4) { pos.x -= dir.x * min; pos.z -= dir.z * min; }
 }
 /** Kollision 2: ueber ein Kabel am Boden (Stolperfalle) laufen - kurz stolpern (Kamera knickt ein, langsamer) */
 const stumble = { t: 0, last: 0 };
@@ -1928,6 +1956,8 @@ if (import.meta.env.DEV) {
     get anim() { return anim; },
     usePort,
     useTarget,
+    sitDown: () => sitDown(),
+    get seated() { return seated; },
     get ui() { return ui; },
     startSession: (...a) => startSession(...a),
     cancelCable,
