@@ -737,8 +737,8 @@ async function secBase(id: string) {
   check('L18: Platz besetzt', (await send({ action: 'install', item: 'kuehler-inrow', slot: 'slot_rack_8' })).type === 'reject');
   await send({ action: 'install', item: 'kuehler-inrow', slot: 'slot_rack_6' });
   check('L18: Kuehler ohne Strom kuehlt nicht', !st().thermal.coolers.ac1);
-  await L('ac1/psu', 'pdu1/20');
-  await L('ac2/psu', 'pdu1/21');
+  await L('ac1/psu', 'pdu2/20'); // Plan v10 B2: PDU1 traegt schon die 9 neuen Server (3.6 kW von 3.7)
+  await L('ac2/psu', 'pdu2/21');
   check('L18: Kuehler mit Strom laufen, LED run an', st().thermal.coolers.ac1 && st().thermal.coolers.ac2 && st().leds['ac1/led_run'] === 'on');
   r = await send({ action: 'install', item: 'einhausung-kaltgang' });
   check('L18: Einhausung aufgebaut, nur einmal', r.type === 'ack' && st().thermal.contained && !!k._install({ vorlage: 'kit_containment' }).error, JSON.stringify(r));
@@ -752,6 +752,44 @@ async function secBase(id: string) {
   const tk = st().tickets.find((t: any) => t.kind === 'cooling_fail');
   check('L18: Ausfall vorbei, ueberbrueckt, alle Ziele', tk?.how === 'überbrückt' && done().every(Boolean), JSON.stringify([tk, done()]));
   check('L18: Kuehler mit Kabel nicht ausbaubar', (await send({ action: 'uninstall', device: 'ac2' })).type === 'reject');
+}
+// --- L19 Strombudget (Plan v10 B2): Last je PDU, Sicherung, Kaskade, A/B nur bis zur Haelfte ------------------------
+{
+  const { k, send, st, done } = await play('L19', false);
+  const L = (from: string, to: string) => send({ action: 'link', from, to, cable: { item: 'strom-c13-2.0' } });
+  const up = () => st().betrieb.services.map((x: any) => x.up);
+  await send({ action: 'buy', item: 'strom-c13-2.0', qty: 14 });
+  check('L19: Start - PDU2 traegt 1.31 kW', Math.abs(st().pduLoad.pdu2.kw - 1.31) < 0.02 && !st().pduLoad.pdu2.tripped, JSON.stringify(st().pduLoad));
+  // alle neuen Server an PDU2 -> 4.1 kW > 3.7: Sicherung loest aus, alles an PDU2 dunkel, Ticket
+  for (let n = 4; n <= 10; n++) await L(`srv${n}/psu`, `pdu2/${String(n + 2).padStart(2, '0')}`);
+  check('L19: Ueberlast -> PDU2 ausgeloest, SW1 aus, Ticket', st().pduLoad.pdu2.tripped && !k.powered.has('sw1') && st().tickets.some((t: any) => t.kind === 'overload' && t.solved === null),
+    JSON.stringify(st().pduLoad.pdu2));
+  // drei Server umstecken auf PDU1 -> PDU2 passt wieder, geht von selbst ein
+  for (const n of [8, 9, 10]) { await send({ action: 'unlink', port: `srv${n}/psu` }); await L(`srv${n}/psu`, `pdu1/${String(n).padStart(2, '0')}`); }
+  check('L19: Last verteilt -> PDU2 wieder ein, Ticket geloest', !st().pduLoad.pdu2.tripped && k.powered.has('sw1') && st().tickets.find((t: any) => t.kind === 'overload').solved !== null,
+    JSON.stringify(st().pduLoad));
+  // A/B nur fuer die Shop-Server, SW1 an PDU1 (ein Netzteil), die neuen Server einfach gespeist
+  for (const n of [1, 2, 3]) await L(`srv${n}/psu2`, `pdu1/${String(n).padStart(2, '0')}`);
+  await send({ action: 'unlink', port: 'sw1/psu' });
+  await L('sw1/psu', 'pdu1/20');
+  const g = () => Object.fromEntries(st().goals.map((x: any) => [x.id, x.done]));
+  check('L19: A/B + Budget -> g1-g3', g().g1 && g().g2 && g().g3, JSON.stringify([g(), st().pduLoad]));
+  await send({ action: 'betrieb_tick' });
+  let r = await send({ action: 'fault', kind: 'pdu_fail', target: 'pdu2' });
+  check('L19: Wartung PDU2 -> PDU1 traegt allein, Dienste laufen', r.type === 'ack' && !st().pduLoad.pdu1.tripped && k.powered.has('srv2') && k.powered.has('sw1'), JSON.stringify(st().pduLoad));
+  for (let i = 0; i < 4; i++) await send({ action: 'betrieb_tick' });
+  const tk = st().tickets.find((t: any) => t.kind === 'pdu_fail');
+  check('L19: Wartung ueberbrueckt, alle Ziele', tk?.how === 'überbrückt' && done().every(Boolean), JSON.stringify([tk, g()]));
+  // Kaskade: alle sieben neuen Server doppelt -> beim Ausfall von PDU2 traegt PDU1 > 3.7 kW
+  const k2 = (await play('L19', false));
+  await k2.send({ action: 'buy', item: 'strom-c13-2.0', qty: 17 });
+  const L2 = (from: string, to: string) => k2.send({ action: 'link', from, to, cable: { item: 'strom-c13-2.0' } });
+  for (let n = 4; n <= 10; n++) { await L2(`srv${n}/psu`, `pdu1/${String(n).padStart(2, '0')}`); await L2(`srv${n}/psu2`, `pdu2/${String(n + 2).padStart(2, '0')}`); }
+  for (const n of [1, 2, 3]) await L2(`srv${n}/psu2`, `pdu1/${String(n).padStart(2, '0')}`);
+  check('L19: alles doppelt - im Normalbetrieb je PDU ~2 kW', !k2.st().pduLoad.pdu1.tripped && !k2.st().pduLoad.pdu2.tripped, JSON.stringify(k2.st().pduLoad));
+  await k2.send({ action: 'betrieb_tick' });
+  r = await k2.send({ action: 'fault', kind: 'pdu_fail', target: 'pdu2' });
+  check('L19: alles doppelt -> Ausfall PDU2 loest PDU1 aus (Kaskade)', k2.st().pduLoad.pdu1.tripped && !k2.k.powered.has('srv4'), JSON.stringify(k2.st().pduLoad));
 }
 // --- Geraete-Etiketten (Plan v9) ----------------------------------------------------------------
 {

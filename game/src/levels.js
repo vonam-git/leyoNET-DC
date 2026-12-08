@@ -501,7 +501,7 @@ export const LEVELS = [
     id: 'L18', tags: ['Kühlung', 'Wärme', 'Einhausung', 'Betrieb'], title: 'Level 18 - Kühlung: Wärme abführen',
     text: 'Die Shop AG hat neun neue Server geliefert, sie stecken schon im Rack (HE 20–28), aber noch ohne Strom. Jeder Server '
       + 'gibt rund 400 W als Wärme ab – das Raumklima schafft nur 3 kW. Kaufe In-Row-Kühler (Shop, je 6 kW), stelle sie auf einen '
-      + 'freien Rack-Platz in derselben Reihe und gib ihnen Strom (hinten IN an eine PDU). Eine Kaltgang-Einhausung (Türen + Dach) '
+      + 'freien Rack-Platz in derselben Reihe und gib ihnen Strom (hinten IN an eine PDU – jede PDU trägt höchstens 3.7 kW, verteile die Last). Eine Kaltgang-Einhausung (Türen + Dach) '
       + 'verhindert, dass sich warme und kalte Luft mischen. Erst dann alle Server einschalten (Stromkabel an PSU). Das Display am '
       + 'Kühler zeigt die Zuluft: bis 27 °C ist gut, über 35 °C schaltet sich das Rack nach einer Weile selbst ab. Später fällt '
       + 'ein Kühler aus – reicht der andere allein (N+1), ist der Ausfall überbrückt.',
@@ -516,6 +516,26 @@ export const LEVELS = [
         { id: 'g2', typ: 'einhausung', text: 'Kaltgang eingehaust (Türen + Dach)' },
         { id: 'g3', typ: 'temperatur', max: 27, text: 'Zuluft in jedem Rack höchstens 27 °C' },
         { id: 'g4', typ: 'tickets', kind: 'cooling_fail', how: 'überbrückt', min: 1, text: 'Ausfall eines Kühlers ohne Überhitzung überstanden (N+1)' },
+      ],
+    },
+  },
+  {
+    // Plan v10 B2: Strombudget - jede PDU traegt hoechstens 3.7 kW (16 A); A/B-Speisung nur bis zur Haelfte belastbar
+    id: 'L19', tags: ['Strom', 'Strombudget', 'Redundanz', 'Betrieb'], title: 'Level 19 - Strombudget: PDUs richtig belasten',
+    text: 'Sieben neue Server (HE 22–28) warten auf Strom. Jede 0U-PDU hat eine 16-A-Sicherung: höchstens 3.7 kW, sonst löst sie aus '
+      + 'und alles daran ist dunkel. Plane die Last: Jede PDU soll höchstens 80 % tragen (Monitoring und PDU anvisieren zeigen die Last). '
+      + 'Die Shop-Server SRV1–SRV3 bekommen A/B-Speisung (PSU2 an die andere PDU). Achtung: Für PDU2 ist eine Wartung angekündigt – '
+      + 'dann trägt PDU1 alles, was an beiden hängt, allein. Hängt zu viel doppelt, löst auch sie aus. SW1 hat nur ein Netzteil.',
+    scenario: {
+      id: 'L19-strombudget', modus: 'katalog', budget: 150, hardware_katalog: KATALOG, inventar: {},
+      ...BETRIEB_RZ,
+      aufbau: [...BETRIEB_RZ.aufbau, ...[22, 23, 24, 25, 26, 27, 28].map((u) => ({ vorlage: 'kit_server', rack: 'rack_8', u, strom: false }))],
+      betrieb: { takt_s: 15, stoerung_alle: 0, dienste: DIENSTE, nochmal: ['pdu_fail'], vorfaelle: [{ tick: 14, kind: 'pdu_fail', target: 'pdu2' }] },
+      ziele: [
+        { id: 'g1', typ: 'power', devices: ['srv4', 'srv5', 'srv6', 'srv7', 'srv8', 'srv9', 'srv10'], text: 'Alle sieben neuen Server laufen' },
+        { id: 'g2', typ: 'strombudget', max: 0.8, text: 'Jede belegte PDU höchstens 80 % ihres Budgets (2.96 kW), keine ausgelöst' },
+        { id: 'g3', typ: 'redundant', devices: ['srv1', 'srv2', 'srv3'], text: 'SRV1–SRV3 an zwei PDUs (PSU1 und PSU2)' },
+        { id: 'g4', typ: 'tickets', kind: 'pdu_fail', how: 'überbrückt', min: 1, text: 'Wartung PDU2 ohne Unterbruch der Kundendienste' },
       ],
     },
   },

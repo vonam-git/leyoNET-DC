@@ -395,12 +395,23 @@ export class GameUI {
             el('td', {}, String(x.chf)), el('td', {}, b.ticks ? `${Math.round((100 * x.upTicks) / b.ticks)} %` : '–'))))),
         el('div', { class: 'mon-sum' }, ...[['Einnahmen', b.income], ['Prämien', b.bonus], ['SLA-Strafen', -b.penalty], ['Total', total]].map(([k, v]) =>
           el('div', {}, el('small', {}, k), el('b', { class: v < 0 ? 'neg' : '' }, `CHF ${Math.round(v)}`)))),
+        ...this._powerRows(st.pduLoad),
         ...this._thermalRows(st.thermal),
         el('div', { class: 'lead' }, `${b.ticks} Takte. Lernziel: Redundanz lohnt sich – die Shop AG läuft über den Load Balancer auf zwei Servern.`));
     };
     box.render();
     this._ops = box;
     return box;
+  }
+
+  /** Plan v10 B2: Last je PDU (nur belegte) */
+  _powerRows(pl) {
+    const rows = Object.entries(pl ?? {}).filter(([, x]) => x.kw > 0 || x.tripped);
+    if (!rows.length) return [];
+    const head = el('thead', {}, el('tr', {}, ...['PDU', 'Last', 'Budget', 'Zustand'].map((h) => el('th', {}, h))));
+    return [el('div', { class: 'lead' }, 'Strom: Jede PDU hat eine 16-A-Sicherung (3.7 kW). Über 80 % wird es eng – bei A/B-Speisung muss eine Seite im Notfall alles tragen.'),
+      el('table', { class: 'mon' }, head, el('tbody', {}, ...rows.map(([id, x]) => el('tr', {}, el('td', {}, id.toUpperCase()), el('td', {}, `${x.kw.toFixed(2)} kW`),
+        el('td', {}, `${x.pct} % von ${x.limit} kW`), el('td', {}, el('span', { class: `pill ${!x.tripped && x.pct <= 80 ? 'up' : 'down'}` }, x.tripped ? 'ausgelöst' : x.pct <= 80 ? 'gut' : 'zu hoch'))))))];
   }
 
   /** Plan v10 B1: Temperaturen je Rack (nur mit Waermelast oder Kuehlern) */

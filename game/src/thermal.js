@@ -20,6 +20,14 @@ export const T_MAX = 45;
 export const OVERHEAT_TICKS = 8;
 export const RECOVER_T = 30; // abgeschaltetes Rack darf wieder laufen, sobald es darunter ist
 
+/** Plan v10 B2: elektrische Leistung je Rolle fuer das Strombudget - wie WATT, dazu der Kuehler (Kompressor, Luefter) */
+export const ELECTRIC = { ...WATT, ac: 600 }; // Kaltwasser-Kuehler: nur Luefter + Regelung
+export const PDU_KW = 3.7; // 0U-PDU 16 A an 230 V
+export const elecOf = (id) => {
+  const m = /^[a-z]+/.exec(id);
+  return (m && ELECTRIC[m[0]]) || 0;
+};
+
 export const wattOf = (id) => {
   const m = /^[a-z]+/.exec(id);
   return (m && WATT[m[0]]) || 0;

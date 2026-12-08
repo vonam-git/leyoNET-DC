@@ -158,3 +158,11 @@ Je Thema ein Level (Nummern ab 18 nach Reihenfolge der Fertigstellung), Musterl�
   Platzierung (Kühler wie Rack, Einhausung in den Gang zielen), Monitoring-Tabelle, Hilfe, Admin-Störung.
   Level 18 «Kühlung: Wärme abführen» (9 neue Server, Raumklima 3 kW, Vorfall Takt 16). Tests: 17 neue (587 OK),
   Server 28 OK, Browser: Kühler-Display 22.1 Grad, Einhausung, Türen offen am Gang-Ende, 0 Fehler (502 = kein /api).
+- 2026-12-08: **B2 Strombudget erledigt**: `ELECTRIC` (wie WATT, Kühler 600 W), `PDU_KW` 3.7 (16 A; Szenario
+  `strom.pdu_kw`). Kern `_pduLoads` (Gerät teilt seine Leistung auf seine lebenden Steckdosen auf, USV gibt Last +
+  Eigenbedarf an ihren Eingang weiter), `_overloadSync` in jedem `_powerSync`: PDU über dem Budget löst aus (Ausfall
+  `overload`, Ticket «Überlast PDU»), auch als Kaskade (fällt A, trägt B alles); geht von selbst wieder ein, sobald
+  die Last passt. Zustand `pduLoad`, Ziel-Art `strombudget` (max. Anteil, Standard 80 %). Spiel: PDU anvisieren zeigt
+  Last, Monitoring-Tabelle, Hilfe «Strombudget». L18 angepasst (Kühler an PDU2). Level 19 «Strombudget» (7 neue
+  Server, A/B für SRV1-3, angekündigte Wartung PDU2). Tests 596 OK (Überlast, Wiedereinschalten, Wartung überbrückt,
+  Kaskade bei «alles doppelt»), Server 28 OK.

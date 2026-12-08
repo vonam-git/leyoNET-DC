@@ -1383,7 +1383,11 @@ function niceDevice(node) {
   if (/^cooler_\d+$/.test(node ?? '')) return id ? `Kühler ${id.toUpperCase()}` : 'Kühler'; // Plan v10 B1
   if (/^containment_\d+/.test(node ?? '')) return 'Kaltgang-Einhausung';
   const pdu = /_pdu_0u_([LR])$/.exec(node);
-  if (pdu) return `PDU ${pdu[1] === 'L' ? 'links' : 'rechts'}`;
+  if (pdu) { // Plan v10 B2: Last der PDU gleich mit anzeigen
+    const pl = id && room?.kernState?.pduLoad?.[id];
+    const side = `PDU ${pdu[1] === 'L' ? 'links' : 'rechts'}`;
+    return pl ? `${side} (${id.toUpperCase()}) · ${pl.tripped ? 'Sicherung ausgelöst!' : `${pl.kw.toFixed(2)} von ${pl.limit} kW (${pl.pct} %)`}` : side;
+  }
   const m = /_([a-z]+)_(U\d+|\d+)$/.exec(node);
   if (!m) return node;
   const kind = KIND[m[1]] ?? m[1];

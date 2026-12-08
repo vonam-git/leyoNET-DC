@@ -147,6 +147,7 @@ export function reduceState(prev, msg) {
     incidents: msg.incidents ?? prev.incidents,
     betrieb: msg.betrieb !== undefined ? msg.betrieb : prev.betrieb,
     thermal: msg.thermal ?? prev.thermal, // Plan v10 B1
+    pduLoad: msg.pduLoad ?? prev.pduLoad, // Plan v10 B2
     placed: prev.placed,
     devices: prev.devices,
     unlimited: prev.unlimited,

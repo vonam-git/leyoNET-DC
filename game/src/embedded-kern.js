@@ -19,7 +19,7 @@
 //                         Endgeraet: Kabel liegt, aber kein Link (LED aus) - wie in echt.
 import * as core from '../../vendor/leyonet/src/core/index.ts';
 import { LocalKern } from './kern.js';
-import { OVERHEAT_TICKS, RECOVER_T, T_CRIT, computeThermal } from './thermal.js';
+import { OVERHEAT_TICKS, PDU_KW, RECOVER_T, T_CRIT, computeThermal, elecOf } from './thermal.js';
 import { UEBERGABE, partnerGoal, verbundTopology } from './verbund.js';
 import { nextHint, puzzleFixed, rollPuzzle } from './fehlersuche.js';
 
@@ -66,6 +66,8 @@ export const FAULTS = {
   blackout: { name: 'Netzausfall (Blackout)', bonus: 300 },
   // Plan v10 B1: ein Kuehler faellt aus (Kompressor), endet von selbst; Praemie nur ohne Ueberhitzung (N+1)
   cooling_fail: { name: 'Kühlung ausgefallen', bonus: 250 },
+  // Plan v10 B2: Sicherung einer PDU hat wegen Ueberlast ausgeloest (kommt von selbst, nicht als Stoerung waehlbar)
+  overload: { name: 'Überlast PDU', bonus: 100 },
 };
 /** Plan v9: so viele Betriebstakte dauert ein Stromausfall (Elektriker / Netz zurueck) */
 export const OUTAGE_TICKS = { pdu_fail: 3, blackout: 2, cooling_fail: 3 };
@@ -322,11 +324,71 @@ export class EmbeddedKern extends LocalKern {
   // ---------- Plan v9: berechneter Strom (A/B-Speisung, USV) ----------
   /** Steckdose liefert Strom? PDU/Pult-Leiste: Netz da und PDU nicht ausgefallen. USV-Ausgang: USV am Eingang
    *  verkabelt (der Akku ueberbrueckt jeden Ausfall, der im Spiel vorkommt). */
-  _outletLive(ref, links = this.links) {
+  _outletLive(ref, links = this.links, outages = this.outages) {
     const dev = ref.split('/')[0];
     if (dev.startsWith('ups')) return !this.broken.has(dev) && links.some((l) => l.power === dev);
-    if (this.outages.some((o) => o.kind === 'blackout' || (o.kind === 'pdu_fail' && o.target === dev))) return false;
+    if (outages.some((o) => o.kind === 'blackout' || ((o.kind === 'pdu_fail' || o.kind === 'overload') && o.target === dev))) return false;
     return true;
+  }
+
+  // ---------- Plan v10 B2: Strombudget je PDU ----------
+  _pduLimit() { return this.scenario?.strom?.pdu_kw ?? PDU_KW; }
+
+  /** Last je Quelle in kW: jedes gespeiste Geraet teilt seine Leistung auf seine lebenden Steckdosen auf (A/B je halb);
+   *  eine USV gibt Ausgangslast + Eigenbedarf an die Quelle(n) ihres Eingangs weiter. */
+  _pduLoads(links = this.links, outages = this.outages) {
+    const load = new Map();
+    const add = (src, kw) => load.set(src, (load.get(src) ?? 0) + kw);
+    const feeds = (id) => links.filter((l) => l.power === id && l.outlet && this._outletLive(l.outlet, links, outages)).map((l) => l.outlet.split('/')[0]);
+    const ids = new Set(links.filter((l) => l.power && !l.power.startsWith('ups')).map((l) => l.power));
+    for (const id of ids) {
+      if (this.broken.has(id) || this.overheated.has(this._rackOf(id))) continue;
+      const src = feeds(id);
+      for (const x of src) add(x, elecOf(id) / 1000 / src.length);
+    }
+    for (const ups of new Set(links.filter((l) => l.power?.startsWith('ups')).map((l) => l.power))) {
+      const src = feeds(ups);
+      const kw = (load.get(ups) ?? 0) + elecOf(ups) / 1000;
+      for (const x of src) add(x, kw / src.length);
+    }
+    return load;
+  }
+
+  /** Sicherungen: PDU ueber dem Budget loest aus (auch als Kaskade: faellt A, traegt B alles); eine ausgeloeste PDU
+   *  geht wieder ein, sobald ihre Last wieder passt (die Elektrikerin drueckt die Sicherung). */
+  _overloadSync(links) {
+    const lim = this._pduLimit();
+    for (let pass = 0; pass < 8; pass++) {
+      let changed = false;
+      for (const o of this.outages.filter((x) => x.kind === 'overload')) {
+        const trial = this.outages.filter((x) => x !== o);
+        if ((this._pduLoads(links, trial).get(o.target) ?? 0) <= lim + 1e-9) { this.outages = trial; changed = true; }
+      }
+      for (const [pdu, kw] of this._pduLoads(links)) {
+        if (!/^pdu\d/.test(pdu) || kw <= lim + 1e-9 || this.outages.some((o) => o.kind === 'overload' && o.target === pdu)) continue;
+        this.outages.push({ kind: 'overload', target: pdu, until: Infinity });
+        if (!this.tickets.some((t) => t.kind === 'overload' && t.target === pdu && t.solved === null)) {
+          this.tickets.push({ id: `T${this.tickets.length + 1}`, kind: 'overload', name: FAULTS.overload.name, target: pdu, opened: this.betrieb?.ticks ?? 0, solved: null, bonus: 0,
+            text: `Sicherung von ${pdu.toUpperCase()} ausgelöst: ${kw.toFixed(2)} kW angeschlossen, erlaubt sind ${lim} kW (16 A). Last auf die andere PDU verteilen oder Geräte abhängen – dann geht sie wieder ein.` });
+        }
+        changed = true;
+      }
+      if (!changed) break;
+    }
+  }
+
+  /** Last und Budget je PDU fuer Anzeige und Ziele */
+  pduLoad() {
+    const lim = this._pduLimit();
+    const loads = this._pduLoads();
+    const out = {};
+    for (const d of this.manifest.json.devices) {
+      if (!/^pdu\d/.test(d.id)) continue;
+      const hypo = this.outages.some((o) => o.kind === 'overload' && o.target === d.id) ? this._pduLoads(this.links, this.outages.filter((o) => !(o.kind === 'overload' && o.target === d.id))) : loads;
+      const kw = Math.round((hypo.get(d.id) ?? 0) * 100) / 100;
+      out[d.id] = { kw, limit: lim, pct: Math.round((100 * kw) / lim), tripped: this.outages.some((o) => o.kind === 'overload' && o.target === d.id) };
+    }
+    return out;
   }
   /** USV am Netz (Eingang an einer lebenden Steckdose) - sonst laeuft sie auf Akku */
   upsOnLine(id) { return this.links.some((l) => l.power === id && this._outletLive(l.outlet)); }
@@ -335,6 +397,7 @@ export class EmbeddedKern extends LocalKern {
    *  Steckdose steckt. extra: Kabel, das gerade dazukommt; skip: Kabel, das gerade wegfaellt. */
   _powerSync(extra = null, skip = null) {
     const links = [...this.links.filter((l) => l !== skip), ...(extra ? [extra] : [])];
+    this._overloadSync(links); // Plan v10 B2
     const fed = new Set();
     for (const l of links) if (l.power && l.outlet && this._outletLive(l.outlet, links)) fed.add(l.power);
     const ids = new Set([...links.filter((l) => l.power).map((l) => l.power), ...this.powered]);
@@ -690,6 +753,12 @@ export class EmbeddedKern extends LocalKern {
         const ok = hot.filter((r) => r.t <= (g.max ?? 27));
         return { id: g.id, text: g.text, done: hot.length > 0 && ok.length === hot.length, progress: `${ok.length} von ${hot.length} Racks` };
       }
+      // Plan v10 B2: jede belegte PDU hoechstens g.max (Anteil) ihres Budgets, keine ausgeloest
+      if (g.typ === 'strombudget') {
+        const pl = Object.values(this.pduLoad()).filter((x) => x.kw > 0 || x.tripped);
+        const ok = pl.filter((x) => !x.tripped && x.kw <= (g.max ?? 0.8) * x.limit + 1e-9);
+        return { id: g.id, text: g.text, done: pl.length > 0 && ok.length === pl.length, progress: `${ok.length} von ${pl.length} PDUs` };
+      }
       if (g.typ === 'einhausung') return { id: g.id, text: g.text, done: this.placed.some((p) => p.vorlage === 'kit_containment') };
       if (g.typ === 'ssh_login') return { id: g.id, text: g.text, done: this.sshLogins.has(g.device) };
       if (g.typ === 'fiber_link') {
@@ -745,7 +814,7 @@ export class EmbeddedKern extends LocalKern {
       const d = core.getDevice(this.t, coreId);
       d?.interfaces.forEach((i, k) => { if (i.sfpSlot && i.sfp) sfp[`${id}/${String(k + 1).padStart(2, '0')}`] = i.sfp; });
     }
-    return { sfp, power, thermal: this.thermal(), trunks: this.trunks.map((t) => ({ ...t })), trips: { links: [...this.trips], fines: this.tripFines, watch: this.tripState.on }, plan: this._plan(), attack: this.attack ?? null,
+    return { sfp, power, thermal: this.thermal(), pduLoad: this.pduLoad(), trunks: this.trunks.map((t) => ({ ...t })), trips: { links: [...this.trips], fines: this.tripFines, watch: this.tripState.on }, plan: this._plan(), attack: this.attack ?? null,
       tickets: this.tickets.map((t) => ({ ...t })),
       puzzle: this.puzzle ? { count: this.puzzle.faults.length, open: this.puzzle.faults.filter((f) => !puzzleFixed(this, f)).length, hints: [...this.puzzle.hints] } : null,
       incidents: { usb: this.usb ? { ...this.usb } : null, fires: [...this.fires], broken: [...this.broken], disks: Object.fromEntries(this.disks),
@@ -944,7 +1013,7 @@ export class EmbeddedKern extends LocalKern {
       const d = e.device && core.getDevice(this.t, e.device);
       return !!d && this.powered.has(t.target.split('/')[0]) && !d.interfaces[e.iface]?.shutdown;
     }
-    if (t.kind === 'cooling_fail') return !this.outages.some((o) => o.kind === t.kind && o.target === t.target);
+    if (t.kind === 'cooling_fail' || t.kind === 'overload') return !this.outages.some((o) => o.kind === t.kind && o.target === t.target);
     if (t.kind === 'pdu_fail' || t.kind === 'blackout') return !this.outages.some((o) => o.kind === t.kind && o.target === t.target);
     if (t.kind === 'badusb') return this.usb?.state === 'gemeldet' || (this.usb?.state === 'eingesteckt' && !this.compromised.has(this.usb.nb));
     if (t.kind === 'fire') return !this.fires.has(t.target) && !this.broken.has(t.target);
