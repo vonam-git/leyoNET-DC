@@ -9,6 +9,11 @@
 // E2: modus 'katalog' -> Kabel nur aus dem Inventar (item), 'sandbox' -> freie Palette.
 // E3: Entfernungen kommen als delta.links_remove[{ id, reason, by }].
 
+import { RACK_TAUT, needFor } from './rackweg.js';
+
+/** 0.5 -> «0.5 m», 1.37 -> «1.37 m» */
+const fmtM = (m) => `${+m.toFixed(2)} m`;
+
 export const PORT_CLASS = { rj45: 'copper', keystone: 'copper', sfp: 'sfp', console: 'console', power: 'power' };
 
 // Plan v3: Kern-Rolle je Geraetetyp (wie blender/lib/bake.py ROLE) und Node-Name je Bausatz-Vorlage
@@ -452,6 +457,11 @@ export class LocalKern {
     return r;
   }
 
+  /** Benoetigte Kabellaenge zwischen zwei Ports im selben Rack (Weg durch den Kabelkanal) oder null */
+  cableNeed(refA, refB) {
+    return needFor(refA, refB, { rows: this.manifest.json.devices, placed: this.placed, kit: this.kit });
+  }
+
   async _send(intent) {
     const seq = intent.seq ?? ++this.seq;
     const reject = (code, reason) => ({ type: 'reject', seq, code, reason });
@@ -488,10 +498,18 @@ export class LocalKern {
         length = c.laenge; // Kern ist verbindlich: Laenge/Farbe aus dem Katalog
         color = c.farbe;
       }
+      // Kabelweg im Rack (2026-12-08): seitlich in den Kabelkanal und hinten zum Port - so lang muss das Kabel mindestens sein
+      const need = length ? this.cableNeed(a.ref, b.ref) : null;
+      if (need !== null && length + 1e-9 < need) {
+        if (item && this.modus === 'katalog') this.inventory[item]++;
+        return reject('rule', `Kabel zu kurz: ${fmtM(length)} reicht nicht – im Rack läuft es durch den Kabelkanal und braucht mindestens ${fmtM(need)}`);
+      }
       const before = this._leds();
       const link = { id: `L${this.nextId++}`, a: a.ref, b: b.ref, length, color, item };
-      // Kollision 3: das Spiel meldet, dass das Kabel kaum Durchhang hat (Weg fast so lang wie das Kabel) - unter Zug
-      if (intent.cable?.zug === true && a.cls !== 'power') Object.assign(link, { zug: true, zugSince: this.betrieb?.ticks ?? 0 });
+      // Kollision 3: kaum Durchhang (Weg fast so lang wie das Kabel) = unter Zug. Im Rack rechnet der Kern den Weg selbst,
+      // sonst meldet es das Spiel (Weg durch den Raum)
+      const zug = need !== null ? need / length > RACK_TAUT : intent.cable?.zug === true;
+      if (zug && a.cls !== 'power') Object.assign(link, { zug: true, zugSince: this.betrieb?.ticks ?? 0 });
       const err = this._applyLink(link);
       if (err) {
         if (item && this.modus === 'katalog') this.inventory[item]++; // Kabel zurueck, nichts passiert

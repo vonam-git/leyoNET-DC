@@ -2,6 +2,7 @@
 // (Rack, Hoeheneinheit, Kabel, Fahnen, Stolperfallen), damit Spiel und Server-Nachspiel dieselbe Note geben.
 // Schweizer Notenskala: 6 = sehr gut, 4 = genuegend, 1 = schlecht.
 import { DATA_CABLE } from './kern.js';
+import { RACK_TAUT } from './rackweg.js';
 
 export const U_M = 0.0445; // eine Hoeheneinheit in Metern
 export const RESERVE_M = 0.2; // Bogen vorne am Rack und Reserve
@@ -34,7 +35,8 @@ export function cableGrade(kern) {
   const uOf = (id) => entryOf(id)?.u ?? null;
   const out = [];
 
-  // 1 Laenge: beide Enden im selben Rack, Bedarf = Hoehenunterschied + Reserve; zu lang = laenger als das kuerzeste passende Katalogkabel
+  // 1 Laenge: beide Enden im selben Rack. Bedarf = Weg durch den Kabelkanal (rackweg.js, wenn ein Ende hinten steckt),
+  // sonst Hoehenunterschied + Reserve (vorne-vorne). Zu lang = laenger als das kuerzeste Katalogkabel, das ohne Zug reicht
   const lengths = new Map();
   for (const c of kern.catalog?.values?.() ?? []) {
     if (!c.laenge) continue;
@@ -47,8 +49,9 @@ export function cableGrade(kern) {
     const [a, b] = [devOf(l.a), devOf(l.b)];
     const ra = rackOf(a), rb = rackOf(b);
     if (!ra || ra !== rb || uOf(a) === null || uOf(b) === null) continue;
-    const need = Math.abs(uOf(a) - uOf(b)) * U_M + RESERVE_M;
-    const fit = (lengths.get(cat(l)?.klasse ?? 'copper') ?? []).find((x) => x >= need - 1e-9) ?? l.length;
+    const weg = kern.cableNeed?.(l.a, l.b) ?? null;
+    const need = weg ?? Math.abs(uOf(a) - uOf(b)) * U_M + RESERVE_M;
+    const fit = (lengths.get(cat(l)?.klasse ?? 'copper') ?? []).find((x) => (weg !== null ? weg / x <= RACK_TAUT : x >= need - 1e-9)) ?? l.length;
     lenChecked.push({ l, ok: l.length <= fit + 1e-9 });
   }
   // Kollision 3: zu straff gespannt ist genauso falsch wie zu lang

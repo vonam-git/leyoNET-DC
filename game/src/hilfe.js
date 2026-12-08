@@ -1,4 +1,5 @@
 // Texte: Willkommen + Hilfe. {aktion} wird durch die aktuelle Taste ersetzt (settings.fill).
+import { LEVEL_COUNT } from './levels.js';
 const H = (h) => ({ h });
 const P = (p) => ({ p });
 
@@ -33,6 +34,7 @@ export const HILFE = {
     H('Strom-Redundanz'), P('Server haben zwei Netzteile (PSU1, PSU2): an zwei verschiedene PDUs gesteckt, darf eine Seite ausfallen. Eine USV (Shop, 2 HE) hat einen Eingang (IN, an eine PDU) und vier Ausgänge; fällt der Strom aus, laufen die Geräte an ihren Ausgängen auf Akku weiter (LED orange). Stromausfälle gibt es nur im Betrieb (Level 17).'),
     H('Internet und NAT'), P('Der Provider liefert das Internet über seinen Übergabepunkt (ONT) im Rack: Anschluss LAN1, Transfernetz 203.0.113.0/30 (Provider .1, wir .2). Der eigene Router braucht dort eine Adresse, eine Default-Route (ip route 0.0.0.0 0.0.0.0 203.0.113.1) und NAT: ip nat outside am Anschluss zum Provider, ip nat inside innen. Private Adressen (192.168.x.x, 10.x.x.x) werden im Internet nicht geroutet – erst NAT ersetzt sie durch die öffentliche Adresse des Routers. Die Seite 198.51.100.10 im Browser des Notebooks zeigt, ob es klappt.'),
     H('Zutritt'), P('Am Badge-Leser neben der Raumtür (E) stellst du ein, welcher Badge in den Raum und an welches Rack darf – nur so viel wie nötig (Least Privilege). Das Protokoll zeigt jede Benutzung. Rack-Türen: E öffnet und schliesst, R schliesst ab (beide Türen müssen zu sein). An einem abgeschlossenen Rack lässt sich nichts stecken oder ausbauen.'),
+    H('Kabelweg im Rack'), P('Im Rack läuft ein Kabel nie durch die Geräte: Steckt ein Ende hinten (Server-Netzwerkkarte, Netzteil), führt es seitlich in den Kabelkanal vor der Steckdosenleiste und hinten zum Port. So lang muss das Kabel mindestens sein – vom Switch vorne zum Server hinten rund 1,5 m, zwischen zwei Servern hinten 1 m. Die Vorschau zeigt die nötige Länge; ein zu kurzes Kabel lässt sich nicht stecken. Kabel zwischen zwei Geräten vorne hängen wie bisher vor dem Rack.'),
     H('Kabel unter Zug'), P('Ein Kabel braucht etwas Durchhang. Ist es so knapp, dass es gespannt ist, zeigt der Hinweis «Kabel unter Zug». Im Betrieb rutscht so ein Stecker nach einigen Takten heraus (Ticket), und die Kabelordnung zieht ab. Ein Kabel länger nehmen. Kabel, die im Gang auf dem Boden liegen, sind Stolperfallen – darüber stolpert man auch selbst.'),
     H('Monitoring'), P('NTP: Ein Server mit «Zeitserver» (Reiter Dienste) gibt allen Geräten dieselbe Uhrzeit – am Switch ntp server <IP>, show ntp status. Ohne gemeinsame Zeit lassen sich Protokolle verschiedener Geräte nicht vergleichen. SNMP: Der Überwachungsserver fragt Switches und Router regelmässig ab (Name, Laufzeit, Ports) – am Gerät snmp-server community <Community> ro. Traps meldet das Gerät von sich aus (snmp-server host <IP> version 2c <Community>, snmp-server enable traps), z. B. wenn ein Port ausfällt. Syslog sammelt Meldungen (logging host <IP>), z. B. Verstösse gegen Port-Security.'),
     H('Backup'), P('RAID schützt vor einer defekten Festplatte, eine Sicherung vor Datenverlust. Ein Rechner wird Sicherungsserver (Reiter «Dienste»). Am Server im Reiter «Sicherung» dessen Adresse eintragen und «Jetzt sichern» – gesichert werden Webseiten, DNS-Zone, Load Balancer und DHCP. Nach einem Totalausfall: Disks tauschen, Sicherungsserver wieder eintragen, die letzte Sicherung zurückholen. Faustregel 3-2-1: drei Kopien, zwei Medien, eine ausser Haus.'),
@@ -87,5 +89,5 @@ export const HILFE = {
 export const FREI = {
   titel: 'Freies Bauen',
   text: 'Freies Bauen mit unbegrenztem Budget gibt es auch: kein Ziel, kein Limit, dein eigenes Rechenzentrum. Dafür braucht es einen Zugangscode.',
-  woher: 'Wer leyoNET auf Patreon unterstützt, kann dort nach dem Code fragen. Die Levels 1–17 und die Verbundaufgaben bleiben für alle kostenlos.',
+  woher: `Wer leyoNET auf Patreon unterstützt, kann dort nach dem Code fragen. Die Levels 1–${LEVEL_COUNT} und die Verbundaufgaben bleiben für alle kostenlos.`,
 };

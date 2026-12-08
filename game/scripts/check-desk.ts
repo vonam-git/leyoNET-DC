@@ -72,7 +72,7 @@ check('zweiter Switch ist fabrikneu', k._dev('sw2').name === 'sw2' && !(k._dev('
 // --- Stromleiste 1 HE
 r = await send({ action: 'install', item: 'pdu-1u', rack: 'rack_8', u: 30 });
 check('Stromleiste 1 HE eingebaut', r.type === 'ack' && r.ids.length === 1 && Object.keys(st.devices.find((d: any) => d.id === r.ids[0]).ports).length === 8, r.ids);
-r = await send({ action: 'link', from: 'sw2/psu', to: `${r.ids[0]}/08`, cable: item('strom-c13-1.0') });
+r = await send({ action: 'link', from: 'sw2/psu', to: `${r.ids[0]}/08`, cable: item('strom-c13-2.0') }); // Steckdosen der 1-HE-Leiste vorne, Netzteil hinten: um das Geraet herum 1.45 m
 check('Strom aus der Stromleiste', r.type === 'ack' && st.power.sw2 === 'on', r.reason ?? '');
 
 // --- Tischdose

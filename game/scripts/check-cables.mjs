@@ -330,6 +330,6 @@ if (!existsSync(url)) {
   check('Rack: Stromkabel Switch -> PDU an den Servern vorbei, von hinten in die Steckdose', !cableCollision(pwr, devs.slice(1), ROPE_TOUCH)
     && pwr.getPoint(0.97).clone().applyMatrix4(mat.clone().invert()).z < -0.94, `(${pwr.getLength().toFixed(2)} m)`);
   const side = rackRoute(w(0.1, 1.0, -0.096), n(1), w(0.12, 1.3, -0.096), n(1), mat, { length: 0.5 });
-  check('Rack: vorne -> vorne bleibt vorne (rechter Spalt)', side.getSpacedPoints(30).every((p) => p.clone().applyMatrix4(mat.clone().invert()).z > -0.1));
+  check('Rack: vorne -> vorne nicht durch den Kanal (haengt wie bisher vor dem Rack)', side === null);
 }
 process.exit(ok ? 0 : 1);
