@@ -9,6 +9,7 @@
 Materials: ambientCG texture sets (lib.textures) except emissive sign faces.
 UV0 in metres (tubes: u along the cable, v around it).
 """
+import os
 import math
 
 import bmesh
@@ -552,14 +553,27 @@ def build_subdistribution(loc, name="subdistribution"):
     return obj
 
 
+STATUE_FONT = os.path.join(os.path.dirname(__file__), "..", "..", "assets", "src", "fonts", "CourierPrime-Bold.ttf")
+# Courier Prime Bold (SIL OFL 1.1, github.com/quoteunquoteapps/CourierPrime), Schreibmaschinen-Schrift (User 2026-12-08);
+# Roh-Download, nicht im Git: curl -L -o assets/src/fonts/CourierPrime-Bold.ttf https://github.com/google/fonts/raw/main/ofl/courierprime/CourierPrime-Bold.ttf
+
+
+def _statue_font():
+    if not os.path.exists(STATUE_FONT):
+        raise FileNotFoundError(f"Statuen-Schrift fehlt: {STATUE_FONT} (siehe Kommentar bei STATUE_FONT)")
+    return bpy.data.fonts.load(os.path.abspath(STATUE_FONT), check_existing=True)
+
+
 def build_letter_statue(text="vonam.ch", loc=(0.0, 0.0, 0.0), height=1.30, name="statue_vonam"):
     """Sehenswuerdigkeit (User 2026-12-08): Buchstaben-Skulptur aus lackiertem Stahl auf einem Betonsockel.
     Blender-Text (eingebaute Schrift) -> Mesh, extrudiert und gefast (Regel 1). Steht in der x-z-Ebene, lesbar von -y.
     Returns (letters, base)."""
     cu = bpy.data.curves.new(f"{name}_text", "FONT")
     cu.body = text
+    cu.font = _statue_font()
+    cu.space_character = 0.86                     # Schreibmaschine: etwas enger laufen lassen
     cu.align_x, cu.align_y = "CENTER", "BOTTOM"
-    cu.size = height / 0.72                       # Versalhoehe der Schrift ~0.72 em
+    cu.size = height / 0.62                       # Courier Prime: Oberlaenge ~0.62 em
     cu.extrude = 0.11
     cu.bevel_depth = 0.012
     cu.bevel_resolution = 2
@@ -589,40 +603,6 @@ def build_letter_statue(text="vonam.ch", loc=(0.0, 0.0, 0.0), height=1.30, name=
     bb.box(-w / 2 - 0.30, w / 2 + 0.30, -0.45, 0.45, 0.0, 0.40, "statue_base")
     base = bb.finish("room")
     uvtools.box_project(base, 1.0)
-    lights = _fairy_lights(text, height, name, base_y)
-    for o in (letters, base, lights):
+    for o in (letters, base):
         o.location = loc
-    return letters, base, lights
-
-
-def _fairy_lights(text, height, name, base_y=0.0, pitch=0.075):
-    """Lichterkette (Easter Egg, User 2026-12-08): Birnchen (16 mm, LED-Emissive) alle `pitch` entlang der Umrisse der
-    Buchstaben, knapp vor der Vorderseite. Eigener Node <name>_lights - das Spiel schaltet ihn nachts ueber einen Schalter."""
-    cu = bpy.data.curves.new(f"{name}_outline", "FONT")
-    cu.body = text
-    cu.align_x, cu.align_y = "CENTER", "BOTTOM"
-    cu.size = height / 0.72
-    cu.fill_mode = "NONE"
-    cu.resolution_u = 6
-    ob = bpy.data.objects.new(f"{name}_outline", cu)
-    bpy.context.scene.collection.objects.link(ob)
-    deps = bpy.context.evaluated_depsgraph_get()
-    me = bpy.data.meshes.new_from_object(ob.evaluated_get(deps))
-    bpy.data.objects.remove(ob)
-    bpy.data.curves.remove(cu)
-    mb = MeshBuilder(f"{name}_lights")
-    carry, s = 0.0, 0.008
-    for e in me.edges:
-        a, b = (me.vertices[i].co for i in e.vertices)
-        L = (b - a).length
-        t = pitch - carry
-        while t <= L:
-            p = a + (b - a) * (t / L)
-            x, z = p.x, p.y + 0.40 - base_y
-            mb.box(x - s, x + s, -0.146, -0.130, z - s, z + s, "led_fairy")
-            t += pitch
-        carry = L - (t - pitch)
-    bpy.data.meshes.remove(me)
-    obj = mb.finish("room")
-    obj["leyonet_overlay"] = "lights"
-    return obj
+    return letters, base

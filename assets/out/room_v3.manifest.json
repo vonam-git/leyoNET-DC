@@ -234,14 +234,14 @@
   },
   "uv": {
    "x": 0.06,
-   "z": -2.7,
+   "z": -0.95,
    "y_box": 0.45
   },
   "lifter": {
    "holder": [
-    5.55,
+    8.0,
     1.3,
-    -0.0
+    -1.55
    ]
   },
   "garden": {
@@ -256,5 +256,35 @@
     -17.0
    ]
   }
+ },
+ "corridor": {
+  "x0": 0.0,
+  "x1": 8.0,
+  "z0": 0.2,
+  "z1": 2.2,
+  "h": 2.7,
+  "door": {
+   "x0": 6.2,
+   "x1": 7.2,
+   "hinge": [
+    6.255,
+    0.065
+   ],
+   "open": -1.55
+  },
+  "doors": [
+   {
+    "node": "corridor_door_servicedesk",
+    "label": "Servicedesk"
+   },
+   {
+    "node": "corridor_door_bueros",
+    "label": "B\u00fcros"
+   },
+   {
+    "node": "corridor_door_besprechung",
+    "label": "Besprechung"
+   }
+  ]
  }
 }

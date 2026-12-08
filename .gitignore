@@ -33,3 +33,6 @@ docs/refs/*
 
 # Musterloesungen der Verbundaufgaben (nicht oeffentlich): privat/verbund-loesung.js -> node privat/erzeugen.mjs -> privat/loesungen.json
 /privat/
+
+# Schriften (Roh-Download, OFL; fuer Blender-Text der Statue)
+assets/src/fonts/

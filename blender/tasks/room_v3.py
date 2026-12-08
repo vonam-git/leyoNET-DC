@@ -21,7 +21,7 @@ NAME = "room_v3"
 # (Loescher, Kunststoff, Alu/Stahl, Tuer/Moebel; Decke >= 2 m entfernt). Boden, Wand, Lochplatten bleiben 1K.
 textures.NORMAL_SIZE.update({"PaintedMetal004": 512, "Plastic012A": 512, "Metal009": 512, "Metal027": 512,
                              "PaintedPlaster017": 512})
-LM_RES = {"room": 2048, "desk_1": 512, "props": 512}   # Plan v11: aussen nicht mehr gebacken (Tageslauf)
+LM_RES = {"room": 2048, "desk_1": 512, "props": 512, "corridor": 1024}   # Plan v12: Gang   # Plan v11: aussen nicht mehr gebacken (Tageslauf)
 
 render.reset_scene()
 bpy.context.scene.world.node_tree.nodes["Background"].inputs["Strength"].default_value = 0.0
@@ -56,7 +56,8 @@ data["slots"] = [{"node": s.name, "kind": s["leyonet_slot"], "index": int(s["ley
                   "yaw": round(s.rotation_euler.z, 6),
                   **({"vorlage": s["leyonet_vorlage"]} if "leyonet_vorlage" in s else {})} for s in r["slots"]]
 data["trays"] = room_v3.tray_manifest()
-data["underfloor"] = room_v3.underfloor_manifest()          # Plan v11: Doppelboden, Stromrinnen, Saugheber, Garten
+data["underfloor"] = room_v3.underfloor_manifest()
+data["corridor"] = room_v3.corridor_manifest()               # Plan v12: Gang hinter der Tuer          # Plan v11: Doppelboden, Stromrinnen, Saugheber, Garten
 mf.write_text(json.dumps(data, indent=1))
 print(f"[room_v3] {len(data['slots'])} Slots -> {mf.name}")
 

@@ -89,7 +89,7 @@ export function prepareRoom(root) {
   // (door -> door_1, door_2), daher alle Meshes UNTER dem Treffer sammeln.
   const cameraBlockers = new Set();
   for (const name of ['ceiling', 'wall_back', 'wall_left', 'wall_right', 'wall_front', 'door', 'door_glass',
-    'rack_1', 'containment_frame', 'containment_glass', 'glass_front', 'glass_front_frame']) {
+    'rack_1', 'containment_frame', 'containment_glass', 'glass_front', 'glass_front_frame', 'door_frame', 'corridor_shell']) {
     root.getObjectByName(name)?.traverse((o) => o.isMesh && cameraBlockers.add(o));
   }
 

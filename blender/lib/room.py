@@ -25,7 +25,7 @@ All objects carry leyonet_kind; build_room_smb() returns the bake grouping.
 import math
 
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 from . import devices, uvtools
 from .devices import MeshBuilder
@@ -93,20 +93,22 @@ def build_room_shell(w=W, d=D, h=H, door=(DOOR_X0, DOOR_X1, DOOR_H)):
     return out
 
 
-def build_door(x0=DOOR_X0, x1=DOOR_X1, height=DOOR_H, wall_t=WALL_T):
+def build_door(x0=DOOR_X0, x1=DOOR_X1, height=DOOR_H, wall_t=WALL_T, split=False):
     """Steel door in the front wall (y = 0 is the interior wall face): wrap-around
     frame, leaf with vision panel, lever handles both sides.
-    Returns (door_obj, glass_obj)."""
+    Returns (door_obj, glass_obj); split=True (Plan v12, Tuer laesst sich oeffnen): (frame_obj "door_frame",
+    leaf_obj "door" mit Ursprung im Scharnier, glass_obj)."""
     mb = MeshBuilder("door")
+    fb = MeshBuilder("door_frame") if split else mb
     f = 0.05                                    # frame profile
     yo, yi = -wall_t - 0.01, 0.012              # frame lips outside / inside
     for (a, b) in ((x0, x0 + f), (x1 - f, x1)):  # jambs
-        mb.box(a, b, yo, yi, 0.0, height, "door_painted_worn")
-    mb.box(x0 + f, x1 - f, yo, yi, height - f, height, "door_painted_worn")   # head (between jambs)
+        fb.box(a, b, yo, yi, 0.0, height, "door_painted_worn")
+    fb.box(x0 + f, x1 - f, yo, yi, height - f, height, "door_painted_worn")   # head (between jambs)
     for y0, y1 in ((0.0, yi), (yo, -wall_t)):                       # architraves, butt-jointed
-        mb.box(x0 - 0.05, x0, y0, y1, 0.0, height, "door_painted_worn")
-        mb.box(x1, x1 + 0.05, y0, y1, 0.0, height, "door_painted_worn")
-        mb.box(x0 - 0.05, x1 + 0.05, y0, y1, height, height + 0.05, "door_painted_worn")
+        fb.box(x0 - 0.05, x0, y0, y1, 0.0, height, "door_painted_worn")
+        fb.box(x1, x1 + 0.05, y0, y1, 0.0, height, "door_painted_worn")
+        fb.box(x0 - 0.05, x1 + 0.05, y0, y1, height, height + 0.05, "door_painted_worn")
 
     lx0, lx1, lz0, lz1 = x0 + f + 0.005, x1 - f - 0.005, 0.008, height - f - 0.004
     ly0, ly1 = -0.065, -0.020                   # 45 mm leaf, interior face at y=-0.02
@@ -133,10 +135,17 @@ def build_door(x0=DOOR_X0, x1=DOOR_X1, height=DOOR_H, wall_t=WALL_T):
     mb.box(lx0 + 0.05, lx0 + 0.45, ly1, ly1 + 0.05, lz1 - 0.06, lz1 - 0.01, "door_painted_worn")  # closer
     door = mb.finish("room")
 
-    mb = MeshBuilder("door_glass")
-    mb.box(gx0, gx1, -0.046, -0.040, gz0, gz1, "glass_smudged")
-    glass = mb.finish("room_glass")
-    return door, glass
+    gb = MeshBuilder("door_glass")
+    gb.box(gx0, gx1, -0.046, -0.040, gz0, gz1, "glass_smudged")
+    glass = gb.finish("room_glass")
+    if not split:
+        return door, glass
+    frame = fb.finish("room")
+    hinge = Vector((lx0, ly0, 0.0))                 # Scharnier links, Blatt schwenkt nach -y (in den Gang)
+    for o in (door, glass):
+        o.data.transform(Matrix.Translation(-hinge))
+        o.location = hinge
+    return frame, door, glass
 
 
 def build_led_band(name, x, y0=0.6, y1=4.4, z_ceiling=H):

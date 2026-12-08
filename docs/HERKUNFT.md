@@ -10,7 +10,7 @@
 | Draco-Decoder | 3D-Geometrie entpacken (kommt mit three.js) | https://github.com/google/draco | Apache-2.0 |
 | Basis-Universal-Decoder | Texturen entpacken (kommt mit three.js) | https://github.com/BinomialLLC/basis_universal | Apache-2.0 |
 | leyoNET | Simulationskern, Gerätesymbole, QR-Code, Logo (Name und Logo sind nicht Teil der AGPL) | https://github.com/vonam-git/leyoNET | AGPL-3.0-or-later |
-| 3D-Raum und Gerätebausatz |  | eigene Modelle, mit Blender-Skripten (blender/) erzeugt | AGPL-3.0-or-later |
+| 3D-Raum und Gerätebausatz |  | eigene Modelle, mit Blender-Skripten (blender/) erzeugt; Schriftzug der Statue aus der Schrift Courier Prime (SIL Open Font License 1.1, github.com/quoteunquoteapps/CourierPrime) in Geometrie umgewandelt, die Schriftdatei wird nicht ausgeliefert | AGPL-3.0-or-later |
 | Favicon |  | leyoNET, branding/favicon.svg (eigene Gestaltung von Mark) | Marke leyoNET, nicht Teil der AGPL |
 | App-Icons (PNG) |  | leyoNET, branding/favicon.svg (eigene Gestaltung von Mark), als PNG gerendert | Marke leyoNET, nicht Teil der AGPL |
 | Web-App-Manifest (Offline, installierbar) |  | eigener Code (Plan v10 P1) | AGPL-3.0-or-later |

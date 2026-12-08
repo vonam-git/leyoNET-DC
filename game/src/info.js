@@ -3,10 +3,14 @@
 // uebernommen (User-Entscheid 2026-11-20). Angaben vom User (2026-11-24) -
 // hier werden KEINE Adressdaten erfunden. Der DC-Abschnitt beschreibt nur, was dieses Spiel wirklich speichert.
 
-export const VERSION = '1.8.0';
+export const VERSION = '1.9.0';
 
 /** Versionsliste (neueste zuerst) */
 export const CHANGES = [
+  { v: '1.9.0', date: '2026-12-08', items: ['Die Tür des Serverraums lässt sich öffnen: dahinter ein Gang mit Servicedesk, Büros und Besprechung (bald der Bürokomplex)',
+    'Unterverteilung und Saugheber hängen neu und verdecken keine Graffitis mehr',
+    'Schriftzug der Sehenswürdigkeit in Schreibmaschinenschrift und warmem Kupfer; die Buchstaben leuchten von innen',
+    'Netzplan-Bildschirm mit R aus- und einschalten'] },
   { v: '1.8.0', date: '2026-12-08', items: ['Racks 1,2 m tief: hinten eine Kabelführung für Datenkabel, Dachschlitz nach oben, Steckdosenleisten ganz hinten mit Zuleitung von unten',
     'Doppelboden: Stromleitungen laufen unter dem Boden; mit dem Saugheber an der Wand hebst du Bodenplatten an und setzt sie wieder ein',
     'Datenkabel zwischen Racks gehen durch den Dachschlitz in die Gitterrinne; Switch vorne zu Server hinten braucht jetzt 2 m',

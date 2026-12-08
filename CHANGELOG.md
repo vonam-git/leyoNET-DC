@@ -2,6 +2,19 @@
 
 Alle Versionen von leyoNET DC. Copyright © 2026 Mark v. A., AGPL-3.0-or-later.
 
+## 1.9.0 – 2026-12-08
+
+### Neu
+
+- Gang hinter der Serverraum-Tür: Die Tür öffnet und schliesst mit E, der Gang ist begehbar. Drei Türen (Servicedesk, Büros, Besprechung) für den späteren Bürokomplex
+- Leuchtbuchstaben: Der Schalter «Garten» lässt die Buchstaben der Sehenswürdigkeit von innen leuchten (statt Lichterkette)
+- Netzplan-Bildschirm mit R aus- und einschalten
+
+### Geändert
+
+- Unterverteilung und Saugheber-Halterung neu platziert, damit sie keine Graffitis verdecken (Saugheber neben dem Feuerlöscher)
+- Schriftzug in Schreibmaschinenschrift (Courier Prime) und warmem Kupfer
+
 ## 1.8.0 – 2026-12-08
 
 ### Neu

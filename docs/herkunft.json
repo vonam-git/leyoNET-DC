@@ -23,7 +23,7 @@
     }
   },
   "dateien": [
-    { "muster": "^assets/out/(room_v3|kit)\\.(glb|bake\\.json|manifest\\.json|kit\\.json|ports\\.json)$", "titel": "3D-Raum und Gerätebausatz", "herkunft": "eigene Modelle, mit Blender-Skripten (blender/) erzeugt", "lizenz": "AGPL-3.0-or-later", "ausgeliefert": true },
+    { "muster": "^assets/out/(room_v3|kit)\\.(glb|bake\\.json|manifest\\.json|kit\\.json|ports\\.json)$", "titel": "3D-Raum und Gerätebausatz", "herkunft": "eigene Modelle, mit Blender-Skripten (blender/) erzeugt; Schriftzug der Statue aus der Schrift Courier Prime (SIL Open Font License 1.1, github.com/quoteunquoteapps/CourierPrime) in Geometrie umgewandelt, die Schriftdatei wird nicht ausgeliefert", "lizenz": "AGPL-3.0-or-later", "ausgeliefert": true },
     { "muster": "^game/public/favicon\\.svg$", "titel": "Favicon", "herkunft": "leyoNET, branding/favicon.svg (eigene Gestaltung von Mark)", "lizenz": "Marke leyoNET, nicht Teil der AGPL", "ausgeliefert": true },
     { "muster": "^game/public/(apple-touch-icon|icon-(192|512))\\.png$", "titel": "App-Icons (PNG)", "herkunft": "leyoNET, branding/favicon.svg (eigene Gestaltung von Mark), als PNG gerendert", "lizenz": "Marke leyoNET, nicht Teil der AGPL", "ausgeliefert": true },
     { "muster": "^game/public/manifest\\.webmanifest$", "titel": "Web-App-Manifest (Offline, installierbar)", "herkunft": "eigener Code (Plan v10 P1)", "lizenz": "AGPL-3.0-or-later", "ausgeliefert": true },

@@ -109,9 +109,10 @@ SETS = {
     "outside_paving":      dict(asset="PavingStones070", tile=2.5, size=1024, nsize=512, rough=0.80, noise=0.03),
     # Plan v11 R2b: Aussenwelt - Wiese und Buchstaben-Statue «vonam.ch»
     "meadow_grass":        dict(asset="Grass001", tile=2.0, size=1024, nsize=512, rough=0.92, noise=0.04),
-    "statue_paint":        dict(asset="Metal027", tile=1.0, rough=0.38, noise=0.02,
-                                color=(0.62, 0.10, 0.03)),           # lackierte Buchstaben, signalrot-orange
+    "statue_paint":        dict(asset="Metal027", tile=1.0, rough=0.26, noise=0.02, metal=0.90, color=(0.74, 0.40, 0.20)),  # warmes Kupfer (User 2026-12-08)
     "statue_base":         dict(asset="Concrete030", tile=1.0, size=1024, rough=0.85, noise=0.03),
+    "corridor_paint":      dict(asset="PaintedPlaster017", tile=1.5, rough=0.78, noise=0.04, color=(0.86, 0.83, 0.77)),  # Plan v12: Gang, warmweiss
+    "corridor_floor":      dict(asset="Plastic012A", tile=1.0, rough=0.50, noise=0.05, color=(0.38, 0.34, 0.30)),   # Linoleum, warmgrau
     "floor_marking":       dict(asset="Plastic012A", tile=0.3, rough=0.55,
                                 color=(0.70, 0.52, 0.04)),           # gelbes Bodenmarkierungsband
     "chair_fabric":        dict(asset="Fabric030", tile=0.3, size=512, rough=0.90, noise=0.02,
