@@ -26,7 +26,9 @@ import math
 
 import bpy
 
-from . import furniture, props, room, uvtools
+from mathutils import Matrix, Vector
+
+from . import furniture, materials, props, room, uvtools
 from .devices import MeshBuilder
 
 W, D, H = 8.0, 6.0, 3.0
@@ -40,12 +42,17 @@ FEED_DEPTH = 1.105                         # Mitte der Bodendurchfuehrung (Strom
 FLOOR_THICK, FLOOR_VOID = 0.030, 0.30
 UF_TRAY_W, UF_TRAY_Z = 0.16, -0.20        # Stromrinne: Breite, Oberkante (unter der Platte)
 UF_SPINE_X = 0.70                          # Rueckgrat entlang y (zwischen den Stuetzen x 0.4 / 1.0)
-UV_LOC = (0.0, 2.70)                       # Unterverteilung an der linken Wand (x, y)
+UV_LOC = (0.0, 0.95)                       # Unterverteilung an der linken Wand (x, y): zwischen Vorderwand und ly-Graffiti (y 2.0-3.2)
 UV_FLOOR_X = 0.06                          # Kanal der Unterverteilung in den Boden
-LIFTER_HOLDER = (5.55, 0.0, 1.30)          # Wandhalterung Saugheber (vordere Wand, neben der Tuer)
+LIFTER_HOLDER = (W, 1.55, 1.30)            # Wandhalterung Saugheber: rechte Wand neben dem Feuerloescher (y 1.10), Blick -x
 STATUE = (5.2, 17.0)                       # Buchstaben-Statue auf der Wiese, durch die Glasfront sichtbar
 GARDEN_SWITCH = (0.0, 5.55, 1.10)          # Easter Egg: Schalter Lichterkette (linke Wand bei der Glasfront)
 N_PER_ROW = 4
+# Plan v12: Gang hinter der Tuer (spaeter Buerokomplex): ganze Gebaeudebreite, 2 m breit, 2.7 m hoch
+CORR = dict(x0=0.0, x1=W, y0=-0.20 - 2.0, y1=-0.20, h=2.70)
+CORR_DOORS = (("corridor_door_servicedesk", "Servicedesk", "back", 6.70), ("corridor_door_bueros", "Büros", "back", 2.60),
+              ("corridor_door_besprechung", "Besprechung", "left", -1.20))   # back: x; left: y
+DOOR_OPEN = -1.55                          # rad um glTF +y: Blatt schwenkt in den Gang (glTF +z)
 # Plan v4 D: grosses Pult (Laenge entlang x, Nutzer bei -y), 0.7 m Durchgang zur Glasfront (Geraete-Rueckseiten)
 DESK = dict(x=6.15, y=4.85, length=2.80, depth=0.90)
 NB_X = (5.50, 6.00, 6.50)
@@ -65,6 +72,8 @@ VIEWS = {
     "view_bench": ((6.30, 3.70, 1.50), (7.10, 5.00, 0.80), 28),
     "view_wall":  ((4.60, 2.20, 1.60), (8.00, 2.60, 1.40), 20),
     "view_glass": ((0.60, 0.60, 1.70), (6.50, 5.80, 1.20), 16),
+    "view_corridor": ((0.50, -0.75, 1.60), (7.60, -1.90, 1.20), 18),   # Plan v12: Gang
+    "view_corridor_door": ((3.40, -2.00, 1.60), (6.70, -0.20, 1.10), 18),
 }
 
 
@@ -321,6 +330,107 @@ def build_loose_tile():
     return obj
 
 
+def _sign_text(mb_name, text, size, loc, rot_z, mat="plastic_black"):
+    """Beschriftung (Blender-Schrift, 2 mm erhaben) als eigenes Mesh, liegt in der x-z-Ebene, lesbar von -y vor Rotation."""
+    cu = bpy.data.curves.new(f"{mb_name}_cu", "FONT")
+    cu.body = text
+    cu.align_x, cu.align_y = "CENTER", "CENTER"
+    cu.size = size
+    cu.extrude = 0.001
+    ob = bpy.data.objects.new(mb_name, cu)
+    bpy.context.scene.collection.objects.link(ob)
+    deps = bpy.context.evaluated_depsgraph_get()
+    me = bpy.data.meshes.new_from_object(ob.evaluated_get(deps))
+    bpy.data.objects.remove(ob)
+    bpy.data.curves.remove(cu)
+    me.transform(Matrix.Rotation(math.pi / 2, 4, "X"))
+    me.transform(Matrix.Rotation(rot_z, 4, "Z"))
+    me.transform(Matrix.Translation(Vector(loc)))
+    me.materials.clear()
+    me.materials.append(materials.get(mat))
+    obj = bpy.data.objects.new(mb_name, me)
+    bpy.context.scene.collection.objects.link(obj)
+    obj["leyonet_kind"] = "room"
+    uvtools.box_project(obj, 1.0)
+    return obj
+
+
+def build_corridor():
+    """Plan v12 (User 2026-12-08): hinter der Tuer ein Gang ueber die ganze Gebaeudebreite, begehbar. Drei geschlossene
+    Tueren (Servicedesk, Bueros, Besprechung) fuer den spaeteren Buerokomplex. Nur Innenflaechen (Lightmap).
+    Returns (shell, lights, doors[list], signs[list])."""
+    c = CORR
+    x0, x1, y0, y1, hc = c["x0"], c["x1"], c["y0"], c["y1"], c["h"]
+    t = 0.20
+    mb = MeshBuilder("corridor_shell")
+    keep = lambda f: tuple(k for k in ("+x", "-x", "+y", "-y", "+z", "-z") if k != f)
+    mb.box(x0, x1, y0, y1, -0.05, 0.0, "corridor_floor", skip=keep("+z"))
+    mb.box(x0, x1, y0, y1, hc, hc + 0.05, "ceiling_paint", skip=keep("-z"))
+    mb.box(x0, x1, y0 - t, y0, 0.0, hc, "corridor_paint", skip=keep("+y"))                # Rueckwand
+    mb.box(x0 - t, x0, y0, y1, 0.0, hc, "corridor_paint", skip=keep("+x"))                # Stirnwand links
+    mb.box(x1, x1 + t, y0, y1, 0.0, hc, "corridor_paint", skip=keep("-x"))                # Stirnwand rechts
+    d0, d1, dh = DOOR                                                                    # Serverraum-Wand, Gangseite
+    yw = y1
+    mb.box(x0, d0, yw, yw + 0.001, 0.0, hc, "corridor_paint", skip=keep("-y"))
+    mb.box(d1, x1, yw, yw + 0.001, 0.0, hc, "corridor_paint", skip=keep("-y"))
+    mb.box(d0, d1, yw, yw + 0.001, dh, hc, "corridor_paint", skip=keep("-y"))
+    # Sockelleisten (8 cm)
+    for a, b in ((x0, d0 - 0.05), (d1 + 0.05, x1)):
+        mb.box(a, b, yw - 0.010, yw, 0.0, 0.08, "tile_edge_pvc", skip=("+y", "-z"))
+    mb.box(x0, x1, y0, y0 + 0.010, 0.0, 0.08, "tile_edge_pvc", skip=("-y", "-z"))
+    for xa, sgn in ((x0, 1), (x1, -1)):
+        mb.box(min(xa, xa + sgn * 0.010), max(xa, xa + sgn * 0.010), y0, y1, 0.0, 0.08, "tile_edge_pvc", skip=("-z",))
+    shell = mb.finish("room")
+    uvtools.box_project(shell, 1.0)
+    # Deckenleuchten: Panels 1.2 x 0.3 m quer zur Gangachse? laengs (entlang x), mittig
+    lb = MeshBuilder("corridor_lights")
+    ym = (y0 + y1) / 2
+    for xc in (1.2, 3.4, 5.6, 7.4):
+        lb.box(xc - 0.60, xc + 0.60, ym - 0.15, ym + 0.15, hc - 0.030, hc, "brushed_steel", skip=("+z",))
+        lb.box(xc - 0.585, xc + 0.585, ym - 0.135, ym + 0.135, hc - 0.034, hc - 0.030, "led_diffuser", skip=("+z",))
+    lights = lb.finish("room")
+    uvtools.box_project_aligned(lights, 1.0)
+    doors, signs = [], []
+    for name, label, wall, pos in CORR_DOORS:
+        db = MeshBuilder(name)
+        w, h = 0.95, 2.10
+        # lokal: Tuer in der x-z-Ebene, Blick +y, Wandflaeche y = 0
+        f = 0.05
+        for a, b in ((-w / 2 - f, -w / 2), (w / 2, w / 2 + f)):
+            db.box(a, b, 0.0, 0.020, 0.0, h + f, "door_painted_worn", skip=("-y",))
+        db.box(-w / 2, w / 2, 0.0, 0.020, h, h + f, "door_painted_worn", skip=("-y",))
+        db.box(-w / 2, w / 2, 0.0, 0.012, 0.005, h, "door_painted_worn", skip=("-y",))       # Blatt (zu)
+        hx = w / 2 - 0.08
+        db.cyl_y(hx, 1.05, 0.026, 0.012, 0.010, "brushed_steel_fingerprints", seg=16, cap="back")
+        db.cyl_y(hx, 1.05, 0.010, 0.012, 0.060, "brushed_steel_fingerprints", seg=10, cap="back")
+        db.box(hx - 0.13, hx + 0.012, 0.062, 0.080, 1.039, 1.061, "brushed_steel_fingerprints")
+        db.box(-0.24, 0.24, 0.012, 0.018, 1.55, 1.71, "label_white", skip=("-y",))              # Tuerschild auf dem Blatt
+        if wall == "back":
+            loc, rz = (pos, y0, 0.0), 0.0
+        else:
+            loc, rz = (x0, pos, 0.0), -math.pi / 2
+        obj = db.finish("room")
+        uvtools.box_project(obj, 1.0)
+        obj.location, obj.rotation_euler = loc, (0.0, 0.0, rz)
+        doors.append(obj)
+        # Schrift: im Weltraum - Schild-Mitte 7 mm vor der Wand
+        if wall == "back":
+            tl, tz = (pos, y0 + 0.0185, 1.63), math.pi
+        else:
+            tl, tz = (x0 + 0.0185, pos, 1.63), math.pi / 2
+        signs.append(_sign_text(f"{name}_sign", label, 0.085, tl, tz))
+    return shell, lights, doors, signs
+
+
+def corridor_manifest():
+    """Fuer das Spiel (glTF: z = -y): begehbare Flaeche, Tuer Serverraum (Scharnier, Oeffnungswinkel), Buero-Tueren."""
+    c = CORR
+    lx0 = DOOR[0] + 0.05 + 0.005
+    return {"x0": c["x0"], "x1": c["x1"], "z0": -c["y1"], "z1": -c["y0"], "h": c["h"],
+            "door": {"x0": DOOR[0], "x1": DOOR[1], "hinge": [lx0, 0.065], "open": DOOR_OPEN},
+            "doors": [{"node": n, "label": l} for n, l, _, _ in CORR_DOORS]}
+
+
 def build_room_v3():
     """Kompletter leerer Raum. Returns dict mit groups (Bake), unbaked, slots, parts."""
     shell = build_shell()
@@ -328,7 +438,8 @@ def build_room_v3():
         w=W, d=D, origin=(RACK_X0, ROW_A_FRONT), thick=FLOOR_THICK, void=FLOOR_VOID,
         perforated=((RACK_X0, RACK_X0 + N_PER_ROW * RACK_W), (ROW_A_FRONT, ROW_B_FRONT)),
         worn=((5.4, W), (0.0, 4.0)))
-    door, door_glass = room.build_door(x0=DOOR[0], x1=DOOR[1], height=DOOR[2])
+    door_frame, door, door_glass = room.build_door(x0=DOOR[0], x1=DOOR[1], height=DOOR[2], split=True)
+    corr_shell, corr_lights, corr_doors, corr_signs = build_corridor()
     leds = [room.build_led_band(f"led_band_{i + 1}", x, y0=0.5, y1=D - 0.5, z_ceiling=H) for i, x in enumerate(LED_X)]
     frame, glass = build_glass_front()
     paving, sky = build_outside()
@@ -338,12 +449,14 @@ def build_room_v3():
     under = build_underfloor()
     uv_box = props.build_subdistribution((UV_LOC[0], UV_LOC[1], 0.0))
     holder = props.build_lifter_holder(LIFTER_HOLDER)
+    holder.rotation_euler = (0.0, 0.0, math.pi / 2)    # Blick -x (rechte Wand)
     lifter = props.build_tile_lifter("tile_lifter")
-    lifter.location = (LIFTER_HOLDER[0], 0.070, LIFTER_HOLDER[2] + 0.052 - 0.130)   # Griff liegt auf den Haken, Naepfe unten
+    lifter.location = (LIFTER_HOLDER[0] - 0.070, LIFTER_HOLDER[1], LIFTER_HOLDER[2] + 0.052 - 0.130)   # Griff liegt auf den Haken, Naepfe unten
+    lifter.rotation_euler = (0.0, 0.0, math.pi / 2)
     loose = build_loose_tile()
     meadow = build_meadow()
-    letters, statue_base, statue_lights = props.build_letter_statue("vonam.ch", loc=(STATUE[0], STATUE[1], 0.0))
-    # Easter Egg: Schalter fuer die Lichterkette an der linken Wand bei der Glasfront (Blick +x)
+    letters, statue_base = props.build_letter_statue("vonam.ch", loc=(STATUE[0], STATUE[1], 0.0))
+    # Easter Egg: Schalter fuer die Leuchtbuchstaben an der linken Wand bei der Glasfront (Blick +x)
     garden_switch = props.build_light_switch(loc=GARDEN_SWITCH, name="light_switch_garden")
     garden_switch.rotation_euler = (0.0, 0.0, -math.pi / 2)
     extinguisher = props.build_fire_extinguisher(loc=(W - 0.015, 1.10, 0.0))   # rechte Wand, beim Tisch-Bereich
@@ -361,11 +474,12 @@ def build_room_v3():
     bpy.context.view_layer.update()
 
     uvtools.box_project(door, 1.0)
+    uvtools.box_project(door_frame, 1.0)
     for o in (*leds, frame):
         uvtools.box_project_aligned(o, 1.0)
     for o in (door_glass, glass, marks, grommets, exit_sign):
         uvtools.box_project(o, 1.0)
-    parts = [*shell.values(), tiles, perf, sub, door, *leds, frame, marks, grommets, door_glass, glass, paving, trays,
+    parts = [*shell.values(), tiles, perf, sub, door, door_frame, corr_shell, corr_lights, *corr_doors, *leds, frame, marks, grommets, door_glass, glass, paving, trays,
              exit_sign]
     for o in parts:
         room.bevel(o)
@@ -388,12 +502,13 @@ def build_room_v3():
         slots.append(_slot_empty(name, (x, y, top_z), 0.0, {"leyonet_slot": "fixed", "leyonet_slot_index": 1, "leyonet_vorlage": tpl}))
     furn = [o for root in (desk, chair) for o in room._descendants(root)]
     groups = {
-        "room": [*shell.values(), tiles, perf, sub, door, *leds, frame, marks, grommets],
+        "room": [*shell.values(), tiles, perf, sub, door, door_frame, *leds, frame, marks, grommets],
+        "corridor": [corr_shell, corr_lights, *corr_doors, *corr_signs],   # Plan v12: eigene Lightmap
         "desk_1": [o for o in furn if o.type == "MESH"],
         "props": [trays, extinguisher, exit_sign, display, switch, pole, *sprinklers, uv_box, holder, garden_switch],   # Ref-Vergleich: Trassen + Alltagsobjekte
     }
     # Plan v11: aussen (Tageslauf) und unter dem Boden beleuchtet das Spiel selbst; Saugheber und lose Platte bewegt es
     unbaked = [door_glass, glass, sky, screen, *slots, *[o for o in furn if o.type == "EMPTY"],
-               paving, meadow, letters, statue_base, statue_lights, under, lifter, loose]
-    return {"groups": groups, "unbaked": unbaked, "underfloor": underfloor_manifest(), "slots": slots, "parts": parts, "shell": shell,
+               paving, meadow, letters, statue_base, under, lifter, loose]
+    return {"groups": groups, "unbaked": unbaked, "underfloor": underfloor_manifest(), "corridor": corridor_manifest(), "slots": slots, "parts": parts, "shell": shell,
             "desk": desk, "chair": chair, "sky": sky}

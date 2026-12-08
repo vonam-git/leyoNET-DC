@@ -479,12 +479,17 @@ export class Placement {
       const len = Math.hypot(bx - ax, bz - az), k = Math.max(1, Math.round(len / 0.4));
       for (let i = 1; i <= k; i++) path.push(new THREE.Vector3(ax + ((bx - ax) * i) / k, yT + (i % 2 ? -0.003 : 0.002), az + ((bz - az) * i) / k));
     };
-    run(xr - 0.08, zRow, xs + 0.06, zRow);
-    path.push(new THREE.Vector3(xs, yT, zRow + sgnRow * 0.06));
-    const zStub = uf.uv.z + off;
-    run(xs, zRow + sgnRow * 0.06, xs, zStub - sgnRow * 0.06);
-    path.push(new THREE.Vector3(xs - 0.06, yT, zStub));
-    run(xs - 0.06, zStub, uf.uv.x + 0.07, zStub);
+    let zStub = uf.uv.z + off;
+    if (Math.abs(uf.uv.z - uf.tray.rows[sl.row]) < 0.2) { // Plan v12: Unterverteilung liegt in der Flucht dieser Reihe -> geradeaus
+      zStub = zRow;
+      run(xr - 0.08, zRow, uf.uv.x + 0.07, zRow);
+    } else {
+      run(xr - 0.08, zRow, xs + 0.06, zRow);
+      path.push(new THREE.Vector3(xs, yT, zRow + sgnRow * 0.06));
+      run(xs, zRow + sgnRow * 0.06, xs, zStub - sgnRow * 0.06);
+      path.push(new THREE.Vector3(xs - 0.06, yT, zStub));
+      run(xs - 0.06, zStub, uf.uv.x + 0.07, zStub);
+    }
     path.push(new THREE.Vector3(uf.uv.x + 0.02, yT + 0.06, zStub * 0.5 + uf.uv.z * 0.5), new THREE.Vector3(uf.uv.x, 0.05, uf.uv.z + off * 0.6),
       new THREE.Vector3(uf.uv.x, uf.uv.y_box - 0.02, uf.uv.z + off * 0.6));
     return { row: sl.row, order: n, side, pts: [...[...path].reverse(), ...pts] }; // Unterverteilung -> ... -> PDU
