@@ -471,6 +471,42 @@ def build_firewall_1u(name="firewall_1u", collection=None):
     return _appliance_1u(name, "firewall_1u", ("WAN", "LAN", "DMZ", "OPT1"), "extinguisher_red", collection=collection)
 
 
+def build_isp_ont_1u(name="isp_ont_1u", depth=0.22, collection=None):
+    """Plan v10 N1: Provider-Uebergabepunkt (ONT, 1U, gehoert dem Provider): links Glasfaser-Eingang (SC/APC gruen,
+    fest gesteckt, mit Faser-Stummel nach hinten), Status-LEDs PWR/PON/LOS/INET, Typenschild, 2x RJ45 LAN1/LAN2 zum
+    Kunden-Router (Ports _port_01/_02, LEDs p01/p02), Lueftung; hinten C14 (Port psu).
+    leyoNET: Geraet 'internet' (Provider); im Spiel nur die Kundenseite steckbar."""
+    mb = MeshBuilder("isp_ont_1u__high")
+    z0, z1 = panel_z(1)
+    bw = 0.2195
+    yf = -0.0025
+    mb.box(-bw, bw, yf, depth, z0, z1, "device_silver")
+    _ears(mb, 1, bw)
+    # Glasfaser-Eingang SC/APC (gruen) mit Knickschutz
+    mb.front(-0.2030, -0.1870, 0.0070, 0.0350, yf, 0.0040, "plastic_black")
+    mb.front(-0.1995, -0.1905, 0.0120, 0.0300, yf - 0.0040, 0.0060, "plastic_grey")
+    mb.cyl_y(-0.1950, 0.0210, 0.0030, yf - 0.0100, 0.0120, "plastic_black", seg=10)
+    for k, (lid, mat) in enumerate((("pwr", "led_green"), ("pon", "led_green"), ("los", "led_off"), ("inet", "led_green"))):
+        lx = -0.1700 + k * 0.0120
+        mb.led(lid, lx, lx + 0.0035, 0.0300, 0.0325, yf - 0.0003, mat)
+        mb.front(lx - 0.0010, lx + 0.0045, 0.0230, 0.0270, yf, 0.0001, "label_white")   # Beschriftung darunter
+    mb.front(-0.1000, -0.0200, 0.0260, 0.0370, yf, 0.0003, "label_white")              # Typenschild Provider
+    mb.front(-0.1000, -0.0600, 0.0080, 0.0180, yf, 0.0002, "port_black")               # Reset-Mulde
+    for k, lab in enumerate(("LAN1", "LAN2")):
+        _rj45(mb, 0.0100 + k * 0.0200, 0.0110, yf, led_top=True, link=False, pid=f"{k + 1:02d}", label=lab)
+    for k in range(5):                                                                 # Lueftung
+        sx = 0.0800 + k * 0.0210
+        mb.front(sx, sx + 0.0120, 0.0060, 0.0380, yf, 0.0002, "port_black")
+    yr = depth
+    mb.rear(-0.2000, -0.1700, 0.0080, 0.0360, yr, 0.0030, "plastic_black")
+    mb.rear(-0.1950, -0.1750, 0.0140, 0.0300, yr + 0.0030, 0.0003, "port_black")
+    mb.port("psu", "power", -0.1950, -0.1750, 0.0140, 0.0300, yr + 0.0033, facing=1, label="PSU")
+    lb = MeshBuilder(name)
+    lb.box(-bw, bw, yf, depth, z0, z1, "device_silver")
+    _low_ears(lb, 1, bw)
+    return retrofit.finish_device("isp_ont_1u", mb, lb, "device", 1, depth, collection, rear_y=depth)
+
+
 def build_patchpanel_24(name="patchpanel_24", collection=None):
     """1U Cat6 patch panel: 24 keystone ports in 4 blocks of 6, label strips,
     keystone bodies and a rear cable-support bar. Ports _port_01..24 (left to right)."""

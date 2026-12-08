@@ -34,6 +34,7 @@ units = [
     devices.build_blank(2, name="kit_blank_2u"),
     devices.build_pdu("kit_pdu_1u", style="1u", amps="0.0"),
     devices.build_ups_2u("kit_ups"),                    # Plan v9: USV 2 HE
+    devices.build_isp_ont_1u("kit_isp"),                # Plan v10 N1: Provider-Uebergabepunkt (ONT)
 ]
 bench = furniture.build_bench("kit_bench")             # Plan v4 D: Pult - Gestell, Steckdosenleiste, Tischdose
 desk_units = [devices.build_desk_strip("kit_desk_strip"), devices.build_table_outlet("kit_table_outlet")]

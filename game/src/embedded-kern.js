@@ -47,7 +47,15 @@ const val = (r) => {
 };
 
 /** Geraete mit Netzteil, die erst mit Stromkabel laufen (Anschluesse im Kern sonst shutdown) */
-const NET_POWER = /^(sw|cs|rt|fw|srv)/;
+const NET_POWER = /^(sw|cs|rt|fw|srv|isp)/;
+/** Plan v10 N1: Provider-Netz hinter dem Uebergabepunkt (ONT). Kundenanschluss LAN1 = 203.0.113.0/30 (Provider .1, Kunde .2),
+ *  LAN2 = 203.0.113.4/30; dahinter (unsichtbar) das «Internet» 198.51.100.0/24 mit einer Webseite. Kein Weg zurueck in
+ *  private Netze - ohne NAT am Kunden-Router kommt keine Antwort an. */
+export const INTERNET = {
+  lines: [{ ip: '203.0.113.1', mask: '255.255.255.252', customer: '203.0.113.2' }, { ip: '203.0.113.5', mask: '255.255.255.252', customer: '203.0.113.6' }],
+  net: { ip: '198.51.100.1', mask: '255.255.255.0' },
+  sites: [{ name: 'web', ip: '198.51.100.10', page: '<h1>Willkommen im Internet</h1><p>Diese Seite liegt beim Provider (198.51.100.10). Wenn du sie siehst, funktionieren Route und NAT.</p>' }],
+};
 // Plan v5 F: Abwehr am Rechner (leyoNET-Kern) und Texte der Waechter-Warnungen
 const PROTECT = ['arpGuard', 'synCookies', 'syslogServer'];
 /** Plan v7: Busse je Kabel, das im Gang auf dem Boden liegt (Stolperfalle, Arbeitssicherheit) */
@@ -262,6 +270,21 @@ export class EmbeddedKern extends LocalKern {
     } else if (d.id.startsWith('srv') && d.ports?.['01']) {
       // Plan v5 D: Server = leyoNET 'server' (eine Schnittstelle = NIC1): IP, Webserver, Load Balancer
       r = val(core.addDevice(this.t, 'server', d.id, pos()));
+    }
+    else if (d.id.startsWith('isp')) {
+      // Plan v10 N1: Provider (leyoNET 'internet'): Anschluesse LAN1/LAN2 + eine unsichtbare Schnittstelle ins Internet
+      r = val(core.addDevice(this.t, 'internet', d.id, pos(), { ports: 3 }));
+      let t = r.topology;
+      INTERNET.lines.forEach((l, k) => { t = val(core.setInterfaceAddress(t, r.id, k, l.ip, l.mask)); });
+      t = val(core.setInterfaceAddress(t, r.id, 2, INTERNET.net.ip, INTERNET.net.mask));
+      for (const site of INTERNET.sites) {
+        const h = val(core.addDevice(t, 'server', `${d.id}-${site.name}`, { x: (this._x += 120), y: -100 }));
+        t = val(core.configureHost(h.topology, h.id, { ip: site.ip, mask: INTERNET.net.mask, gateway: INTERNET.net.ip, dns: '', dhcp: false }));
+        t = val(core.setWebServerEnabled(t, h.id, true));
+        t = val(core.saveWebFile(t, h.id, { path: '/index.html', content: site.page }));
+        t = val(core.connect(t, r.id, h.id, 'tp', { a: 2, b: 0 })).topology;
+      }
+      r = { ...r, topology: t };
     }
     if (!r) return; // Patchpanels passiv, PDU ohne Netz (alte Server-Vorlage ohne NIC-Port ebenso)
     this.t = r.topology;

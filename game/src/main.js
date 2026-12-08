@@ -1373,7 +1373,7 @@ function cancelCable() {
 }
 
 const KIND = { switch: 'Switch', coreswitch: 'Core-Switch', patchpanel: 'Patchpanel', router: 'Router', firewall: 'Firewall',
-  notebook: 'Notebook', kvm: 'KVM', server: 'Server', blank: 'Blindplatte', pdu: 'Stromleiste', ups: 'USV' };
+  notebook: 'Notebook', kvm: 'KVM', server: 'Server', blank: 'Blindplatte', pdu: 'Stromleiste', ups: 'USV', isp: 'Übergabepunkt Provider (ONT)' };
 /** "r1_switch_U41" -> "Switch U41", "t1_notebook_1" -> "Notebook NB1" */
 function niceDevice(node) {
   const id = room?.cables?.manifest?.byNode.get(node)?.id;

@@ -183,3 +183,10 @@ Je Thema ein Level (Nummern ab 18 nach Reihenfolge der Fertigstellung), Musterl�
   `device_info` liefert services + files. Absicht `cli` nur beim Szenario-Aufbau (konfig). Ziel-Art `config_backup`
   (Datei mit `hostname <Gerät>` auf einem TFTP-Server). Level 20 «Wartungsfenster: Core-Switch tauschen» (CS1 routet
   VLAN 10/20). Hilfe «Change und Wartungsfenster». Tests 615 OK, Server 28 OK, Browser: Reiter Dienste mit Datei, 0 Fehler.
+- 2026-12-08: **N1 Internet und NAT erledigt**: Blender `build_isp_ont_1u` (ONT 1 HE: SC/APC-Eingang, LEDs
+  pwr/pon/los/inet, LAN1/LAN2 = Ports 01/02, psu; 326 Tris, einzeln getestet `test_isp.py`), Bausatz `kit_isp`
+  (kit.glb 8.6 MB). Kern: Rolle `isp` (leyoNET `internet`, 3 Schnittstellen), `INTERNET` in embedded-kern.js:
+  LAN1 203.0.113.0/30 (Provider .1), LAN2 203.0.113.4/30, unsichtbar dahinter 198.51.100.0/24 mit Webseite
+  198.51.100.10; kein Weg zurück in private Netze, also braucht es NAT. ONT nicht ausbaubar (gehört dem Provider).
+  Level 21 «Internet: Router, Default-Route und NAT». Hilfe «Internet und NAT». Tests 620 OK (ohne NAT keine
+  Antwort, mit NAT lädt die Seite). Browser: ONT im Rack HE 30, Etikett ISP1.

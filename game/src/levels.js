@@ -579,6 +579,27 @@ export const LEVELS = [
     },
   },
   {
+    // Plan v10 N1: Internet und NAT - Provider-Uebergabe (ONT), Router mit Default-Route und NAT
+    id: 'L21', tags: ['Internet', 'NAT', 'Router', 'Konsole'], title: 'Level 21 - Internet: Router, Default-Route und NAT',
+    text: 'Der Provider hat seinen Übergabepunkt (ONT, HE 30) eingebaut: Anschluss LAN1, unser Netz 203.0.113.0/30 – der Provider ist .1, '
+      + 'wir bekommen .2. Das Büro (Notebook, 192.168.1.0/24) soll ins Internet: die Seite 198.51.100.10 laden. '
+      + 'Router RT1 (HE 31): ETH0 an LAN1 des ONT, ETH1 an SW1. An der Konsole: interface eth0 / ip address 203.0.113.2 255.255.255.252 / ip nat outside, '
+      + 'interface eth1 / ip address 192.168.1.1 255.255.255.0 / ip nat inside, dann ip route 0.0.0.0 0.0.0.0 203.0.113.1. '
+      + 'Ohne NAT kennt das Internet den Weg zurück zu 192.168.1.10 nicht – private Adressen werden dort nicht geroutet.',
+    scenario: {
+      id: 'L21-internet', modus: 'katalog', budget: 60, hardware_katalog: KATALOG, inventar: { 'konsolkabel-usb-3.0': 1, 'patch-cat6-1.0-gelb': 2 },
+      aufbau: [{ vorlage: 'kit_rack', slot: 'slot_rack_8' }, { vorlage: 'kit_isp', rack: 'rack_8', u: 30 }, { vorlage: 'kit_router', rack: 'rack_8', u: 31 },
+        { vorlage: 'kit_switch', rack: 'rack_8', u: 33 }, { vorlage: 'kit_notebook', slot: 'slot_nb_1' }],
+      kabel: [{ from: 'nb1/01', to: 'sw1/10', item: 'patch-cat6-5.0-grau' }],
+      konfig: [{ action: 'power', device: 'nb1', on: true }, { action: 'set_ip', device: 'nb1', ip: '192.168.1.10', mask: '255.255.255.0', gateway: '192.168.1.1' }],
+      ziele: [
+        { id: 'g1', typ: 'link', a: 'rt1/01', b: 'isp1/01', text: 'RT1 ETH0 am Übergabepunkt (LAN1)' },
+        { id: 'g2', typ: 'core', text: 'Notebook erreicht den Provider (Ping 203.0.113.1)', check: { type: 'ping', from: 'nb1', to: '203.0.113.1' } },
+        { id: 'g3', typ: 'core', text: 'Notebook lädt die Internet-Seite 198.51.100.10', check: { type: 'http', from: 'nb1', url: 'http://198.51.100.10/' } },
+      ],
+    },
+  },
+  {
     id: 'SB', tags: ['Sandbox', 'Budget ∞'], title: 'Sandbox - einfach drauflos bauen',
     text: 'Unbeschränktes Budget, leerer Raum: kaufe Racks, Switches, Router, Firewalls, Patchpanels, KVM und Notebooks '
       + 'und baue dein eigenes Netz. Keine Ziele - alles, was der leyoNET-Kern kann, funktioniert. ' + BAU,

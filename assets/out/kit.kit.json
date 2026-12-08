@@ -421,6 +421,25 @@
    "depth": 0.5
   },
   {
+   "node": "kit_isp",
+   "type": "isp_ont_1u",
+   "he": 1,
+   "ports": {
+    "01": "rj45",
+    "02": "rj45",
+    "psu": "power"
+   },
+   "leds": [
+    "inet",
+    "los",
+    "p01",
+    "p02",
+    "pon",
+    "pwr"
+   ],
+   "depth": 0.22
+  },
+  {
    "node": "kit_notebook",
    "type": "notebook",
    "he": 0,

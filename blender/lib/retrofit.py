@@ -125,6 +125,9 @@ WEAR = {
                       dict(src=FINGER, rect=(0.05, 0.16, 0.05, 0.60), scale=0.12, k=-0.4),   # Konsole
                       dict(src=SCUFF, rect=(0.15, 0.62, 0.78, 1.00), scale=0.25, k=0.06)],   # Oberkante
     # Router/Firewall: gleicher Bedienbereich wie der Switch (Ohr, Konsole links, Oberkante)
+    "isp_ont_1u":    [dict(src=FINGER, rect=(0.00, 0.07, 0.15, 0.95), scale=0.12, k=-0.5),
+                      dict(src=FINGER, rect=(0.05, 0.16, 0.05, 0.60), scale=0.12, k=-0.4),
+                      dict(src=SCUFF, rect=(0.20, 0.70, 0.78, 1.00), scale=0.25, k=0.06)],
     "router_1u":     [dict(src=FINGER, rect=(0.00, 0.07, 0.15, 0.95), scale=0.12, k=-0.5),
                       dict(src=FINGER, rect=(0.05, 0.16, 0.05, 0.60), scale=0.12, k=-0.4),
                       dict(src=SCUFF, rect=(0.20, 0.70, 0.78, 1.00), scale=0.25, k=0.06)],

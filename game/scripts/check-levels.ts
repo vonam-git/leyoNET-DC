@@ -866,6 +866,30 @@ async function secBase(id: string) {
   for (let n = 11; n <= 16; n++) await x.tick();
   check('L20: zu spaet zurueck -> SLA-Strafe nach dem Fenster', x.st().betrieb.penalty > 0, JSON.stringify(x.st().betrieb.penalty));
 }
+// --- L21 Internet und NAT (Plan v10 N1): ONT, Default-Route, NAT --------------------------------------------------
+{
+  const { k, send, st, done } = await play('L21', false);
+  const cab = (item: string) => ({ item });
+  await send({ action: 'buy', item: 'strom-c13-2.0', qty: 3 });
+  for (const [d, o] of [['isp1', '01'], ['rt1', '02'], ['sw1', '03']]) await send({ action: 'link', from: `${d}/psu`, to: `pdu2/${o}`, cable: cab('strom-c13-2.0') });
+  let r: any = await send({ action: 'uninstall', device: 'isp1' });
+  check('L21: Uebergabepunkt nicht ausbaubar', r.type === 'reject' && /Provider/.test(r.reason), r.reason);
+  await send({ action: 'link', from: 'rt1/01', to: 'isp1/01', cable: cab('patch-cat6-1.0-gelb') });
+  await send({ action: 'link', from: 'rt1/02', to: 'sw1/01', cable: cab('patch-cat6-1.0-gelb') });
+  await send({ action: 'link', from: 'nb1/con', to: 'rt1/con', cable: cab('konsolkabel-usb-3.0') });
+  const sid = ((await send({ action: 'console_open', device: 'rt1', from: 'nb1' })) as any).session;
+  const sh = async (lines: string[]) => { for (const line of lines) await send({ action: 'console', session: sid, line }); };
+  await sh(['enable', 'configure terminal', 'interface eth0', 'ip address 203.0.113.2 255.255.255.252', 'exit', 'interface eth1', 'ip address 192.168.1.1 255.255.255.0', 'exit',
+    'ip route 0.0.0.0 0.0.0.0 203.0.113.1', 'end']);
+  r = await send({ action: 'host_ping', device: 'nb1', target: '203.0.113.1' });
+  let http: any = await send({ action: 'host_http', device: 'nb1', url: 'http://198.51.100.10/' });
+  check('L21: ohne NAT - Ping zum Provider? Seite laedt nicht', !/Willkommen im Internet/.test(http.body ?? ''), JSON.stringify([r.ok ?? r.lines?.slice(-1), (http.body ?? http.reason ?? '').slice(0, 60)]));
+  await sh(['configure terminal', 'interface eth0', 'ip nat outside', 'exit', 'interface eth1', 'ip nat inside', 'end']);
+  await send({ action: 'host_ping', device: 'nb1', target: '203.0.113.1' });
+  http = await send({ action: 'host_http', device: 'nb1', url: 'http://198.51.100.10/' });
+  check('L21: mit NAT - Internet-Seite laedt', /Willkommen im Internet/.test(http.body ?? ''), (http.body ?? http.reason ?? '').slice(0, 80));
+  check('L21: alle Ziele', done().every(Boolean), JSON.stringify(st().goals.map((g: any) => g.done)));
+}
 // --- Geraete-Etiketten (Plan v9) ----------------------------------------------------------------
 {
   const { k, send, st } = await play('L2', false);
