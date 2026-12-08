@@ -232,3 +232,18 @@ Je Thema ein Level (Nummern ab 18 nach Reihenfolge der Fertigstellung), Musterl�
   localStorage, zählt nirgends). Austausch nur als Datei (Export/Import, fremde IDs bekommen eine neue). Sterne-Zeiten:
   gibt es in den eingebauten Levels nicht, darum auch nicht im Editor. Tests: Server 29 OK (neuer Test eigene Levels),
   Spiel 656 OK, Browser: Editor, Speichern, Liste, Probelauf.
+- 2026-12-08: **Erweiterungen nach v10** (alle nur DC, nichts für leyoNET core nötig):
+  - Kollision/Physik: Bürostuhl lässt sich wegschieben (rollt, stoppt an Wänden); Stolpern über Kabel im Gang
+    (Kamera knickt, langsamer; die Kabel selbst verschieben sich nicht); Kabel unter Zug (kaum Durchhang) rutschen
+    im Betrieb nach 3 Takten heraus (Ticket «zug», Kabelordnung zieht ab); Rack-Türen vorne/hinten (Blender, je
+    1156 Tris, Kollision offen); neue Geräte gleiten auf den Schienen ins Rack.
+  - Klang (sound.js, nur Web Audio, keine Dateien): Lüfter nach Last/Hitze/Abstand, Alarm bei kritischem Rack oder
+    Brand, Klick beim Stecken/Ziehen, Türen, Badge-Leser; Lautstärke im Menü (Anzeige → Ton).
+  - Zutritt (Level 27): Badge-Leser an der Raumtür (Kit `kit_badge`), Badges je Zone (Raum, Racks) nach Least
+    Privilege, Zutrittsprotokoll, Vorfall in der Nacht (02:14) als Ticket, Rack-Türen schliessen und abschliessen
+    (abgeschlossen = nichts stecken/ausbauen). Türen sind nur in Levels mit Zutrittssystem sichtbar, sonst
+    «ausgehängt» (die Kabel der übrigen Levels laufen vorne aus dem Rack).
+  - Level-Editor: Sterne-Zeiten (3/2/1 Stern, Anzeige bei «Level geschafft»), Bauplan «fertig aufgebaut» aus einem
+    Probelauf (nur Käufe und Einbauten, Preis geht vom Budget ab, Server spielt ihn nach), Vorschau des
+    Startzustands nach «Prüfen» (Racks mit Belegung, Geräte am Platz, Inventar, Budget – für beide Startarten).
+  - Tests: `npm run check` 670 OK, Server-Tests 29 OK.
