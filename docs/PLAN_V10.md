@@ -197,3 +197,8 @@ Je Thema ein Level (Nummern ab 18 nach Reihenfolge der Fertigstellung), Musterl�
   Forwarder zum Provider), Ziele per core `dnsRecord` + `http` mit Namen. Herkunfts-Bot: reservierte Namen
   (.test/.example/.invalid/.localhost, RFC 2606/6761) gelten wie Dokumentations-Adressen als simuliert.
   Tests 630 OK, Server 28 OK, Browser: Reiter DNS mit Eintrag und Forwarder.
+- 2026-12-08: **N3 IPv6 erledigt**: Szenario-Feld `ip_modus: 'dual'|'ipv6'` schaltet in core den Doppelbetrieb ein
+  (`setIpMode`; alle älteren Level bleiben reines IPv4). Absicht `set_ip6` (auto = SLAAC/DHCPv6 oder fest:
+  Adresse/Präfix, Gateway, DNS; Fehler auf Deutsch), `device_info.ipv6` (fest + aus der Simulation bezogen, Router).
+  Netzwerk-Fenster mit Abschnitt «TCP/IPv6» (nur in IPv6-Leveln). Router per CLI (`ipv6 address`, RA automatisch).
+  Level 23 «IPv6: SLAAC und zwei Netze». Hilfe «IPv6». Tests 635 OK.

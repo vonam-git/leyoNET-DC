@@ -287,7 +287,38 @@ export class GameUI {
       field('IPv4-Adresse', ip), field('Subnetzmaske', mask), field('Standardgateway', gw), field('Bevorzugter DNS-Server', dns),
       el('div', {}, apply), msg);
     sync();
+    if (info.ipv6) form.append(this._net6(nb, info)); // Plan v10 N3
     return form;
+  }
+
+  /** Plan v10 N3: Internetprotokoll Version 6 - automatisch (SLAAC/DHCPv6) oder fest */
+  _net6(dev, info) {
+    const v6 = info.ipv6;
+    const f = (value, ph) => { const i = el('input', { value: value ?? '', placeholder: ph }); i.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); }); return i; };
+    const addr = f(v6.address, '2001:db8:10::80/64');
+    const gw = f(v6.gateway, '2001:db8:10::1');
+    const dns = f(v6.dns, '(leer = keiner)');
+    const auto = el('input', { type: 'checkbox', ...(v6.auto ? { checked: '' } : {}) });
+    const msg = el('div', { class: 'ui-msg' });
+    const learned = el('div', { class: 'lead' });
+    const field = (label, input) => el('label', { class: 'field' }, el('span', {}, label), input);
+    const fields = [field('IPv6-Adresse/Präfix', addr), field('Standardgateway', gw), field('Bevorzugter DNS-Server', dns)];
+    const sync = () => {
+      for (const x of fields) x.toggleAttribute('hidden', auto.checked);
+      learned.textContent = !auto.checked ? '' : v6.learned?.length ? `Automatisch bezogen: ${v6.learned.join(', ')}${v6.router ? ` · Router ${v6.router}` : ''}`
+        : 'Noch keine Adresse – kündigt ein Router sein Netz an (ipv6 address auf der Router-Schnittstelle)?';
+    };
+    auto.addEventListener('change', sync);
+    const apply = el('button', { class: 'btn', onclick: async () => {
+      const r = await this.kern().send(auto.checked ? { action: 'set_ip6', device: dev, auto: true }
+        : { action: 'set_ip6', device: dev, auto: false, address: addr.value.trim(), gateway: gw.value.trim(), dns: dns.value.trim() });
+      msg.className = `ui-msg ${r.type === 'ack' ? 'ok' : 'err'}`;
+      msg.textContent = r.type === 'ack' ? 'Gespeichert.' : r.reason;
+      if (r.type === 'ack') { const now = await this.kern().send({ action: 'device_info', device: dev }); Object.assign(v6, now.ipv6 ?? {}); sync(); }
+    } }, 'IPv6 übernehmen');
+    sync();
+    return el('div', { class: 'ui-form' }, el('div', { class: 'lead' }, 'Internetprotokoll Version 6 (TCP/IPv6)'),
+      el('label', { class: 'check' }, auto, el('span', {}, 'IPv6-Adresse automatisch beziehen (SLAAC / DHCPv6)')), learned, ...fields, el('div', {}, apply), msg);
   }
 
   /** Plan v5 H: RAID 1 des Servers - Disk 1 + 2 (Einschub 1 + 2 vorne), defekte im laufenden Betrieb tauschen (Hot-Swap) */

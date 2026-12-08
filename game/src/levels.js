@@ -629,6 +629,28 @@ export const LEVELS = [
     },
   },
   {
+    // Plan v10 N3: IPv6 - Router mit zwei /64-Netzen, Notebook per SLAAC, Server fest
+    id: 'L23', tags: ['IPv6', 'SLAAC', 'Router', 'Konsole'], title: 'Level 23 - IPv6: SLAAC und zwei Netze',
+    text: 'Die Firma stellt auf IPv6 um. RT1 verbindet das Büro (ETH1, Netz 2001:db8:1::/64) mit dem Server SRV1 (ETH2, Netz 2001:db8:10::/64). '
+      + 'An der Konsole von RT1: interface eth1 / ipv6 address 2001:db8:1::1/64 und interface eth2 / ipv6 address 2001:db8:10::1/64. '
+      + 'Der Router kündigt seine Netze an (Router Advertisement): Das Notebook bezieht so automatisch eine Adresse (SLAAC) – im Netzwerk-Fenster '
+      + '«IPv6 automatisch» wählen. SRV1 bekommt eine feste Adresse: 2001:db8:10::80/64, Gateway 2001:db8:10::1. '
+      + 'Dann vom Notebook: Ping 2001:db8:10::80 und im Browser [2001:db8:10::80] öffnen.',
+    scenario: {
+      id: 'L23-ipv6', modus: 'katalog', ip_modus: 'dual', budget: 40, hardware_katalog: KATALOG, inventar: { 'konsolkabel-usb-3.0': 1 },
+      aufbau: [{ vorlage: 'kit_rack', slot: 'slot_rack_8' }, { vorlage: 'kit_router', rack: 'rack_8', u: 31 }, { vorlage: 'kit_switch', rack: 'rack_8', u: 33 },
+        { vorlage: 'kit_server', rack: 'rack_8', u: 29 }, { vorlage: 'kit_notebook', slot: 'slot_nb_1' }],
+      kabel: [{ from: 'rt1/02', to: 'sw1/01', item: 'patch-cat6-1.0-gelb' }, { from: 'rt1/03', to: 'srv1/01', item: 'patch-cat6-0.5-blau' },
+        { from: 'nb1/01', to: 'sw1/10', item: 'patch-cat6-5.0-grau' }],
+      konfig: [{ action: 'power', device: 'nb1', on: true },
+        { action: 'server_web', device: 'srv1', enabled: true, file: { path: '/index.html', content: '<h1>Intranet</h1><p>Erreicht über IPv6</p>' } }],
+      ziele: [
+        { id: 'g1', typ: 'core', text: 'Ping vom Notebook an SRV1 über IPv6 (2001:db8:10::80)', check: { type: 'ping', from: 'nb1', to: '2001:db8:10::80' } },
+        { id: 'g2', typ: 'core', text: 'Notebook öffnet die Seite von SRV1 über IPv6', check: { type: 'http', from: 'nb1', url: 'http://[2001:db8:10::80]/' } },
+      ],
+    },
+  },
+  {
     id: 'SB', tags: ['Sandbox', 'Budget ∞'], title: 'Sandbox - einfach drauflos bauen',
     text: 'Unbeschränktes Budget, leerer Raum: kaufe Racks, Switches, Router, Firewalls, Patchpanels, KVM und Notebooks '
       + 'und baue dein eigenes Netz. Keine Ziele - alles, was der leyoNET-Kern kann, funktioniert. ' + BAU,

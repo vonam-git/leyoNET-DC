@@ -911,6 +911,27 @@ async function secBase(id: string) {
   check('L22: mit Forwarder laedt www.provider.example', /Willkommen/.test(await page('http://www.provider.example/')));
   check('L22: alle Ziele', done().every(Boolean), JSON.stringify(done()));
 }
+// --- L23 IPv6 (Plan v10 N3): Router-Adressen, SLAAC am Notebook, feste Adresse am Server -----------------------------
+{
+  const { send, done } = await play('L23', false);
+  await send({ action: 'buy', item: 'strom-c13-2.0', qty: 3 });
+  for (const [d, o] of [['rt1', '01'], ['sw1', '02'], ['srv1', '03']]) await send({ action: 'link', from: `${d}/psu`, to: `pdu2/${o}`, cable: { item: 'strom-c13-2.0' } });
+  await send({ action: 'link', from: 'nb1/con', to: 'rt1/con', cable: { item: 'konsolkabel-usb-3.0' } });
+  const sid = ((await send({ action: 'console_open', device: 'rt1', from: 'nb1' })) as any).session;
+  for (const line of ['enable', 'configure terminal', 'interface eth1', 'ipv6 address 2001:db8:1::1/64', 'exit', 'interface eth2', 'ipv6 address 2001:db8:10::1/64', 'end'])
+    await send({ action: 'console', session: sid, line });
+  let r: any = await send({ action: 'set_ip6', device: 'srv1', auto: false, address: '2001:db8:10::80', gateway: '2001:db8:10::1' });
+  const bad: any = await send({ action: 'set_ip6', device: 'srv1', auto: false, address: '2001:zz::1/64' });
+  check('L23: feste IPv6 am Server, ungueltige abgelehnt', (r.type === 'ack' || /Praefix|Präfix/.test(r.reason ?? '')) && bad.type === 'reject', JSON.stringify([r.reason, bad.reason]));
+  if (r.type !== 'ack') r = await send({ action: 'set_ip6', device: 'srv1', auto: false, address: '2001:db8:10::80/64', gateway: '2001:db8:10::1' });
+  r = await send({ action: 'set_ip6', device: 'nb1', auto: true });
+  const info: any = await send({ action: 'device_info', device: 'nb1' });
+  check('L23: Notebook bezieht per SLAAC eine Adresse aus 2001:db8:1::/64', r.type === 'ack' && info.ipv6?.auto && info.ipv6.learned.some((a: string) => a.startsWith('2001:db8:1:')), JSON.stringify(info.ipv6));
+  const ping: any = await send({ action: 'host_ping', device: 'nb1', target: '2001:db8:10::80' });
+  const http: any = await send({ action: 'host_http', device: 'nb1', url: 'http://[2001:db8:10::80]/' });
+  check('L23: Ping und Seite ueber IPv6', ping.ok && /Intranet/.test(http.body ?? ''), JSON.stringify([ping.lines?.at(-1), (http.body ?? http.reason ?? '').slice(0, 40)]));
+  check('L23: alle Ziele', done().every(Boolean), JSON.stringify(done()));
+}
 // --- Geraete-Etiketten (Plan v9) ----------------------------------------------------------------
 {
   const { k, send, st } = await play('L2', false);

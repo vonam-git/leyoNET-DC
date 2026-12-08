@@ -89,6 +89,8 @@ function tftpLine(code, p = {}) {
   return null;
 }
 const HOST_SERVICES = ['tftpServer', 'ntpServer', 'backupServer'];
+const V6_ERR = { invalidIp6: 'keine gültige IPv6-Adresse (z. B. 2001:db8:10::80/64)', invalidPrefix6: 'Präfixlänge fehlt oder ist ungültig (z. B. /64)',
+  invalidGateway6: 'ungültiges Gateway (IPv6-Adresse des Routers)', invalidDns6: 'ungültiger DNS-Server (IPv6-Adresse)' };
 const DNS_ERR = { serviceDisabled: 'zuerst den DNS-Server einschalten', invalidIp: 'keine gültige IP-Adresse', duplicateRecord: 'diesen Eintrag gibt es schon',
   invalidDnsName: 'ungültiger Name (Buchstaben, Ziffern, Punkte, Bindestriche)', invalidAaaa: 'keine gültige IPv6-Adresse', unknownRecord: 'Eintrag nicht gefunden' };
 /** Abschnitt|Zeile einer Konfiguration (ohne Kommentare), um eine zurueckgespielte Konfiguration zu vergleichen */
@@ -179,6 +181,8 @@ export class EmbeddedKern extends LocalKern {
   constructor({ manifest, scenario, kit = null }) {
     super({ manifest, scenario, kit });
     this.t = core.emptyTopology();
+    // Plan v10 N3: IPv6-Level schalten den Doppelbetrieb ein (IPv4 + IPv6); alle anderen bleiben reines IPv4
+    if (scenario?.ip_modus === 'dual' || scenario?.ip_modus === 'ipv6') this.t = val(core.setIpMode(this.t, scenario.ip_modus));
     this.coreId = new Map(); // Kern-ID (sw1) -> leyoNET-Geraete-ID (d1)
     this.dosen = new Map(); // 'pp1/07' -> leyoNET-ID des Endgeraets hinter der Dose
     this.sessions = new Map(); // Konsole: Sitzungs-ID -> { session, device }
@@ -1489,6 +1493,10 @@ export class EmbeddedKern extends LocalKern {
       if (this.compromised.has(intent.device)) sec.compromised = true;
       // DHCP: bezogene Adresse aus der laufenden Simulation
       const lease = d.dhcp && on ? this._liveSim().getDeviceState(d.id)?.address ?? null : null;
+      // Plan v10 N3: IPv6 - fest eingetragen oder automatisch bezogen (aus der laufenden Simulation)
+      const v6 = on && d.ipv6Auto ? this._liveSim().getDeviceState(d.id)?.ipv6 ?? null : null;
+      if (this.t.ipMode === 'dual' || this.t.ipMode === 'ipv6') sec.ipv6 = { auto: !!d.ipv6Auto, address: i.ipv6 ?? '', gateway: d.gateway6 ?? '', dns: d.dns6 ?? '',
+        learned: (v6?.addresses ?? []).filter((a) => a.origin === 'slaac' || a.origin === 'dhcpv6').map((a) => `${a.address}/${a.prefix}`), router: v6?.gateway ?? '', state: v6?.config ?? '' };
       if (d.type === 'server') sec.dnsServer = d.dnsServer ? { records: d.dnsServer.records.map((x) => ({ ...x })), forwarder: d.dnsServer.forwarder ?? '' } : null; // Plan v10 N2
       return { type: 'ack', seq, rev: this.rev, ip: i.ip ?? '', mask: i.mask ?? '', gateway: d.gateway ?? '', dns: d.dns ?? '',
         ...(d.dhcp ? { dhcp: true, lease: lease?.ip ? { ip: lease.ip, mask: lease.mask ?? '', gateway: lease.gateway ?? '' } : null } : {}),
@@ -1586,6 +1594,19 @@ export class EmbeddedKern extends LocalKern {
       const r = core.configureHost(this.t, d.id, dhcp ? { ip: '', mask: '', gateway: '', dns: '', dhcp: true }
         : { ip: intent.ip ?? '', mask: intent.mask ?? '', gateway: intent.gateway ?? '', dns: intent.dns ?? d.dns ?? '' }); // Plan v10 N2: DNS-Server
       if (!r.ok) return reject('rule', `ungueltige Eingabe (${r.error.code}${r.error.field ? `: ${r.error.field}` : ''})`);
+      this.t = r.value;
+      this._delta(before, [], []);
+      return { type: 'ack', seq, rev: this.rev };
+    }
+    if (intent.action === 'set_ip6') {
+      // Plan v10 N3: IPv6 am Notebook/Server - automatisch (SLAAC/DHCPv6 vom Router) oder fest (Adresse/Praefix, Gateway, DNS)
+      const d = this._dev(intent.device);
+      if (!d || !['notebook', 'server'].includes(d.type)) return reject('rule', 'nur für Notebooks und Server');
+      if (d.type === 'server' && !this.powered.has(intent.device)) return reject('rule', `${intent.device.toUpperCase()} hat keinen Strom`);
+      const auto = !!intent.auto;
+      const r = core.configureHost6(this.t, d.id, auto ? { auto: true } : { auto: false, address: String(intent.address ?? '').trim(), gateway: String(intent.gateway ?? '').trim(), dns: String(intent.dns ?? '').trim() });
+      if (!r.ok) return reject('rule', V6_ERR[r.error.code] ?? `ungültige Eingabe (${r.error.code}${r.error.field ? `: ${r.error.field}` : ''})`);
+      const before = this._leds();
       this.t = r.value;
       this._delta(before, [], []);
       return { type: 'ack', seq, rev: this.rev };
