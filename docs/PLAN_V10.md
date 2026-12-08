@@ -121,6 +121,11 @@ Je Thema ein Level (Nummern ab 18 nach Reihenfolge der Fertigstellung), Musterl�
 
 - core-Punkt 5 `show environment` (User 2026-12-07: vorgemerkt, aktuell nicht in core bauen).
 - P3 Sprachen FR/IT/EN (vorgemerkt).
+- **Doppelboden** (User 2026-12-08: vorgemerkt, eigenes Release nach 1.7.0, vorher Plan zur Entscheidung):
+  Raum in Blender mit Bodenplatten und Lochplatten (Bevel, ambientCG, Polycount, Referenz-Abgleich), Rampe/Stufe an der
+  Tür; Höhe von Spieler, Racks und Pult plus Kollision; Kabel zwischen Racks unter dem Boden statt über die Gitterrinnen
+  (ändert die Kabellängen zwischen Racks, rackweg.js ergänzen); Kühlung L18: Kaltluft durch Lochplatten.
+  Zu entscheiden: nur Optik oder auch Kabelweg, Lochplatten in der Kühlung, eigenes Level.
 
 ## Regeln, die betroffen sind
 

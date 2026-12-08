@@ -29,12 +29,13 @@ von [leyoNET](https://github.com/vonam-git/leyoNET): Jeder Ping, jedes VLAN und 
 | ![Raum](docs/bilder/raum.webp) **Bauen** – leerer Raum, Budget, Shop und Inventar | ![Netzplan](docs/bilder/netzplan.webp) **Verstehen** – der Netzplan zeichnet mit |
 
 - **Team-Modus:** bis zu 4 Personen im selben Rechenzentrum
-- **17 Levels** vom ersten Kabel über VLAN-Routing auf dem Core-Switch bis zu Webservern mit Load Balancer, redundantem Gateway (VRRP), zwei Standorten, Abwehr von Angriffen nach STRIDE, dem Betrieb mit Störungstickets und Einnahmen, physischen Vorfällen (BadUSB, Brand, defekte Festplatte) einem Switch-Ring mit Spanning Tree und der Fehlersuche in einem fremden, schlecht dokumentierten Rechenzentrum und Strom-Redundanz mit A/B-Speisung und USV, selbst gebaut oder fertig aufgebaut
+- **27 Levels** vom ersten Kabel über VLAN-Routing auf dem Core-Switch bis zu Webservern mit Load Balancer, redundantem Gateway (VRRP), zwei Standorten, Abwehr von Angriffen nach STRIDE, dem Betrieb mit Störungstickets und Einnahmen, physischen Vorfällen (BadUSB, Brand, defekte Festplatte), einem Switch-Ring mit Spanning Tree, der Fehlersuche in einem fremden Rechenzentrum, Strom-Redundanz mit A/B-Speisung und USV, Kühlung, Strombudget, Change-Management, Internet und NAT, DNS, IPv6, VPN, Backup, Monitoring (NTP, SNMP) und Zutritt mit Badges und Rack-Schlössern – selbst gebaut oder fertig aufgebaut
+- **Realistische Verkabelung**: Im Rack laufen Kabel durch Seitenspalt und Kabelkanal, nie durch die Geräte; die nötige Kabellänge zählt
 - **Beschriftung**: Geräte-Etiketten und Kabelfahnen zum Kaufen und Beschreiben
 - **Abzeichen, Ränge und Zertifikate**: vom «Patch-Azubi» bis zum «RZ-Architekt», Zertifikat je Level zum Drucken
 - **5 Verbundaufgaben** (★ bis ★★★★★): Die Klasse baut gemeinsam ein Netz aus Rechenzentren, mit Dashboard und Abnahme
-- **Klassen** mit Pseudonymen, vom Server geprüfte Ergebnisse, Admin-Board für Lehrpersonen
-- **Spielstände** auf dem Server (mit Klasse) oder als Datei, frei belegbare Tasten, Grafikstufen, Touch-Bedienung
+- **Klassen** mit Pseudonymen, vom Server geprüfte Ergebnisse, Admin-Board für Lehrpersonen mit Level-Editor für eigene Levels
+- **Spielstände** auf dem Server (mit Klasse) oder als Datei, frei belegbare Tasten, Grafikstufen, Touch-Bedienung, offline spielbar
 - **Datenschutz:** keine Cookies, keine Werbung, nichts von fremden Servern, keine Namen
 
 Die Levels und Verbundaufgaben sind kostenlos. Freies Bauen mit unbegrenztem Budget und das Demo-Rechenzentrum brauchen auf

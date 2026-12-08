@@ -1,6 +1,8 @@
-# Status - Stand 2026-12-08 (1.6.0: Plan v10, Level 18-27, Level-Editor, Offline, Touch, Physik, Klang)
+# Status - Stand 2026-12-08 (1.7.0: Kabelweg und echte Kabellaengen im Rack, Stuhl-Schiene, Statistik-Sicherung)
 
-- 2026-12-08: Release 1.6.0 vorbereitet (Plan v10 komplett, docs/PLAN_V10.md "Stand"; offen: `show environment` in core, Sprachen P3).
+- 2026-12-08: Release 1.7.0 vorbereitet (PR develop -> main). Kabelweg im Rack (rackweg.js, kit.ports.json), Kabellaengen vom Kern geprueft, Levels angepasst, LEVEL_COUNT, Statistik nie ueberschrieben. Offen: Doppelboden (eigenes Release, Plan in docs/PLAN_V10.md «Offene Punkte»), `show environment` in core, Sprachen P3.
+
+- 2026-12-08: Release 1.6.0 live (PR #17, Tag v1.6.0, GitHub-Release veroeffentlicht; dc.leyonet.ch bf08a13 nach manuellem Plesk-Pull; Bot-PR #16 geschlossen, ueberholt durch core 1.15.0). Plan v10 komplett, docs/PLAN_V10.md "Stand"; offen: `show environment` in core, Sprachen P3).
 
 - 2026-12-02: Release 1.5.1 live (PR #13, Tag v1.5.1, GitHub-Release veroeffentlicht; dc.leyonet.ch 8f5c904, `/assets/` immutable bestaetigt).
 - 2026-12-02: Performance 1.5.1 - Levelstart ohne Haenger (Shader/Texturen hinter dem Ladeschirm, `warmShaders`;

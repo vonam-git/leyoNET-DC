@@ -4,7 +4,7 @@ const THREE = await import('three');
 import { existsSync, readFileSync } from 'node:fs';
 globalThis.self = globalThis;
 globalThis.createImageBitmap = async () => ({ width: 1, height: 1, close() {} });
-const { routeCable, LENGTHS, cableCollision, tiePositions, deviceHulls, rackWalls, inCollider, ropeStart, ROPE_TOUCH, componentBoxes, roomObstacles, tripHazards } = await import('../src/cables.js');
+const { routeCable, rackRoute, LENGTHS, cableCollision, tiePositions, deviceHulls, rackWalls, inCollider, ropeStart, ROPE_TOUCH, componentBoxes, roomObstacles, tripHazards } = await import('../src/cables.js');
 const { quadMatrix } = await import('../src/batch.js');
 const { Rope, CableField } = await import('../src/rope.js');
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -312,5 +312,24 @@ if (!existsSync(url)) {
   const short = ropeStart(pA, nx, pB, nx, 1.0, obst, back);
   check('Notebooks: 2 m Kabel hinten herum, nicht durch NB1', !!long && zr(long)[0] < -4.858 && !cableCollision(long, [nb1, nb2], ROPE_TOUCH), long ? `(z ${zr(long).map((z) => z.toFixed(2))})` : '');
   check('Notebooks: 1 m reicht hinten nicht -> vorne herum', !!short && zr(short)[1] > -4.555 && !cableCollision(short, [nb1, nb2], ROPE_TOUCH), short ? `(z ${zr(short).map((z) => z.toFixed(2))})` : '');
+}
+// Kabelfuehrung im Rack (2026-12-08): Switch vorne U41 -> Server hinten U36, Server-PSU -> PDU rechts. Rack um 90 Grad gedreht.
+{
+  const mat = new THREE.Matrix4().compose(new THREE.Vector3(3.4, 0, -3.2), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2), new THREE.Vector3(1, 1, 1));
+  const w = (x, y, z) => new THREE.Vector3(x, y, z).applyMatrix4(mat);
+  const n = (z) => new THREE.Vector3(0, 0, z).transformDirection(mat);
+  const dev = (name, y0, y1, z1) => { const local = new THREE.Box3(new THREE.Vector3(-0.241, y0, z1), new THREE.Vector3(0.241, y1, -0.075)); return { name, local, inv: mat.clone().invert(), mat, box: local.clone().applyMatrix4(mat) }; };
+  const devs = [dev('sw', 1.87, 1.91, -0.40), dev('s38', 1.74, 1.78, -0.80), dev('s37', 1.69, 1.73, -0.80), dev('s36', 1.65, 1.69, -0.80), dev('kvm', 1.56, 1.60, -0.70)];
+  const pdu = { name: 'pdu', local: new THREE.Box3(new THREE.Vector3(0.247, 0.15, -0.94), new THREE.Vector3(0.299, 1.88, -0.895)) };
+  Object.assign(pdu, { inv: mat.clone().invert(), mat, box: pdu.local.clone().applyMatrix4(mat) });
+  const data = rackRoute(w(-0.153, 1.895, -0.096), n(1), w(-0.090, 1.657, -0.801), n(-1), mat, { length: 2 });
+  const ld = data.getLength();
+  check('Rack: Datenkabel vorne -> hinten geht durch kein Geraet und nicht durch die PDU', !cableCollision(data, [...devs.slice(1), pdu], ROPE_TOUCH), `(${ld.toFixed(2)} m)`);
+  check('Rack: Ueberlaenge als Serviceschlaufe (Kurve ~ Kabellaenge)', Math.abs(ld - 2) < 0.12, `(${ld.toFixed(2)} m)`);
+  const pwr = rackRoute(w(-0.185, 1.89, -0.404), n(-1), w(0.273, 1.57, -0.942), n(-1), mat, { pdu: 'b', length: 1 });
+  check('Rack: Stromkabel Switch -> PDU an den Servern vorbei, von hinten in die Steckdose', !cableCollision(pwr, devs.slice(1), ROPE_TOUCH)
+    && pwr.getPoint(0.97).clone().applyMatrix4(mat.clone().invert()).z < -0.94, `(${pwr.getLength().toFixed(2)} m)`);
+  const side = rackRoute(w(0.1, 1.0, -0.096), n(1), w(0.12, 1.3, -0.096), n(1), mat, { length: 0.5 });
+  check('Rack: vorne -> vorne nicht durch den Kanal (haengt wie bisher vor dem Rack)', side === null);
 }
 process.exit(ok ? 0 : 1);

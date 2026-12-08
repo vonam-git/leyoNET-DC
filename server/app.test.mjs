@@ -404,6 +404,28 @@ test('Neustart: Daten bleiben, Anmeldungen enden', async () => {
   assert.equal((await get('/api/me', ctx.p.token)).json.name, ctx.p.name);
 });
 
+test('Statistik wird nie überschrieben: Abschlüsse je Level bleiben, beschädigte Datei wird aufbewahrt, Sicherung übernimmt', async () => {
+  const before = structuredClone(app._test.stats());
+  assert.ok(before.total.levels >= 1 && before.byLevel['L1+'] >= 1, JSON.stringify(before.byLevel)); // L1+ = fertig aufgebaut
+  app._test.flushStats(); // schreibt stats.json, bisherige Fassung -> stats.prev.json
+  app._test.flushStats();
+  assert.ok(fs.existsSync(path.join(DIR, 'stats.prev.json')));
+  // Datei beschaedigt (z. B. Stromausfall beim Schreiben) -> Neustart
+  fs.writeFileSync(path.join(DIR, 'stats.json'), '{"total":{"lev');
+  app.server.close();
+  app.server.closeAllConnections();
+  app = make();
+  await listen();
+  const after = app._test.stats();
+  assert.deepEqual([after.total, after.byLevel, after.since], [before.total, before.byLevel, before.since], 'Summen aus der Sicherung');
+  const kept = fs.readdirSync(DIR).filter((f) => f.startsWith('stats.json.defekt-'));
+  assert.equal(kept.length, 1, 'beschädigte Datei aufbewahrt, nicht überschrieben');
+  assert.ok(app.warnings.some((w) => /beschädigt/.test(w)));
+  // die Statistik kennt alle eingebauten Levels (Liste aus dem Kern), auch die neuesten
+  const { LEVEL_LIST } = require('./kern.cjs');
+  assert.ok(LEVEL_LIST.some((l) => l.id === 'L27') && LEVEL_LIST.filter((l) => /^L\d+$/.test(l.id)).length === 27, 'Level 1-27 in der Statistik');
+});
+
 test('Datenschutz: keine Adresse, kein Klartext-Geheimnis, kein Protokoll auf der Platte', () => {
   const all = [];
   const walk = (d) => { for (const f of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, f.name); if (f.isDirectory()) walk(p); else all.push([p, fs.readFileSync(p, 'latin1')]); } };

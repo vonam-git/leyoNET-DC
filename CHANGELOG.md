@@ -2,6 +2,25 @@
 
 Alle Versionen von leyoNET DC. Copyright © 2026 Mark v. A., AGPL-3.0-or-later.
 
+## 1.7.0 – 2026-12-08
+
+### Neu
+
+- Kabelweg im Rack: Kabel laufen seitlich in den Spalt und hinten durch den Kabelkanal vor der Steckdosenleiste, nie durch die Geräte. Stromkabel innen an der PDU entlang
+- Echte Kabellängen: Vorschau, Spiel, Server-Prüfung und Note für die Kabelordnung rechnen denselben Weg. Ein zu kurzes Kabel lässt sich nicht stecken, die Meldung nennt die nötige Länge
+- Patchkabel 1,5 m rot im Shop (Switch vorne zu Server hinten)
+- Statistik: Abschlüsse je Level seit Beginn (auch aus gelöschten Klassen), eigene Levels in der Tabelle
+
+### Geändert
+
+- Levels 8–11, 13 und 19: vorbereitete Kabel und Baupläne auf die nötigen Längen angepasst
+- Bürostuhl auf einer Schiene am Pult: seitlich anschieben, rollt im Sitzen mit, springt nicht mehr weg
+- Level-Anzahl in Menü, Hilfe und README wird aus den Levels berechnet (1–27)
+
+### Behoben
+
+- Statistik wird nie überschrieben: Sicherung `stats.prev.json`, eine beschädigte Datei bleibt erhalten
+
 ## 1.6.0 – 2026-12-08
 
 ### Neu

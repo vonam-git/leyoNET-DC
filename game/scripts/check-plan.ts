@@ -25,7 +25,7 @@ async function start(id: string) {
   check('leer: kein Geraet', planModel(c.st).nodes.length === 0);
   const katalog = LEVELS.find((l: any) => l.id === 'SB')!.scenario.hardware_katalog;
   const item = (re: RegExp) => katalog.find((k: any) => re.test(k.item)).item;
-  for (const [re, qty] of [[/^rack/, 1], [/^switch/, 1], [/^patchpanel/, 1], [/^notebook/, 1], [/^strom/, 2], [/^patch-cat6-5/, 2], [/^konsol/, 1]] as const) {
+  for (const [re, qty] of [[/^rack/, 1], [/^switch/, 1], [/^patchpanel/, 1], [/^notebook/, 1], [/^strom-c13-2/, 2], [/^patch-cat6-5/, 2], [/^konsol/, 1]] as const) {
     await c.send({ action: 'buy', item: item(re), qty });
   }
   await c.send({ action: 'install', item: item(/^rack/), slot: 'slot_rack_8' });
@@ -39,7 +39,7 @@ async function start(id: string) {
   p = planModel(c.st);
   const e = p.edges.find((x: any) => x.kind === 'copper');
   check('Kabel NB1-SW1 gezeichnet, Link unten', r.type === 'ack' && !!e && e.n === 1 && e.up === 0, r.reason ?? '');
-  await c.send({ action: 'link', from: 'sw1/psu', to: 'pdu1/01', cable: { item: item(/^strom/) } });
+  await c.send({ action: 'link', from: 'sw1/psu', to: 'pdu1/01', cable: { item: item(/^strom-c13-2/) } }); // Switch-Netzteil mitten im Rack: bis zur PDU hinten > 1 m
   await c.send({ action: 'power', device: 'nb1', on: true });
   p = planModel(c.st);
   check('mit Strom: Link oben', p.edges.find((x: any) => x.kind === 'copper')?.up === 1);
