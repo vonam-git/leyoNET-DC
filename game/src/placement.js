@@ -29,7 +29,7 @@ function bodyBox(obj) {
   return box;
 }
 
-export const HARDWARE = new Set(['rack', 'geraet', 'notebook', 'kuehler', 'einhausung']);
+export const HARDWARE = new Set(['rack', 'geraet', 'notebook', 'kuehler', 'einhausung', 'pc']);
 export const KIT_ENV = 2.0; // x scene.environmentIntensity (User-Entscheid 2026-11-23 nach Vergleich 1x/2x/3x)
 
 const ENTRY_R = 0.08; // Bogen Riser -> Rinne (senkrecht -> waagrecht)
@@ -342,18 +342,28 @@ export class Placement {
       return taken ? { ok: false, text: `${label} ist belegt` }
         : { ok: true, text: `${name} → ${label} — E: aufstellen`, intent: { action: 'install', item: c.item, slot: best.node } };
     }
-    if (c.typ === 'notebook') {
-      const nbSlots = [...this.slots.values()].filter((s) => s.kind === 'notebook');
+    if (c.typ === 'notebook' || c.typ === 'pc') {
+      // Plan v13 B3: im Buerotrakt (Level mit scenario.buero) auch die Arbeitsplaetze - Desktop-PC nur auf «desktop»
+      const ws = (s) => s.kind === 'workstation' && this.buero && (c.typ === 'pc' ? s.ws === 'desktop' : s.ws !== 'desktop');
+      const nbSlots = [...this.slots.values()].filter((s) => (c.typ === 'notebook' && s.kind === 'notebook') || ws(s));
       if (!nbSlots.length) return null;
-      this._p.set(new THREE.Vector3(0, 1, 0), -nbSlots[0].pos[1]);
-      const hit = r.intersectPlane(this._p, this._v);
-      if (!hit || hit.distanceTo(head) > REACH_DESK) return null;
-      const best = nbSlots.map((s) => ({ s, d: Math.hypot(s.pos[0] - hit.x, s.pos[2] - hit.z) })).sort((a, b) => a.d - b.d)[0];
-      if (!best || best.d > 0.35) return null;
+      let best = null;
+      for (const y of new Set(nbSlots.map((s) => s.pos[1]))) {
+        this._p.set(new THREE.Vector3(0, 1, 0), -y);
+        const hit = r.intersectPlane(this._p, this._v);
+        if (!hit || hit.distanceTo(head) > REACH_DESK) continue;
+        for (const s of nbSlots) {
+          const d = s.pos[1] === y ? Math.hypot(s.pos[0] - hit.x, s.pos[2] - hit.z) : Infinity;
+          if (d <= 0.45 && (!best || d < best.d)) best = { s, d };
+        }
+      }
+      if (!best) return null;
       const taken = this.placed.some((p) => p.slot === best.s.node);
-      this._showGhost(this._slotMatrix(best.s), new THREE.Vector3(0.33, 0.24, 0.23), new THREE.Vector3(0, 0.12, 0), !taken);
-      return taken ? { ok: false, text: `Platz ${best.s.index} am Tisch ist belegt` }
-        : { ok: true, text: `${name} → Tisch-Platz ${best.s.index} — E: hinstellen`, intent: { action: 'install', item: c.item, slot: best.s.node } };
+      const size = c.typ === 'pc' ? new THREE.Vector3(0.18, 0.37, 0.36) : new THREE.Vector3(0.33, 0.24, 0.23);
+      this._showGhost(this._slotMatrix(best.s), size, new THREE.Vector3(0, size.y / 2, 0), !taken);
+      const where = best.s.kind === 'workstation' ? `Arbeitsplatz ${best.s.room}${best.s.index}` : `Tisch-Platz ${best.s.index}`;
+      return taken ? { ok: false, text: `${where} ist belegt` }
+        : { ok: true, text: `${name} → ${where} — E: hinstellen`, intent: { action: 'install', item: c.item, slot: best.s.node } };
     }
     // Geraet: Einbauhoehe im anvisierten Rack (Ebene der vorderen Schiene)
     const tpl = this.kit.get(c.vorlage);

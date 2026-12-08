@@ -113,6 +113,8 @@ SETS = {
     "statue_base":         dict(asset="Concrete030", tile=1.0, size=1024, rough=0.85, noise=0.03),
     "corridor_paint":      dict(asset="PaintedPlaster017", tile=1.5, rough=0.78, noise=0.04, color=(0.86, 0.83, 0.77)),  # Plan v12: Gang, warmweiss
     "corridor_floor":      dict(asset="Plastic012A", tile=1.0, rough=0.50, noise=0.05, color=(0.38, 0.34, 0.30)),   # Linoleum, warmgrau
+    "office_carpet":       dict(asset="Carpet016", tile=1.0, size=1024, nsize=512, rough=0.95, noise=0.03, color=(0.46, 0.50, 0.57)),  # Plan v13: Buero-Teppich graublau
+    "trunking_white":      dict(asset="Plastic012A", tile=0.3, rough=0.40, color=(0.86, 0.86, 0.84)),   # Plan v13: Bruestungskanal
     "floor_marking":       dict(asset="Plastic012A", tile=0.3, rough=0.55,
                                 color=(0.70, 0.52, 0.04)),           # gelbes Bodenmarkierungsband
     "chair_fabric":        dict(asset="Fabric030", tile=0.3, size=512, rough=0.90, noise=0.02,

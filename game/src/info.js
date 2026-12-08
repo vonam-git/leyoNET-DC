@@ -3,10 +3,14 @@
 // uebernommen (User-Entscheid 2026-11-20). Angaben vom User (2026-11-24) -
 // hier werden KEINE Adressdaten erfunden. Der DC-Abschnitt beschreibt nur, was dieses Spiel wirklich speichert.
 
-export const VERSION = '1.9.0';
+export const VERSION = '2.0.0';
 
 /** Versionsliste (neueste zuerst) */
 export const CHANGES = [
+  { v: '2.0.0', date: '2026-12-08', items: ['Bürotrakt hinter dem Gang: Grossraumbüro, Servicedesk und Besprechungsraum sind begehbar, mit Arbeitsplätzen und Namensschildern',
+    'Netz bis an den Arbeitsplatz: Datendosen im Brüstungskanal, fest verbunden mit dem Gebäude-Panel im Serverraum; Desktop-PC, Notebook und Dockingstation',
+    'Drei neue Levels 28–30: Arbeitsplätze anschliessen, Servicedesk mit Meldungen von Mitarbeitenden, Gäste-Netz im Besprechungsraum',
+    'Level-Editor: Bürotrakt und Belegung der Dosen einstellbar; Lehrperson kann die Störung «Port im falschen VLAN» schicken'] },
   { v: '1.9.0', date: '2026-12-08', items: ['Die Tür des Serverraums lässt sich öffnen: dahinter ein Gang mit Servicedesk, Büros und Besprechung (bald der Bürokomplex)',
     'Unterverteilung und Saugheber hängen neu und verdecken keine Graffitis mehr',
     'Schriftzug der Sehenswürdigkeit in Schreibmaschinenschrift und warmem Kupfer; die Buchstaben leuchten von innen',

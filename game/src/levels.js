@@ -32,6 +32,8 @@ const HARDWARE_KATALOG = [
   { item: 'etikett-kabel', name: 'Kabelfahne (Paar, beide Enden)', kurz: 'Kabelfahne', typ: 'kabeletikett', farbe: '#f5d33b', preis: 1 },
   { item: 'disk-2tb', name: 'Festplatte 2 TB (Hot-Swap, Server)', kurz: 'Disk 2 TB', typ: 'ersatzteil', farbe: '#8d96a0', preis: 140 },
   { item: 'notebook', name: 'Notebook (Admin/Client)', kurz: 'Notebook', typ: 'notebook', vorlage: 'kit_notebook', farbe: '#4a4f58', preis: 950 },
+  // Plan v13 B3: Arbeitsplatz im Buero (Mini-Tower mit Monitor 24 Zoll)
+  { item: 'desktop-pc', name: 'Desktop-PC mit Monitor 24″', kurz: 'Desktop-PC', typ: 'pc', vorlage: 'kit_desktop_pc', farbe: '#3a3f48', preis: 1100 },
 ];
 
 // Katalog (CHF; Patchkabel: leyoNET-Richtpreis tp = 8, Konsolkabel nicht im leyoNET-Katalog -> 15)
@@ -125,6 +127,24 @@ const BETRIEB_RZ = {
     { action: 'server_lb', device: 'srv1', config: { port: 80, method: 'roundRobin', backends: [{ ip: '192.168.1.81' }, { ip: '192.168.1.82' }] } },
   ],
 };
+// Plan v13 B4: Buero-Levels - Rechenzentrum mit Gebaeude-Panel (PP1, Dosen der Reihe nach B-01 = Port 1 ...), Switch, Router, Intranet-Server
+const BUERO_RACK = [{ vorlage: 'kit_rack', slot: 'slot_rack_8' }, { vorlage: 'kit_patchpanel', rack: 'rack_8', u: 42, etikett: 'PP1 Gebäude' },
+  { vorlage: 'kit_switch', rack: 'rack_8', u: 41, strom: false }, { vorlage: 'kit_router', rack: 'rack_8', u: 39, strom: false },
+  { vorlage: 'kit_server', rack: 'rack_8', u: 37, strom: false }, { vorlage: 'kit_kvm', rack: 'rack_8', u: 35, strom: false }];
+const BUERO_PLAETZE = [{ vorlage: 'kit_desktop_pc', slot: 'slot_ws_B1' }, { vorlage: 'kit_notebook', slot: 'slot_ws_B2' }, { vorlage: 'kit_notebook', slot: 'slot_ws_B3' }];
+const BUERO_KABEL = [...['sw1', 'rt1', 'srv1', 'kvm1'].map((d, k) => ({ from: `${d}/psu`, to: `pdu2/0${k + 1}`, item: 'strom-c13-2.0' })),
+  { from: 'srv1/01', to: 'sw1/20', item: 'patch-cat6-2.0-gruen' }, { from: 'rt1/02', to: 'sw1/24', item: 'patch-cat6-1.0-gelb' }];
+const BUERO_PATCH = [{ from: 'pc1/01', to: 'wd1/01', item: 'patch-cat6-3.0-grau' }, { from: 'dk1/01', to: 'wd3/01', item: 'patch-cat6-3.0-grau' },
+  { from: 'nb2/01', to: 'wd5/01', item: 'patch-cat6-3.0-grau' }, ...['01', '03', '05'].map((n) => ({ from: `pp1/${n}`, to: `sw1/${n}`, item: 'patch-cat6-0.5-blau' }))];
+const BUERO_KONFIG = [
+  { action: 'cli', device: 'sw1', lines: ['enable', 'configure terminal', 'hostname SW1', 'end'] },
+  { action: 'cli', device: 'rt1', lines: ['enable', 'configure terminal', 'hostname RT1', 'interface eth1', 'ip address 192.168.10.1 255.255.255.0', 'no shutdown', 'end'] },
+  { action: 'set_ip', device: 'srv1', ip: '192.168.10.80', mask: '255.255.255.0', gateway: '192.168.10.1' },
+  { action: 'server_web', device: 'srv1', enabled: true, file: { path: '/index.html', content: '<h1>Intranet</h1><p>Willkommen im Büro der Shop AG</p>' } },
+];
+const DHCP_BUERO = ['ip dhcp excluded-address 192.168.10.1 192.168.10.99', 'ip dhcp pool BUERO', 'network 192.168.10.0 255.255.255.0', 'default-router 192.168.10.1', 'exit'];
+const BUERO_START = (...nbs) => [...nbs.map((device) => ({ action: 'power', device, on: true }))];
+
 const DIENSTE = [
   { id: 'shop', name: 'Shop AG', from: 'nb1', url: 'http://192.168.1.80/', chf: 40 },
   { id: 'praxis', name: 'Praxis Meier', from: 'nb1', url: 'http://192.168.1.82/', chf: 20 },
@@ -748,6 +768,86 @@ export const LEVELS = [
         { id: 'g2', typ: 'badge_rights', badge: 'B-207', zones: ['raum', 'rack_8'], text: 'Techniker Provider: Raum und Rack 8' },
         { id: 'g3', typ: 'racks_locked', text: 'Rack 8 vorne und hinten zu und abgeschlossen' },
         { id: 'g4', typ: 'badge_inactive', badge: 'B-314', text: 'Den Badge aus dem Vorfall sperren (Zutrittsprotokoll)' },
+      ],
+    },
+  },
+  {
+    // Plan v13 B4: Buero - Arbeitsplaetze an die Datendosen, Gebaeude-Panel auf den Switch, DHCP vom Router
+    id: 'L28', tags: ['Büro', 'Datendose', 'Patchpanel', 'DHCP'], title: 'Level 28 - Büro: Arbeitsplätze anschliessen',
+    text: 'Hinter dem Gang liegt das Büro der Shop AG. Die drei Plätze an der linken Wand brauchen Netz: Lea Brunner (B1, Desktop-PC), '
+      + 'Jonas Keller (B2, Notebook in der Dockingstation) und Mia Huber (B3, Notebook). Am Platz: Kabel vom PC, vom Dock bzw. vom Notebook '
+      + 'in die Datendose dahinter (B-01, B-03, B-05). Jede Dose ist fest mit einem Port des Gebäude-Panels PP1 im Serverraum verbunden '
+      + '(B-01 = Port 1, B-03 = Port 3 …) – dort die Ports auf SW1 patchen. Der Router RT1 (192.168.10.1, ETH1 an SW1) wird DHCP-Server, '
+      + 'an der Rack-Konsole: ip dhcp excluded-address 192.168.10.1 192.168.10.99, ip dhcp pool BUERO, network 192.168.10.0 255.255.255.0, '
+      + 'default-router 192.168.10.1. An jedem Platz im Fenster «Netzwerk» DHCP wählen. Das Intranet liegt auf SRV1 (192.168.10.80).',
+    scenario: {
+      id: 'L28-arbeitsplaetze', modus: 'katalog', budget: 100, hardware_katalog: KATALOG, buero: true, gebaeude: { panel: 'pp1' },
+      inventar: { 'patch-cat6-3.0-grau': 3, 'patch-cat6-0.5-blau': 3 },
+      aufbau: [...BUERO_RACK, ...BUERO_PLAETZE],
+      kabel: BUERO_KABEL,
+      konfig: BUERO_KONFIG,
+      ziele: [
+        { id: 'g1', typ: 'link', a: 'pc1/01', b: 'wd1/01', text: 'Platz B1: PC von Lea Brunner an Datendose B-01' },
+        { id: 'g2', typ: 'link', a: 'dk1/01', b: 'wd3/01', text: 'Platz B2: Dockingstation an Datendose B-03' },
+        { id: 'g3', typ: 'link', a: 'nb2/01', b: 'wd5/01', text: 'Platz B3: Notebook von Mia Huber an Datendose B-05' },
+        { id: 'g4', typ: 'core', text: 'PC1 (B1) bezieht seine Adresse per DHCP vom Router', check: { type: 'dhcpLease', device: 'pc1' } },
+        { id: 'g5', typ: 'core', text: 'NB1 im Dock (B2) bezieht seine Adresse per DHCP', check: { type: 'dhcpLease', device: 'nb1' } },
+        { id: 'g6', typ: 'core', text: 'NB2 (B3) bezieht seine Adresse per DHCP', check: { type: 'dhcpLease', device: 'nb2' } },
+        { id: 'g7', typ: 'core', text: 'Ping vom PC1 an den Intranet-Server 192.168.10.80', requires: 'g4', check: { type: 'ping', from: 'pc1', to: '192.168.10.80' } },
+        { id: 'g8', typ: 'core', text: 'NB1 öffnet das Intranet im Browser (http://192.168.10.80/)', requires: 'g5', check: { type: 'http', from: 'nb1', url: 'http://192.168.10.80/' } },
+      ],
+    },
+  },
+  {
+    // Plan v13 B4: Servicedesk - Meldungen der Mitarbeitenden vom Platz bis ins Rack zurueckverfolgen
+    id: 'L29', tags: ['Büro', 'Servicedesk', 'Tickets', 'VLAN', 'Fehlersuche'], title: 'Level 29 - Servicedesk: erste Hilfe',
+    text: 'Das Büro läuft, du sitzt am Servicedesk (Platz S1). Über den Tag kommen Meldungen der Mitarbeitenden – im Reiter «Helpdesk» am PC '
+      + 'und oben links. Verfolge jede Meldung vom Platz zurück: Steckt das Kabel? Welche Dose, welcher Port am Gebäude-Panel PP1, welcher Port am Switch? '
+      + 'An der Rack-Konsole helfen show interfaces status und show vlan. Noah Frei (B4) ist neu und hat noch gar kein Netz – sein PC hängt an Dose B-10.',
+    scenario: {
+      id: 'L29-servicedesk', modus: 'katalog', budget: 100, hardware_katalog: KATALOG, buero: true, gebaeude: { panel: 'pp1' },
+      inventar: { 'patch-cat6-0.5-blau': 1 },
+      aufbau: [...BUERO_RACK, ...BUERO_PLAETZE, { vorlage: 'kit_desktop_pc', slot: 'slot_ws_B4' }, { vorlage: 'kit_desktop_pc', slot: 'slot_ws_S1' }],
+      kabel: [...BUERO_KABEL, ...BUERO_PATCH, { from: 'pc2/01', to: 'wd10/01', item: 'patch-cat6-3.0-grau' },
+        { from: 'pc3/01', to: 'wd17/01', item: 'patch-cat6-3.0-grau' }, { from: 'pp1/17', to: 'sw1/17', item: 'patch-cat6-0.5-blau' }],
+      konfig: [...BUERO_KONFIG, ...BUERO_START('nb1', 'nb2'),
+        { action: 'cli', device: 'rt1', lines: ['enable', 'configure terminal', ...DHCP_BUERO, 'end'] },
+        ...['pc1', 'nb1', 'nb2', 'pc2', 'pc3'].map((device) => ({ action: 'set_ip', device, dhcp: true }))],
+      betrieb: { takt_s: 15, stoerung_alle: 0, dienste: [{ id: 'intranet', name: 'Intranet', from: 'pc3', url: 'http://192.168.10.80/', chf: 20 }],
+        vorfaelle: [{ tick: 2, kind: 'cable', target: 'pc1' }, { tick: 5, kind: 'shutdown', target: 'sw1/03' }, { tick: 8, kind: 'vlan', target: 'sw1/05' }] },
+      ziele: [
+        { id: 'g1', typ: 'core', text: 'Noah Frei (B4): sein PC bekommt eine Adresse (Dose B-10 → PP1 Port 10 → SW1)', check: { type: 'dhcpLease', device: 'pc2' } },
+        { id: 'g2', typ: 'tickets', kind: 'cable', min: 1, text: 'Ticket gelöst: defektes Kabel ersetzt' },
+        { id: 'g3', typ: 'tickets', kind: 'shutdown', min: 1, text: 'Ticket gelöst: abgeschalteten Switch-Port wieder eingeschaltet' },
+        { id: 'g4', typ: 'tickets', kind: 'vlan', min: 1, text: 'Ticket gelöst: Port wieder im richtigen VLAN' },
+      ],
+    },
+  },
+  {
+    // Plan v13 B4: Besprechung und Gaeste - eigenes VLAN, eigenes Netz, nur Internet (Zugriffsliste am Switch)
+    id: 'L30', tags: ['Büro', 'VLAN', 'Gäste', 'DHCP', 'ACL', 'Internet'], title: 'Level 30 - Besprechung und Gäste',
+    text: 'Im Besprechungsraum sitzen Gäste. Ihr Notebook (Platz K1) darf ins Internet, aber nicht ins Büro. Kabel vom Notebook in die Dose K-01 '
+      + '(Gebäude-Panel Port 23), PP1 Port 23 auf SW1 Port 23. Am Switch: vlan 30 / name GAESTE, Port 23 und Port 22 (dort hängt ETH2 des Routers) '
+      + 'mit switchport access vlan 30. Am Router: interface eth2 / ip address 192.168.30.1 255.255.255.0 / ip nat inside / no shutdown, '
+      + 'dazu ein zweiter DHCP-Pool GAESTE für 192.168.30.0/24 mit default-router 192.168.30.1. Der Router verbindet aber alle seine Netze – '
+      + 'deshalb am Switch eine Zugriffsliste: ip access-list extended GAESTE / deny ip 192.168.30.0 0.0.0.255 192.168.10.0 0.0.0.255 / '
+      + 'permit ip any any, und an Port 23: ip access-group GAESTE in. Internet zum Testen: 198.51.100.10.',
+    scenario: {
+      id: 'L30-gaeste', modus: 'katalog', budget: 100, hardware_katalog: KATALOG, buero: true, gebaeude: { panel: 'pp1' },
+      inventar: { 'patch-cat6-5.0-grau': 1, 'patch-cat6-0.5-blau': 1 },
+      aufbau: [...BUERO_RACK, { vorlage: 'kit_isp', rack: 'rack_8', u: 30 }, ...BUERO_PLAETZE, { vorlage: 'kit_notebook', slot: 'slot_ws_K1' }],
+      kabel: [...BUERO_KABEL, ...BUERO_PATCH, { from: 'rt1/01', to: 'isp1/01', item: 'patch-cat6-2.0-gruen' }, { from: 'rt1/03', to: 'sw1/22', item: 'patch-cat6-1.0-gelb' }],
+      konfig: [...BUERO_KONFIG, ...BUERO_START('nb1', 'nb2', 'nb3'),
+        { action: 'cli', device: 'rt1', lines: ['enable', 'configure terminal', 'interface eth0', 'ip address 203.0.113.2 255.255.255.252', 'ip nat outside', 'no shutdown', 'exit',
+          'interface eth1', 'ip nat inside', 'exit', 'ip route 0.0.0.0 0.0.0.0 203.0.113.1', ...DHCP_BUERO, 'end'] },
+        ...['pc1', 'nb1', 'nb2', 'nb3'].map((device) => ({ action: 'set_ip', device, dhcp: true }))],
+      ziele: [
+        { id: 'g1', typ: 'link', a: 'nb3/01', b: 'wd23/01', text: 'Gast-Notebook (K1) an Datendose K-01' },
+        { id: 'g2', typ: 'core', text: 'Das Gast-Notebook bekommt per DHCP eine Adresse', check: { type: 'dhcpLease', device: 'nb3' } },
+        { id: 'g3', typ: 'core', text: '… und zwar aus dem Gästenetz 192.168.30.0/24 (VLAN 30)', requires: 'g2', check: { type: 'inNetwork', device: 'nb3', network: '192.168.30.0/24' } },
+        { id: 'g4', typ: 'core', text: 'Gäste kommen ins Internet (198.51.100.10 im Browser von NB3)', requires: 'g3', check: { type: 'http', from: 'nb3', url: 'http://198.51.100.10/' } },
+        { id: 'g5', typ: 'core', text: 'Gäste erreichen das Intranet NICHT (kein Ping an 192.168.10.80)', requires: 'g4', check: { type: 'noPing', from: 'nb3', to: '192.168.10.80' } },
+        { id: 'g6', typ: 'core', text: 'Das Büro bleibt im Internet (PC1 öffnet 198.51.100.10)', requires: 'g5', check: { type: 'http', from: 'pc1', url: 'http://198.51.100.10/' } },
       ],
     },
   },

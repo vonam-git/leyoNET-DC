@@ -9,14 +9,8 @@ const SKIP_LIGHTMAP_GROUPS = new Set();
 const WALL_T = 0.2;
 const DOOR_GAP = 0.9; // Einhausung: Stirnseiten bleiben auf dieser Breite offen (Schiebetueren)
 
-/**
- * Bereitet den geladenen Raum-GLB fuer das Spiel auf:
- * - Lightmap-Rekonstruktion nach bake.py: lightMap = aoMap (UV1), sRGB-dekodiert,
- *   lightMapIntensity = extras.lightmap_intensity * PI (three: Lambert = albedo / PI), aoMap = null
- * - Kollisions-Rechtecke (XZ) fuer Waende, Rack, Einhausung
- * - Mesh-Liste fuer die Kamera-Kollision
- */
-export function prepareRoom(root) {
+/** Lightmap-Rekonstruktion nach bake.py (Raum- und Buero-GLB). Rueckgabe: { lightmapped, skipped } */
+export function applyLightmaps(root) {
   const stats = { lightmapped: 0, skipped: 0 };
   const seen = new Set();
   root.traverse((o) => {
@@ -43,6 +37,18 @@ export function prepareRoom(root) {
     }
   });
 
+  return stats;
+}
+
+/**
+ * Bereitet den geladenen Raum-GLB fuer das Spiel auf:
+ * - Lightmap-Rekonstruktion nach bake.py: lightMap = aoMap (UV1), sRGB-dekodiert,
+ *   lightMapIntensity = extras.lightmap_intensity * PI (three: Lambert = albedo / PI), aoMap = null
+ * - Kollisions-Rechtecke (XZ) fuer Waende, Rack, Einhausung
+ * - Mesh-Liste fuer die Kamera-Kollision
+ */
+export function prepareRoom(root) {
+  const stats = applyLightmaps(root);
   const box = (name) => {
     const o = root.getObjectByName(name);
     return o ? new THREE.Box3().setFromObject(o) : null;

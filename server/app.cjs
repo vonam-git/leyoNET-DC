@@ -508,7 +508,7 @@ function createApp(opts = {}) {
   const ATTACK = /^(arpSpoof|dhcpRogue|portScan|synFlood|sshGuess)$/;
   const EFFECT = /^(effective|blocked|noTarget)$/;
   let attackSeq = 0;
-  const FAULT = /^(any|cable|power|shutdown|webOff|badusb|fire|disk|pdu_fail|blackout|cooling_fail)$/;
+  const FAULT = /^(any|cable|power|shutdown|webOff|badusb|fire|disk|pdu_fail|blackout|cooling_fail|vlan)$/; // Plan v13 B4: vlan nur in Levels mit Buero
   /** Plan v5 I: Stoerung schicken - das Spiel waehlt ein passendes Ziel im Aufbau und meldet sie als Ticket */
   const sendFault = (pid, kind) => { liveOf(pid).fault = { id: ++attackSeq, kind }; };
   /** Angriff an einen Spieler schicken (kind) oder beenden (null) */

@@ -6,21 +6,21 @@
       "png": "assets/build/room_v3/LM_room.png",
       "res": 2048,
       "samples": 64,
-      "scale": 45.660020523071346,
+      "scale": 45.66044696807866,
       "coverage": 0.5340440273284912,
-      "mean_encoded": 0.08091194182634354,
+      "mean_encoded": 0.08089520037174225,
       "clipped_frac": 0.0057421104019164775,
       "denoised": true
     },
     "corridor": {
-      "objects": 8,
+      "objects": 14,
       "png": "assets/build/room_v3/LM_corridor.png",
       "res": 1024,
       "samples": 64,
-      "scale": 49.48603302001953,
-      "coverage": 0.5270509719848633,
-      "mean_encoded": 0.15206760168075562,
-      "clipped_frac": 0.009311448594325915,
+      "scale": 48.20613334655762,
+      "coverage": 0.3471260070800781,
+      "mean_encoded": 0.12627722322940826,
+      "clipped_frac": 0.00685736892425025,
       "denoised": true
     },
     "desk_1": {
@@ -28,10 +28,10 @@
       "png": "assets/build/room_v3/LM_desk_1.png",
       "res": 512,
       "samples": 64,
-      "scale": 1.4173862338066103,
+      "scale": 1.417493224143984,
       "coverage": 0.3200187683105469,
-      "mean_encoded": 0.47331222891807556,
-      "clipped_frac": 0.009810349143531487,
+      "mean_encoded": 0.4732806086540222,
+      "clipped_frac": 0.009858030062819611,
       "denoised": true
     },
     "props": {
@@ -39,9 +39,9 @@
       "png": "assets/build/room_v3/LM_props.png",
       "res": 512,
       "samples": 64,
-      "scale": 3.899826984405512,
+      "scale": 3.899798173904413,
       "coverage": 0.08981704711914062,
-      "mean_encoded": 0.27326908707618713,
+      "mean_encoded": 0.27329471707344055,
       "clipped_frac": 0.006370779358674878,
       "denoised": true
     }
