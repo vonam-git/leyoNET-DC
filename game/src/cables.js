@@ -234,6 +234,94 @@ export function aroundCurve(pA, nA, pB, nB, length, obstacles, back, solid) {
   return null;
 }
 
+// Kabelfuehrung im Rack (2026-12-08, User: «Kabel im Rack gehen durch die Geraete, hinten in einem Kabelkanal fuehren,
+// Platz fuer die Stromleiste»). Rack-Koordinaten wie RACK_PARTS: x quer (+-0.3), y hoch, z nach hinten negativ (0 .. -1).
+// Geraete (19") reichen bis x +-0.241 und hinten bis z -0.80; die 0U-PDUs sitzen hinten links und rechts
+// (x +-0.247..0.299, z -0.895..-0.94, Steckdosen nach hinten).
+// Daten: vom Port gerade heraus, seitlich in den Spalt zwischen Geraet und Seitenwand (x +-RK_SIDE), in diesem Spalt
+// nach hinten in den senkrechten Kabelkanal VOR der PDU (z RK_CHAN, 3.5 cm Luft), senkrecht auf die Hoehe des Ziels,
+// hinter den Geraeten quer zum Port. Ueberlaenge liegt als Serviceschlaufe unten im Kanal.
+// Strom: hinter den Geraeten zur Seite der PDU, innen an der PDU entlang (x +-RK_PWR) und von hinten in die Steckdose.
+const RK_SIDE = 0.2525;
+const RK_CHAN = -0.86;
+const RK_PWR = 0.232;
+const RK_FILLET = 0.03;
+const RK_FLOOR = 0.12; // ueber dem Sockel (0.085) plus Kabel
+
+/** Ecken einer Polylinie abrunden (Punkte vor/nach jeder Ecke) -> CatmullRom-Kurve */
+function filletCurve(poly) {
+  const pts = [poly[0]];
+  for (let k = 1; k < poly.length - 1; k++) {
+    const a = poly[k - 1], c = poly[k], b = poly[k + 1];
+    const ra = Math.min(RK_FILLET, c.distanceTo(a) / 2), rb = Math.min(RK_FILLET, c.distanceTo(b) / 2);
+    const ua = a.clone().sub(c).normalize(), ub = b.clone().sub(c).normalize();
+    if (ua.dot(ub) < -0.999) { pts.push(c); continue; } // gerade weiter
+    pts.push(c.clone().addScaledVector(ua, ra), c.clone().addScaledVector(ua, ra * 0.3).addScaledVector(ub, rb * 0.3), c.clone().addScaledVector(ub, rb));
+  }
+  pts.push(poly.at(-1));
+  return new THREE.CatmullRomCurve3(pts, false, 'centripetal');
+}
+
+/** Punkte, die naeher als 5 mm am Vorgaenger liegen, weglassen (Kurve braucht verschiedene Punkte) */
+function dedupe(poly) {
+  const out = [];
+  for (const p of poly) if (!out.length || out.at(-1).distanceTo(p) > 0.005) out.push(p);
+  return out;
+}
+
+/**
+ * Weg eines Kabels zwischen zwei Ports im selben Rack (Welt-Koordinaten rein und raus, rackMat = Weltmatrix des Racks).
+ * pdu: 'a' | 'b' | null (welches Ende an der Steckdosenleiste steckt), length: Kabellaenge (Serviceschlaufe).
+ * -> CatmullRom-Kurve oder null (Port zeigt nicht nach vorn/hinten).
+ */
+export function rackRoute(pA, nA, pB, nB, rackMat, { pdu = null, length = null } = {}) {
+  const inv = rackMat.clone().invert();
+  const loc = (p) => p.clone().applyMatrix4(inv);
+  const dir = (n) => n.clone().transformDirection(inv);
+  let a = { p: loc(pA), n: dir(nA) }, b = { p: loc(pB), n: dir(nB) };
+  if (Math.abs(a.n.z) < 0.9 || Math.abs(b.n.z) < 0.9) return null;
+  let flip = false;
+  if (pdu === 'a') { [a, b] = [b, a]; flip = true; } // b = Steckdose
+  const V = (x, y, z) => new THREE.Vector3(x, y, z);
+  a.o = a.p.clone().addScaledVector(V(0, 0, Math.sign(a.n.z)), STRAIGHT);
+  b.o = b.p.clone().addScaledVector(V(0, 0, Math.sign(b.n.z)), STRAIGHT);
+  let left, right, x, z;
+  if (pdu) {
+    // Strom: Geraet -> hinter die Geraete -> innen an der PDU entlang -> von hinten in die Steckdose
+    x = Math.sign(b.p.x || 1) * RK_PWR;
+    z = RK_CHAN;
+    const back = b.o.z - 0.004;
+    left = [a.p, a.o, ...(a.n.z > 0 ? [V(Math.sign(x) * RK_SIDE, a.o.y, a.o.z)] : []), V(a.n.z > 0 ? Math.sign(x) * RK_SIDE : a.o.x, a.o.y, z), V(x, a.o.y, z)];
+    right = [V(x, b.o.y, z), V(x, b.o.y, back), V(b.o.x, b.o.y, back), b.p];
+  } else {
+    // Daten: Seite mit dem kuerzeren Weg (Mittel der Ports), Kanal hinten - nur vorne-vorne bleibt vorne
+    x = ((a.p.x + b.p.x) / 2 >= 0 ? 1 : -1) * RK_SIDE;
+    const front = a.n.z > 0 && b.n.z > 0;
+    z = front ? Math.max(a.o.z, b.o.z) : RK_CHAN;
+    const end = (e) => (e.n.z > 0
+      ? [e.p, e.o, V(x, e.o.y, e.o.z), ...(front ? [] : [V(x, e.o.y, z)])]
+      : [e.p, e.o, V(e.o.x, e.o.y, z), V(x, e.o.y, z)]);
+    left = end(a);
+    right = end(b).reverse();
+  }
+  // Serviceschlaufe: Ueberlaenge haengt unten im Kanal (zweiter Strang 1.2 cm daneben)
+  const base = dedupe([...left, ...right]);
+  let L = 0;
+  for (let k = 1; k < base.length; k++) L += base[k].distanceTo(base[k - 1]);
+  const extra = length ? length - L : 0;
+  let mid = [];
+  if (extra > 0.04) {
+    const top = Math.min(left.at(-1).y, right[0].y);
+    const low = Math.max(RK_FLOOR, top - extra / 2);
+    const dz = z > -0.5 ? -0.012 : 0.012;
+    mid = [V(x, low + 0.02, z), V(x, low, z + dz / 2), V(x, low + 0.02, z + dz), V(x, right[0].y, z + dz)];
+    right = [right[0].clone().setZ(z + dz), ...right.slice(1)];
+  }
+  let poly = dedupe([...left, ...mid, ...right]);
+  if (flip) poly = poly.reverse();
+  return filletCurve(poly.map((p) => p.applyMatrix4(rackMat)));
+}
+
 /** Kabelbinder-Positionen (Punkt + Tangente) alle TIE_PITCH entlang der Kurve. */
 export function tiePositions(curve) {
   const len = curve.getLength();
@@ -566,6 +654,16 @@ export class CableManager {
       // denselben Ports. Ist sie nicht frei verlegbar, die naechste freie Standardlaenge darueber - NIE abhaengig
       // vom Inventar (route()): nach dem Abziehen lag sonst nur ein 2-m-Kabel im Inventar, und 0.25-m-Kabel
       // wurden als 2 m gezeichnet.
+      // Kabel im selben Rack: feste Fuehrung durch Seitenspalt und Kabelkanal (nie durch Geraete)
+      const rk = this._rackCurve(a, b, l.length);
+      if (rk) {
+        const cable = { id: l.id, a: a.name, b: b.name, length: l.length ?? rk.getLength(), color: l.color ? parseInt(l.color.slice(1), 16) : COLORS[0], curve: rk, out: 0, sag: 0, rack: true };
+        if (field) field.add(rk.getSpacedPoints(Math.max(4, Math.ceil(rk.getLength() / 0.02))), RADIUS + 0.001);
+        this.cables.push(cable);
+        this.byPort.set(a.name, cable);
+        this.byPort.set(b.name, cable);
+        continue;
+      }
       let r = null;
       if (l.length) {
         const key = `${a.name}|${b.name}|>=${l.length}`;
@@ -597,6 +695,21 @@ export class CableManager {
     this._rebuildSfp();
     this._rebuild();
     return true;
+  }
+
+  /** Kurve fuer ein Kabel zwischen zwei Ports desselben Racks (r8_... und r8_...) oder null */
+  _rackCurve(a, b, length) {
+    const ra = /^r(\d+)_/.exec(a.name)?.[1];
+    if (!ra || ra !== /^r(\d+)_/.exec(b.name)?.[1]) return null;
+    const f = this.racks?.get(`rack_${ra}`);
+    if (!f) return null;
+    const pdu = /_pdu_/.test(a.name) ? 'a' : /_pdu_/.test(b.name) ? 'b' : null;
+    const curve = rackRoute(a.pos, a.normal, b.pos, b.normal, f.matrix, { pdu, length });
+    if (!curve) return null;
+    // Sicherheitsnetz: geht die Fuehrung doch durch ein Geraet (ungewoehnliches Geraet), bleibt der alte Weg
+    const reach = new THREE.Box3().setFromPoints(curve.getSpacedPoints(16)).expandByScalar(0.05);
+    const near = this.hulls.filter((h) => h.box.intersectsBox(reach));
+    return cableCollision(curve, near, ROPE_TOUCH) ? null : curve;
   }
 
   cancel() {
@@ -642,8 +755,9 @@ export class CableManager {
   }
 
   /** Plan v3: neue Geraete-Gruppe (Ein-/Ausbau) - Ports/LEDs/Huellen neu, Zustand wird neu angewendet. */
-  rebind(batch, hulls, walls = []) {
+  rebind(batch, hulls, walls = [], frames = []) {
     this.batch = batch;
+    this.racks = new Map(frames.map((f) => [f.name, f])); // Kabelfuehrung im Rack (rackRoute)
     this.hulls = hulls;
     this.walls = walls; // Plan v7 Ebene 2: Rack-Gehaeuse (nur Kabelphysik; analytische Route wie bisher)
     this._routes.clear();

@@ -728,7 +728,7 @@ function rebuildDevices(placed) {
   room.zutritt?.bind(root);
   room.labels = addPortLabels(scene, room.batch);
   room.deviceLabelKey = null; // Etiketten an die neuen Geraete-Plaetze
-  room.cables.rebind(room.batch, hulls, rackWalls(room.placement.rackFrames()));
+  room.cables.rebind(room.batch, hulls, rackWalls(room.placement.rackFrames()), room.placement.rackFrames());
   // Plan v7 Stolperfalle: Gehbereich = Boden ohne Rack-Grundrisse (+5 cm) und ohne Tischbereich (+5 cm)
   const pad = (r, d) => ({ x0: r.x0 - d, x1: r.x1 + d, z0: r.z0 - d, z1: r.z1 + d });
   room.cables.tripZones = { bounds: room.bounds, keepOut: [...room.placement.rackColliders().map((r) => pad(r, 0.05)),
