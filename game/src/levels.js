@@ -724,6 +724,33 @@ export const LEVELS = [
     },
   },
   {
+    id: 'L27', tags: ['Physische Sicherheit', 'Zutritt', 'Badge', 'Schloss', 'Least Privilege'], title: 'Level 27 - Zutritt: Badges, Schlösser, Protokoll',
+    text: 'Wer darf an die Server? Am Badge-Leser neben der Tür (E) verwaltest du, welcher Badge in den Raum und an welches Rack darf. '
+      + 'Nur so viel wie nötig (Least Privilege): Die Reinigung braucht den Raum, aber kein Rack. Der Techniker des Providers braucht Rack 8. '
+      + 'Dann am Rack 8 beide Türen schliessen (E auf die Tür) und abschliessen (R auf die Tür). Im Betrieb kommt eine Meldung vom Sicherheitsdienst: '
+      + 'Im Zutrittsprotokoll nachsehen, wessen Badge nachts benutzt wurde, und ihn sperren.',
+    scenario: {
+      id: 'L27-zutritt', modus: 'katalog', budget: 0, hardware_katalog: KATALOG, inventar: {},
+      ...BETRIEB_RZ,
+      betrieb: { takt_s: 15, stoerung_alle: 0, dienste: DIENSTE },
+      zutritt: {
+        badges: [
+          { id: 'B-001', name: 'Du (RZ-Team)', zones: ['raum', 'rack_8'] },
+          { id: 'B-101', name: 'Reinigung (Firma Blitzblank)', zones: ['raum', 'rack_8'] },
+          { id: 'B-207', name: 'Techniker Provider', zones: ['raum'] },
+          { id: 'B-314', name: 'Praktikant (Einsatz seit Freitag beendet)', zones: ['raum', 'rack_8'] },
+        ],
+        vorfall: { tick: 3, badge: 'B-314', zone: 'rack_8' },
+      },
+      ziele: [
+        { id: 'g1', typ: 'badge_rights', badge: 'B-101', zones: ['raum'], text: 'Reinigung: nur noch der Raum, kein Rack' },
+        { id: 'g2', typ: 'badge_rights', badge: 'B-207', zones: ['raum', 'rack_8'], text: 'Techniker Provider: Raum und Rack 8' },
+        { id: 'g3', typ: 'racks_locked', text: 'Rack 8 vorne und hinten zu und abgeschlossen' },
+        { id: 'g4', typ: 'badge_inactive', badge: 'B-314', text: 'Den Badge aus dem Vorfall sperren (Zutrittsprotokoll)' },
+      ],
+    },
+  },
+  {
     id: 'SB', tags: ['Sandbox', 'Budget ∞'], title: 'Sandbox - einfach drauflos bauen',
     text: 'Unbeschränktes Budget, leerer Raum: kaufe Racks, Switches, Router, Firewalls, Patchpanels, KVM und Notebooks '
       + 'und baue dein eigenes Netz. Keine Ziele - alles, was der leyoNET-Kern kann, funktioniert. ' + BAU,

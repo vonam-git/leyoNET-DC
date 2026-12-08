@@ -148,6 +148,8 @@ export function reduceState(prev, msg) {
     betrieb: msg.betrieb !== undefined ? msg.betrieb : prev.betrieb,
     thermal: msg.thermal ?? prev.thermal, // Plan v10 B1
     pduLoad: msg.pduLoad ?? prev.pduLoad, // Plan v10 B2
+    racksec: msg.racksec ?? prev.racksec, // Zutritt: Tueren/Schloesser je Rack
+    zutritt: msg.zutritt ?? prev.zutritt, // Zutritt: Badges und Protokoll
     placed: prev.placed,
     devices: prev.devices,
     unlimited: prev.unlimited,
@@ -463,6 +465,9 @@ export class LocalKern {
       return ack;
     }
     if (!this.started) return reject('rule', 'erst hello senden');
+    // Zutritt (2026-12-08): an einem abgeschlossenen Rack geht nichts (Kabel, Ein-/Ausbau, Module, Etiketten)
+    const locked = this._lockedFor?.(intent);
+    if (locked) return reject('locked', locked);
     if (intent.action === 'link') {
       const a = this.ports.get(intent.from);
       const b = this.ports.get(intent.to);

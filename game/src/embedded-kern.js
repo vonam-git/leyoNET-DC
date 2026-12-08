@@ -86,7 +86,11 @@ export const FAULTS = {
   change: { name: 'Change', bonus: 300 },
   // Kollision 3: Kabel unter Zug - der Stecker rutscht im Betrieb nach ZUG_TICKS Takten heraus (nicht waehlbar)
   zug: { name: 'Stecker herausgerutscht', bonus: 80 },
+  // Zutritt: ein Badge wurde nachts an einem Rack benutzt (scenario.zutritt.vorfall) - geloest, wenn der Badge gesperrt ist
+  zutritt: { name: 'Unbekannter Zutritt', bonus: 200 },
 };
+/** Zutritt: Uhrzeit eines Protokolleintrags (Betriebstakt -> Tageszeit, Takt 0 = 07:00, 1 Takt = 15 min) */
+const accessTime = (n, night = false) => (night ? '02:14' : `${String(7 + Math.floor(n / 4)).padStart(2, '0')}:${String((n % 4) * 15).padStart(2, '0')}`);
 const ZUG_TICKS = 3;
 /** Plan v10 B4: Meldungen der TFTP-Uebertragung im Geraetestil */
 function tftpLine(code, p = {}) {
@@ -211,6 +215,8 @@ export class EmbeddedKern extends LocalKern {
     this.broken = new Set();
     this.disks = new Map();
     this.compromised = new Set();
+    this.racksec = {}; // Zutritt: { rack_8: { front: true (offen), rear: true, locked: false } }
+    this.zutritt = this.scenario?.zutritt ? { badges: (this.scenario.zutritt.badges ?? []).map((b) => ({ active: true, ...structuredClone(b) })), log: [] } : null;
     this.outages = []; // Plan v9: Stromausfaelle { kind: 'pdu_fail'|'blackout'|'cooling_fail', target, until (Betriebstakt) }
     // Plan v10 B1: Ueberhitzung - Takte ueber T_CRIT je Rack, abgeschaltete Racks (Geraete aus, bis kuehl genug)
     this.hotTicks = new Map();
@@ -866,6 +872,17 @@ export class EmbeddedKern extends LocalKern {
         const ok = pl.filter((x) => !x.tripped && x.kw <= (g.max ?? 0.8) * x.limit + 1e-9);
         return { id: g.id, text: g.text, done: pl.length > 0 && ok.length === pl.length, progress: `${ok.length} von ${pl.length} PDUs` };
       }
+      // Zutritt: alle Racks mit Geraeten abgeschlossen / Badge hat genau diese Zonen / Badge gesperrt
+      if (g.typ === 'racks_locked') {
+        const racks = this.placed.filter((p) => p.vorlage === 'kit_rack' && this.placed.some((q) => q.rack === p.node));
+        return { id: g.id, text: g.text, done: racks.length > 0 && racks.every((r) => this.racksec[r.node]?.locked), progress: `${racks.filter((r) => this.racksec[r.node]?.locked).length} von ${racks.length}` };
+      }
+      if (g.typ === 'badge_rights') {
+        const b = this.zutritt?.badges.find((x) => x.id === g.badge);
+        const want = [...(g.zones ?? [])].sort().join(','), have = [...(b?.zones ?? [])].sort().join(',');
+        return { id: g.id, text: g.text, done: !!b?.active && want === have };
+      }
+      if (g.typ === 'badge_inactive') return { id: g.id, text: g.text, done: !!this.zutritt?.badges.some((x) => x.id === g.badge && !x.active) };
       if (g.typ === 'einhausung') return { id: g.id, text: g.text, done: this.placed.some((p) => p.vorlage === 'kit_containment') };
       if (g.typ === 'ssh_login') return { id: g.id, text: g.text, done: this.sshLogins.has(g.device) };
       if (g.typ === 'fiber_link') {
@@ -921,7 +938,7 @@ export class EmbeddedKern extends LocalKern {
       const d = core.getDevice(this.t, coreId);
       d?.interfaces.forEach((i, k) => { if (i.sfpSlot && i.sfp) sfp[`${id}/${String(k + 1).padStart(2, '0')}`] = i.sfp; });
     }
-    return { sfp, power, thermal: this.thermal(), pduLoad: this.pduLoad(), trunks: this.trunks.map((t) => ({ ...t })), trips: { links: [...this.trips], fines: this.tripFines, watch: this.tripState.on }, plan: this._plan(), attack: this.attack ?? null,
+    return { sfp, power, thermal: this.thermal(), pduLoad: this.pduLoad(), racksec: structuredClone(this.racksec), zutritt: this.zutritt ? structuredClone(this.zutritt) : null, trunks: this.trunks.map((t) => ({ ...t })), trips: { links: [...this.trips], fines: this.tripFines, watch: this.tripState.on }, plan: this._plan(), attack: this.attack ?? null,
       tickets: this.tickets.map(({ snapshot, ...t }) => t), // Plan v10 B4: Konfig-Vergleich bleibt im Kern
       puzzle: this.puzzle ? { count: this.puzzle.faults.length, open: this.puzzle.faults.filter((f) => !puzzleFixed(this, f)).length, hints: [...this.puzzle.hints] } : null,
       incidents: { usb: this.usb ? { ...this.usb } : null, fires: [...this.fires], broken: [...this.broken], disks: Object.fromEntries(this.disks),
@@ -1127,6 +1144,7 @@ export class EmbeddedKern extends LocalKern {
       return !!d && this.powered.has(t.target.split('/')[0]) && !d.interfaces[e.iface]?.shutdown;
     }
     if (t.kind === 'change') return t.phase === 'zurück' && this._configRestored(t); // Plan v10 B4
+    if (t.kind === 'zutritt') return !!this.zutritt?.badges.some((b) => b.id === t.target && !b.active);
     if (t.kind === 'zug') return t.ports.every((p) => this.linkAt(p) && !this.linkAt(p).zug);
     if (t.kind === 'cooling_fail' || t.kind === 'overload') return !this.outages.some((o) => o.kind === t.kind && o.target === t.target);
     if (t.kind === 'pdu_fail' || t.kind === 'blackout') return !this.outages.some((o) => o.kind === t.kind && o.target === t.target);
@@ -1176,6 +1194,7 @@ export class EmbeddedKern extends LocalKern {
     this._heatTick();
     this._changeTick(b.ticks);
     this._zugTick(b.ticks);
+    this._zutrittTick(b.ticks);
     const net = this._simT();
     const window = this.outages.some((o) => o.kind === 'change'); // Plan v10 B4: angekuendigtes Wartungsfenster - keine SLA-Strafe
     for (const x of b.services) {
@@ -1200,6 +1219,40 @@ export class EmbeddedKern extends LocalKern {
       this.tickets.push({ id: `T${this.tickets.length + 1}`, kind: 'zug', name: FAULTS.zug.name, target: l.a, ports: [l.a, l.b], opened: n, solved: null, bonus: 0,
         text: `${host.toUpperCase()} ist plötzlich offline. Am Rack hängt ein Stecker lose heraus – das Kabel war zu straff gespannt. Wieder einstecken, diesmal mit einem längeren Kabel (Durchhang).` });
     }
+  }
+
+  // ---------- Zutritt (2026-12-08): Rack-Tueren, Schloesser, Badges, Protokoll ----------
+  _rackSec(rack) { return (this.racksec[rack] ??= { front: true, rear: true, locked: false }); }
+  /** Rack eines Geraets (Id) oder eines Ports (sw1/03); ein Rack selbst (rack_8) */
+  _rackOf(ref) {
+    if (typeof ref !== 'string') return null;
+    if (/^rack_\d+$/.test(ref)) return ref;
+    const id = ref.split('/')[0];
+    const e = this.placed.find((p) => p.ids?.includes(id) || p.node === id);
+    return e?.rack ?? (e?.vorlage === 'kit_rack' ? e.node : null);
+  }
+  /** Grund, warum diese Absicht an einem abgeschlossenen Rack nicht geht, sonst null */
+  _lockedFor(i) {
+    if (this._inSetup || !Object.values(this.racksec).some((r) => r.locked)) return null;
+    const refs = { link: [i.from, i.to], unlink: [i.port], sfp_insert: [i.port], sfp_remove: [i.port], cable_label: [i.port],
+      install: [i.rack], uninstall: [i.device], label: [i.device], extinguish: [i.device], disk_swap: [i.device] }[i.action] ?? [];
+    const rack = refs.map((r) => this._rackOf(r)).find((r) => r && this.racksec[r]?.locked);
+    return rack ? `${rack.replace('rack_', 'Rack ')} ist abgeschlossen – zuerst mit dem Badge aufschliessen` : null;
+  }
+  _accessLog(badge, zone, ok, n = this.betrieb?.ticks ?? 0, night = false) {
+    if (!this.zutritt) return;
+    this.zutritt.log.push({ n, time: accessTime(n, night), badge, zone, ok });
+    if (this.zutritt.log.length > 200) this.zutritt.log.shift();
+  }
+  /** scenario.zutritt.vorfall { tick, badge, zone }: nachts benutzt jemand einen Badge -> Protokoll + Ticket */
+  _zutrittTick(n) {
+    const v = this.scenario?.zutritt?.vorfall;
+    if (!v || n !== v.tick || !this.zutritt) return;
+    const b = this.zutritt.badges.find((x) => x.id === v.badge);
+    const ok = !!b?.active && (b.zones ?? []).includes(v.zone);
+    this._accessLog(v.badge, v.zone, ok, n, true);
+    this.tickets.push({ id: `T${this.tickets.length + 1}`, kind: 'zutritt', name: FAULTS.zutritt.name, target: v.badge, opened: n, solved: null, bonus: 0,
+      text: `Der Sicherheitsdienst meldet: Heute Nacht um 02:14 hat jemand ${v.zone === 'raum' ? 'den Serverraum' : v.zone.replace('rack_', 'Rack ')} geöffnet${ok ? '' : ' (versucht)'}. Im Zutrittsprotokoll (Badge-Leser an der Tür) nachsehen, wessen Badge das war, und ihn sperren, wenn die Person keinen Zutritt mehr braucht.` });
   }
 
   // ---------- Plan v10 B4: Change-Management ----------
@@ -1471,6 +1524,41 @@ export class EmbeddedKern extends LocalKern {
       if (this.modus === 'katalog') this.inventory[DISK_ITEM]--;
       d[k] = 'ok'; // Hot-Swap, RAID baut den Spiegel neu auf
       this._delta(before, [], []);
+      return { type: 'ack', seq, rev: this.rev };
+    }
+    // ---------- Zutritt ----------
+    if (intent.action === 'rack_door') {
+      const rack = this._rackOf(intent.rack);
+      if (!rack || !this.placed.some((p) => p.node === rack)) return reject('rule', 'dieses Rack gibt es nicht');
+      if (!['front', 'rear'].includes(intent.side)) return reject('rule', 'Tür vorne oder hinten');
+      const s = this._rackSec(rack);
+      if (s.locked) return reject('locked', `${rack.replace('rack_', 'Rack ')} ist abgeschlossen`);
+      s[intent.side] = !!intent.open;
+      this._delta(this._leds(), [], []);
+      return { type: 'ack', seq, rev: this.rev };
+    }
+    if (intent.action === 'rack_lock') {
+      const rack = this._rackOf(intent.rack);
+      if (!rack || !this.placed.some((p) => p.node === rack)) return reject('rule', 'dieses Rack gibt es nicht');
+      const s = this._rackSec(rack);
+      if (intent.locked && (s.front || s.rear)) return reject('rule', 'zuerst beide Türen schliessen (vorne und hinten)');
+      s.locked = !!intent.locked;
+      this._accessLog('B-001', rack, true);
+      this._delta(this._leds(), [], []);
+      return { type: 'ack', seq, rev: this.rev };
+    }
+    if (intent.action === 'badge_set') {
+      if (!this.zutritt) return reject('rule', 'in diesem Level gibt es kein Zutrittssystem');
+      const b = this.zutritt.badges.find((x) => x.id === intent.badge);
+      if (!b) return reject('rule', 'diesen Badge gibt es nicht');
+      if (b.id === 'B-001') return reject('rule', 'deinen eigenen Badge kannst du hier nicht ändern');
+      if (intent.zones !== undefined) {
+        const racks = new Set(this.placed.filter((p) => p.vorlage === 'kit_rack').map((p) => p.node));
+        if (!Array.isArray(intent.zones) || intent.zones.some((z) => z !== 'raum' && !racks.has(z))) return reject('rule', 'unbekannte Zone');
+        b.zones = [...new Set(intent.zones)];
+      }
+      if (intent.active !== undefined) b.active = !!intent.active;
+      this._delta(this._leds(), [], []);
       return { type: 'ack', seq, rev: this.rev };
     }
     if (intent.action === 'betrieb_tick') {

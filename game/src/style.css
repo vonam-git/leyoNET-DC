@@ -474,3 +474,7 @@ button.link { background: none; border: 0; padding: 0 0 0 4px; color: var(--focu
 .ui-form .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
 .ui-form .row input, .ui-form .row select { flex: 1 1 140px; padding: 9px 11px; border: 1px solid #c9ccd1; border-radius: 8px; font: inherit; background: #fff; }
 .ui-form .row select { flex: 0 0 90px; }
+/* Zutritt (2026-12-08) */
+.mon td.c { text-align: center; }
+.mon tr.off td { opacity: 0.55; }
+.mon tr.warn td { background: rgba(242, 193, 78, 0.18); }

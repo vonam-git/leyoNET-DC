@@ -17,6 +17,18 @@ const REACH_DESK = 1.6;
 const GHOST_OK = 0x22c55e;
 const GHOST_BAD = 0xff5a5a;
 
+/** Box eines Racks/Kuehlers ohne die Tueren (offen ragen sie 60 cm heraus; ihre Kollision macht zutritt.js) */
+function bodyBox(obj) {
+  const box = new THREE.Box3();
+  obj.updateMatrixWorld(true);
+  obj.traverse((o) => {
+    if (!o.isMesh) return;
+    for (let q = o; q && q !== obj; q = q.parent) if (/_door_(front|rear)$/.test(q.name)) return;
+    box.union(new THREE.Box3().setFromObject(o));
+  });
+  return box;
+}
+
 export const HARDWARE = new Set(['rack', 'geraet', 'notebook', 'kuehler', 'einhausung']);
 export const KIT_ENV = 2.0; // x scene.environmentIntensity (User-Entscheid 2026-11-23 nach Vergleich 1x/2x/3x)
 
@@ -145,11 +157,11 @@ export class Placement {
     this._labelSpots = this._measureLabelSpots(placed);
     // jetzt messen: batchRoom nimmt die Meshes gleich aus der Gruppe, danach waeren die Boxen leer
     this._rackRects = [...[...this.racks].filter(([node]) => node.startsWith('rack_')), ...this._coolers].map(([, r]) => {
-      const b = new THREE.Box3().setFromObject(r);
+      const b = bodyBox(r);
       return { x0: b.min.x, x1: b.max.x, z0: b.min.z, z1: b.max.z };
     });
     // Kamera-Kollision (Third-Person): volle Boxen der gekauften Racks und Kuehler (Mesh-Raycast waere zu teuer)
-    this._rackBoxes = [...[...this.racks].filter(([node]) => node.startsWith('rack_')), ...this._coolers].map(([, r]) => new THREE.Box3().setFromObject(r));
+    this._rackBoxes = [...[...this.racks].filter(([node]) => node.startsWith('rack_')), ...this._coolers].map(([, r]) => bodyBox(r));
     this._rackFrames = [...this.racks].filter(([node]) => node.startsWith('rack_'))
       .map(([node, r]) => ({ name: node, matrix: r.matrixWorld.clone() }));
     return root;

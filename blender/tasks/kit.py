@@ -22,6 +22,7 @@ rack = devices.build_rack_42he(name="kit_rack")
 for side in (-1, 1):
     devices.mount_pdu_0u(rack, devices.build_pdu(f"kit_rack_pdu_0u_{'L' if side < 0 else 'R'}", style="0u",
                                                  amps="0.0"), side=side)
+devices.build_rack_doors(rack)                         # 2026-12-08: Tueren vorne/hinten (Kinder, Scharnier = Ursprung)
 units = [
     devices.build_switch_24("kit_switch", seed=41),
     devices.build_switch_24("kit_coreswitch", seed=37, core=True),
@@ -44,6 +45,7 @@ props_h = [incidents.build_usb_stick("kit_usbstick"), incidents.build_co2_exting
 # Plan v10 B1: Kuehlung - In-Row-Kuehler (steht auf einem Rack-Platz) und Kaltgang-Einhausung (Gang 2.4 x 1.2 m)
 cooler = devices.build_inrow_cooler("kit_cooler")
 containment = devices.build_containment("kit_containment", length=2.4, width=1.2, height=2.0)
+badge = devices.build_badge_reader("kit_badge")        # 2026-12-08: Zutritt - Badge-Leser an der Raumtuer
 
 # Aufstellung nur fuer die Renders (das Spiel setzt die Transformation jeder Kopie selbst)
 for k, d in enumerate(units):
@@ -56,6 +58,7 @@ for k, d in enumerate(desk_units):
     d.location = (1.6, 0.0, 1.5 + k * 0.15)
 cooler.location = (-0.8, 0.0, 0.0)
 containment.location = (-2.9, 0.6, 0.0)
+badge.location = (2.3, 0.0, 1.4)
 bpy.context.view_layer.update()
 
 ok, poly = check_mesh.report(render.RENDER_DIR / f"{NAME}_polycount.json")
@@ -82,7 +85,7 @@ render.setup_lights(objs)
 render.render_front(NAME, objs, res_long=1600, samples=32, front=(0, -1, 0))
 render.render_turntable(NAME, objs, frames=8, res=(960, 720), samples=12, elevation=0.4)
 
-templates = [rack, *units, nb, bench, *desk_units, *props_h, cooler, containment]
+templates = [rack, *units, nb, bench, *desk_units, *props_h, cooler, containment, badge]
 for t in templates:   # Vorlagen fuer den Export in den Ursprung (Spiel klont + positioniert)
     t.location = (0.0, 0.0, 0.0)
 bpy.context.view_layer.update()

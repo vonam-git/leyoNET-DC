@@ -46,6 +46,7 @@ import { buildSave, checkSave, compareMark, MAX_FILE, parseSave, saveName, saveS
 import { Unlock } from './freischaltung.js';
 import { openHelp, openSaves, openSettings, openUnlock, openWelcome } from './menus.js';
 import { Sound } from './sound.js';
+import { ZutrittView } from './zutritt.js';
 import './style.css'; // Designsystem
 // Raum-Manifest (E1): liegt beim Kern; LocalKern laedt es hier stellvertretend
 import roomManifest from '../../assets/out/room_v3.manifest.json';
@@ -656,6 +657,8 @@ async function loadRoom() {
   }
   room.wall = makeWall(gltf.scene);
   addGraffiti(gltf.scene, renderer.capabilities.getMaxAnisotropy());
+  const doorObj = gltf.scene.getObjectByName('door');
+  const doorBox = doorObj ? new THREE.Box3().setFromObject(doorObj) : null; // vor dem Buendeln (danach leer)
   room.static = batchRoom(gltf.scene); // Raum: statisch, einmal gebuendelt
   scene.remove(ground, grid);
   scene.fog = null;
@@ -665,6 +668,7 @@ async function loadRoom() {
     `${roomManifest.slots?.length ?? 0} Slots`, JSON.stringify(room.static.stats));
   room.kitScene = kitGltf.scene; // nur fuer warmShaders
   room.placement = new Placement({ scene, kitScene: kitGltf.scene, kit: kitJson, slots: roomManifest.slots ?? [], trays: roomManifest.trays ?? null });
+  room.zutritt = new ZutrittView({ scene, placement: room.placement, doorBox, bounds: room.bounds });
   // Plan v5 H: physische Vorfaelle im Raum (Stick, Loescher, Brand)
   room.incidents = new Incidents({ scene, placement: room.placement, nodeOf: (id) => room.cables?.manifest?.byId.get(id)?.node,
     tableSlot: (roomManifest.slots ?? []).find((x) => x.node === 'slot_nb_1') ?? { pos: [5.5, 0.74, -4.67] },
@@ -721,6 +725,7 @@ function rebuildDevices(placed) {
   }
   if (fresh.length) sound.slide();
   coolingView.bind(room.placement, root);
+  room.zutritt?.bind(root);
   room.labels = addPortLabels(scene, room.batch);
   room.deviceLabelKey = null; // Etiketten an die neuen Geraete-Plaetze
   room.cables.rebind(room.batch, hulls, rackWalls(room.placement.rackFrames()));
@@ -728,9 +733,9 @@ function rebuildDevices(placed) {
   const pad = (r, d) => ({ x0: r.x0 - d, x1: r.x1 + d, z0: r.z0 - d, z1: r.z1 + d });
   room.cables.tripZones = { bounds: room.bounds, keepOut: [...room.placement.rackColliders().map((r) => pad(r, 0.05)),
     ...room.supports.map((t) => pad({ x0: t.min.x, x1: t.max.x, z0: t.min.z, z1: t.max.z }, 0.05))] };
-  room.colliders = [...room.baseColliders, ...room.placement.rackColliders()];
+  room.colliders = [...room.baseColliders, ...room.placement.rackColliders(), ...(room.zutritt?.rects ?? [])];
   room.interact = new PortInteraction({
-    scene, camera, batch: room.batch, occluders: [...room.static.merged, ...room.batch.merged, ...room.batch.kept, ...(room.chair?.meshes ?? [])],
+    scene, camera, batch: room.batch, occluders: [...room.static.merged, ...room.batch.merged, ...room.batch.kept, ...(room.chair?.meshes ?? []), ...(room.zutritt?.meshes() ?? [])],
     getHead: () => headPos.set(player?.position.x ?? 0, eyeHeight(), player?.position.z ?? 0),
     onUse: (hover) => {
       const ev = room.cables.use(hover);
@@ -1086,6 +1091,9 @@ async function startSession(levelId, ready = false, verbund = null, load = null,
     updatePlan(next);
     room.incidents?.sync(next);
     coolingView.update(next, next.placed ?? []);
+    const wasOn = room.zutritt?.enabled;
+    room.zutritt?.sync(next, !!currentLevel?.scenario?.zutritt);
+    if (room.zutritt && wasOn !== room.zutritt.enabled && room.interact) room.interact.setOccluders([...room.static.merged, ...room.batch.merged, ...room.batch.kept, ...(room.chair?.meshes ?? []), ...room.zutritt.meshes()]);
     if (liveAttack) refreshAttack();
     renderGoals(next);
     renderHotbar(next);
@@ -1209,6 +1217,9 @@ function useTarget() {
     return;
   }
   if (stickHover()) { openUi(() => ui.openUsb()); return; }
+  if (readerHover()) { openAccess(); return; }
+  const dh = !room.interact.hover && doorHover();
+  if (dh) { toggleDoor(dh); return; }
   if (room.interact.hover) { usePort(); return; }
   if (outletHover()) { openUi(() => ui.openDeskOutlet(outletHover())); return; }
   if (!seated && chairHover()) { sitDown(); return; }
@@ -1232,6 +1243,8 @@ function removeSfp() {
     room.kern.send(ev.intent).then((res) => flash(res.type === 'reject' ? res.reason : 'SFP-Modul entfernt'));
     return;
   }
+  const dh = doorHover(); // Zutritt: R auf die Rack-Tuer = ab-/aufschliessen
+  if (dh) { toggleLock(dh); return; }
   const td = outletHover(); // R auf der Tischdose: auf ein Patchpanel auflegen / loesen
   if (td) { openUi(() => ui.openDeskOutlet(td)); return; }
   // Plan v3: R auf ein eingebautes Geraet / Rack / Notebook = ausbauen (zurueck ins Inventar)
@@ -1379,6 +1392,37 @@ function setLights(on) {
 
 // ---------- Stuhl: hinsetzen / aufstehen ----------
 let seated = false;
+/** Zutritt: anvisierte Rack-Tuer { rack, side } bzw. der Badge-Leser */
+function doorHover() {
+  const h = room?.interact?.lastHit;
+  const m = h && h.distance <= 2.4 && room.zutritt?.enabled ? /^(rack_\d+)_door_(front|rear)/.exec(h.name ?? '') : null;
+  return m ? { rack: m[1], side: m[2] } : null;
+}
+function readerHover() {
+  const h = room?.interact?.lastHit;
+  return !!(h && h.distance <= 2.2 && /^badge_reader/.test(h.name ?? ''));
+}
+function toggleDoor(d) {
+  const s = room.kernState?.racksec?.[d.rack] ?? { front: true, rear: true };
+  room.kern.send({ action: 'rack_door', rack: d.rack, side: d.side, open: !s[d.side] }).then((r) => {
+    if (r.type === 'reject') { flash(r.reason, 2600, 'err'); sound.access(false); } else sound.door();
+  });
+}
+function toggleLock(d) {
+  const s = room.kernState?.racksec?.[d.rack] ?? {};
+  room.kern.send({ action: 'rack_lock', rack: d.rack, locked: !s.locked }).then((r) => {
+    if (r.type === 'reject') { flash(r.reason, 3000, 'err'); sound.access(false); return; }
+    sound.access(true);
+    flash(`${d.rack.replace('rack_', 'Rack ')} ${s.locked ? 'aufgeschlossen' : 'abgeschlossen'} (Badge B-001)`, 2400, 'ok');
+  });
+}
+function openAccess() {
+  if (!currentLevel?.scenario?.zutritt) { room.zutritt?.blink(false); sound.access(false); flash('Badge-Leser: In diesem Level ist das Zutrittssystem nicht eingerichtet.', 2600); return; }
+  room.zutritt?.blink(true);
+  sound.access(true);
+  openUi(() => ui.openAccess());
+}
+
 function chairHover() {
   const h = room?.interact?.lastHit;
   return !!(room?.chair && h && h.distance <= 1.8 && /^chair_1/.test(h.name ?? ''));
@@ -1508,6 +1552,9 @@ function updatePrompt() {
       : wallHover() ? 'Wandbildschirm — E: Netzplan öffnen'
       : outletHover() ? 'Tischdose — E: auf ein Patchpanel auflegen'
       : chairHover() ? 'Bürostuhl — E: hinsetzen'
+      : readerHover() ? 'Badge-Leser — E: Zutrittssystem (Badges, Protokoll)'
+      : doorHover() ? (() => { const d = doorHover(); const s = room.kernState?.racksec?.[d.rack] ?? { front: true, rear: true }; const name = `${d.rack.replace('rack_', 'Rack ')}, Tür ${d.side === 'front' ? 'vorne' : 'hinten'}`;
+        return s.locked ? `${name} (abgeschlossen) — R: aufschliessen` : `${name} — E: ${s[d.side] ? 'schliessen' : 'öffnen'}${!s.front && !s.rear ? ' · R: abschliessen' : ''}`; })()
       : fireHover() ? `Brand an ${fireHover().toUpperCase()} — E: mit dem CO₂-Löscher löschen`
       : stickHover() ? 'USB-Stick, gefunden — E: untersuchen'
       : serverHover() ? `Server ${serverHover().toUpperCase()} — E: verwalten (IP, Webserver, Load Balancer, Speicher) · R: ausbauen`
@@ -1842,6 +1889,7 @@ renderer.setAnimationLoop(() => {
   updatePlayer(dt);
   updateHop(dt);
   updateSlides(dt);
+  if (room?.zutritt?.tick(dt)) room.colliders = [...room.baseColliders, ...room.placement.rackColliders(), ...room.zutritt.rects];
   if (stumble.t > 0) stumble.t = Math.max(0, stumble.t - dt);
   updateSound(dt);
   updateCamera(dt);

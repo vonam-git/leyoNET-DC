@@ -1018,6 +1018,35 @@ async function secBase(id: string) {
   check('L26: Server zeigt den ueberwachten Switch', info.snmpManager?.devices?.[0]?.status === 'ok', JSON.stringify(info.snmpManager?.devices?.[0]));
   check('L26: Trap linkDown/linkUp von SW1 kommt bei SRV3 an', g().g3, JSON.stringify(g()));
 }
+// --- L27 Zutritt: Badges, Schloesser, Protokoll, Vorfall in der Nacht ----------------------------------------------
+{
+  const { k, send, done } = await play('L27', false);
+  const g = () => Object.fromEntries(k.goals().map((x: any) => [x.id, x.done]));
+  check('L27: Start - nichts erfuellt, Tueren offen', !Object.values(g()).some(Boolean) && k.state().racksec?.rack_8 === undefined, JSON.stringify(g()));
+  let r: any = await send({ action: 'rack_lock', rack: 'rack_8', locked: true });
+  check('L27: offene Tueren lassen sich nicht abschliessen', r.type === 'reject' && /Türen schliessen/.test(r.reason), r.reason);
+  await send({ action: 'rack_door', rack: 'rack_8', side: 'front', open: false });
+  await send({ action: 'rack_door', rack: 'rack_8', side: 'rear', open: false });
+  r = await send({ action: 'rack_lock', rack: 'rack_8', locked: true });
+  check('L27: Tueren zu -> abgeschlossen', r.type === 'ack' && g().g3, JSON.stringify(k.state().racksec));
+  r = await send({ action: 'unlink', port: 'srv1/01' });
+  check('L27: am abgeschlossenen Rack geht nichts', r.type === 'reject' && r.code === 'locked', r.reason);
+  r = await send({ action: 'rack_door', rack: 'rack_8', side: 'front', open: true });
+  check('L27: abgeschlossene Tuer geht nicht auf', r.type === 'reject');
+  r = await send({ action: 'badge_set', badge: 'B-101', zones: ['raum', 'rack_99'] });
+  check('L27: unbekannte Zone abgelehnt', r.type === 'reject');
+  await send({ action: 'badge_set', badge: 'B-101', zones: ['raum'] });
+  await send({ action: 'badge_set', badge: 'B-207', zones: ['raum', 'rack_8'] });
+  check('L27: Rechte nach Least Privilege', g().g1 && g().g2 && !g().g4, JSON.stringify(g()));
+  for (let n = 0; n < 3; n++) await send({ action: 'betrieb_tick' });
+  const st: any = k.state();
+  const t = st.tickets.find((x: any) => x.kind === 'zutritt');
+  const entry = st.zutritt.log.find((e: any) => e.badge === 'B-314');
+  check('L27: Vorfall nachts -> Protokoll (02:14, B-314, Rack 8) und Ticket', !!t && entry?.time === '02:14' && entry.zone === 'rack_8', JSON.stringify(st.zutritt.log));
+  await send({ action: 'badge_set', badge: 'B-314', active: false });
+  await send({ action: 'betrieb_tick' });
+  check('L27: Badge gesperrt -> Ticket geloest, alle Ziele', t && k.tickets.find((x: any) => x.id === t.id).solved !== null && done(), JSON.stringify(g()));
+}
 // --- Geraete-Etiketten (Plan v9) ----------------------------------------------------------------
 {
   const { k, send, st } = await play('L2', false);

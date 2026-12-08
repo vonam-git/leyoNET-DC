@@ -402,6 +402,56 @@ export class GameUI {
     this._show(box);
   }
 
+  /** Zutritt (2026-12-08): Badge-Leser an der Tuer - Badges und Rechte je Zone, Zutrittsprotokoll */
+  openAccess() {
+    const box = (kind) => {
+      const b = el('div', { class: 'ui-form wide' });
+      b.render = () => {
+        const st = this.state() ?? {};
+        const z = st.zutritt;
+        if (!z) { b.replaceChildren(el('div', { class: 'lead' }, 'Kein Zutrittssystem in diesem Level.')); return; }
+        const racks = (st.placed ?? []).filter((p) => p.vorlage === 'kit_rack').map((p) => p.node).sort();
+        const zones = ['raum', ...racks];
+        const zname = (x) => (x === 'raum' ? 'Raum' : x.replace('rack_', 'Rack '));
+        const msg = el('div', { class: 'ui-msg' });
+        const send = async (intent) => {
+          const r = await this.kern().send(intent);
+          if (r.type !== 'ack') { msg.className = 'ui-msg err'; msg.textContent = r.reason; }
+        };
+        if (kind === 'badges') {
+          const rows = z.badges.map((bd) => {
+            const own = bd.id === 'B-001';
+            const cells = zones.map((zn) => {
+              const i = el('input', { type: 'checkbox', 'aria-label': `${bd.name}: ${zname(zn)}` });
+              i.checked = (bd.zones ?? []).includes(zn); // el() setzt Attribute auch fuer false - darum als Eigenschaft
+              i.disabled = own || !bd.active;
+              i.addEventListener('change', () => send({ action: 'badge_set', badge: bd.id, zones: zones.filter((x) => (x === zn ? i.checked : (bd.zones ?? []).includes(x))) }));
+              return el('td', { class: 'c' }, i);
+            });
+            const act = own ? el('span', { class: 'muted' }, 'eigener Badge')
+              : el('button', { class: `btn ${bd.active ? 'secondary' : ''}`, onclick: () => send({ action: 'badge_set', badge: bd.id, active: !bd.active }) }, bd.active ? 'Sperren' : 'Entsperren');
+            return el('tr', { class: bd.active ? '' : 'off' }, el('td', { class: 'mono' }, bd.id), el('td', {}, bd.name), ...cells, el('td', {}, act));
+          });
+          b.replaceChildren(el('div', { class: 'lead' }, 'Wer darf wohin? Nur so viel Zutritt wie nötig (Least Privilege). Gesperrte Badges öffnen nichts mehr.'),
+            el('table', { class: 'mon' }, el('thead', {}, el('tr', {}, el('th', {}, 'Badge'), el('th', {}, 'Person'), ...zones.map((x) => el('th', {}, zname(x))), el('th', {}, ''))), el('tbody', {}, ...rows)), msg);
+          return;
+        }
+        const log = [...(z.log ?? [])].reverse();
+        const who = (id) => z.badges.find((x) => x.id === id)?.name ?? 'unbekannt';
+        b.replaceChildren(el('div', { class: 'lead' }, log.length ? 'Jede Benutzung eines Badges wird hier festgehalten (neueste oben).' : 'Noch keine Einträge.'),
+          ...(log.length ? [el('table', { class: 'mon' }, el('thead', {}, el('tr', {}, ...['Zeit', 'Badge', 'Person', 'Ort', 'Ergebnis'].map((h) => el('th', {}, h)))),
+            el('tbody', {}, ...log.map((e) => el('tr', { class: e.time === '02:14' ? 'warn' : '' }, el('td', { class: 'mono' }, e.time), el('td', { class: 'mono' }, e.badge), el('td', {}, who(e.badge)), el('td', {}, zname(e.zone)),
+              el('td', {}, el('span', { class: `pill ${e.ok ? 'up' : 'down'}` }, e.ok ? 'geöffnet' : 'abgelehnt'))))))] : []));
+      };
+      b.render();
+      this._access = b;
+      return b;
+    };
+    const w = this._win('Zutrittssystem', { Badges: () => box('badges'), Protokoll: () => box('log') }, { icon: 'ID', sub: 'Badge-Leser an der Raumtür' });
+    this._show(w.win);
+    w.select('Badges');
+  }
+
   /** Helpdesk (Tickets) und Monitoring (Kundendienste, Einnahmen) - zeichnet sich bei jeder Aenderung neu */
   _opsTab(kind) {
     const box = el('div', { class: 'ui-form wide ops' });
@@ -923,6 +973,7 @@ export class GameUI {
     else if (this.overlay && this._renderShop && this.overlay.querySelector('.shop-grid')) this._renderShop();
     this._renderPlan?.();
     if (this._ops?.isConnected) this._ops.render(); // Helpdesk / Monitoring live
+    if (this._access?.isConnected) this._access.render(); // Zutritt live
     this.drawScreens();
   }
 
