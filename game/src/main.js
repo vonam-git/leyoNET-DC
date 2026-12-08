@@ -25,6 +25,7 @@ import { ATTACKS, EmbeddedKern, FAULTS } from './embedded-kern.js'; // leyoNET-S
 import { verbundLevel } from './verbund.js';
 import { LEVELS, levelById, readyScenario } from './levels.js';
 import { awardsFor } from './awards.js';
+import { cableGrade } from './ordnung.js';
 import { loadLocal, profileOf, recordRun } from './profile.js';
 import { GameUI, toast } from './ui.js';
 import { drawPlan, drawRoomMap, drawWall, fitView, planModel, roomMapScale, setWallLogo, THEME } from './netplan.js';
@@ -796,7 +797,8 @@ function renderGoals(st) {
     const awards = classroom.joined ? null : { badges, fresh: rec.fresh, xp: rec.xp, before: profileOf(local), after: profileOf(rec.results) };
     const k = LEVELS.indexOf(currentLevel);
     const bonus = autoAttack(run); // Plan v5 G: schnell fertig -> das Rechenzentrum wird angegriffen
-    setTimeout(() => openUi(() => ui.showDone(currentLevel, LEVELS[k + 1], timer.enabled ? run : null, verdict, bonus, awards)), 600);
+    const grade = typeof kern?.rejects === 'number' ? cableGrade(kern) : null; // Plan v10 B3
+    setTimeout(() => openUi(() => ui.showDone(currentLevel, LEVELS[k + 1], timer.enabled ? run : null, verdict, bonus, awards, grade)), 600);
   }
 }
 

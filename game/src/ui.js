@@ -1205,12 +1205,13 @@ export class GameUI {
 
   /** "Level geschafft"-Dialog */
   /** awards (Plan v8): { badges, fresh, xp, before, after } allein; in der Klasse kommt es mit dem Urteil des Servers */
-  showDone(level, next, run = null, verdict = null, bonus = null, awards = null) {
+  showDone(level, next, run = null, verdict = null, bonus = null, awards = null, grade = null) {
     markWon(level.id);
     const box = el('div', { class: 'ui-win done-box', style: 'height:auto' },
       el('div', { class: 'check' }), el('h2', {}, 'Level geschafft!'), el('p', {}, level.title),
       run ? el('div', { class: 'time' }, el('b', {}, formatTime(run.ms)), el('span', {}, run.record ? (run.best === null ? 'erste Bestzeit!' : `neue Bestzeit! bisher ${formatTime(run.best)}`) : run.best === null ? 'aus einem Spielstand, ohne Bestzeit' : `Bestzeit ${formatTime(run.best)}`)) : '',
       ...(verdict ? [this._verdict(verdict)] : []),
+      ...(grade ? [gradeBox(grade)] : []),
       ...(awards ? [awardsBox(awards)] : []),
       // Plan v5 G: schnell fertig -> Bonus-Angriff auf das eben gebaute Rechenzentrum
       ...(bonus ? [el('div', { class: 'bonus-attack' }, el('b', {}, `Bonus: Dein Rechenzentrum wird angegriffen – ${bonus.name} (STRIDE ${bonus.stride})`),
@@ -1302,6 +1303,16 @@ export class GameUI {
 
 // geschaffte Level nur im Browser dieses Spielers (kein Konto, keine Personendaten)
 /** Plan v8: Abzeichen eines geschafften Laufs + XP/Rang (awards: { badges, fresh, xp?, before?, after? }) */
+/** Plan v10 B3: Note der Kabelordnung mit den fuenf Kriterien und den ersten Maengeln */
+function gradeBox(g) {
+  const cls = g.note >= 5.5 ? 'good' : g.note >= 4 ? 'ok' : 'bad';
+  return el('div', { class: `grade ${cls}` },
+    el('div', { class: 'gh' }, el('b', {}, `Kabelordnung: Note ${g.note.toFixed(1)}`), el('span', {}, `${g.punkte} von 100 Punkten`)),
+    el('ul', {}, ...g.teile.map((t) => el('li', { class: t.wert >= 1 ? 'ok' : 'miss', title: t.hint },
+      `${t.wert >= 1 ? '✓' : '✗'} ${t.name}${t.n ? ` (${t.ok}/${t.n})` : ''}`))),
+    ...(g.fehler.length ? [el('small', {}, g.fehler.slice(0, 4).join(' · '))] : []));
+}
+
 function awardsBox({ badges = [], fresh = [], xp = null, before = null, after = null }) {
   const isNew = new Set(fresh);
   const list = badges.map((b) => BADGE_BY_ID.get(b)).filter(Boolean);

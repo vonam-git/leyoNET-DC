@@ -461,3 +461,11 @@ button.link { background: none; border: 0; padding: 0 0 0 4px; color: var(--focu
   #cert input.cert-name { outline: none; box-shadow: none; caret-color: transparent; border-radius: 0; }
 }
 
+
+/* Plan v10 B3: Note der Kabelordnung im Abschluss-Dialog */
+.grade { margin: 10px 0; padding: 10px 12px; border-radius: 10px; background: #f3f4f6; text-align: left; }
+.grade.good { background: #e6f4ea; } .grade.bad { background: #fdecea; }
+.grade .gh { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.grade ul { list-style: none; margin: 6px 0 4px; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; }
+.grade li.miss { color: #a3341f; }
+.grade small { color: #555; }

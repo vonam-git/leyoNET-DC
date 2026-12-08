@@ -2,6 +2,7 @@
 // (server-kern.js replay) - beide rechnen mit demselben Kern-Endzustand dasselbe aus.
 import { LEVELS } from './levels.js';
 import { DATA_CABLE, isFrame } from './kern.js';
+import { ORDNUNG_BADGE_NOTE, cableGrade } from './ordnung.js';
 
 export const BADGES = [
   { id: 'sauber', name: 'Ordentlich verkabelt', icon: '▦', text: 'Stolperfallen eingeschaltet, kein Kabel im Gang liegen gelassen.' },
@@ -12,6 +13,7 @@ export const BADGES = [
   { id: 'tickets', name: 'Störungen im Griff', icon: '⚑', text: 'Alle Störungstickets gelöst.' },
   { id: 'dokumentiert', name: 'Dokumentiert', icon: '✎', text: 'Jedes Gerät mit Etikett und jedes Datenkabel mit Kabelfahne – mindestens eins selbst angebracht.' },
   { id: 'loopkiller', name: 'Loop-Killer', icon: '∞', text: 'Redundante Switch-Verbindungen (Schleife) gebaut und mit Rapid Spanning Tree gesichert.' },
+  { id: 'ordnung', name: 'Ordnung im Rack', icon: '≡', text: 'Kabelordnung mit Note 5.5 oder besser: passende Längen, Patchpanels zwischen Racks, Fahnen, Strom A/B, Gang frei.' },
   { id: 'spuernase', name: 'Spürnase', icon: '⌕', text: 'Fehlersuche ohne einen einzigen Hinweis geschafft.' },
   // Plan v9: Verbundaufgaben (vergibt der Klassen-Server bei der Abnahme)
   { id: 'erstabnahme', name: 'Beim ersten Mal abgenommen', icon: '①', text: 'Verbundaufgabe: gleich bei der ersten Abnahme bestanden.', verbund: true },
@@ -61,6 +63,7 @@ export function awardsFor(kern, { ms = null, resumed = false, team = false } = {
   if (loopGuarded(kern.t) === true) out.add('loopkiller');
   if (documented(kern)) out.add('dokumentiert');
   if (kern.puzzle && !(kern.hintsUsed > 0)) out.add('spuernase');
+  if ((cableGrade(kern)?.note ?? 0) >= ORDNUNG_BADGE_NOTE) out.add('ordnung'); // Plan v10 B3
   return BADGES.map((b) => b.id).filter((id) => out.has(id));
 }
 

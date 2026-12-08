@@ -6,6 +6,7 @@ import { reduceState } from '../src/kern.js';
 import { LEVELS, levelById, readyScenario } from '../src/levels.js';
 import { READ_ONLY, replay } from '../src/server-kern.js';
 import { awardsFor } from '../src/awards.js';
+import { cableGrade } from '../src/ordnung.js';
 import { puzzleFixed } from '../src/fehlersuche.js';
 
 let ok = true;
@@ -790,6 +791,35 @@ async function secBase(id: string) {
   await k2.send({ action: 'betrieb_tick' });
   r = await k2.send({ action: 'fault', kind: 'pdu_fail', target: 'pdu2' });
   check('L19: alles doppelt -> Ausfall PDU2 loest PDU1 aus (Kaskade)', k2.st().pduLoad.pdu1.tripped && !k2.k.powered.has('srv4'), JSON.stringify(k2.st().pduLoad));
+}
+// --- Kabelordnung (Plan v10 B3): Note aus Laenge, Struktur, Fahnen, Strom, Gang ------------------------------------
+{
+  const { k, send } = await play('L19', false);
+  check('B3: ohne eigene Kabel keine Note', cableGrade(k) === null);
+  await send({ action: 'buy', item: 'strom-c13-2.0', qty: 10 });
+  await send({ action: 'buy', item: 'patch-cat6-0.25-blau', qty: 2 });
+  await send({ action: 'buy', item: 'patch-cat6-5.0-grau', qty: 1 });
+  for (let n = 4; n <= 7; n++) await send({ action: 'link', from: `srv${n}/psu`, to: `pdu1/0${n}`, cable: { item: 'strom-c13-2.0' } });
+  for (let n = 8; n <= 10; n++) await send({ action: 'link', from: `srv${n}/psu`, to: `pdu2/${n + 2}`, cable: { item: 'strom-c13-2.0' } });
+  let g: any = cableGrade(k);
+  check('B3: nur sauberer Strom -> Note 6', g?.note === 6, JSON.stringify(g?.teile.map((x: any) => [x.id, x.ok, x.n])));
+  // SRV1 mit beiden Netzteilen an PDU2 -> Abzug Strom
+  await send({ action: 'link', from: 'srv1/psu2', to: 'pdu2/20', cable: { item: 'strom-c13-2.0' } });
+  g = cableGrade(k);
+  check('B3: zwei Netzteile an einer PDU -> Abzug', g.note < 6 && g.fehler.some((f: string) => /SRV1/.test(f)), JSON.stringify([g.note, g.fehler]));
+  await send({ action: 'unlink', port: 'srv1/psu2' });
+  await send({ action: 'link', from: 'srv1/psu2', to: 'pdu1/20', cable: { item: 'strom-c13-2.0' } });
+  // Datenkabel: 5 m zwischen zwei benachbarten Servern im selben Rack ist zu lang, 0.25 m passt
+  await send({ action: 'link', from: 'srv4/01', to: 'sw1/04', cable: { item: 'patch-cat6-5.0-grau' } });
+  await send({ action: 'link', from: 'srv5/01', to: 'srv6/01', cable: { item: 'patch-cat6-0.25-blau' } });
+  g = cableGrade(k);
+  const laenge = g.teile.find((x: any) => x.id === 'laenge');
+  check('B3: Ueberlaenge erkannt, passendes Kabel ok', laenge.n === 2 && laenge.ok === 1 && g.fehler.some((f: string) => /zu lang/.test(f)), JSON.stringify([laenge, g.fehler]));
+  check('B3: Datenkabel ohne Fahne -> Abzug Fahnen', g.teile.find((x: any) => x.id === 'fahnen').wert === 0);
+  await send({ action: 'trip', links: [k.links.at(-1).id], watch: true });
+  g = cableGrade(k);
+  check('B3: Kabel im Gang -> Abzug Gang', g.teile.find((x: any) => x.id === 'gang').wert === 0, JSON.stringify(g.note));
+  check('B3: schlechte Note -> kein Abzeichen Ordnung', !awardsFor(k, {}).includes('ordnung'), `Note ${g.note}`);
 }
 // --- Geraete-Etiketten (Plan v9) ----------------------------------------------------------------
 {

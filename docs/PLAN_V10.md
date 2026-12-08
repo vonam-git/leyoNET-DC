@@ -166,3 +166,9 @@ Je Thema ein Level (Nummern ab 18 nach Reihenfolge der Fertigstellung), Musterl�
   Last, Monitoring-Tabelle, Hilfe «Strombudget». L18 angepasst (Kühler an PDU2). Level 19 «Strombudget» (7 neue
   Server, A/B für SRV1-3, angekündigte Wartung PDU2). Tests 596 OK (Überlast, Wiedereinschalten, Wartung überbrückt,
   Kaskade bei «alles doppelt»), Server 28 OK.
+- 2026-12-08: **B3 Kabelordnung erledigt**: `ordnung.js` (rein, ohne Geometrie; Spiel und Server-Nachspiel gleich):
+  Note 1-6 (auf halbe Noten abgerundet, eine 6 nur fehlerfrei) aus fünf Kriterien: passende Länge im selben Rack
+  (Höhenunterschied x 4.45 cm + 20 cm Reserve -> kürzestes Katalogkabel, 30 %), Rack-zu-Rack über Patchpanel (20 %),
+  Kabelfahnen (20 %), Strom aus der eigenen Rack-PDU und A/B an zwei PDUs (15 %), Gang frei (15 %). Nur selbst
+  gesteckte Kabel zählen. Abschluss-Dialog zeigt Note, Kriterien und Mängel; Abzeichen «Ordnung im Rack» ab 5.5
+  (auch in der Klasse). Hilfe «Kabelordnung». Tests 603 OK, Server 28 OK.
