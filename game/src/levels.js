@@ -685,6 +685,24 @@ export const LEVELS = [
     },
   },
   {
+    // Plan v10 N5: Datensicherung - Sicherungsjob, Totalausfall (beide Disks), Wiederherstellung
+    id: 'L25', tags: ['Backup', 'Restore', 'Server', 'Betrieb'], title: 'Level 25 - Backup: Sichern, bevor es kracht',
+    text: 'Der Shop läuft auf SRV2 (Webseite) hinter dem Load Balancer SRV1. Ein RAID 1 schützt vor einer defekten Festplatte – nicht vor zwei. '
+      + 'SRV3 (192.168.1.82) wird Sicherungsserver: im Reiter «Dienste» einschalten. Dann an SRV2 im Reiter «Sicherung» den Sicherungsserver '
+      + '192.168.1.82 eintragen und «Jetzt sichern». Wenn bei SRV2 beide Platten ausfallen: zwei Ersatzdisks kaufen und tauschen (Reiter Speicher), '
+      + 'den Sicherungsserver wieder eintragen und die letzte Sicherung zurückholen. Ohne Sicherung muss die Webseite von Hand neu entstehen.',
+    scenario: {
+      id: 'L25-backup', modus: 'katalog', budget: 400, hardware_katalog: KATALOG, inventar: {},
+      ...BETRIEB_RZ,
+      betrieb: { takt_s: 15, stoerung_alle: 0, dienste: [DIENSTE[0]], vorfaelle: [{ tick: 8, kind: 'disk', target: 'srv2' }, { tick: 9, kind: 'disk', target: 'srv2' }] },
+      ziele: [
+        { id: 'g1', typ: 'backup', devices: ['srv2'], text: 'Sicherung von SRV2 auf dem Sicherungsserver SRV3' },
+        { id: 'g2', typ: 'tickets', kind: 'disk', min: 1, text: 'Beide Festplatten von SRV2 getauscht' },
+        { id: 'g3', typ: 'core', text: 'Shop wieder online (SRV2 aus der Sicherung)', check: { type: 'http', from: 'nb1', url: 'http://192.168.1.81/' } },
+      ],
+    },
+  },
+  {
     id: 'SB', tags: ['Sandbox', 'Budget ∞'], title: 'Sandbox - einfach drauflos bauen',
     text: 'Unbeschränktes Budget, leerer Raum: kaufe Racks, Switches, Router, Firewalls, Patchpanels, KVM und Notebooks '
       + 'und baue dein eigenes Netz. Keine Ziele - alles, was der leyoNET-Kern kann, funktioniert. ' + BAU,

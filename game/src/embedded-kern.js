@@ -836,6 +836,12 @@ export class EmbeddedKern extends LocalKern {
         const ok = hot.filter((r) => r.t <= (g.max ?? 27));
         return { id: g.id, text: g.text, done: hot.length > 0 && ok.length === hot.length, progress: `${ok.length} von ${hot.length} Racks` };
       }
+      // Plan v10 N5: Sicherung der Server liegt auf einem Sicherungsserver
+      if (g.typ === 'backup') {
+        const names = (g.devices ?? []).map((x) => [x, core.getDevice(this.t, this.coreId.get(x))?.name]);
+        const ok = names.filter(([, n]) => this.t.devices.some((x) => x.backupServer && (x.files ?? []).some((f) => f.kind === 'backup' && f.from === n)));
+        return { id: g.id, text: g.text, done: ok.length === names.length, progress: `${ok.length} von ${names.length}` };
+      }
       // Plan v10 B4: Konfiguration der Geraete liegt auf einem TFTP-Server
       if (g.typ === 'config_backup') {
         const ok = (g.devices ?? []).filter((x) => this._hasConfigBackup(x));
@@ -1090,6 +1096,12 @@ export class EmbeddedKern extends LocalKern {
     this.t = val(core.setWebServerEnabled(this.t, cid, false));
     const r = core.setLoadBalancer(this.t, cid, null);
     if (r.ok) this.t = r.value;
+    // Plan v10 N5: alles auf den Platten ist weg - DNS-Zone, abgelegte Dateien, Sicherungsjob (die IP-Einstellung bleibt)
+    const d = core.getDevice(this.t, cid);
+    if (d) {
+      const { dnsServer: _a, files: _b, backupJob: _c, ...rest } = d;
+      this.t = { ...this.t, devices: this.t.devices.map((x) => (x.id === cid ? rest : x)) };
+    }
   }
 
   /** Ist die Stoerung behoben? Kabel: defektes raus, beide Ports wieder mit funktionierendem Kabel. */
@@ -1229,6 +1241,19 @@ export class EmbeddedKern extends LocalKern {
     this.t = { ...this.t, devices: this.t.devices.map((d) => (d.id === cid ? dev2 : d)) };
     this.savedShut.delete(dev);
     for (const [sid, x] of this.sessionDev) if (x === dev) { this.sessions.delete(sid); this.sessionDev.delete(sid); }
+  }
+
+  /** Plan v10 N5: Aktion in der laufenden Simulation (Sicherung, Wiederherstellung) - Meldungen + bleibende Aenderungen */
+  _simAction(cid, act) {
+    const sim = this._liveSim();
+    const from = sim.getDeviceState(cid).console.length;
+    act(sim);
+    sim.runUntil(sim.now + SIM_ACTION_MS);
+    const codes = sim.getDeviceState(cid).console.slice(from).map((l) => l.code);
+    let t = this.t;
+    for (const f of sim.takePersisted()) t = f(t);
+    if (t !== this.t) this.t = t;
+    return codes;
   }
 
   /** Konsole: TFTP-Uebertragung in der Simulation; abgelegte Dateien bzw. geholte Konfiguration bleiben (auch beim Nachspielen) */
@@ -1506,6 +1531,8 @@ export class EmbeddedKern extends LocalKern {
       if (d.type === 'server') sec.disks = [...this._disks(intent.device)];
       if (d.type === 'server') { // Plan v10 B4: Dienste und abgelegte Dateien
         sec.services = Object.fromEntries(HOST_SERVICES.map((k) => [k, !!d[k]]));
+        sec.backupJob = d.backupJob ? { ...d.backupJob } : null; // Plan v10 N5
+        sec.backups = this.t.devices.flatMap((x) => (x.backupServer ? (x.files ?? []).filter((f) => f.kind === 'backup' && f.from === d.name).map((f) => ({ name: f.name, server: x.name, bytes: f.content.length })) : []));
         sec.files = (d.files ?? []).map((f) => ({ name: f.name, kind: f.kind, from: f.from ?? '', time: f.time ?? '', bytes: f.content.length, content: f.content.slice(0, 4000) }));
       }
       if (this.compromised.has(intent.device)) sec.compromised = true;
@@ -1519,6 +1546,31 @@ export class EmbeddedKern extends LocalKern {
       return { type: 'ack', seq, rev: this.rev, ip: i.ip ?? '', mask: i.mask ?? '', gateway: d.gateway ?? '', dns: d.dns ?? '',
         ...(d.dhcp ? { dhcp: true, lease: lease?.ip ? { ip: lease.ip, mask: lease.mask ?? '', gateway: lease.gateway ?? '' } : null } : {}),
         console: this.consoleOf(intent.device), power: on ? 'on' : 'off', ...srv, ...sec };
+    }
+    if (intent.action === 'backup_job' || intent.action === 'backup_now' || intent.action === 'backup_restore') {
+      // Plan v10 N5: Datensicherung - Job (Sicherungsserver), jetzt sichern, Sicherung zurueckholen (laeuft auch beim Nachspielen)
+      const d = this._dev(intent.device);
+      if (!d || d.type !== 'server') return reject('rule', 'nur für Server');
+      if (!this.powered.has(intent.device)) return reject('rule', `${intent.device.toUpperCase()} hat keinen Strom`);
+      if (this.scenario?.verbund) return reject('rule', 'in der Verbundaufgabe nicht verfügbar');
+      const before = this._leds();
+      if (intent.action === 'backup_job') {
+        const server = String(intent.server ?? '').trim();
+        const r = core.setBackupJob(this.t, d.id, server ? { server, interval: 60, keep: 5 } : null);
+        if (!r.ok) return reject('rule', r.error.code === 'invalidIp' ? 'keine gültige IP-Adresse' : `nicht möglich (${r.error.code})`);
+        this.t = r.value;
+      } else {
+        if (!d.backupJob) return reject('rule', 'zuerst den Sicherungsserver eintragen');
+        const codes = this._simAction(d.id, (sim) => (intent.action === 'backup_now' ? sim.backupNow(d.id) : sim.restoreBackup(d.id, String(intent.name ?? ''))));
+        const ok = codes.includes(intent.action === 'backup_now' ? 'backup.done' : 'backup.restored');
+        if (!ok) {
+          this._delta(before, [], []);
+          return reject('rule', codes.includes('backup.nothing') ? 'nichts zu sichern (kein Dienst eingerichtet)'
+            : 'Sicherungsserver antwortet nicht – Dienst «Sicherungsserver» an? Adresse erreichbar?');
+        }
+      }
+      this._delta(before, [], []);
+      return { type: 'ack', seq, rev: this.rev };
     }
     if (intent.action === 'server_dns') {
       // Plan v10 N2: DNS-Server am Server - { device, enabled } | { device, add: { name, type, value } } | { device, remove: index } | { device, forwarder }

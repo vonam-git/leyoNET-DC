@@ -207,3 +207,9 @@ Je Thema ein Level (Nummern ab 18 nach Reihenfolge der Fertigstellung), Musterl�
   Provider-Switch, statische Routen in beide Richtungen. VPN per core-CLI `crypto vpn … peer … local … remote … key …`,
   `show crypto session`. Level 24 «VPN: Zürich und Bern verbinden» (Rack 8 + Rack 1, beide mit NAT, RT2 über die
   KVM in Bern). Hilfe «VPN». Tests 643 OK (ohne Tunnel / einseitig kein Weg, beidseitig lädt das Intranet Bern).
+- 2026-12-08: **N5 Backup erledigt**: Absichten `backup_job` (Sicherungsserver-IP, stündlich, 5 behalten),
+  `backup_now`, `backup_restore` - laufen in der Simulation (`_simAction`, bleibende Änderungen per `takePersisted`,
+  auch beim Nachspielen). `device_info` liefert backupJob + backups (auf allen Sicherungsservern). Totalausfall
+  (beide Disks) löscht jetzt auch DNS-Zone, Dateien und Sicherungsjob. Ziel-Art `backup`. Server-Reiter «Sicherung».
+  Level 25 «Backup: Sichern, bevor es kracht» (Vorfall Takt 8 + 9: beide Disks SRV2). Hilfe «Backup» (3-2-1).
+  Tests 650 OK, Server 28 OK, Browser: Reiter Sicherung mit zwei Sicherungen.

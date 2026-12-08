@@ -952,6 +952,32 @@ async function secBase(id: string) {
   check('L24: show crypto session', sess.length > 0, sess.slice(0, 3).join(' | '));
   check('L24: alle Ziele', done().every(Boolean), JSON.stringify(done()));
 }
+// --- L25 Backup (Plan v10 N5): Sicherungsjob, Totalausfall, Wiederherstellung -----------------------------------------
+{
+  const { send, st, done } = await play('L25', false);
+  const page = async () => (((await send({ action: 'host_http', device: 'nb1', url: 'http://192.168.1.81/' })) as any).body ?? '');
+  check('L25: Start - Shop auf SRV2', /Shop AG/.test(await page()));
+  let r: any = await send({ action: 'backup_now', device: 'srv2' });
+  check('L25: ohne Job keine Sicherung', r.type === 'reject' && /Sicherungsserver/.test(r.reason), r.reason);
+  await send({ action: 'backup_job', device: 'srv2', server: '192.168.1.82' });
+  r = await send({ action: 'backup_now', device: 'srv2' });
+  check('L25: Sicherungsserver aus -> Fehler', r.type === 'reject', r.reason);
+  await send({ action: 'host_service', device: 'srv3', service: 'backupServer', on: true });
+  r = await send({ action: 'backup_now', device: 'srv2' });
+  const info: any = await send({ action: 'device_info', device: 'srv2' });
+  check('L25: gesichert, Liste zeigt die Sicherung', r.type === 'ack' && info.backups?.length >= 1 && done()[0], JSON.stringify([r.reason, info.backups]));
+  await send({ action: 'betrieb_tick' });
+  await send({ action: 'fault', kind: 'disk', target: 'srv2' });
+  await send({ action: 'fault', kind: 'disk', target: 'srv2' });
+  const lost: any = await send({ action: 'device_info', device: 'srv2' });
+  check('L25: beide Disks weg -> Shop weg, Job weg', !/Shop AG/.test(await page()) && !lost.backupJob, JSON.stringify(lost.backupJob));
+  await send({ action: 'buy', item: 'disk-2tb', qty: 2 });
+  await send({ action: 'disk_replace', device: 'srv2', slot: 0 });
+  await send({ action: 'disk_replace', device: 'srv2', slot: 1 });
+  await send({ action: 'backup_job', device: 'srv2', server: '192.168.1.82' });
+  r = await send({ action: 'backup_restore', device: 'srv2', name: info.backups[0].name });
+  check('L25: Wiederherstellung -> Shop wieder da, alle Ziele', r.type === 'ack' && /Shop AG/.test(await page()) && done().every(Boolean), JSON.stringify([r.reason, done()]));
+}
 // --- Geraete-Etiketten (Plan v9) ----------------------------------------------------------------
 {
   const { k, send, st } = await play('L2', false);

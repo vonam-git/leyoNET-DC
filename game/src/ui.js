@@ -168,6 +168,7 @@ export class GameUI {
       Speicher: () => this._diskTab(srv, info),
       Dienste: () => this._svcTab(srv, info),
       DNS: () => this._dnsTab(srv, info),
+      Sicherung: () => this._backupTab(srv, info),
       Sicherheit: () => this._secTab(srv, info),
     };
     const w = this._win(label, tabs, { icon: 'SRV', sub: `Server · NIC1 ${info.ip || 'noch keine IP'}` });
@@ -462,6 +463,37 @@ export class GameUI {
     const lead = `Kühlung: Last ${th.loadKw} kW, wirksame Kühlleistung ${th.coolKw} kW`
       + `${th.contained ? ' (Kaltgang eingehaust)' : ' – ohne Einhausung wirken nur 70 %'}. Zuluft bis 27 °C ist gut.`;
     return [el('div', { class: 'lead' }, lead), el('table', { class: 'mon' }, head, el('tbody', {}, ...rackRows, ...coolerRows))];
+  }
+
+  /** Plan v10 N5: Datensicherung - Sicherungsserver, jetzt sichern, Sicherung zurueckholen */
+  _backupTab(dev, info) {
+    const box = el('div', { class: 'ui-form wide' });
+    const msg = el('div', { class: 'ui-msg' });
+    const send = async (x, ok) => {
+      msg.className = 'ui-msg';
+      msg.textContent = 'Läuft …';
+      const r = await this.kern().send({ device: dev, ...x });
+      msg.className = `ui-msg ${r.type === 'ack' ? 'ok' : 'err'}`;
+      msg.textContent = r.type === 'ack' ? ok : r.reason;
+      if (r.type === 'ack') { Object.assign(info, await this.kern().send({ action: 'device_info', device: dev })); render(); }
+    };
+    const render = () => {
+      const server = el('input', { value: info.backupJob?.server ?? '', placeholder: '192.168.1.82' });
+      server.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); });
+      const list = info.backups ?? [];
+      box.replaceChildren(
+        el('div', { class: 'lead' }, 'Gesichert werden die Dienste dieses Servers (Webseiten, DNS-Zone, Load Balancer, DHCP) – auf einen anderen Rechner mit eingeschaltetem «Sicherungsserver» (Reiter Dienste). Der Job sichert jede Stunde; «Jetzt sichern» sofort.'),
+        el('label', { class: 'field' }, el('span', {}, 'Sicherungsserver (IP-Adresse)'), server),
+        el('div', { class: 'row' }, el('button', { class: 'btn', onclick: () => send({ action: 'backup_job', server: server.value }, 'Sicherungsjob gespeichert.') }, 'Job speichern'),
+          el('button', { class: 'btn secondary', onclick: () => send({ action: 'backup_now' }, 'Gesichert.') }, 'Jetzt sichern')),
+        el('div', { class: 'lead' }, list.length ? `Sicherungen von ${dev.toUpperCase()} (${list.length}):` : 'Noch keine Sicherung vorhanden.'),
+        ...(list.length ? [el('table', { class: 'mon' }, el('thead', {}, el('tr', {}, ...['Sicherung', 'auf', 'Grösse', ''].map((h) => el('th', {}, h)))),
+          el('tbody', {}, ...list.map((b) => el('tr', {}, el('td', { class: 'mono' }, b.name), el('td', {}, b.server.toUpperCase()), el('td', {}, `${b.bytes} B`),
+            el('td', {}, el('button', { class: 'btn secondary', onclick: () => send({ action: 'backup_restore', name: b.name }, 'Wiederhergestellt.') }, 'zurückholen'))))))] : []),
+        msg);
+    };
+    render();
+    return box;
   }
 
   /** Plan v10 N2: DNS-Server - einschalten, Eintraege (A, AAAA, CNAME), Weiterleitung zum Provider */
