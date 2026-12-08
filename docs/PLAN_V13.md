@@ -146,3 +146,23 @@ Noch offen: Version des Releases (2.0.0 oder 1.x) – entscheiden bei B5.
 - Offen für B4: DHCP-Server für die Arbeitsplätze im Level, PC-Bildschirm/Terminal am Arbeitsplatz, Levels L28–L30,
   Servicedesk-Tickets. Kette über zwei passive Stationen (Dose → Gebäude-Panel → Trunk → anderes Panel) wird nicht
   aufgelöst – Gebäude-Panel direkt auf den Switch patchen.
+
+## Stand B4 (2026-12-08)
+
+- **L28 Büro: Arbeitsplätze anschliessen** – PC (B1), Notebook im Dock (B2), Notebook (B3) an die Dosen B-01/B-03/B-05,
+  Gebäude-Panel PP1 Port 1/3/5 auf SW1, DHCP-Pool BUERO auf RT1 (Rack-Konsole), DHCP an den Plätzen, Ping vom PC und
+  Intranet im Browser (SRV1 192.168.10.80).
+- **L29 Servicedesk: erste Hilfe** – fertiges Büro, Platz S1 = Servicedesk-PC. Noah Frei (B4) an Dose B-10 ohne
+  gepatchten Panel-Port; im Betrieb drei Meldungen (Kabel defekt am Platz B1, Port abgeschaltet für B2, Port im
+  falschen VLAN für B3).
+- **L30 Besprechung und Gäste** – Gast-Notebook K1 an Dose K-01 (Port 23), VLAN 30 GAESTE am Switch, ETH2 des Routers
+  mit eigenem Netz und DHCP-Pool, Zugriffsliste am Switch-Port (leyoNET-Router kennen keine ACL), Internet über NAT.
+- Kern: neue Störung `vlan` (nur mit `scenario.buero`), Tickets aus dem Büro nennen Mitarbeitende und Platz
+  (`PERSONEN`, überschreibbar mit `scenario.personen`), Vorfälle dürfen ein Gerät als Ziel nennen (`target: 'pc1'`).
+  PCs hängen fest am Strom (`hardwired`, sonst schaltete der Stromabgleich ihr Interface ab). `inNetwork` prüft bei
+  DHCP-Geräten die bezogene Adresse. Dosen-IDs folgen den Gebäude-Ports: wd1 = B-01 … wd15 = S-01 … wd23 = K-01.
+- Spiel: PC-Fenster ohne Ausschalten, Prompt «PC benutzen», Monitor zeigt die DHCP-Adresse, Hilfe «Gang und Büros»,
+  «Datendosen und Gebäude-Panel», «Desktop-PC», «Servicedesk». Lehrperson: Störung «Port im falschen VLAN».
+- Tests: check-levels spielt L28–L30 durch (inkl. Nachspiel auf dem Server), 761 Checks grün, Server-Tests 30/30.
+- Nicht gemacht: Arbeitsblätter (lokal, `arbeitsblaetter/`) – die Vorlage deckt bisher nur L1–L7 und V1–V5 ab;
+  L28–L30 brauchen eigene Seiten (Bilder aus dem Büro) → mit B5 oder eigenem Auftrag.

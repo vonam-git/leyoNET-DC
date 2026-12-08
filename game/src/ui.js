@@ -145,7 +145,11 @@ export class GameUI {
     const st = this.state();
     if (st?.betrieb || st?.tickets?.length) tabs.Helpdesk = () => this._opsTab('helpdesk');
     if (st?.betrieb) tabs.Monitoring = () => this._opsTab('monitoring');
-    const w = this._win(label, tabs, { icon: 'NB', sub: (info.ip || info.lease?.ip) ? `Notebook · ${info.ip || info.lease.ip}${info.dhcp ? ' (DHCP)' : ''}` : 'Notebook · noch keine IP' });
+    // Plan v13 B4: Desktop-PC am Arbeitsplatz - gleiche Reiter, aber immer an (kein Herunterfahren)
+    const pc = /^pc\d/.test(nb);
+    const kind = pc ? 'Desktop-PC' : 'Notebook';
+    const w = this._win(label, tabs, { icon: pc ? 'PC' : 'NB', sub: (info.ip || info.lease?.ip) ? `${kind} · ${info.ip || info.lease.ip}${info.dhcp ? ' (DHCP)' : ''}` : `${kind} · noch keine IP` });
+    if (pc) { this._show(w.win); w.select('Netzwerk'); return; }
     // Herunterfahren
     const off = el('button', { class: 'pwr-btn', title: 'Herunterfahren', onclick: async () => {
       await this.kern().send({ action: 'power', device: nb, on: false });
@@ -1502,7 +1506,9 @@ export class GameUI {
       g.font = '20px ui-monospace, monospace';
       g.fillStyle = '#55606f'; g.fillText('IPv4', 40, 92); g.fillText('Maske', 40, 128); g.fillText('Gateway', 40, 164);
       g.fillStyle = '#18212c';
-      g.fillText(i.ip || '—', 140, 92); g.fillText(i.mask || '—', 140, 128); g.fillText(i.gateway || '—', 140, 164);
+      // DHCP: bezogene Adresse (Plan v13 B4 - Arbeitsplaetze im Buero), sonst die feste
+      const a = i.dhcp ? { ip: i.lease?.ip || 'DHCP …', mask: i.lease?.mask, gateway: i.lease?.gateway } : i;
+      g.fillText(a.ip || '—', 140, 92); g.fillText(a.mask || '—', 140, 128); g.fillText(a.gateway || '—', 140, 164);
       g.fillStyle = i.console ? '#16a34a' : '#8a8f98';
       g.beginPath(); g.arc(46, 202, 6, 0, Math.PI * 2); g.fill();
       g.fillStyle = '#18212c'; g.font = '17px system-ui, sans-serif';

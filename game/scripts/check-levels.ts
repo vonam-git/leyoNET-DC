@@ -8,11 +8,13 @@ import { READ_ONLY, replay } from '../src/server-kern.js';
 import { awardsFor } from '../src/awards.js';
 import { cableGrade } from '../src/ordnung.js';
 import { puzzleFixed } from '../src/fehlersuche.js';
+import { siteManifest } from '../src/site.js';
 
 let ok = true;
 const check = (name: string, cond: boolean, extra = '') => { ok &&= cond; console.log(`${cond ? 'OK  ' : 'FAIL'} ${name} ${extra}`); };
 // Plan v3: leerer Raum v3 + Bausatz; play() kauft und baut den Bauplan des Levels (Budget muss reichen)
-const manifest = JSON.parse(readFileSync(new URL('../../assets/out/room_v3.manifest.json', import.meta.url), 'utf8'));
+// Plan v13 B4: Standort = Serverraum + Buero (Arbeitsplaetze, Datendosen nur in Levels mit scenario.buero)
+const manifest = siteManifest();
 const kit = JSON.parse(readFileSync(new URL('../../assets/out/kit.kit.json', import.meta.url), 'utf8'));
 const runs: any[] = [];
 async function play(id: string, powerOn = true) {
@@ -1091,6 +1093,100 @@ async function secBase(id: string) {
   await send({ action: 'badge_set', badge: 'B-314', active: false });
   await send({ action: 'betrieb_tick' });
   check('L27: Badge gesperrt -> Ticket geloest, alle Ziele', t && k.tickets.find((x: any) => x.id === t.id).solved !== null && done(), JSON.stringify(g()));
+}
+// --- L28-L30 Buero (Plan v13 B4): Arbeitsplaetze, Servicedesk-Tickets, Gaeste-VLAN ----------------------------------
+const kvm = async (send: any, device: string, lines: string[]) => {
+  const s = await send({ action: 'console_open', device, from: 'kvm1' });
+  let bad = '';
+  for (const line of lines) { const r = await send({ action: 'console', session: s.session, line }); if (r.lines?.some((l: string) => l.startsWith('%'))) bad += `${line}: ${r.lines.join(' ')} `; }
+  return bad;
+};
+const DHCP = ['enable', 'configure terminal', 'ip dhcp excluded-address 192.168.10.1 192.168.10.99', 'ip dhcp pool BUERO', 'network 192.168.10.0 255.255.255.0', 'default-router 192.168.10.1', 'end'];
+{
+  const { k, send, st } = await play('L28', false);
+  const g = () => Object.fromEntries(k.goals().map((x: any) => [x.id, x.done]));
+  check('L28: Start - nichts erfuellt, Plaetze ohne Netz', !Object.values(g()).some(Boolean) && st().devices.some((d: any) => d.id === 'wd1' && d.dose === 'B-01'), JSON.stringify(g()));
+  for (const [a, b] of [['pc1/01', 'wd1/01'], ['dk1/01', 'wd3/01'], ['nb2/01', 'wd5/01']]) {
+    const r = await send({ action: 'link', from: a, to: b, cable: cable('patch-cat6-3.0-grau') });
+    if (r.type !== 'ack') check(`L28: ${a} an ${b}`, false, r.reason);
+  }
+  check('L28: drei Plaetze an den Dosen', g().g1 && g().g2 && g().g3, JSON.stringify(g()));
+  for (const n of ['01', '03', '05']) {
+    const r = await send({ action: 'link', from: `pp1/${n}`, to: `sw1/${n}`, cable: cable('patch-cat6-0.5-blau') });
+    if (r.type !== 'ack') check(`L28: PP1/${n} auf SW1`, false, r.reason);
+  }
+  for (const d of ['nb1', 'nb2']) await send({ action: 'power', device: d, on: true });
+  for (const d of ['pc1', 'nb1', 'nb2']) await send({ action: 'set_ip', device: d, dhcp: true });
+  check('L28: ohne DHCP-Server keine Adresse', !g().g4 && !g().g5, JSON.stringify(g()));
+  check('L28: DHCP am Router (Rack-Konsole)', (await kvm(send, 'rt1', DHCP)) === '');
+  check('L28: alle drei Plaetze per DHCP', g().g4 && g().g5 && g().g6, JSON.stringify(g()));
+  let r: any = await send({ action: 'host_ping', device: 'pc1', target: '192.168.10.80' });
+  check('L28: Ping PC1 -> Intranet', r.ok && g().g7, JSON.stringify(r.lines?.slice(0, 2)));
+  r = await send({ action: 'host_http', device: 'nb1', url: 'http://192.168.10.80/' });
+  check('L28: NB1 im Dock oeffnet das Intranet -> alle Ziele', r.ok && /Intranet/.test(r.body) && Object.values(g()).every(Boolean), JSON.stringify(g()));
+}
+{
+  const { k, send, st } = await play('L29', false);
+  const g = () => Object.fromEntries(k.goals().map((x: any) => [x.id, x.done]));
+  const tick = () => send({ action: 'betrieb_tick' });
+  await tick();
+  check('L29: Start - Buero laeuft (Intranet vom Servicedesk), Noah ohne Netz', st().betrieb.services[0].up && !g().g1, JSON.stringify([st().betrieb.services, g()]));
+  // Noah: Dose B-10 = PP1 Port 10 ist nicht gepatcht
+  await send({ action: 'link', from: 'pp1/10', to: 'sw1/10', cable: cable('patch-cat6-0.5-blau') });
+  check('L29: PP1 Port 10 gepatcht -> PC2 bekommt eine Adresse', g().g1, JSON.stringify(g()));
+  // Stoerungen wie im Spiel (raiseFault: Ziel = Geraet oder Port)
+  const raise = async (kind: string, target: string) => {
+    const c = k.faultCandidates().find((x: any) => x.kind === kind && (x.target === target || x.about.includes(target)));
+    if (!c) return null;
+    const r = await send({ action: 'fault', kind, target: c.target });
+    return r.type === 'ack' ? st().tickets.at(-1) : null;
+  };
+  const t1 = await raise('cable', 'pc1');
+  check('L29: Kabel-Stoerung am Platz B1 -> Ticket von Lea Brunner', !!t1 && /Lea Brunner \(Platz B1\)/.test(t1.text), t1?.text);
+  const bad = st().links.find((l: any) => l.id === t1.target);
+  const item = bad.item ?? 'patch-cat6-3.0-grau';
+  await send({ action: 'unlink', port: bad.a });
+  await send({ action: 'buy', item, qty: 1 });
+  r0: {
+    const r = await send({ action: 'link', from: bad.a, to: bad.b, cable: cable(item) });
+    check('L29: neues Kabel -> Ticket geloest', r.type === 'ack' && k.tickets.find((x: any) => x.id === t1.id).solved !== null, JSON.stringify([r.reason, bad]));
+  }
+  const t2 = await raise('shutdown', 'sw1/03');
+  check('L29: Port SW1/03 aus -> Ticket von Jonas Keller (B2, Dock)', !!t2 && /Jonas Keller \(Platz B2\)/.test(t2.text) && /Notebook/.test(t2.text), t2?.text);
+  check('L29: no shutdown an der Konsole', (await kvm(send, 'sw1', ['enable', 'configure terminal', 'interface port3', 'no shutdown', 'end'])) === ''
+    && k.tickets.find((x: any) => x.id === t2.id).solved !== null);
+  const t3 = await raise('vlan', 'sw1/05');
+  r1: {
+    const r: any = await send({ action: 'host_ping', device: 'nb2', target: '192.168.10.80' });
+    check('L29: Port SW1/05 im falschen VLAN -> Mia Huber (B3) ohne Intranet, Lampe leuchtet', !!t3 && /Mia Huber \(Platz B3\)/.test(t3.text) && !r.ok
+      && st().leds['sw1/led_p05'] !== 'off', JSON.stringify([t3?.text, st().leds['sw1/led_p05']]));
+  }
+  check('L29: switchport access vlan 1 -> Ticket geloest, alle Ziele', (await kvm(send, 'sw1', ['enable', 'configure terminal', 'interface port5', 'switchport access vlan 1', 'end'])) === ''
+    && k.tickets.find((x: any) => x.id === t3.id).solved !== null && Object.values(g()).every(Boolean), JSON.stringify(g()));
+  check('L29: VLAN-Stoerung nur mit Buero', !(await play('L12', false)).k.faultCandidates().some((c: any) => c.kind === 'vlan'));
+}
+{
+  const { k, send } = await play('L30', false);
+  const g = () => Object.fromEntries(k.goals().map((x: any) => [x.id, x.done]));
+  let r: any = await send({ action: 'link', from: 'nb3/01', to: 'wd23/01', cable: cable('patch-cat6-5.0-grau') });
+  check('L30: Gast-Notebook (K1) an Dose K-01', r.type === 'ack' && g().g1, r.reason ?? '');
+  await send({ action: 'link', from: 'pp1/23', to: 'sw1/23', cable: cable('patch-cat6-0.5-blau') });
+  check('L30: im Buero-VLAN bekommt der Gast eine Bueroadresse (Ziel 3 offen)', g().g2 && !g().g3, JSON.stringify(g()));
+  check('L30: VLAN 30 am Switch', (await kvm(send, 'sw1', ['enable', 'configure terminal', 'vlan 30', 'name GAESTE', 'exit',
+    'interface port22', 'switchport access vlan 30', 'exit', 'interface port23', 'switchport access vlan 30', 'end'])) === '');
+  check('L30: Router ETH2 + Pool GAESTE', (await kvm(send, 'rt1', ['enable', 'configure terminal', 'interface eth2', 'ip address 192.168.30.1 255.255.255.0', 'ip nat inside', 'no shutdown', 'exit',
+    'ip dhcp pool GAESTE', 'network 192.168.30.0 255.255.255.0', 'default-router 192.168.30.1', 'end'])) === '');
+  check('L30: Gast im Gaestenetz', g().g2 && g().g3, JSON.stringify(g()));
+  r = await send({ action: 'host_http', device: 'nb3', url: 'http://198.51.100.10/' });
+  check('L30: Gast im Internet', r.ok && g().g4, JSON.stringify([r.steps?.at(-1), g()]));
+  r = await send({ action: 'host_ping', device: 'nb3', target: '192.168.10.80' });
+  check('L30: ohne Zugriffsliste erreicht der Gast das Intranet (Router verbindet die Netze)', r.ok && !g().g5, JSON.stringify(g()));
+  check('L30: Zugriffsliste GAESTE an Port 23', (await kvm(send, 'sw1', ['enable', 'configure terminal', 'ip access-list extended GAESTE',
+    'deny ip 192.168.30.0 0.0.0.255 192.168.10.0 0.0.0.255', 'permit ip any any', 'exit', 'interface port23', 'ip access-group GAESTE in', 'end'])) === '');
+  r = await send({ action: 'host_ping', device: 'nb3', target: '192.168.10.80' });
+  check('L30: Gast erreicht das Intranet nicht mehr, Internet geht weiter', !r.ok && g().g5 && (await send({ action: 'host_http', device: 'nb3', url: 'http://198.51.100.10/' })).ok, JSON.stringify(g()));
+  await send({ action: 'host_http', device: 'pc1', url: 'http://198.51.100.10/' });
+  check('L30: Buero im Internet -> alle Ziele', Object.values(g()).every(Boolean), JSON.stringify(g()));
 }
 // --- Geraete-Etiketten (Plan v9) ----------------------------------------------------------------
 {

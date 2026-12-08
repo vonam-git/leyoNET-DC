@@ -66,10 +66,24 @@ const PROTECT = ['arpGuard', 'synCookies', 'syslogServer'];
 /** Plan v7: Busse je Kabel, das im Gang auf dem Boden liegt (Stolperfalle, Arbeitssicherheit) */
 export const TRIP_FINE = 50;
 // Stoerungen als Tickets (Plan v5 I): Art, Name, Praemie (CHF) beim Loesen
+/** IPv4-Adresse im Netz «a.b.c.d/n»? */
+function inNet(ip, cidr) {
+  const num = (x) => x.split('.').reduce((n, o) => n * 256 + Number(o), 0);
+  const [net, p] = cidr.split('/');
+  if (!/^\d+\.\d+\.\d+\.\d+$/.test(ip ?? '')) return false;
+  const mask = p === '0' ? 0 : (0xffffffff << (32 - Number(p))) >>> 0;
+  return ((num(ip) & mask) >>> 0) === ((num(net) & mask) >>> 0);
+}
+
+/** Plan v13 B4: Mitarbeitende an den Bueroplaetzen (Tickets nennen Name und Platz; scenario.personen ueberschreibt) */
+export const PERSONEN = { B1: 'Lea Brunner', B2: 'Jonas Keller', B3: 'Mia Huber', B4: 'Noah Frei', B5: 'Sara Graf', B6: 'Luca Steiner',
+  S1: 'Elif Kaya', S2: 'Timo Baumann', S3: 'Nina Roth', K1: 'Besprechungsraum' };
+
 export const FAULTS = {
   cable: { name: 'Kabel defekt', bonus: 150 },
   power: { name: 'Stromkabel herausgezogen', bonus: 100 },
   shutdown: { name: 'Port abgeschaltet', bonus: 200 },
+  vlan: { name: 'Port im falschen VLAN', bonus: 200 }, // Plan v13 B4: nur in Levels mit Buerotrakt
   webOff: { name: 'Webdienst gestoppt', bonus: 120 },
   // Plan v5 H: physische Vorfaelle
   badusb: { name: 'Unbekannter USB-Stick', bonus: 200 },
@@ -287,6 +301,7 @@ export class EmbeddedKern extends LocalKern {
       // Plan v13 B3: Desktop-PC am Arbeitsplatz im Buero (leyoNET 'pc'), haengt am Strom der Steckdose: immer an
       r = val(core.addDevice(this.t, 'pc', d.id, pos()));
       this.powered.add(d.id);
+      this.hardwired.add(d.id); // Plan v13 B4: Strom aus der Buerosteckdose, nicht von einer PDU (sonst schaltet _powerSync ihn ab)
     } else if (d.id.startsWith('rt')) {
       r = val(core.addDevice(this.t, 'router', d.id, pos(), { ports: 4 }));     // eth0..eth3
     } else if (d.id.startsWith('fw')) {
@@ -959,6 +974,11 @@ export class EmbeddedKern extends LocalKern {
         return { id: g.id, text: g.text, done: !!d && !(d.routes ?? []).some((r) => r.network === '0.0.0.0' && r.mask === '0.0.0.0') };
       }
       if (g.typ !== 'core') return base[i];
+      // Plan v13 B4: «im Netz» bei DHCP-Geraeten mit der bezogenen Adresse (der leyoNET-Check kennt nur feste Adressen)
+      if (g.check.type === 'inNetwork' && this._dev(g.check.device)?.dhcp) {
+        const ip = this._liveSim().getDeviceState(this._dev(g.check.device).id)?.address?.ip ?? '';
+        return { id: g.id, text: g.text, done: inNet(ip, g.check.network) };
+      }
       const v = this.scenario.verbund;
       const r = core.evaluateGoal(this._simT(), { id: g.id, text: g.text, check: v ? partnerGoal(g.check, v.seat, this.partner ?? null) : g.check });
       if (r.passed && needsPing(g.check) && !this.pings.has(pingKey(g.check.from, g.check.to))) {
@@ -1061,12 +1081,16 @@ export class EmbeddedKern extends LocalKern {
     const out = [];
     const dev = (ref) => ref.split('/')[0];
     for (const l of this.links) {
-      if (l.coreCable && !l.defekt) out.push({ kind: 'cable', target: l.id, about: [dev(l.a), dev(l.b)] });
+      const host = this.scenario?.buero ? [this._officeHost(l.a), this._officeHost(l.b)].filter(Boolean) : []; // Plan v13 B4
+      if (l.coreCable && !l.defekt) out.push({ kind: 'cable', target: l.id, about: [dev(l.a), dev(l.b), ...host] });
       if (l.coreCable) for (const ref of [l.a, l.b]) {
         const e = this._endpoint(ref);
         const d = e.device && core.getDevice(this.t, e.device);
         if (d && ['switch', 'l3switch'].includes(d.type) && this.powered.has(dev(ref)) && !d.interfaces[e.iface]?.shutdown) {
           out.push({ kind: 'shutdown', target: ref, about: [dev(l.a), dev(l.b)] });
+          // Plan v13 B4: Access-Port eines Arbeitsplatzes ins falsche VLAN verschoben
+          const far = this._officeHost(ref === l.a ? l.b : l.a);
+          if (this.scenario?.buero && far && !d.interfaces[e.iface]?.trunk) out.push({ kind: 'vlan', target: ref, about: [dev(l.a), dev(l.b), far] });
         }
       }
       if (l.power && this.powered.has(l.power) && !this.hardwired.has(l.power)) out.push({ kind: 'power', target: l.power, about: [l.power] });
@@ -1093,9 +1117,35 @@ export class EmbeddedKern extends LocalKern {
     return out.filter((c) => { const k = `${c.kind}:${c.target}`; if ((open.has(k) && c.kind !== 'disk') || seen.has(k)) return false; seen.add(k); return true; });
   }
 
+  /** Plan v13 B4: Arbeitsplatz eines Buero-Geraets -> { place: 'B2', person } oder null */
+  _workplace(dev) {
+    const e = this.placed.find((p) => p.ids.includes(dev));
+    const slot = e?.slot?.endsWith('_dock') ? this.slots.get(e.slot)?.ws : e?.slot;
+    const m = /^slot_ws_([A-Z]\d+)$/.exec(slot ?? '');
+    if (!m) return null;
+    return { place: m[1], person: this.scenario?.personen?.[m[1]] ?? PERSONEN[m[1]] ?? `Platz ${m[1]}` };
+  }
+
+  /** Plan v13 B4: Buero-Geraet (pc/nb/dk) hinter einem Port: direkt, ueber die Datendose oder ueber das Gebaeude-Panel */
+  _officeHost(ref) {
+    const isHost = (x) => /^(pc|nb|dk)\d/.test(x);
+    let r = ref;
+    for (let hop = 0; hop < 3 && r; hop++) {
+      const d = r.split('/')[0];
+      if (isHost(d)) return /^dk\d/.test(d) ? (this._dockedNb(d) ?? d) : d;
+      if (/^pp\d/.test(d)) { r = this._trunkFar(r); continue; }
+      if (/^wd\d/.test(d)) { const l = this.linkAt(r); r = l ? (l.a === r ? l.b : l.a) : null; continue; }
+      return null;
+    }
+    return null;
+  }
+
   /** Text des Tickets: was der Kunde bzw. das Monitoring meldet (die Ursache muss man selbst finden) */
   _ticketText(kind, target) {
     const up = (x) => x.toUpperCase();
+    // Plan v13 B4: Meldung von Mitarbeitenden im Buero (Name, Platz) statt vom Monitoring
+    const office = this.scenario?.buero ? this._officeTicket(kind, target) : null;
+    if (office) return office;
     // Endgeraet einer Verbindung (Server/Notebook vor Switch), sonst das andere Ende
     const host = (a, b) => (/^(srv|nb)/.test(b.split('/')[0]) || !/^(srv|nb)/.test(a.split('/')[0]) ? b : a).split('/')[0];
     if (kind === 'cable') {
@@ -1115,6 +1165,23 @@ export class EmbeddedKern extends LocalKern {
     if (kind === 'fire') return `Rauchmelder im Rack: Rauch an ${up(target)}! Sofort mit CO₂ löschen (kein Wasser, kein Pulver), sonst ist das Gerät verloren.`;
     if (kind === 'disk') return `${up(target)} meldet: RAID 1 degradiert, eine Festplatte ist ausgefallen. Der Server läuft noch – fällt die zweite aus, sind die Daten weg.`;
     return `Die Webseite auf ${up(target)} antwortet nicht mehr, der Server selbst läuft.`;
+  }
+
+  _officeTicket(kind, target) {
+    let host = null;
+    if (kind === 'cable') {
+      const l = this.links.find((x) => x.id === target);
+      host = l && (this._officeHost(l.a) ?? this._officeHost(l.b));
+    } else if (kind === 'shutdown' || kind === 'vlan') {
+      const l = this.linkAt(target);
+      host = l && this._officeHost(l.a === target ? l.b : l.a);
+    }
+    const w = host && this._workplace(host);
+    if (!w) return null;
+    const what = /^nb/.test(host) ? 'mein Notebook' : 'mein PC';
+    if (kind === 'cable') return `${w.person} (Platz ${w.place}): «Seit heute Morgen hat ${what} kein Netz mehr. Gestern hat es noch funktioniert.»`;
+    if (kind === 'shutdown') return `${w.person} (Platz ${w.place}): «${what[0].toUpperCase()}${what.slice(1)} findet kein Netz, das Kabel steckt aber. Die Lampe am Anschluss ist aus.»`;
+    return `${w.person} (Platz ${w.place}): «Ich komme nicht mehr auf den Server, aber das Netzwerkkabel ist eingesteckt und die Lampe leuchtet. Gestern hat jemand im Serverraum umgebaut.»`;
   }
 
   /** RAID 1 eines Servers (zwei Disks, Einschub 1 + 2) */
@@ -1143,6 +1210,12 @@ export class EmbeddedKern extends LocalKern {
       const e = this._endpoint(target);
       this.t = val(core.setInterfaceShutdown(this.t, e.device, e.iface, true));
       return {};
+    }
+    if (kind === 'vlan') { // Plan v13 B4: Port in ein VLAN ohne Router verschoben; geloest, wenn er wieder im alten VLAN ist
+      const e = this._endpoint(target);
+      const vlan = core.getDevice(this.t, e.device)?.interfaces[e.iface]?.vlan ?? 1;
+      this.t = val(core.setPortVlan(this.t, e.device, e.iface, vlan === 99 ? 98 : 99));
+      return { vlan };
     }
     if (kind === 'badusb') { this.usb = { state: 'liegt' }; return {}; }
     if (kind === 'cooling_fail') { this.outages.push({ kind, target, until: (this.betrieb?.ticks ?? 0) + OUTAGE_TICKS[kind] }); return {}; }
@@ -1186,6 +1259,11 @@ export class EmbeddedKern extends LocalKern {
       const e = this._endpoint(t.target);
       const d = e.device && core.getDevice(this.t, e.device);
       return !!d && this.powered.has(t.target.split('/')[0]) && !d.interfaces[e.iface]?.shutdown;
+    }
+    if (t.kind === 'vlan') {
+      const e = this._endpoint(t.target);
+      const d = e.device && core.getDevice(this.t, e.device);
+      return !!d && (d.interfaces[e.iface]?.vlan ?? 1) === t.vlan;
     }
     if (t.kind === 'change') return t.phase === 'zurück' && this._configRestored(t); // Plan v10 B4
     if (t.kind === 'zutritt') return !!this.zutritt?.badges.some((b) => b.id === t.target && !b.active);

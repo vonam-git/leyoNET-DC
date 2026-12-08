@@ -957,7 +957,7 @@ let opsTimer = null;
 function noteTickets(st) {
   for (const t of st.tickets ?? []) {
     const was = seenTickets.get(t.id);
-    if (was === undefined && t.solved === null) flash(`Neues Ticket ${t.id}: ${t.text} (Helpdesk am Notebook)`, 7000, 'err');
+    if (was === undefined && t.solved === null) flash(`Neues Ticket ${t.id}: ${t.text} (Helpdesk am ${currentLevel?.scenario?.buero ? 'PC oder Notebook' : 'Notebook'})`, 7000, 'err');
     if (was === false && t.solved !== null) flash(`Ticket ${t.id} gelöst – Prämie CHF ${t.bonus}`, 4000, 'ok');
     seenTickets.set(t.id, t.solved !== null);
   }
@@ -976,7 +976,11 @@ async function raiseFault(kind = 'any', { auto = false, target = null } = {}) {
   let all = room.kern?.faultCandidates?.() ?? [];
   const cfg = currentLevel?.scenario?.betrieb;
   if (auto && cfg?.arten) all = all.filter((c) => cfg.arten.includes(c.kind));
-  if (target) { const t = all.filter((c) => c.kind === kind && c.target === target); if (t.length) all = t; }
+  if (target) { // Plan v13 B4: Ziel = Port/Link-ID oder ein betroffenes Geraet (z. B. 'pc1': Kabel am Arbeitsplatz)
+    const t = all.filter((c) => c.kind === kind && c.target === target);
+    const near = all.filter((c) => c.kind === kind && c.about.includes(target));
+    if (t.length || near.length) all = t.length ? t : near;
+  }
   // automatisch im Betrieb: nie das Notebook, von dem aus gemessen wird (sonst waeren alle Dienste scheinbar aus)
   const probes = new Set((currentLevel?.scenario?.betrieb?.dienste ?? []).map((d) => d.from));
   if (auto) all = all.filter((c) => !c.about.some((d) => probes.has(d)));
@@ -1717,7 +1721,7 @@ function updatePrompt() {
     const node = it?.screenHover;
     const id = node && room.cables.manifest?.byNode.get(node)?.id;
     setPrompt(a ? `${head}Ziel-Port anvisieren · Q: abbrechen`
-      : id?.startsWith('kvm') ? `Rack-Konsole ${id.toUpperCase()} — E: öffnen` : id ? `${niceDevice(node)} — E: Notebook benutzen · R: wegräumen`
+      : id?.startsWith('kvm') ? `Rack-Konsole ${id.toUpperCase()} — E: öffnen` : id ? `${niceDevice(node)} — E: ${id.startsWith('pc') ? 'PC' : 'Notebook'} benutzen · R: wegräumen`
       : seated ? 'Am Tisch — Bildschirm anvisieren: {use} benutzen · {left}{right} rollen · {forward}{back} oder E: aufstehen'
       : gardenHover() ? `Schalter «Garten» — E: Beleuchtung der Statue ${room.aussen?.lightsOn ? 'aus' : 'ein'}`
       : gangDoorHover() ? `Tür ${room.gang.open ? '' : 'zum Gang '}— E: ${room.gang.open ? 'schliessen' : 'öffnen'}`

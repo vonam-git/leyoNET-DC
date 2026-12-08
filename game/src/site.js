@@ -5,6 +5,9 @@
 import roomManifest from '../../assets/out/room_v3.manifest.json';
 import officeManifest from '../../assets/out/office_v1.manifest.json';
 
+/** Sortierschluessel einer Dose: Bueros, Servicedesk, Besprechung, dann Nummer */
+const doseRank = (id) => 'BSK'.indexOf(id[0]) * 100 + Number(id.slice(2));
+
 /** 'B-03' -> 'dose_B03' (Kern-Node der Datendose) */
 export const doseNode = (id) => `dose_${id.replace('-', '')}`;
 /** 'dose_B03' -> 'B-03' */
@@ -30,7 +33,8 @@ export function officeSlots(om = officeManifest) {
         device: `${wsOf(s.node)}_dock`, pos: shift(s, DOCK_OFFSET), yaw: s.yaw });
     }
   }
-  for (const o of om.office?.outlets ?? []) {
+  // Plan v13 B4: Reihenfolge wie die Gebaeude-Ports (B, S, K) -> wd1 = B-01 ... wd15 = S-01 ... wd23 = K-01
+  for (const o of [...(om.office?.outlets ?? [])].sort((x, y) => doseRank(x.id) - doseRank(y.id))) {
     out.push({ node: o.node, kind: 'fixed', vorlage: 'kit_wall_outlet', index: 1, room: o.room, buero: true, dose: o.id,
       device: doseNode(o.id), pos: o.pos, yaw: o.yaw });
   }
@@ -43,6 +47,6 @@ export function siteManifest(rm = roomManifest, om = officeManifest) {
 }
 
 /** Alle Dosen-IDs in fester Reihenfolge (B-01 … K-06) */
-export const DOSEN = (officeManifest.office?.outlets ?? []).map((o) => o.id).sort((a, b) => 'BSK'.indexOf(a[0]) * 100 + Number(a.slice(2)) - ('BSK'.indexOf(b[0]) * 100 + Number(b.slice(2))));
+export const DOSEN = (officeManifest.office?.outlets ?? []).map((o) => o.id).sort((a, b) => doseRank(a) - doseRank(b));
 
 export { roomManifest, officeManifest };
