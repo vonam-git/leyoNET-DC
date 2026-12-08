@@ -932,6 +932,26 @@ async function secBase(id: string) {
   check('L23: Ping und Seite ueber IPv6', ping.ok && /Intranet/.test(http.body ?? ''), JSON.stringify([ping.lines?.at(-1), (http.body ?? http.reason ?? '').slice(0, 40)]));
   check('L23: alle Ziele', done().every(Boolean), JSON.stringify(done()));
 }
+// --- L24 VPN (Plan v10 N4): zwei Standorte, zwei Provider-Anschluesse, IPsec-Tunnel --------------------------------
+{
+  const { send, done } = await play('L24', false);
+  const page = async (url: string) => (((await send({ action: 'host_http', device: 'nb1', url })) as any).body ?? '');
+  check('L24: beide Standorte im Internet (NAT)', /Willkommen/.test(await page('http://198.51.100.10/')));
+  check('L24: ohne VPN kein Weg nach Bern', !/Intranet Bern/.test(await page('http://192.168.2.80/')));
+  await send({ action: 'link', from: 'nb1/con', to: 'rt1/con', cable: { item: 'konsolkabel-usb-3.0' } });
+  const s1 = ((await send({ action: 'console_open', device: 'rt1', from: 'nb1' })) as any).session;
+  const s2 = ((await send({ action: 'console_open', device: 'rt2', from: 'kvm2' })) as any).session ?? ((await send({ action: 'console_open', device: 'rt2', from: 'kvm1' })) as any).session;
+  check('L24: Konsole RT1 (Kabel) und RT2 (KVM Bern)', !!s1 && !!s2, JSON.stringify([s1, s2]));
+  const run = async (sid: string, lines: string[]) => { let out: string[] = []; for (const line of lines) out = ((await send({ action: 'console', session: sid, line })) as any).lines ?? []; return out; };
+  await run(s1, ['enable', 'configure terminal', 'crypto vpn ZH-BE peer 203.0.113.10 local 192.168.1.0/24 remote 192.168.2.0/24 key Rz2026sicher', 'end']);
+  check('L24: nur eine Seite -> noch kein Tunnel', !/Intranet Bern/.test(await page('http://192.168.2.80/')));
+  await run(s2, ['enable', 'configure terminal', 'crypto vpn BE-ZH peer 203.0.113.2 local 192.168.2.0/24 remote 192.168.1.0/24 key Rz2026sicher', 'end']);
+  await send({ action: 'host_ping', device: 'nb1', target: '192.168.2.80' });
+  check('L24: Tunnel steht - Intranet Bern laedt', /Intranet Bern/.test(await page('http://192.168.2.80/')));
+  const sess = await run(s1, ['show crypto session']);
+  check('L24: show crypto session', sess.length > 0, sess.slice(0, 3).join(' | '));
+  check('L24: alle Ziele', done().every(Boolean), JSON.stringify(done()));
+}
 // --- Geraete-Etiketten (Plan v9) ----------------------------------------------------------------
 {
   const { k, send, st } = await play('L2', false);

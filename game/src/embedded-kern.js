@@ -50,9 +50,12 @@ const val = (r) => {
 const NET_POWER = /^(sw|cs|rt|fw|srv|isp)/;
 /** Plan v10 N1: Provider-Netz hinter dem Uebergabepunkt (ONT). Kundenanschluss LAN1 = 203.0.113.0/30 (Provider .1, Kunde .2),
  *  LAN2 = 203.0.113.4/30; dahinter (unsichtbar) das «Internet» 198.51.100.0/24 mit einer Webseite. Kein Weg zurueck in
- *  private Netze - ohne NAT am Kunden-Router kommt keine Antwort an. */
+ *  private Netze - ohne NAT am Kunden-Router kommt keine Antwort an.
+ *  Plan v10 N4: jeder weitere ONT (zweiter Standort) bekommt den naechsten /29 (isp2: LAN1 203.0.113.8/30, LAN2 .12/30)
+ *  und haengt am selben Provider-Netz (198.51.100.2, .3 ...). */
+export const ispLines = (k) => [0, 4].map((o) => ({ ip: `203.0.113.${8 * k + o + 1}`, mask: '255.255.255.252', customer: `203.0.113.${8 * k + o + 2}` }));
 export const INTERNET = {
-  lines: [{ ip: '203.0.113.1', mask: '255.255.255.252', customer: '203.0.113.2' }, { ip: '203.0.113.5', mask: '255.255.255.252', customer: '203.0.113.6' }],
+  lines: ispLines(0),
   net: { ip: '198.51.100.1', mask: '255.255.255.0' },
   sites: [{ name: 'web', ip: '198.51.100.10', page: '<h1>Willkommen im Internet</h1><p>Diese Seite liegt beim Provider (198.51.100.10). Wenn du sie siehst, funktionieren Route und NAT.</p>' }],
   // Plan v10 N2: Resolver des Providers (Forwarder fuer eigene DNS-Server, oder direkt am Notebook)
@@ -283,11 +286,26 @@ export class EmbeddedKern extends LocalKern {
       // Plan v10 N1: Provider (leyoNET 'internet'): Anschluesse LAN1/LAN2 + eine unsichtbare Schnittstelle ins Internet
       r = val(core.addDevice(this.t, 'internet', d.id, pos(), { ports: 3 }));
       let t = r.topology;
-      INTERNET.lines.forEach((l, k) => { t = val(core.setInterfaceAddress(t, r.id, k, l.ip, l.mask)); });
+      const k = this._isp ? this._isp.count : 0;
+      ispLines(k).forEach((l, n) => { t = val(core.setInterfaceAddress(t, r.id, n, l.ip, l.mask)); });
+      if (this._isp) {
+        // weiterer Standort: am bestehenden Provider-Netz, Routen in beide Richtungen
+        const own = `198.51.100.${1 + k}`;
+        t = val(core.setInterfaceAddress(t, r.id, 2, own, INTERNET.net.mask));
+        t = val(core.connect(t, this._isp.net, r.id, 'tp', { a: 2 + k, b: 2 })).topology;
+        t = val(core.addStaticRoute(t, r.id, { network: '0.0.0.0', mask: '0.0.0.0', gateway: INTERNET.net.ip }));
+        t = val(core.addStaticRoute(t, this._isp.first, { network: `203.0.113.${8 * k}`, mask: '255.255.255.248', gateway: own }));
+        this._isp.count++;
+        r = { ...r, topology: t };
+        this.t = r.topology;
+        this.coreId.set(d.id, r.id);
+        return;
+      }
       t = val(core.setInterfaceAddress(t, r.id, 2, INTERNET.net.ip, INTERNET.net.mask));
       // unsichtbarer Switch im Provider-Netz: Webseite und DNS-Resolver dahinter
       const hs = val(core.addDevice(t, 'switch', `${d.id}-net`, { x: (this._x += 120), y: -200 }, { ports: 8 }));
       t = val(core.connect(hs.topology, r.id, hs.id, 'tp', { a: 2, b: 0 })).topology;
+      this._isp = { first: r.id, net: hs.id, count: 1 };
       const host = (name, ip, port) => {
         const h = val(core.addDevice(t, 'server', `${d.id}-${name}`, { x: (this._x += 120), y: -100 }));
         t = val(core.configureHost(h.topology, h.id, { ip, mask: INTERNET.net.mask, gateway: INTERNET.net.ip, dns: '', dhcp: false }));

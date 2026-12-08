@@ -202,3 +202,8 @@ Je Thema ein Level (Nummern ab 18 nach Reihenfolge der Fertigstellung), Musterl�
   Adresse/Präfix, Gateway, DNS; Fehler auf Deutsch), `device_info.ipv6` (fest + aus der Simulation bezogen, Router).
   Netzwerk-Fenster mit Abschnitt «TCP/IPv6» (nur in IPv6-Leveln). Router per CLI (`ipv6 address`, RA automatisch).
   Level 23 «IPv6: SLAAC und zwei Netze». Hilfe «IPv6». Tests 635 OK.
+- 2026-12-08: **N4 VPN erledigt**: Provider-Netz für mehrere Standorte: jeder weitere ONT bekommt den nächsten /29
+  (`ispLines(k)`: isp2 LAN1 203.0.113.8/30, Kunde .10) und hängt mit 198.51.100.(1+k) am selben unsichtbaren
+  Provider-Switch, statische Routen in beide Richtungen. VPN per core-CLI `crypto vpn … peer … local … remote … key …`,
+  `show crypto session`. Level 24 «VPN: Zürich und Bern verbinden» (Rack 8 + Rack 1, beide mit NAT, RT2 über die
+  KVM in Bern). Hilfe «VPN». Tests 643 OK (ohne Tunnel / einseitig kein Weg, beidseitig lädt das Intranet Bern).

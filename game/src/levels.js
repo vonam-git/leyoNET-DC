@@ -651,6 +651,40 @@ export const LEVELS = [
     },
   },
   {
+    // Plan v10 N4: Site-to-Site-VPN (IPsec/IKEv2) zwischen Zuerich (Rack 8) und Bern (Rack 1) ueber das Internet
+    id: 'L24', tags: ['VPN', 'IPsec', 'Internet', 'zwei Standorte', 'Konsole'], title: 'Level 24 - VPN: Zürich und Bern verbinden',
+    text: 'Zürich (Rack 8, Büro 192.168.1.0/24) und Bern (Rack 1, Server 192.168.2.0/24) sind je über einen eigenen Provider-Anschluss im Internet: '
+      + 'RT1 hat 203.0.113.2, RT2 hat 203.0.113.10. Private Netze werden im Internet nicht geroutet – das Notebook erreicht SRV1 in Bern nicht. '
+      + 'Ein VPN-Tunnel verschlüsselt den Verkehr zwischen den Routern. An der Konsole von RT1 (Konsolkabel) im Konfigurationsmodus: '
+      + 'crypto vpn ZH-BE peer 203.0.113.10 local 192.168.1.0/24 remote 192.168.2.0/24 key Rz2026sicher – '
+      + 'und spiegelverkehrt an RT2 (über die KVM-Konsole im Rack 1): crypto vpn BE-ZH peer 203.0.113.2 local 192.168.2.0/24 remote 192.168.1.0/24 '
+      + 'key Rz2026sicher. show crypto session zeigt den Tunnel.',
+    scenario: {
+      id: 'L24-vpn', modus: 'katalog', budget: 30, hardware_katalog: KATALOG, inventar: { 'konsolkabel-usb-3.0': 1 },
+      aufbau: [{ vorlage: 'kit_rack', slot: 'slot_rack_8' }, { vorlage: 'kit_isp', rack: 'rack_8', u: 30 }, { vorlage: 'kit_router', rack: 'rack_8', u: 31 },
+        { vorlage: 'kit_switch', rack: 'rack_8', u: 33 },
+        { vorlage: 'kit_rack', slot: 'slot_rack_1' }, { vorlage: 'kit_isp', rack: 'rack_1', u: 30 }, { vorlage: 'kit_router', rack: 'rack_1', u: 31 },
+        { vorlage: 'kit_switch', rack: 'rack_1', u: 33 }, { vorlage: 'kit_kvm', rack: 'rack_1', u: 34 }, { vorlage: 'kit_server', rack: 'rack_1', u: 36 },
+        { vorlage: 'kit_notebook', slot: 'slot_nb_1' }],
+      kabel: [{ from: 'rt1/01', to: 'isp1/01', item: 'patch-cat6-1.0-gelb' }, { from: 'rt1/02', to: 'sw1/01', item: 'patch-cat6-1.0-gelb' },
+        { from: 'nb1/01', to: 'sw1/10', item: 'patch-cat6-5.0-grau' },
+        { from: 'rt2/01', to: 'isp2/01', item: 'patch-cat6-1.0-gelb' }, { from: 'rt2/02', to: 'sw2/01', item: 'patch-cat6-1.0-gelb' },
+        { from: 'srv1/01', to: 'sw2/02', item: 'patch-cat6-0.5-blau' }],
+      konfig: [
+        { action: 'power', device: 'nb1', on: true }, { action: 'set_ip', device: 'nb1', ip: '192.168.1.10', mask: '255.255.255.0', gateway: '192.168.1.1' },
+        { action: 'set_ip', device: 'srv1', ip: '192.168.2.80', mask: '255.255.255.0', gateway: '192.168.2.1' },
+        { action: 'server_web', device: 'srv1', enabled: true, file: { path: '/index.html', content: '<h1>Intranet Bern</h1><p>Durch den VPN-Tunnel aus Zürich</p>' } },
+        ...[['rt1', '203.0.113.2', '192.168.1.1', '203.0.113.1'], ['rt2', '203.0.113.10', '192.168.2.1', '203.0.113.9']].map(([device, wan, lan, gw]) => ({ action: 'cli', device,
+          lines: ['enable', 'configure terminal', 'interface eth0', `ip address ${wan} 255.255.255.252`, 'ip nat outside', 'exit',
+            'interface eth1', `ip address ${lan} 255.255.255.0`, 'ip nat inside', 'exit', `ip route 0.0.0.0 0.0.0.0 ${gw}`, 'end'] })),
+      ],
+      ziele: [
+        { id: 'g1', typ: 'core', text: 'Ping vom Notebook (Zürich) an SRV1 in Bern (192.168.2.80)', check: { type: 'ping', from: 'nb1', to: '192.168.2.80' } },
+        { id: 'g2', typ: 'core', text: 'Notebook öffnet das Intranet in Bern (192.168.2.80)', check: { type: 'http', from: 'nb1', url: 'http://192.168.2.80/' } },
+      ],
+    },
+  },
+  {
     id: 'SB', tags: ['Sandbox', 'Budget ∞'], title: 'Sandbox - einfach drauflos bauen',
     text: 'Unbeschränktes Budget, leerer Raum: kaufe Racks, Switches, Router, Firewalls, Patchpanels, KVM und Notebooks '
       + 'und baue dein eigenes Netz. Keine Ziele - alles, was der leyoNET-Kern kann, funktioniert. ' + BAU,
