@@ -9,7 +9,7 @@ export const ORDNUNG_BADGE_NOTE = 5.5;
 
 /** Die fuenf Kriterien mit Gewicht (Summe 1) und dem Satz, der bei Abzug erscheint */
 export const KRITERIEN = [
-  { id: 'laenge', w: 0.3, name: 'Passende Länge', hint: 'Im selben Rack das kürzeste Kabel nehmen, das reicht – Überlänge wird zum Kabelsalat.' },
+  { id: 'laenge', w: 0.3, name: 'Passende Länge', hint: 'Im selben Rack das kürzeste Kabel nehmen, das reicht – Überlänge wird zum Kabelsalat, ein straffes Kabel rutscht heraus.' },
   { id: 'struktur', w: 0.2, name: 'Strukturiert', hint: 'Zwischen Racks über Patchpanel oder Trunk verbinden, nicht Gerät direkt an Gerät.' },
   { id: 'fahnen', w: 0.2, name: 'Kabelfahnen', hint: 'Jedes Datenkabel mit Kabelfahne beschriften (beide Enden).' },
   { id: 'strom', w: 0.15, name: 'Strom sauber', hint: 'Strom aus der PDU im eigenen Rack; zwei Netzteile an zwei verschiedene PDUs.' },
@@ -51,7 +51,12 @@ export function cableGrade(kern) {
     const fit = (lengths.get(cat(l)?.klasse ?? 'copper') ?? []).find((x) => x >= need - 1e-9) ?? l.length;
     lenChecked.push({ l, ok: l.length <= fit + 1e-9 });
   }
-  out.push(part('laenge', lenChecked.map((x) => x.ok), lenChecked.filter((x) => !x.ok).map((x) => `${x.l.a.toUpperCase()}–${x.l.b.toUpperCase()}: ${x.l.length} m ist zu lang`)));
+  // Kollision 3: zu straff gespannt ist genauso falsch wie zu lang
+  for (const l of own.filter((x) => x.zug)) {
+    const i = lenChecked.find((x) => x.l === l);
+    if (i) Object.assign(i, { ok: false, zug: true }); else lenChecked.push({ l, ok: false, zug: true });
+  }
+  out.push(part('laenge', lenChecked.map((x) => x.ok), lenChecked.filter((x) => !x.ok).map((x) => `${x.l.a.toUpperCase()}–${x.l.b.toUpperCase()}: ${x.zug ? `${x.l.length} m ist zu knapp (unter Zug)` : `${x.l.length} m ist zu lang`}`)));
 
   // 2 Struktur: Datenkabel zwischen zwei Racks muss an mindestens einem Ende ein Patchpanel haben
   const data = own.filter((l) => !l.power && !l.console && DATA_CABLE.has(typ(l)));

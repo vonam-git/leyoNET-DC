@@ -45,6 +45,7 @@ import { ACTIONS, normCode, pixelRatio, QUALITY, Settings } from './settings.js'
 import { buildSave, checkSave, compareMark, MAX_FILE, parseSave, saveName, saveSize, sizeText } from './saves.js';
 import { Unlock } from './freischaltung.js';
 import { openHelp, openSaves, openSettings, openUnlock, openWelcome } from './menus.js';
+import { Sound } from './sound.js';
 import './style.css'; // Designsystem
 // Raum-Manifest (E1): liegt beim Kern; LocalKern laedt es hier stellvertretend
 import roomManifest from '../../assets/out/room_v3.manifest.json';
@@ -69,6 +70,9 @@ const MOUSE_SENS = 0.0022;
 
 // ---------- Einstellungen + Zugangscode ----------
 const settings = new Settings(undefined, () => applySettings());
+// Klang: der Browser erlaubt ihn erst nach einer Eingabe
+const sound = new Sound(settings.volume);
+for (const ev of ['pointerdown', 'keydown', 'touchstart']) window.addEventListener(ev, () => sound.ensure(), { passive: true });
 const unlock = new Unlock();
 
 // ---------- Renderer / Szene ----------
@@ -350,6 +354,7 @@ let lastPrompt = null;
 // ---------- Willkommen, Einstellungen, Spielstaende, Zugangscode ----------
 function applySettings() {
   renderer.setPixelRatio(pixelRatio(settings.quality, window.devicePixelRatio));
+  sound?.setVolume(settings.volume);
   document.getElementById('hud').hidden = !settings.hints;
   const f = document.getElementById('fps');
   f.hidden = !settings.fps;
@@ -630,6 +635,25 @@ async function loadRoom() {
       // Blick zum Tisch (Stuhl steht vor der Tischplatte)
       facing: room.supports[0] ? room.supports[0].getCenter(new THREE.Vector3()) : null };
   } else room.chair = null;
+  // Kollision 1: Stuhl als rollendes Hindernis (Kreis um die Mitte des ganzen Stuhls). Im Raum-GLB liegen die Teile
+  // (chair_1_base/_back/_seat) lose in der Szene -> in eine Gruppe chair_1 haengen (Weltlage bleibt), die bewegt wird.
+  let chairObj = gltf.scene.getObjectByName('chair_1');
+  const parts = ['base', 'back', 'seat'].map((x) => gltf.scene.getObjectByName(`chair_1_${x}`)).filter(Boolean);
+  if (!chairObj && parts.length) {
+    chairObj = new THREE.Group();
+    chairObj.name = 'chair_1';
+    gltf.scene.add(chairObj);
+    gltf.scene.updateMatrixWorld(true);
+    for (const o of parts) chairObj.attach(o);
+  }
+  if (room.chair && chairObj) {
+    const bb = new THREE.Box3().setFromObject(chairObj);
+    room.chair.obj = chairObj;
+    room.chair.center = bb.getCenter(new THREE.Vector3()).setY(0);
+    room.chair.r = Math.min(0.34, Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z) / 2);
+    room.chair.meshes = [];
+    chairObj.traverse((o) => o.isMesh && room.chair.meshes.push(o));
+  }
   room.wall = makeWall(gltf.scene);
   addGraffiti(gltf.scene, renderer.capabilities.getMaxAnisotropy());
   room.static = batchRoom(gltf.scene); // Raum: statisch, einmal gebuendelt
@@ -680,12 +704,22 @@ async function loadRoom() {
 
 /** Plan v3: Geraete-Gruppe aus der Kern-Liste `placed` neu aufbauen und alles daran haengen. */
 function rebuildDevices(placed) {
+  // Kollision 5: neu eingebaute Rack-Geraete gleiten auf den Schienen hinein (bleiben dafuer ungebuendelt)
+  const before = room.placedKey ? new Set(JSON.parse(room.placedKey).map(([n]) => n)) : null;
+  const fresh = before ? placed.filter((p) => !before.has(p.node) && p.rack) : [];
   const root = room.placement.buildDevices(placed);
   room.placedKey = JSON.stringify(placed.map((p) => [p.node, p.vorlage]));
   const hulls = deviceHulls(root);
   room.labels?.removeFromParent();
   room.interact?.dispose();
-  room.batch = batchRoom(root);
+  room.batch = batchRoom(root, new Set(fresh.map((p) => p.node)));
+  for (const p of fresh) {
+    const o = root.getObjectByName(p.node);
+    if (!o) continue;
+    slides.push({ o, z: o.position.z, t: 0 });
+    o.position.z += SLIDE_M;
+  }
+  if (fresh.length) sound.slide();
   coolingView.bind(room.placement, root);
   room.labels = addPortLabels(scene, room.batch);
   room.deviceLabelKey = null; // Etiketten an die neuen Geraete-Plaetze
@@ -696,7 +730,7 @@ function rebuildDevices(placed) {
     ...room.supports.map((t) => pad({ x0: t.min.x, x1: t.max.x, z0: t.min.z, z1: t.max.z }, 0.05))] };
   room.colliders = [...room.baseColliders, ...room.placement.rackColliders()];
   room.interact = new PortInteraction({
-    scene, camera, batch: room.batch, occluders: [...room.static.merged, ...room.batch.merged],
+    scene, camera, batch: room.batch, occluders: [...room.static.merged, ...room.batch.merged, ...room.batch.kept, ...(room.chair?.meshes ?? [])],
     getHead: () => headPos.set(player?.position.x ?? 0, eyeHeight(), player?.position.z ?? 0),
     onUse: (hover) => {
       const ev = room.cables.use(hover);
@@ -1056,6 +1090,11 @@ async function startSession(levelId, ready = false, verbund = null, load = null,
     renderGoals(next);
     renderHotbar(next);
     ui.refresh();
+    // Klang: Stecker rastet ein / wird abgezogen
+    if (msg.type === 'delta') {
+      if (msg.links_add?.length) sound.plug();
+      else if (msg.links_remove?.length) sound.unplug();
+    }
     // E3: vom Kern entfernte Kabel mit Grund anzeigen (nicht bei eigenem Abziehen)
     const foreign = (msg.links_remove ?? []).filter((r) => r.by !== 'player');
     if (foreign.length) flash(foreign.map((r) => r.reason).join(' · '), 4000);
@@ -1361,7 +1400,8 @@ function standUp() {
   player.position.addScaledVector(new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), 0.55);
 }
 function eyeHeight() {
-  return (seated ? HEAD_H_SIT : crouched ? HEAD_H_CROUCH : HEAD_H) + hop.y;
+  const dip = stumble.t > 0 ? Math.sin(Math.PI * (1 - stumble.t / STUMBLE_S)) * 0.14 : 0;
+  return (seated ? HEAD_H_SIT : crouched ? HEAD_H_CROUCH : HEAD_H) + hop.y - dip;
 }
 
 // Springen (Leertaste, Controller R3): einfacher Sprung mit Schwerkraft, etwa 45 cm hoch
@@ -1610,7 +1650,7 @@ function updatePlayer(dt) {
 
   if (moving) {
     move.normalize();
-    const speed = crouched ? SPEED.crouch : running ? SPEED.run : SPEED.walk;
+    const speed = (crouched ? SPEED.crouch : running ? SPEED.run : SPEED.walk) * (stumble.t > 0 ? 0.35 : 1);
     // in Teilschritten (hoechstens 8 cm): bei wenig fps und Rennen nicht durch duenne Waende/Einhausung tunneln
     const step = speed * dt;
     const n = Math.max(1, Math.ceil(step / 0.08));
@@ -1618,6 +1658,8 @@ function updatePlayer(dt) {
       player.position.addScaledVector(move, step / n);
       if (room) resolveCollisions(player.position, PLAYER_R, room.colliders);
       pushFromAvatars(player.position);
+      pushChair(player.position, move);
+      if (!crouched) checkStumble(player.position);
     }
     // Figur (Mixamo-Forward = +Z) in Laufrichtung drehen, kuerzester Winkel
     const targetRot = Math.atan2(move.x, move.z);
@@ -1639,6 +1681,76 @@ function updatePlayer(dt) {
 }
 
 const boxHit = new THREE.Vector3();
+/** Klang im Raum: Luefter nach Last und Waerme, naechstes Rack; Alarm bei Hitze oder Brand */
+let soundT = 0;
+function updateSound(dt) {
+  soundT -= dt;
+  if (soundT > 0 || !sound.ctx) return;
+  soundT = 0.25;
+  const st = room?.kernState;
+  if (!st || !player) { sound.ambient({ load: 0 }); return; }
+  const pw = Object.values(st.power ?? {});
+  const load = pw.length ? pw.filter((x) => x === 'on').length / Math.max(6, pw.length) : 0;
+  const racks = Object.values(st.thermal?.racks ?? {});
+  const tmax = racks.reduce((m, r) => Math.max(m, r.t), 0);
+  const heat = THREE.MathUtils.clamp((tmax - 27) / 13, 0, 1);
+  const p = player.position;
+  let dist = 6;
+  for (const b of room.placement?.rackBoxes() ?? []) dist = Math.min(dist, Math.hypot(Math.max(b.min.x - p.x, 0, p.x - b.max.x), Math.max(b.min.z - p.z, 0, p.z - b.max.z)));
+  sound.ambient({ load, heat, dist });
+  if (racks.some((r) => r.state === 'kritisch') || (st.tickets ?? []).some((t) => t.kind === 'fire' && t.solved === null)) sound.alarm();
+}
+// Kollision 5: Einschub-Animation (Rack-lokal: Front = +z)
+const slides = [];
+const SLIDE_M = 0.45, SLIDE_S = 0.45;
+function updateSlides(dt) {
+  for (let k = slides.length - 1; k >= 0; k--) {
+    const s = slides[k];
+    s.t = Math.min(1, s.t + dt / SLIDE_S);
+    const e = 1 - (1 - s.t) ** 3; // ausrollen
+    s.o.position.z = s.z + SLIDE_M * (1 - e);
+    if (s.t >= 1) slides.splice(k, 1);
+  }
+}
+/** Kollision 1: in den Stuhl laufen schiebt ihn weg (rollt), an Wand/Tisch/Rack bleibt er haengen - dann blockiert er */
+const chairWas = new THREE.Vector3();
+function pushChair(pos, dir) {
+  const c = room?.chair;
+  if (!c?.center || seated) return;
+  const dx = c.center.x - pos.x, dz = c.center.z - pos.z;
+  const d = Math.hypot(dx, dz), min = PLAYER_R + c.r;
+  if (d >= min) return;
+  chairWas.copy(c.center);
+  const nx = d > 1e-4 ? dx / d : dir.x, nz = d > 1e-4 ? dz / d : dir.z;
+  c.center.x += nx * (min - d);
+  c.center.z += nz * (min - d);
+  resolveCollisions(c.center, c.r, room.colliders);
+  const mx = c.center.x - chairWas.x, mz = c.center.z - chairWas.z;
+  c.obj.position.x += mx;
+  c.obj.position.z += mz;
+  c.pos.x += mx;
+  c.pos.z += mz;
+  c.obj.rotation.y += (nx * dir.z - nz * dir.x) * 0.15; // dreht sich beim Schieben etwas
+  // Stuhl blockiert (Wand/Tisch): Figur bleibt davor
+  const ex = pos.x - c.center.x, ez = pos.z - c.center.z, e = Math.hypot(ex, ez);
+  if (e < min && e > 1e-4) { pos.x += (ex / e) * (min - e); pos.z += (ez / e) * (min - e); }
+}
+/** Kollision 2: ueber ein Kabel am Boden (Stolperfalle) laufen - kurz stolpern (Kamera knickt ein, langsamer) */
+const stumble = { t: 0, last: 0 };
+const STUMBLE_S = 0.55;
+function checkStumble(pos) {
+  if (stumble.t > 0 || !tripOn() || hop.y > 0) return;
+  const now = performance.now();
+  if (now - stumble.last < 1500) return;
+  for (const t of room?.cables?.trips ?? []) {
+    if (!(t.pts ?? []).some((p) => Math.hypot(p.x - pos.x, p.z - pos.z) < 0.16)) continue;
+    stumble.t = STUMBLE_S;
+    stumble.last = now;
+    sound.stumble?.();
+    flash(`Gestolpert! Ein Kabel liegt im Gang – geduckt gehen (${settings.key('crouch')}) oder das Kabel richtig verlegen.`, 3000, 'warn');
+    return;
+  }
+}
 /** Team: nicht durch die anderen Figuren laufen (Kreis gegen Kreis, nur man selbst weicht aus) */
 function pushFromAvatars(pos) {
   for (const a of avatars?.byId?.values() ?? []) {
@@ -1729,6 +1841,9 @@ renderer.setAnimationLoop(() => {
   avatars.tick(dt);
   updatePlayer(dt);
   updateHop(dt);
+  updateSlides(dt);
+  if (stumble.t > 0) stumble.t = Math.max(0, stumble.t - dt);
+  updateSound(dt);
   updateCamera(dt);
   updatePrompt();
   moveMapArrow();

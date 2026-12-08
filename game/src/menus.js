@@ -127,6 +127,12 @@ export function openSettings(ui, settings, { onBack = null, stats, aaNow, timer 
     return el('div', { class: 'ui-doc' },
       toggle('Tastenhinweise einblenden', ['Die Leiste unten im Bild. Taste im Spiel: ', el('kbd', {}, settings.key('hints'))], settings.hints, (v) => settings.set('hints', v)),
       toggle('FPS im Spiel anzeigen', 'Bilder pro Sekunde, unten links.', settings.fps, (v) => settings.set('fps', v)),
+      (() => {
+        const out = el('span', { class: 'muted' }, settings.volume ? `${Math.round(settings.volume * 100)} %` : 'aus');
+        const r = el('input', { type: 'range', min: '0', max: '1', step: '0.05', value: String(settings.volume), 'aria-label': 'Lautstärke' });
+        r.addEventListener('input', () => { settings.set('volume', Number(r.value)); out.textContent = settings.volume ? `${Math.round(settings.volume * 100)} %` : 'aus'; });
+        return el('label', { class: 'opt' }, el('span', {}, el('b', {}, 'Ton'), el('small', {}, 'Lüfter (lauter bei Last und Hitze), Stecker, Alarm, Zutritt. Ganz links = aus.')), r, out);
+      })(),
       ...(tripForce === null
         ? [toggle('Stolperfallen anzeigen', 'Gelber Ring, Hinweis und Busse (CHF 50 je Kabel), wenn ein Kabel im Gang auf dem Boden liegt.', settings.trip, (v) => settings.set('trip', v))]
         : [el('p', { class: 'muted' }, `Stolperfallen: von der Lehrperson für alle ${tripForce ? 'eingeschaltet' : 'ausgeschaltet'}.`)]),

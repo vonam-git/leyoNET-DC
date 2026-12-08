@@ -485,6 +485,8 @@ export class LocalKern {
       }
       const before = this._leds();
       const link = { id: `L${this.nextId++}`, a: a.ref, b: b.ref, length, color, item };
+      // Kollision 3: das Spiel meldet, dass das Kabel kaum Durchhang hat (Weg fast so lang wie das Kabel) - unter Zug
+      if (intent.cable?.zug === true && a.cls !== 'power') Object.assign(link, { zug: true, zugSince: this.betrieb?.ticks ?? 0 });
       const err = this._applyLink(link);
       if (err) {
         if (item && this.modus === 'katalog') this.inventory[item]++; // Kabel zurueck, nichts passiert

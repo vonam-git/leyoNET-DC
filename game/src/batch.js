@@ -67,7 +67,12 @@ function attrSignature(g) {
  * Buendelt den Raum-GLB. Rueckgabe: { leds, ports, merged, stats, setLed(name, state) }.
  * `root` muss bereits in der Szene haengen (matrixWorld aktuell).
  */
-export function batchRoom(root) {
+const movable = (o) => { for (let q = o; q; q = q.parent) if (/^chair_\d+$/.test(q.name)) return true; return false; };
+
+/** keep: Geraete-Nodes, die einzeln bleiben (Kollision 5: Einschub-Animation) */
+export function batchRoom(root, keep = null) {
+  const kept = [];
+  const inKeep = (o) => { if (!keep?.size) return false; for (let q = o; q; q = q.parent) if (keep.has(q.name)) return true; return false; };
   root.updateMatrixWorld(true);
   const leds = [];
   const ports = [];
@@ -81,6 +86,8 @@ export function batchRoom(root) {
     else if (kind === 'screen') screens.push(o);
     else if (kind === 'kvm') { o.visible = false; screens.push(o); } // unsichtbare Klickflaeche (Raycast trifft trotzdem)
     else if ((o.userData.leyonet_overlay ?? o.parent?.userData.leyonet_overlay) === 'door') { /* Plan v10 B1: Schiebetuer bleibt beweglich */ }
+    else if (movable(o)) { /* Kollision 1: Buerostuhl rollt weg, wenn man hineinlaeuft - bleibt einzeln */ }
+    else if (inKeep(o)) kept.push(o);
     else statics.push(o);
   });
   const before = leds.length + ports.length + statics.length;
@@ -155,7 +162,7 @@ export function batchRoom(root) {
     ledMesh.instanceColor.needsUpdate = true;
     return true;
   }
-  return { leds: ledMesh, ports: portMesh, merged, screens, stats, setLed };
+  return { leds: ledMesh, ports: portMesh, merged, screens, stats, setLed, kept };
 }
 
 function makeMerged(geoms, sources, material) {

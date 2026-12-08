@@ -821,6 +821,26 @@ async function secBase(id: string) {
   check('B3: Kabel im Gang -> Abzug Gang', g.teile.find((x: any) => x.id === 'gang').wert === 0, JSON.stringify(g.note));
   check('B3: schlechte Note -> kein Abzeichen Ordnung', !awardsFor(k, {}).includes('ordnung'), `Note ${g.note}`);
 }
+// --- Kollision 3: Kabel unter Zug - schlechtere Note, Stecker rutscht im Betrieb heraus, Ticket ----------------------
+{
+  const { k, send } = await play('L19', false);
+  await send({ action: 'buy', item: 'patch-cat6-0.25-blau', qty: 2 });
+  await send({ action: 'link', from: 'srv5/01', to: 'srv6/01', cable: { item: 'patch-cat6-0.25-blau', zug: true } });
+  const l = k.links.at(-1);
+  let g: any = cableGrade(k);
+  check('Zug: straffes Kabel gemerkt, Note zieht ab', l.zug === true && g.fehler.some((f: string) => /zu knapp/.test(f)), JSON.stringify(g?.fehler));
+  const inv = k.inventory['patch-cat6-0.25-blau'];
+  for (let n = 0; n < 3; n++) await send({ action: 'betrieb_tick' });
+  const t = k.tickets.find((x: any) => x.kind === 'zug');
+  check('Zug: nach 3 Takten Stecker heraus, Ticket, Kabel im Inventar', !!t && !k.linkAt('srv5/01') && k.inventory['patch-cat6-0.25-blau'] === inv + 1, JSON.stringify(t?.text));
+  await send({ action: 'link', from: 'srv5/01', to: 'srv6/01', cable: { item: 'patch-cat6-0.25-blau', zug: true } });
+  await send({ action: 'betrieb_tick' });
+  check('Zug: wieder straff eingesteckt -> Ticket offen', t.solved === null);
+  await send({ action: 'unlink', port: 'srv5/01' });
+  await send({ action: 'link', from: 'srv5/01', to: 'srv6/01', cable: { item: 'patch-cat6-0.25-blau' } });
+  await send({ action: 'betrieb_tick' });
+  check('Zug: mit Durchhang eingesteckt -> Ticket geloest', t.solved !== null, JSON.stringify(t));
+}
 // --- L20 Change-Management (Plan v10 B4): TFTP sichern, Wartungsfenster, Werkseinstellungen, zurueckspielen -----------
 {
   const run20 = async (withBackup: boolean, restoreAt: number) => {

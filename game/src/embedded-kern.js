@@ -84,7 +84,10 @@ export const FAULTS = {
   overload: { name: 'Überlast PDU', bonus: 100 },
   // Plan v10 B4: geplanter Change (Geraetetausch im Wartungsfenster), kommt aus scenario.betrieb.changes
   change: { name: 'Change', bonus: 300 },
+  // Kollision 3: Kabel unter Zug - der Stecker rutscht im Betrieb nach ZUG_TICKS Takten heraus (nicht waehlbar)
+  zug: { name: 'Stecker herausgerutscht', bonus: 80 },
 };
+const ZUG_TICKS = 3;
 /** Plan v10 B4: Meldungen der TFTP-Uebertragung im Geraetestil */
 function tftpLine(code, p = {}) {
   if (code === 'tftp.copied') return `!!\n${p.bytes} bytes copied in ${(Number(p.ms) / 1000).toFixed(3)} secs`;
@@ -1124,6 +1127,7 @@ export class EmbeddedKern extends LocalKern {
       return !!d && this.powered.has(t.target.split('/')[0]) && !d.interfaces[e.iface]?.shutdown;
     }
     if (t.kind === 'change') return t.phase === 'zurück' && this._configRestored(t); // Plan v10 B4
+    if (t.kind === 'zug') return t.ports.every((p) => this.linkAt(p) && !this.linkAt(p).zug);
     if (t.kind === 'cooling_fail' || t.kind === 'overload') return !this.outages.some((o) => o.kind === t.kind && o.target === t.target);
     if (t.kind === 'pdu_fail' || t.kind === 'blackout') return !this.outages.some((o) => o.kind === t.kind && o.target === t.target);
     if (t.kind === 'badusb') return this.usb?.state === 'gemeldet' || (this.usb?.state === 'eingesteckt' && !this.compromised.has(this.usb.nb));
@@ -1171,6 +1175,7 @@ export class EmbeddedKern extends LocalKern {
     if (ended.length) { this.outages = this.outages.filter((o) => o.until > b.ticks); this._powerSync(); }
     this._heatTick();
     this._changeTick(b.ticks);
+    this._zugTick(b.ticks);
     const net = this._simT();
     const window = this.outages.some((o) => o.kind === 'change'); // Plan v10 B4: angekuendigtes Wartungsfenster - keine SLA-Strafe
     for (const x of b.services) {
@@ -1184,6 +1189,17 @@ export class EmbeddedKern extends LocalKern {
     }
     // Plan v9: faellt waehrend eines Stromausfalls ein Dienst aus, war er nicht ueberbrueckt
     if (b.services.some((x) => !x.up)) for (const t of this.tickets) if (t.solved === null && /^(pdu_fail|blackout)$/.test(t.kind)) t.hit = true;
+  }
+
+  /** Kollision 3: straffe Kabel (link.zug) rutschen nach ZUG_TICKS Takten aus dem Port - Ticket, Kabel ins Inventar */
+  _zugTick(n) {
+    for (const l of this.links.filter((x) => x.zug && n - (x.zugSince ?? 0) >= ZUG_TICKS)) {
+      const host = [l.a, l.b].map((p) => p.split('/')[0]).find((d) => /^(srv|nb)/.test(d)) ?? l.b.split('/')[0];
+      if (l.item) this.inventory[l.item] = (this.inventory[l.item] ?? 0) + 1;
+      this._remove(l, 'Stecker herausgerutscht (Kabel unter Zug)', 'fault');
+      this.tickets.push({ id: `T${this.tickets.length + 1}`, kind: 'zug', name: FAULTS.zug.name, target: l.a, ports: [l.a, l.b], opened: n, solved: null, bonus: 0,
+        text: `${host.toUpperCase()} ist plötzlich offline. Am Rack hängt ein Stecker lose heraus – das Kabel war zu straff gespannt. Wieder einstecken, diesmal mit einem längeren Kabel (Durchhang).` });
+    }
   }
 
   // ---------- Plan v10 B4: Change-Management ----------
