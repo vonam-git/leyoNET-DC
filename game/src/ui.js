@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CHANGES, DATENSCHUTZ, IMPRESSUM, LINKS, UEBER, VERSION } from './info.js';
 import { drawPlan, fitView, planModel, THEME } from './netplan.js';
 import { formatTime } from './timer.js';
+import { starsFor } from './levelcheck.js';
 import { errorText } from './classroom.js';
 import { CABLE_LABEL_MAX, LABEL_MAX } from './kern.js';
 import { BADGES, BADGE_BY_ID, RANKS } from './awards.js';
@@ -15,6 +16,14 @@ import { logoEl } from './logo.js';
 
 // Styles: src/style.css (Designsystem)
 const POWER_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.3 7.2a8 8 0 1 0 11.4 0"/></svg>';
+
+/** Sterne-Zeiten eines eigenen Levels: ★★★/★★/★ je nach Zeit, mit der Schwelle fuer den naechsten Stern */
+function starsBox(sterne, ms) {
+  const n = starsFor(sterne, ms);
+  const next = n < 3 ? sterne[2 - n] : null;
+  return el('div', { class: 'stars' }, el('b', { 'aria-label': `${n} von 3 Sternen` }, '★'.repeat(n) + '☆'.repeat(3 - n)),
+    el('span', {}, n === 3 ? 'Alle drei Sterne!' : `${n + 1}. Stern: unter ${formatTime(next * 1000)}`));
+}
 
 export function el(tag, attrs = {}, ...kids) {
   const e = document.createElement(tag);
@@ -1181,7 +1190,7 @@ export class GameUI {
           : 'Das Admin-Board braucht den leyoNET-DC-Server. Auf dieser Seite läuft er nicht.'),
         ...(actions.classroom?.server ? [el('div', { class: 'row' }, ext('Admin-Board öffnen', './admin.html', 'btn'))] : []),
         el('p', {}, `Geschaffte Levels in diesem Browser: ${loadWon().size} von ${this.levels.filter((l) => !l.sandbox).length}`),
-        ...(actions.startzustand ? [el('h3', {}, 'Eigenes Level'), el('p', {}, 'Den Aufbau, der gerade im Rechenzentrum steht, als Startzustand für ein eigenes Level merken (Admin-Board, Levels).'),
+        ...(actions.startzustand ? [el('h3', {}, 'Eigenes Level'), el('p', {}, 'Den Aufbau, der gerade im Rechenzentrum steht, für ein eigenes Level merken – als Startzustand oder, aus einem Probelauf, als Bauplan «fertig aufgebaut» (Admin-Board, Levels).'),
           el('div', { class: 'row' }, el('button', { class: 'btn secondary', onclick: (e) => { const t = actions.startzustand(); e.currentTarget.after(el('span', { class: 'ui-msg ok' }, t)); } }, 'Aufbau als Startzustand merken'))] : [])),
       Version: () => el('div', { class: 'ui-doc' }, el('h3', {}, `leyoNET DC ${VERSION}`),
         ...CHANGES.map((c) => el('div', { class: 'ver' }, el('div', { class: 'ver-head' }, el('b', {}, c.v), el('span', {}, c.date)),
@@ -1417,6 +1426,7 @@ export class GameUI {
       el('div', { class: 'check' }), el('h2', {}, 'Level geschafft!'), el('p', {}, level.title),
       run ? el('div', { class: 'time' }, el('b', {}, formatTime(run.ms)), el('span', {}, run.record ? (run.best === null ? 'erste Bestzeit!' : `neue Bestzeit! bisher ${formatTime(run.best)}`) : run.best === null ? 'aus einem Spielstand, ohne Bestzeit' : `Bestzeit ${formatTime(run.best)}`)) : '',
       ...(verdict ? [this._verdict(verdict)] : []),
+      ...(run && level.sterne ? [starsBox(level.sterne, run.ms)] : []),
       ...(grade ? [gradeBox(grade)] : []),
       ...(awards ? [awardsBox(awards)] : []),
       // Plan v5 G: schnell fertig -> Bonus-Angriff auf das eben gebaute Rechenzentrum

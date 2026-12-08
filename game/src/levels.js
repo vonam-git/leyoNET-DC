@@ -775,7 +775,8 @@ export function setCustomLevels(defs = []) {
   for (const d of defs) {
     if (!d || !/^X[A-Z0-9]{5}$/.test(d.id ?? '') || !d.scenario?.ziele?.length) continue;
     LEVELS.push({ id: d.id, title: String(d.title ?? d.id), text: String(d.text ?? ''), tags: Array.isArray(d.tags) ? d.tags.map(String).slice(0, 6) : ['Klasse'],
-      custom: true, ...(d.probe ? { probe: true } : {}), scenario: d.scenario });
+      custom: true, ...(d.probe ? { probe: true } : {}), ...(Array.isArray(d.sterne) ? { sterne: d.sterne } : {}),
+      ...(Array.isArray(d.bauplan?.start) ? { bauplan: { start: d.bauplan.start, preis: d.bauplan.preis ?? 0 } } : {}), scenario: d.scenario });
   }
 }
 
@@ -786,6 +787,10 @@ export function setCustomLevels(defs = []) {
 export function readyScenario(level) {
   const sc = level.scenario;
   if (!level.bauplan) return sc;
+  // Eigenes Level (2026-12-08): Bauplan = Kauf- und Einbau-Schritte aus dem Probelauf, nach dem Startzustand nachgespielt
+  if (Array.isArray(level.bauplan.start)) {
+    return { ...sc, start: [...(sc.start ?? []), ...level.bauplan.start], budget: sc.budget === null ? null : Math.max(0, +(sc.budget - (level.bauplan.preis ?? 0)).toFixed(2)) };
+  }
   const byItem = new Map(sc.hardware_katalog.map((c) => [c.item, c]));
   const inventar = { ...(sc.inventar ?? {}) };
   let preis = 0;

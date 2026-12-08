@@ -105,3 +105,10 @@ html:has(body.admin), body.admin { height: auto; min-height: 100%; overflow: aut
 .adm-lvcat { display: flex; flex-wrap: wrap; gap: 6px 16px; padding-top: 8px; }
 .adm-lvcheck .ui-msg, .adm-editor .ui-msg { margin: 6px 0; }
 .adm-actions { position: sticky; top: 0; background: var(--bg, #fff); padding: 6px 0; z-index: 2; }
+/* Level-Editor: Vorschau des Startzustands (2026-12-08) */
+.adm-racks { display: flex; flex-wrap: wrap; gap: 10px; margin: 6px 0; }
+.adm-rack { border: 1px solid var(--line, #d0d4da); border-radius: 8px; padding: 8px 10px; min-width: 220px; font-size: 13px; }
+.adm-rack > b { display: block; margin-bottom: 4px; }
+.adm-u { padding: 2px 0; border-top: 1px dashed var(--line, #e2e5ea); }
+.field.inline { display: inline-flex; align-items: center; gap: 6px; margin-right: 14px; }
+input.short { width: 70px; }

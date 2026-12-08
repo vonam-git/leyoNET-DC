@@ -535,7 +535,7 @@ function createApp(opts = {}) {
     if (!classOpen(c) || p.locked || c.settings.paused) throw err(403, 'notAllowed');
     const custom = CUSTOM.test(level);
     if (custom ? !(c.settings.custom ?? []).includes(level) || !customs.has(level) : c.settings.levels && !c.settings.levels.includes(level)) throw err(403, 'levelLocked');
-    if (custom && b.ready === true) throw err(400, 'invalid:ready'); // eigene Levels haben keinen Bauplan
+    if (custom && b.ready === true && !customs.get(level)?.def?.bauplan) throw err(400, 'invalid:ready'); // «fertig aufgebaut» nur mit Bauplan
     l.closed = false;
     l.run = { id: crypto.randomBytes(8).toString('hex'), level, ready: bool(b.ready, 'ready'), start: now(), ...(b.team === true ? { team: true } : {}) };
     Object.assign(l, { seen: now(), level, ready: l.run.ready, done: 0, total: 0, plan: null });

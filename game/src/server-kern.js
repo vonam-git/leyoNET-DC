@@ -69,12 +69,30 @@ export async function checkLevel(def) {
       need.set(role, Math.max(need.get(role) ?? 0, n));
     }
   }
+  // Vorschau (2026-12-08): was beim Start steht - und mit Bauplan («fertig aufgebaut»)
+  let ready = null;
+  if (def.bauplan) {
+    try {
+      const k2 = new EmbeddedKern({ manifest, scenario: readyScenario({ ...def, custom: true }), kit });
+      k2.quiet = true;
+      await k2.send({ action: 'hello' });
+      if (k2.startRejects) warnings.push(`${k2.startRejects} Schritte des Bauplans lehnt der Kern ab – mit «Testen» und «Fertig aufgebaut» ansehen.`);
+      ready = preview(k2);
+    } catch (e) { errors.push(`Der Bauplan lässt sich nicht aufbauen (${String(e?.message ?? e).slice(0, 120)}).`); }
+  }
   const cost = [...need].reduce((sum, [role, n]) => sum + n * shop.get(role), 0);
   if (cost > def.scenario.budget) errors.push(`Das Budget reicht nicht: Allein die Geräte für die Ziele kosten mindestens CHF ${cost} (Budget CHF ${def.scenario.budget}).`);
   let goals = [];
   try { goals = kern.goals(); } catch (e) { errors.push(`Ein Ziel lässt sich nicht prüfen (${String(e?.message ?? e).slice(0, 120)}).`); }
   if (goals.length && goals.every((x) => x.done)) warnings.push('Alle Ziele sind schon beim Start erfüllt.');
-  return { errors, warnings, info: { devices: [...have].filter((x) => /^[a-z]+\d+$/.test(x)).sort(), done: goals.filter((x) => x.done).map((x) => x.id), buy: Object.fromEntries(need) } };
+  return { errors, warnings, info: { devices: [...have].filter((x) => /^[a-z]+\d+$/.test(x)).sort(), done: goals.filter((x) => x.done).map((x) => x.id), buy: Object.fromEntries(need),
+    preview: preview(kern), ready } };
+}
+
+/** Startzustand fuer die Vorschau im Admin-Board: Racks mit Belegung, Geraete am Platz, Kabel, Inventar, Budget */
+function preview(kern) {
+  const placed = kern.placed.map((p) => ({ node: p.node, vorlage: p.vorlage, item: p.item ?? null, rack: p.rack ?? null, u: p.u ?? null, he: p.he ?? null, ids: [...(p.ids ?? [])] }));
+  return { placed, links: kern.links.map((l) => [l.a, l.b]), inventory: { ...kern.inventory }, budget: kern.unlimited ? null : kern.budget };
 }
 
 /** Fuer Tests: eigenes Level aus einem eingebauten, der Bauplan wird zum Startzustand */
@@ -87,6 +105,7 @@ export function customFrom(id, newId) {
 
 // ---------- Verbundsaufgaben ----------
 export { TASK_LIST, auftragsblatt, createLoesungen, partnerSeat };
+export { planFrom } from './levelcheck.js';
 export { verbundAwards } from './awards.js';
 
 /**

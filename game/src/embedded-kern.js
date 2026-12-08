@@ -1224,7 +1224,7 @@ export class EmbeddedKern extends LocalKern {
   // ---------- Zutritt (2026-12-08): Rack-Tueren, Schloesser, Badges, Protokoll ----------
   _rackSec(rack) { return (this.racksec[rack] ??= { front: true, rear: true, locked: false }); }
   /** Rack eines Geraets (Id) oder eines Ports (sw1/03); ein Rack selbst (rack_8) */
-  _rackOf(ref) {
+  _secRackOf(ref) {
     if (typeof ref !== 'string') return null;
     if (/^rack_\d+$/.test(ref)) return ref;
     const id = ref.split('/')[0];
@@ -1236,7 +1236,7 @@ export class EmbeddedKern extends LocalKern {
     if (this._inSetup || !Object.values(this.racksec).some((r) => r.locked)) return null;
     const refs = { link: [i.from, i.to], unlink: [i.port], sfp_insert: [i.port], sfp_remove: [i.port], cable_label: [i.port],
       install: [i.rack], uninstall: [i.device], label: [i.device], extinguish: [i.device], disk_swap: [i.device] }[i.action] ?? [];
-    const rack = refs.map((r) => this._rackOf(r)).find((r) => r && this.racksec[r]?.locked);
+    const rack = refs.map((r) => this._secRackOf(r)).find((r) => r && this.racksec[r]?.locked);
     return rack ? `${rack.replace('rack_', 'Rack ')} ist abgeschlossen – zuerst mit dem Badge aufschliessen` : null;
   }
   _accessLog(badge, zone, ok, n = this.betrieb?.ticks ?? 0, night = false) {
@@ -1528,7 +1528,7 @@ export class EmbeddedKern extends LocalKern {
     }
     // ---------- Zutritt ----------
     if (intent.action === 'rack_door') {
-      const rack = this._rackOf(intent.rack);
+      const rack = this._secRackOf(intent.rack);
       if (!rack || !this.placed.some((p) => p.node === rack)) return reject('rule', 'dieses Rack gibt es nicht');
       if (!['front', 'rear'].includes(intent.side)) return reject('rule', 'Tür vorne oder hinten');
       const s = this._rackSec(rack);
@@ -1538,7 +1538,7 @@ export class EmbeddedKern extends LocalKern {
       return { type: 'ack', seq, rev: this.rev };
     }
     if (intent.action === 'rack_lock') {
-      const rack = this._rackOf(intent.rack);
+      const rack = this._secRackOf(intent.rack);
       if (!rack || !this.placed.some((p) => p.node === rack)) return reject('rule', 'dieses Rack gibt es nicht');
       const s = this._rackSec(rack);
       if (intent.locked && (s.front || s.rear)) return reject('rule', 'zuerst beide Türen schliessen (vorne und hinten)');

@@ -4,7 +4,24 @@ import { LEVELS } from './levels.js';
 
 /** Eigene Level-IDs: X + 5 Zeichen (passt in das Server-Muster /^[A-Z][A-Z0-9]{0,7}$/, nie wie eingebaute L1..L26) */
 export const CUSTOM_ID = /^X[A-Z0-9]{5}$/;
-export const LIMITS = { title: 80, text: 2000, goals: 12, goalText: 160, bytes: 64 * 1024, budget: 1_000_000, perTeacher: 50 };
+export const LIMITS = { title: 80, text: 2000, goals: 12, goalText: 160, bytes: 64 * 1024, budget: 1_000_000, perTeacher: 50, planSteps: 300, stars: 24 * 3600 };
+/** Schritte, die ein Bauplan («fertig aufgebaut») enthalten darf: nur kaufen und einbauen */
+export const PLAN_ACTIONS = new Set(['buy', 'install']);
+
+/** Bauplan aus den Schritten eines Probelaufs: nur Kaeufe und Einbauten, Preis aus dem Katalog des Levels */
+export function planFrom(intents, katalog) {
+  const price = new Map((katalog ?? []).map((c) => [c.item, c.preis ?? 0]));
+  const start = (intents ?? []).filter((i) => i && PLAN_ACTIONS.has(i.action));
+  const preis = +start.filter((i) => i.action === 'buy').reduce((s, i) => s + (price.get(i.item) ?? 0) * Math.max(1, Math.floor(i.qty ?? 1)), 0).toFixed(2);
+  return { start, preis };
+}
+
+/** Sterne fuer eine Zeit (ms): 3, 2, 1 oder 0 - sterne = [s3, s2, s1] in Sekunden */
+export function starsFor(sterne, ms) {
+  if (!Array.isArray(sterne) || !Number.isFinite(ms)) return null;
+  const k = sterne.findIndex((s) => ms <= s * 1000);
+  return k < 0 ? 0 : 3 - k;
+}
 
 /** Ziel-Arten, die der Editor anbietet: Vorlage + kurze Erklaerung (alle pruefen der DC-Kern bzw. leyoNET core) */
 export const GOAL_TYPES = {
@@ -95,6 +112,19 @@ export function validateLevel(def) {
       if (g.typ === 'core' && (!isObj(g.check) || !CHECK_TYPES.has(g.check.type))) errors.push(`${n}: Netz-Prüfung «${g.check?.type ?? '?'}» wird nicht unterstützt.`);
       if (g.typ === 'core' && g.check?.type === 'http' && !/^http:\/\/[^\s/]+\/\S*$/.test(g.check.url ?? '')) errors.push(`${n}: Adresse der Webseite, z. B. http://192.168.1.80/`);
     });
+  }
+  if (def.sterne !== undefined) {
+    const t = def.sterne;
+    if (!Array.isArray(t) || t.length !== 3 || !t.every((x) => Number.isInteger(x) && x > 0 && x <= LIMITS.stars) || !(t[0] < t[1] && t[1] < t[2])) {
+      errors.push('Sterne-Zeiten: drei Zeiten, aufsteigend (3 Sterne am schnellsten), höchstens 24 Stunden.');
+    }
+  }
+  if (def.bauplan !== undefined) {
+    const p = def.bauplan;
+    if (!isObj(p) || !Array.isArray(p.start) || !p.start.every((i) => isObj(i) && PLAN_ACTIONS.has(i.action))) errors.push('Bauplan: nur Schritte «kaufen» und «einbauen».');
+    else if (!p.start.length || p.start.length > LIMITS.planSteps) errors.push(`Bauplan: 1 bis ${LIMITS.planSteps} Schritte.`);
+    else if (!(Number.isFinite(p.preis) && p.preis >= 0)) errors.push('Bauplan: Preis fehlt.');
+    else if (Number.isFinite(s.budget) && p.preis > s.budget) errors.push(`Bauplan: Der Aufbau kostet CHF ${p.preis}, mehr als das Budget (CHF ${s.budget}).`);
   }
   // Katalog: kaufbare Geraete-Rollen
   if (Array.isArray(s.hardware_katalog) && s.budget > 0 && !s.hardware_katalog.some((c) => (c.preis ?? 0) <= s.budget)) warnings.push('Mit diesem Budget lässt sich nichts aus dem Katalog kaufen.');

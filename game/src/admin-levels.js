@@ -2,7 +2,7 @@
 // Startzustand (im 3D-Spiel gebaut), Ziele je Art, Stoerungen; pruefen (Form sofort hier, Kern auf dem Server), speichern,
 // testen (Probelauf im Spiel auf diesem Geraet), als Datei exportieren/importieren. Freigabe je Klasse: in der Klassen-Ansicht.
 import { KATALOG, LEVELS, readyScenario } from './levels.js';
-import { GOAL_TYPES, LIMITS, levelFrom, newLevelId, validateLevel } from './levelcheck.js';
+import { GOAL_TYPES, LIMITS, levelFrom, newLevelId, planFrom, validateLevel } from './levelcheck.js';
 
 const FORMAT = 'leyonet-dc-level';
 const START_KEY = 'leyonet-dc.startzustand';
@@ -127,6 +127,60 @@ function editor(h, def, saved) {
     draw();
   };
 
+  // --- Bauplan «fertig aufgebaut» (2026-12-08): Kaeufe und Einbauten aus einem Probelauf dieses Levels ---
+  const planInfo = el('div', { class: 'muted' });
+  const drawPlan = () => {
+    const p = def.bauplan;
+    if (!p) { planInfo.textContent = 'Kein Bauplan: Die Lernenden bauen immer selbst auf.'; return; }
+    const buys = p.start.filter((i) => i.action === 'buy').reduce((n, i) => n + Math.max(1, Math.floor(i.qty ?? 1)), 0);
+    planInfo.textContent = `Bauplan: ${buys} Artikel gekauft, ${p.start.filter((i) => i.action === 'install').length} eingebaut, CHF ${p.preis} – geht bei «Fertig aufgebaut» vom Budget ab. Die Lernenden wählen beim Start.`;
+  };
+  const takePlan = () => {
+    let st = null;
+    try { st = JSON.parse(localStorage.getItem(START_KEY) ?? 'null'); } catch { /* gesperrt */ }
+    if (!st?.intents?.length) { show(m, 'Kein Aufbau gemerkt. Erst «Testen», im Probelauf «Selbst aufbauen», Geräte kaufen und einbauen, dann Menü → Admin-Board → «Aufbau … merken».'); return; }
+    if (st.level !== def.id) { show(m, `Der gemerkte Aufbau stammt nicht aus einem Probelauf dieses Levels (${def.id}), sondern aus «${st.title ?? st.level}».`); return; }
+    if (st.ready) { show(m, 'Der gemerkte Probelauf startete schon «fertig aufgebaut» – bitte mit «Selbst aufbauen» testen.'); return; }
+    const plan = planFrom(st.intents, def.scenario.hardware_katalog);
+    if (!plan.start.length) { show(m, 'Im gemerkten Probelauf wurde nichts gekauft oder eingebaut.'); return; }
+    def.bauplan = plan;
+    show(m, `Bauplan übernommen: ${plan.start.length} Schritte (nur kaufen und einbauen; Kabel stecken die Lernenden selbst).`, true);
+    changed();
+    draw();
+  };
+
+  // --- Sterne-Zeiten (2026-12-08): Minuten fuer 3, 2 und 1 Stern ---
+  const starIn = [0, 1, 2].map((k) => stop(el('input', { type: 'number', min: '0.5', step: '0.5', class: 'mono short', style: 'width:80px', placeholder: ['5', '10', '20'][k],
+    value: def.sterne ? String(def.sterne[k] / 60) : '', oninput: () => {
+      const v = starIn.map((i) => Math.round(Number(i.value) * 60));
+      if (starIn.every((i) => !i.value)) delete def.sterne; else def.sterne = v;
+      changed();
+    } })));
+
+  // --- Vorschau (Server): Startzustand bzw. fertig aufgebaut ---
+  const previewBox = el('div', { class: 'adm-preview' });
+  const itemName = (item) => def.scenario.hardware_katalog.find((c) => c.item === item)?.kurz ?? def.scenario.hardware_katalog.find((c) => c.item === item)?.name ?? item ?? '';
+  const drawPreview = (info) => {
+    const one = (label, pv) => {
+      if (!pv) return null;
+      const racks = pv.placed.filter((p) => !p.rack && /rack|bench/.test(p.vorlage));
+      const loose = pv.placed.filter((p) => !p.rack && !/rack|bench/.test(p.vorlage) && p.ids.length);
+      const col = (r) => {
+        const devs = pv.placed.filter((p) => p.rack === r.node).sort((a, b) => b.u - a.u);
+        return el('div', { class: 'adm-rack' }, el('b', {}, `${r.node.replace('rack_', 'Rack ').replace('bench_', 'Pult ')}${r.ids.length ? ` (${r.ids.join(', ').toUpperCase()})` : ''}`),
+          ...(devs.length ? devs.map((d) => el('div', { class: 'adm-u' }, el('span', { class: 'mono' }, `HE ${d.u}${d.he > 1 ? `–${d.u + d.he - 1}` : ''}`), ` ${d.ids.map((x) => x.toUpperCase()).join(', ')} `, el('span', { class: 'muted' }, itemName(d.item))))
+            : [el('div', { class: 'muted' }, 'leer')]));
+      };
+      const inv = Object.entries(pv.inventory ?? {}).filter(([, n]) => n > 0);
+      return el('div', {}, el('h3', {}, label),
+        el('div', { class: 'adm-racks' }, ...(racks.length ? racks.map(col) : [el('div', { class: 'muted' }, 'Kein Rack.')])),
+        loose.length ? el('p', {}, `Am Platz: ${loose.map((p) => p.ids.map((x) => x.toUpperCase()).join(', ')).join(', ')}`) : '',
+        el('p', { class: 'muted' }, `${pv.links.length} Kabel gesteckt · Inventar: ${inv.length ? inv.map(([k, n]) => `${n}× ${itemName(k)}`).join(', ') : 'leer'} · Budget: ${pv.budget === null ? '∞' : `CHF ${pv.budget}`}`));
+    };
+    previewBox.replaceChildren(...(info?.preview ? [one('Start «Selbst aufbauen»', info.preview), one('Start «Fertig aufgebaut»', info.ready)].filter(Boolean)
+      : [el('p', { class: 'muted' }, '«Prüfen» zeigt hier, was beim Start im Rechenzentrum steht.')]));
+  };
+
   // --- Stoerungen ---
   const faults = h.faults.filter(([k]) => k !== 'any');
   const betrieb = () => def.scenario.betrieb;
@@ -187,6 +241,7 @@ function editor(h, def, saved) {
       const info = r.info ? [r.info.devices.length ? `Geräte beim Start: ${r.info.devices.map((d) => d.toUpperCase()).join(', ')}.` : 'Beim Start steht noch kein Gerät.',
         Object.keys(r.info.buy ?? {}).length ? `Für die Ziele zu kaufen: ${Object.entries(r.info.buy).map(([k, n]) => `${n}× ${k}`).join(', ')}.` : '',
         r.info.done?.length ? `Schon erfüllt beim Start: ${r.info.done.join(', ')}.` : ''].filter(Boolean) : [];
+      drawPreview(r.info);
       report.replaceChildren(...r.errors.map((t) => el('div', { class: 'ui-msg err' }, t)), ...r.warnings.map((t) => el('div', { class: 'ui-msg' }, `Hinweis: ${t}`)),
         ...info.map((t) => el('p', { class: 'muted' }, t)));
       if (r.saved) { dirty = false; show(m, 'Gespeichert. Freigeben: Klasse öffnen → Einstellungen → Eigene Levels.', true); }
@@ -213,9 +268,17 @@ function editor(h, def, saved) {
       el('h2', {}, 'Startzustand'), startInfo, el('div', { class: 'row' }, button('Startzustand aus dem Spiel übernehmen', takeStart, 'secondary'),
         def.scenario.start?.length ? button('Schritte aus dem Spiel entfernen', () => { delete def.scenario.start; changed(); draw(); }, 'secondary') : null),
       el('p', { class: 'muted' }, 'So geht es: im Spiel ein Level (oder das freie Bauen) starten, aufbauen, verkabeln und einrichten, dann Menü → Admin-Board → «Aufbau als Startzustand merken». Hier übernehmen – die Lernenden beginnen mit genau diesem Aufbau.'),
+      el('h2', {}, 'Fertig aufgebaut (Bauplan)'), planInfo, el('div', { class: 'row' }, button('Bauplan aus dem Probelauf übernehmen', takePlan, 'secondary'),
+        def.bauplan ? button('Bauplan entfernen', () => { delete def.bauplan; changed(); draw(); }, 'secondary') : null),
+      el('p', { class: 'muted' }, 'So geht es: «Testen», im Probelauf «Selbst aufbauen», Racks und Geräte kaufen und einbauen (Kabel dürfen mitgekauft werden), dann Menü → Admin-Board → «Aufbau als Startzustand merken» und hier übernehmen. Gesteckte Kabel und Einstellungen gehören nicht zum Bauplan.'),
+      el('h2', {}, 'Sterne-Zeiten'), el('div', { class: 'row' }, ...['★★★ bis', '★★ bis', '★ bis'].flatMap((t, k) => [el('label', { class: 'field inline' }, el('span', {}, t), starIn[k], el('span', { class: 'muted' }, 'min')) ])),
+      el('p', { class: 'muted' }, 'Leer lassen: keine Sterne. Gemessen wird die Zeit bis «Level geschafft».'),
+      el('h2', {}, 'Vorschau'), previewBox,
       el('h2', {}, 'Störungen'), faultBox,
       el('details', { class: 'adm-set' }, el('summary', {}, `Katalog (${inCat.size} Artikel)`), catBox)));
     drawStart();
+    drawPlan();
+    drawPreview(null);
     drawFaults();
     drawGoals();
     local();

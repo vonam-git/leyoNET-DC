@@ -478,3 +478,6 @@ button.link { background: none; border: 0; padding: 0 0 0 4px; color: var(--focu
 .mon td.c { text-align: center; }
 .mon tr.off td { opacity: 0.55; }
 .mon tr.warn td { background: rgba(242, 193, 78, 0.18); }
+/* Sterne-Zeiten eigener Levels (2026-12-08) */
+.done-box .stars { margin: -6px 0 16px; } .done-box .stars b { display: block; font-size: 30px; letter-spacing: 4px; color: #e0a516; }
+.done-box .stars span { font-size: 13px; color: var(--muted, #667); }
