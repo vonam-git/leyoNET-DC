@@ -3,7 +3,7 @@
 Auslöser (User 2026-12-08): «dahinter ist ein Gang … dort ist dann später ein Bürokomplex mit Büro und Arbeitsplätzen,
 Servicedesk und alles». Der Gang mit drei geschlossenen Türen (Servicedesk, Büros, Besprechung) steht seit 1.9.0
 (Plan v12). Dieser Plan beschreibt, was hinter den Türen entsteht, wie es technisch eingebunden wird und in welchen
-Etappen es kommt. **Status: Entwurf, Entscheidungen unten offen.**
+Etappen es kommt. **Status: Entscheidungen getroffen (User 2026-12-08), Umsetzung ab B1.**
 
 ## Ziel
 
@@ -18,8 +18,8 @@ Koordinaten wie room_v3 (Blender, Meter; Gang y −2.2…−0.2, x 0…8, Gangwa
 
 | Raum | Lage | Grösse | Inhalt |
 |---|---|---|---|
-| Grossraumbüro | hinter Tür «Büros» (x 2.6), x 0…5.2, y −8.4…−2.4 | 5.2 × 6 m | 6 Arbeitsplätze (Tisch, Stuhl, PC/Notebook, Bildschirm, Telefon), Bodentanks bzw. Wanddosen, Drucker, Fenster nach aussen |
-| Servicedesk | hinter Tür «Servicedesk» (x 6.7), x 5.4…8, y −6.4…−2.4 | 2.6 × 4 m | Theke mit 2 Support-Plätzen, Ticket-Bildschirm an der Wand, Ersatzteilregal, Etagenverteiler (kleiner Wandschrank 12 HE) |
+| Grossraumbüro | hinter Tür «Büros» (x 2.6), x 0…5.2, y −8.4…−2.4 | 5.2 × 6 m | 6 Arbeitsplätze gemischt (Desktop-PC mit Monitor, Notebook, Notebook mit Dockingstation), Brüstungskanal mit beschrifteten Dosen, Drucker, Fenster nach aussen |
+| Servicedesk | hinter Tür «Servicedesk» (x 6.7), x 5.4…8, y −6.4…−2.4 | 2.6 × 4 m | Theke mit 2 Support-Plätzen, Ticket-Bildschirm an der Wand, Ersatzteilregal, beschriftete Dosen |
 | Besprechung | hinter Tür «Besprechung» (Gang links), x −4.2…0, y −5.2…−0.2 | 4.2 × 5 m | Tisch für 8, Bildschirm/Beamer, Konferenztelefon, Bodendose im Tisch, Fenster |
 | (Teeküche, optional) | x 5.4…8, y −8.4…−6.6 | 2.6 × 1.8 m | Atmosphäre, kein Netz |
 
@@ -27,10 +27,16 @@ Fenster nach aussen zeigen die Wiese (Aussenwelt deckt 400 m Radius ab, Tageslau
 
 ## Netz-Idee (was die Lernenden tun)
 
-- **Horizontale Verkabelung:** Jede Datendose im Büro hat eine Nummer und endet auf einem Patchpanel im
-  Etagenverteiler (Servicedesk) oder im Serverraum. Das Spiel kennt das Prinzip schon von der Tischdose
-  (`kit_table_outlet`, `desk_patch`/`desk_unpatch`): erweitert auf viele Dosen mit Plan an der Wand.
-- **Access-Switch** im Etagenverteiler, Uplink in den Serverraum (Trunk über die Gitterrinne, gibt es schon).
+- **Gebäudeverkabelung (User 2026-12-08):** In allen drei Räumen sitzen beschriftete Datendosen im Brüstungskanal
+  (z. B. «B-01 … B-12» Büro, «S-01 …» Servicedesk, «K-01 …» Besprechung). Jede Dose ist fest mit einem Port eines
+  Patchpanels «Gebäude» im Serverraum verbunden; welcher Port zu welcher Dose gehört, steht auf dem Panel-Etikett
+  und im Plan. Im Serverraum wird diese Gebäudeverkabelung am Panel auf die Switches gepatcht – so wie heute die
+  Tischdose (`kit_table_outlet`, `desk_patch`/`desk_unpatch`), nur mit vielen Dosen.
+- **Einstellbar:** Die Zuordnung Dose ↔ Panel-Port ist Teil des Levels (Szenario) und im Level-Editor einstellbar,
+  ebenso welche Geräte an welcher Dose hängen.
+- **Kein Etagenverteiler** im Büro: alles endet im Serverraum (User-Entscheid).
+- **Endgeräte gemischt:** Desktop-PC mit Monitor, Notebook allein, Notebook mit Dockingstation. Das Dock hat den
+  Netzanschluss (Kabel Dose ↔ Dock), das Notebook steckt im Dock.
 - **VLANs je Bereich:** Büro, Servicedesk/IT, Besprechung/Gäste – mit Routing und Firewall-Regeln aus den bestehenden
   Levels (L4, L5, L7).
 - **DHCP** für die Arbeitsplätze (Kern kann DHCP), Drucker mit fester Adresse.
@@ -59,7 +65,10 @@ Fenster nach aussen zeigen die Wiese (Aussenwelt deckt 400 m Radius ab, Tageslau
   `corridor.doors` im Manifest). Kollider und begehbare Flächen kommen aus einem `office`-Manifest.
 - **Arbeitsplätze:** PCs/Notebooks sind Kern-Geräte (`pc`), Dosen sind Slots wie `slot_fix_outlet`. Der Kern bleibt
   die einzige Wahrheit (Konzept Kap. 1): Dose ↔ Panel-Port ist eine feste, im Level definierte Verbindung, gepatcht
-  wird am Panel.
+  wird am Panel im Serverraum, am Platz steckt das Kabel Dose ↔ PC bzw. Dock.
+- **Neue Bausatz-Geräte:** `kit_desktop_pc` (Tower), `kit_monitor`, `kit_dock` (Dockingstation), `kit_wall_outlet`
+  (Doppeldose im Kanal mit Etikett), `kit_patchpanel_building` (Panel mit Etiketten «Gebäude»); Notebook gibt es
+  schon. Polycount je Gerät < 50k (Ziel < 2k), LEDs nach Namenskonvention.
 - **Mitarbeitende:** zuerst ohne Figuren (Namensschild am Platz, Ticket nennt Name und Platz). Figuren (Mixamo,
   sitzend) erst später – Polycount und Ladezeit.
 - **Assets nach CLAUDE.md:** Bevel, nur ambientCG/Poly-Haven-Sets (Teppich, Holz, Akustikdecke – neue Sets im
@@ -70,19 +79,21 @@ Fenster nach aussen zeigen die Wiese (Aussenwelt deckt 400 m Radius ab, Tageslau
 
 | Etappe | Inhalt | Ergebnis |
 |---|---|---|
-| B1 | Räume bauen (Blender): Schale, Fenster, Möbel, Etagenverteiler, Dosen; Renders + Referenzvergleich | office_v1.glb, begehbar, noch ohne Netz |
+| B1 | Räume bauen (Blender): Schale, Fenster, Möbel, Brüstungskanal mit beschrifteten Dosen; neue Geräte (PC, Monitor, Dock); Renders + Referenzvergleich | office_v1.glb, begehbar, noch ohne Netz |
 | B2 | Spiel: Nachladen, Türen öffnen, Kollision, Minikarte, Licht (gebacken + Aussenfenster) | Büros im Spiel begehbar |
-| B3 | Netz: Dosen ↔ Panel, Access-Switch, PCs als Kern-Geräte, Prüfungen | Grundlage für L28 |
+| B3 | Netz: Dosen ↔ Gebäude-Panel im Serverraum, PCs/Notebooks/Docks als Kern-Geräte, Zuordnung im Level-Editor, Prüfungen | Grundlage für L28 |
 | B4 | Levels L28–L30, Servicedesk-Tickets, Hilfe, Arbeitsblätter (lokal) | spielbar |
 | B5 | Abschluss: Tests, Changelog, Release | Release 2.0.0 (grosser Schritt) |
 
 Später, eigener Plan: Telefonie/PoE und WLAN (Erweiterung im leyoNET-Kern, Submodul `vendor/leyonet`).
 
-## Offene Entscheidungen
+## Entscheidungen (User 2026-12-08)
 
-1. **Umfang erster Schritt:** alle drei Räume auf einmal oder zuerst nur Grossraumbüro + Servicedesk?
-2. **Arbeitsplätze:** Desktop-PC mit Bildschirm oder Notebook mit Dockingstation (Notebook gibt es schon im Bausatz)?
-3. **Verkabelung im Büro:** Wanddosen an der Wand oder Bodentanks im Doppelboden (passt zum Serverraum, aufwendiger)?
-4. **Etagenverteiler:** eigener kleiner Schrank im Servicedesk oder alles direkt in den Serverraum?
-5. **Figuren:** Mitarbeitende als sitzende Figuren schon in B1/B2 oder erst später?
-6. **Version:** grosser Sprung auf 2.0.0 oder weiter 1.x?
+1. **Umfang:** alle drei Räume im ersten Schritt (Grossraumbüro, Servicedesk, Besprechung).
+2. **Arbeitsplätze:** gemischt – Desktop-PC mit Monitor, Notebooks, Notebooks mit Dockingstation.
+3. **Dosen:** Wanddosen im Brüstungskanal, überall, beschriftet.
+4. **Verkabelung:** Dosen fest verbunden mit einem Patchpanel im Serverraum (Gebäudeverkabelung), dort verlinkt;
+   Zuordnung im Level einstellbar. Kein Etagenverteiler im Büro.
+5. **Figuren:** später; zuerst Namensschilder an den Plätzen.
+
+Noch offen: Version des Releases (2.0.0 oder 1.x) – entscheiden bei B5.
