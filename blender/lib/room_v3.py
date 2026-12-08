@@ -337,6 +337,7 @@ def _sign_text(mb_name, text, size, loc, rot_z, mat="plastic_black"):
     cu.align_x, cu.align_y = "CENTER", "CENTER"
     cu.size = size
     cu.extrude = 0.001
+    cu.resolution_u = 3                          # kleine Schilder: wenig Kurvenpunkte (Polycount)
     ob = bpy.data.objects.new(mb_name, cu)
     bpy.context.scene.collection.objects.link(ob)
     deps = bpy.context.evaluated_depsgraph_get()
@@ -355,34 +356,73 @@ def _sign_text(mb_name, text, size, loc, rot_z, mat="plastic_black"):
     return obj
 
 
+CORR_DOOR_W = 1.00                           # Rohbau-Oeffnung inkl. Zarge (wie die Serverraum-Tuer)
+
+
+def _corr_door_xform(wall, pos):
+    """lokal (Tuer bei x 0, Gangseite y 0, Wand bis y -0.2) -> Welt: (Drehwinkel z, Verschiebung)."""
+    c = CORR
+    if wall == "back":
+        return 0.0, Vector((pos, c["y0"], 0.0))
+    return -math.pi / 2, Vector((c["x0"], pos, 0.0))      # Stirnwand links: Gang bei +x, Buero bei -x
+
+
 def build_corridor():
-    """Plan v12 (User 2026-12-08): hinter der Tuer ein Gang ueber die ganze Gebaeudebreite, begehbar. Drei geschlossene
-    Tueren (Servicedesk, Bueros, Besprechung) fuer den spaeteren Buerokomplex. Nur Innenflaechen (Lightmap).
-    Returns (shell, lights, doors[list], signs[list])."""
+    """Plan v12/v13 (User 2026-12-08): Gang ueber die ganze Gebaeudebreite, begehbar. Drei Tueren (Servicedesk, Bueros,
+    Besprechung) mit echter Oeffnung, Zarge und drehbarem Blatt (Ursprung im Scharnier, schwenkt vom Gang weg in den
+    Buerokomplex, office_v1.glb). Schilder an der Wand neben der Tuer. Nur Innenflaechen (Lightmap).
+    Returns (shell, lights, doors[list], signs[list], glasses[list])."""
     c = CORR
     x0, x1, y0, y1, hc = c["x0"], c["x1"], c["y0"], c["y1"], c["h"]
     t = 0.20
+    hw, dh = CORR_DOOR_W / 2, DOOR[2]
     mb = MeshBuilder("corridor_shell")
     keep = lambda f: tuple(k for k in ("+x", "-x", "+y", "-y", "+z", "-z") if k != f)
     mb.box(x0, x1, y0, y1, -0.05, 0.0, "corridor_floor", skip=keep("+z"))
     mb.box(x0, x1, y0, y1, hc, hc + 0.05, "ceiling_paint", skip=keep("-z"))
-    mb.box(x0, x1, y0 - t, y0, 0.0, hc, "corridor_paint", skip=keep("+y"))                # Rueckwand
-    mb.box(x0 - t, x0, y0, y1, 0.0, hc, "corridor_paint", skip=keep("+x"))                # Stirnwand links
+    # Rueckwand mit Tueroeffnungen (Gangseite +y), Laibungen in der Wanddicke
+    holes = sorted(pos for _, _, wall, pos in CORR_DOORS if wall == "back")
+    a = x0
+    for pos in holes:
+        mb.box(a, pos - hw, y0 - t, y0, 0.0, hc, "corridor_paint", skip=keep("+y"))
+        mb.box(pos - hw, pos + hw, y0 - t, y0, dh, hc, "corridor_paint", skip=keep("+y"))
+        a = pos + hw
+    mb.box(a, x1, y0 - t, y0, 0.0, hc, "corridor_paint", skip=keep("+y"))
+    # Stirnwand links mit Oeffnung (Gangseite +x)
+    lpos = [pos for _, _, wall, pos in CORR_DOORS if wall == "left"]
+    b = y0
+    for pos in sorted(lpos):
+        mb.box(x0 - t, x0, b, pos - hw, 0.0, hc, "corridor_paint", skip=keep("+x"))
+        mb.box(x0 - t, x0, pos - hw, pos + hw, dh, hc, "corridor_paint", skip=keep("+x"))
+        b = pos + hw
+    mb.box(x0 - t, x0, b, y1, 0.0, hc, "corridor_paint", skip=keep("+x"))
     mb.box(x1, x1 + t, y0, y1, 0.0, hc, "corridor_paint", skip=keep("-x"))                # Stirnwand rechts
-    d0, d1, dh = DOOR                                                                    # Serverraum-Wand, Gangseite
+    d0, d1, ddh = DOOR                                                                   # Serverraum-Wand, Gangseite
     yw = y1
     mb.box(x0, d0, yw, yw + 0.001, 0.0, hc, "corridor_paint", skip=keep("-y"))
     mb.box(d1, x1, yw, yw + 0.001, 0.0, hc, "corridor_paint", skip=keep("-y"))
-    mb.box(d0, d1, yw, yw + 0.001, dh, hc, "corridor_paint", skip=keep("-y"))
-    # Sockelleisten (8 cm)
-    for a, b in ((x0, d0 - 0.05), (d1 + 0.05, x1)):
-        mb.box(a, b, yw - 0.010, yw, 0.0, 0.08, "tile_edge_pvc", skip=("+y", "-z"))
-    mb.box(x0, x1, y0, y0 + 0.010, 0.0, 0.08, "tile_edge_pvc", skip=("-y", "-z"))
-    for xa, sgn in ((x0, 1), (x1, -1)):
-        mb.box(min(xa, xa + sgn * 0.010), max(xa, xa + sgn * 0.010), y0, y1, 0.0, 0.08, "tile_edge_pvc", skip=("-z",))
+    mb.box(d0, d1, yw, yw + 0.001, ddh, hc, "corridor_paint", skip=keep("-y"))
+    # Sockelleisten (8 cm), an den Tueren unterbrochen
+    for a0, a1 in ((x0, d0 - 0.05), (d1 + 0.05, x1)):
+        mb.box(a0, a1, yw - 0.010, yw, 0.0, 0.08, "tile_edge_pvc", skip=("+y", "-z"))
+    a = x0
+    for pos in holes + [None]:
+        e = (pos - hw - 0.05) if pos is not None else x1
+        if e > a:
+            mb.box(a, e, y0, y0 + 0.010, 0.0, 0.08, "tile_edge_pvc", skip=("-y", "-z"))
+        if pos is not None:
+            a = pos + hw + 0.05
+    b = y0
+    for pos in sorted(lpos) + [None]:
+        e = (pos - hw - 0.05) if pos is not None else y1
+        if e > b:
+            mb.box(x0, x0 + 0.010, b, e, 0.0, 0.08, "tile_edge_pvc", skip=("-x", "-z"))
+        if pos is not None:
+            b = pos + hw + 0.05
+    mb.box(x1 - 0.010, x1, y0, y1, 0.0, 0.08, "tile_edge_pvc", skip=("+x", "-z"))
     shell = mb.finish("room")
     uvtools.box_project(shell, 1.0)
-    # Deckenleuchten: Panels 1.2 x 0.3 m quer zur Gangachse? laengs (entlang x), mittig
+    # Deckenleuchten: Panels 1.2 x 0.3 m laengs, mittig
     lb = MeshBuilder("corridor_lights")
     ym = (y0 + y1) / 2
     for xc in (1.2, 3.4, 5.6, 7.4):
@@ -390,36 +430,28 @@ def build_corridor():
         lb.box(xc - 0.585, xc + 0.585, ym - 0.135, ym + 0.135, hc - 0.034, hc - 0.030, "led_diffuser", skip=("+z",))
     lights = lb.finish("room")
     uvtools.box_project_aligned(lights, 1.0)
-    doors, signs = [], []
+    doors, signs, glasses = [], [], []
     for name, label, wall, pos in CORR_DOORS:
-        db = MeshBuilder(name)
-        w, h = 0.95, 2.10
-        # lokal: Tuer in der x-z-Ebene, Blick +y, Wandflaeche y = 0
-        f = 0.05
-        for a, b in ((-w / 2 - f, -w / 2), (w / 2, w / 2 + f)):
-            db.box(a, b, 0.0, 0.020, 0.0, h + f, "door_painted_worn", skip=("-y",))
-        db.box(-w / 2, w / 2, 0.0, 0.020, h, h + f, "door_painted_worn", skip=("-y",))
-        db.box(-w / 2, w / 2, 0.0, 0.012, 0.005, h, "door_painted_worn", skip=("-y",))       # Blatt (zu)
-        hx = w / 2 - 0.08
-        db.cyl_y(hx, 1.05, 0.026, 0.012, 0.010, "brushed_steel_fingerprints", seg=16, cap="back")
-        db.cyl_y(hx, 1.05, 0.010, 0.012, 0.060, "brushed_steel_fingerprints", seg=10, cap="back")
-        db.box(hx - 0.13, hx + 0.012, 0.062, 0.080, 1.039, 1.061, "brushed_steel_fingerprints")
-        db.box(-0.24, 0.24, 0.012, 0.018, 1.55, 1.71, "label_white", skip=("-y",))              # Tuerschild auf dem Blatt
-        if wall == "back":
-            loc, rz = (pos, y0, 0.0), 0.0
-        else:
-            loc, rz = (x0, pos, 0.0), -math.pi / 2
-        obj = db.finish("room")
-        uvtools.box_project(obj, 1.0)
-        obj.location, obj.rotation_euler = loc, (0.0, 0.0, rz)
-        doors.append(obj)
-        # Schrift: im Weltraum - Schild-Mitte 7 mm vor der Wand
-        if wall == "back":
-            tl, tz = (pos, y0 + 0.0185, 1.63), math.pi
-        else:
-            tl, tz = (x0 + 0.0185, pos, 1.63), math.pi / 2
-        signs.append(_sign_text(f"{name}_sign", label, 0.085, tl, tz))
-    return shell, lights, doors, signs
+        frame, leaf, glass = room.build_door(x0=-hw, x1=hw, height=dh, split=True, name=name)
+        rz, off = _corr_door_xform(wall, pos)
+        R = Matrix.Rotation(rz, 4, "Z")
+        for o in (frame, leaf, glass):
+            o.location = (R @ Vector(o.location)) + off
+            o.rotation_euler = (0.0, 0.0, rz)
+            uvtools.box_project(o, 1.0)
+        doors += [frame, leaf]
+        glasses.append(glass)
+        # Schild an der Wand rechts neben der Tuer (vom Gang aus), 30 x 12 cm
+        sb = MeshBuilder(f"{name}_plate")
+        sb.box(hw + 0.12, hw + 0.42, 0.0, 0.006, 1.50, 1.62, "label_white", skip=("-y",))
+        plate = sb.finish("room")
+        uvtools.box_project(plate, 1.0)
+        plate.location, plate.rotation_euler = off, (0.0, 0.0, rz)
+        signs.append(plate)
+        txt = _sign_text(f"{name}_sign", label, 0.055, (hw + 0.27, 0.0065, 1.56), math.pi)
+        txt.location, txt.rotation_euler = off, (0.0, 0.0, rz)
+        signs.append(txt)
+    return shell, lights, doors, signs, glasses
 
 
 def corridor_manifest():
@@ -428,7 +460,18 @@ def corridor_manifest():
     lx0 = DOOR[0] + 0.05 + 0.005
     return {"x0": c["x0"], "x1": c["x1"], "z0": -c["y1"], "z1": -c["y0"], "h": c["h"],
             "door": {"x0": DOOR[0], "x1": DOOR[1], "hinge": [lx0, 0.065], "open": DOOR_OPEN},
-            "doors": [{"node": n, "label": l} for n, l, _, _ in CORR_DOORS]}
+            "doors": [_corr_door_manifest(n, l, w, p) for n, l, w, p in CORR_DOORS]}
+
+
+def _corr_door_manifest(name, label, wall, pos):
+    """Tuer im Gang fuer das Spiel (glTF z = -y): Scharnier, Oeffnung, Winkel (schwenkt in den Buerokomplex)."""
+    rz, off = _corr_door_xform(wall, pos)
+    R = Matrix.Rotation(rz, 4, "Z")
+    hinge = R @ Vector((-CORR_DOOR_W / 2 + 0.055, -0.065, 0.0)) + off
+    a = R @ Vector((-CORR_DOOR_W / 2, 0.0, 0.0)) + off
+    b = R @ Vector((CORR_DOOR_W / 2, -0.20, 0.0)) + off
+    return {"node": name, "label": label, "wall": wall, "hinge": [round(hinge.x, 4), round(-hinge.y, 4)], "open": DOOR_OPEN,
+            "box": [round(min(a.x, b.x), 4), round(max(a.x, b.x), 4), round(min(-a.y, -b.y), 4), round(max(-a.y, -b.y), 4)]}
 
 
 def build_room_v3():
@@ -439,7 +482,7 @@ def build_room_v3():
         perforated=((RACK_X0, RACK_X0 + N_PER_ROW * RACK_W), (ROW_A_FRONT, ROW_B_FRONT)),
         worn=((5.4, W), (0.0, 4.0)))
     door_frame, door, door_glass = room.build_door(x0=DOOR[0], x1=DOOR[1], height=DOOR[2], split=True)
-    corr_shell, corr_lights, corr_doors, corr_signs = build_corridor()
+    corr_shell, corr_lights, corr_doors, corr_signs, corr_glass = build_corridor()
     leds = [room.build_led_band(f"led_band_{i + 1}", x, y0=0.5, y1=D - 0.5, z_ceiling=H) for i, x in enumerate(LED_X)]
     frame, glass = build_glass_front()
     paving, sky = build_outside()
@@ -483,7 +526,7 @@ def build_room_v3():
              exit_sign]
     for o in parts:
         room.bevel(o)
-    for o in (display, switch, pole, under, uv_box, holder, lifter, garden_switch):       # Detailteile: 0.5 mm / 2 Segmente
+    for o in (display, switch, pole, under, uv_box, holder, lifter, garden_switch, *[x for x in corr_signs if x.name.endswith("_plate")]):       # Detailteile: 0.5 mm / 2 Segmente
         room.bevel(o, width=0.0005, segments=2)
     for o in (loose, statue_base):
         room.bevel(o)
@@ -508,7 +551,7 @@ def build_room_v3():
         "props": [trays, extinguisher, exit_sign, display, switch, pole, *sprinklers, uv_box, holder, garden_switch],   # Ref-Vergleich: Trassen + Alltagsobjekte
     }
     # Plan v11: aussen (Tageslauf) und unter dem Boden beleuchtet das Spiel selbst; Saugheber und lose Platte bewegt es
-    unbaked = [door_glass, glass, sky, screen, *slots, *[o for o in furn if o.type == "EMPTY"],
+    unbaked = [door_glass, *corr_glass, glass, sky, screen, *slots, *[o for o in furn if o.type == "EMPTY"],
                paving, meadow, letters, statue_base, under, lifter, loose]
     return {"groups": groups, "unbaked": unbaked, "underfloor": underfloor_manifest(), "corridor": corridor_manifest(), "slots": slots, "parts": parts, "shell": shell,
             "desk": desk, "chair": chair, "sky": sky}

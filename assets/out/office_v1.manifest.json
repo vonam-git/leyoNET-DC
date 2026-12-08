@@ -1,0 +1,490 @@
+{
+ "room": "office_v1",
+ "version": 1,
+ "devices": [],
+ "office": {
+  "version": 1,
+  "h": 2.7,
+  "wall": 0.2,
+  "rooms": {
+   "B": {
+    "name": "B\u00fcros",
+    "x0": 0.0,
+    "x1": 5.2,
+    "z0": 2.4000000000000004,
+    "z1": 8.4,
+    "door": "corridor_door_bueros"
+   },
+   "S": {
+    "name": "Servicedesk",
+    "x0": 5.4,
+    "x1": 8.0,
+    "z0": 2.4000000000000004,
+    "z1": 8.4,
+    "door": "corridor_door_servicedesk"
+   },
+   "K": {
+    "name": "Besprechung",
+    "x0": -4.4,
+    "x1": -0.2,
+    "z0": 0.2,
+    "z1": 5.4,
+    "door": "corridor_door_besprechung"
+   }
+  },
+  "outlets": [
+   {
+    "id": "B-01",
+    "room": "B",
+    "node": "outlet_B-01",
+    "pos": [
+     0.076,
+     0.85,
+     3.22
+    ],
+    "yaw": -1.570796
+   },
+   {
+    "id": "B-02",
+    "room": "B",
+    "node": "outlet_B-02",
+    "pos": [
+     0.076,
+     0.85,
+     3.18
+    ],
+    "yaw": -1.570796
+   },
+   {
+    "id": "B-03",
+    "room": "B",
+    "node": "outlet_B-03",
+    "pos": [
+     0.076,
+     0.85,
+     5.02
+    ],
+    "yaw": -1.570796
+   },
+   {
+    "id": "B-04",
+    "room": "B",
+    "node": "outlet_B-04",
+    "pos": [
+     0.076,
+     0.85,
+     4.98
+    ],
+    "yaw": -1.570796
+   },
+   {
+    "id": "B-05",
+    "room": "B",
+    "node": "outlet_B-05",
+    "pos": [
+     0.076,
+     0.85,
+     6.82
+    ],
+    "yaw": -1.570796
+   },
+   {
+    "id": "B-06",
+    "room": "B",
+    "node": "outlet_B-06",
+    "pos": [
+     0.076,
+     0.85,
+     6.78
+    ],
+    "yaw": -1.570796
+   },
+   {
+    "id": "B-07",
+    "room": "B",
+    "node": "outlet_B-07",
+    "pos": [
+     2.58,
+     0.85,
+     8.324
+    ],
+    "yaw": 0.0
+   },
+   {
+    "id": "B-08",
+    "room": "B",
+    "node": "outlet_B-08",
+    "pos": [
+     2.62,
+     0.85,
+     8.324
+    ],
+    "yaw": 0.0
+   },
+   {
+    "id": "B-09",
+    "room": "B",
+    "node": "outlet_B-09",
+    "pos": [
+     5.124,
+     0.85,
+     6.82
+    ],
+    "yaw": 1.570796
+   },
+   {
+    "id": "B-10",
+    "room": "B",
+    "node": "outlet_B-10",
+    "pos": [
+     5.124,
+     0.85,
+     6.78
+    ],
+    "yaw": 1.570796
+   },
+   {
+    "id": "B-11",
+    "room": "B",
+    "node": "outlet_B-11",
+    "pos": [
+     5.124,
+     0.85,
+     5.02
+    ],
+    "yaw": 1.570796
+   },
+   {
+    "id": "B-12",
+    "room": "B",
+    "node": "outlet_B-12",
+    "pos": [
+     5.124,
+     0.85,
+     4.98
+    ],
+    "yaw": 1.570796
+   },
+   {
+    "id": "B-13",
+    "room": "B",
+    "node": "outlet_B-13",
+    "pos": [
+     5.124,
+     0.85,
+     3.22
+    ],
+    "yaw": 1.570796
+   },
+   {
+    "id": "B-14",
+    "room": "B",
+    "node": "outlet_B-14",
+    "pos": [
+     5.124,
+     0.85,
+     3.18
+    ],
+    "yaw": 1.570796
+   },
+   {
+    "id": "K-01",
+    "room": "K",
+    "node": "outlet_K-01",
+    "pos": [
+     -3.42,
+     0.85,
+     5.324
+    ],
+    "yaw": 0.0
+   },
+   {
+    "id": "K-02",
+    "room": "K",
+    "node": "outlet_K-02",
+    "pos": [
+     -3.38,
+     0.85,
+     5.324
+    ],
+    "yaw": 0.0
+   },
+   {
+    "id": "K-03",
+    "room": "K",
+    "node": "outlet_K-03",
+    "pos": [
+     -1.42,
+     0.85,
+     5.324
+    ],
+    "yaw": 0.0
+   },
+   {
+    "id": "K-04",
+    "room": "K",
+    "node": "outlet_K-04",
+    "pos": [
+     -1.38,
+     0.85,
+     5.324
+    ],
+    "yaw": 0.0
+   },
+   {
+    "id": "K-05",
+    "room": "K",
+    "node": "outlet_K-05",
+    "pos": [
+     -3.02,
+     0.85,
+     0.276
+    ],
+    "yaw": 3.141593
+   },
+   {
+    "id": "K-06",
+    "room": "K",
+    "node": "outlet_K-06",
+    "pos": [
+     -2.98,
+     0.85,
+     0.276
+    ],
+    "yaw": 3.141593
+   },
+   {
+    "id": "S-01",
+    "room": "S",
+    "node": "outlet_S-01",
+    "pos": [
+     5.476,
+     0.85,
+     3.62
+    ],
+    "yaw": -1.570796
+   },
+   {
+    "id": "S-02",
+    "room": "S",
+    "node": "outlet_S-02",
+    "pos": [
+     5.476,
+     0.85,
+     3.58
+    ],
+    "yaw": -1.570796
+   },
+   {
+    "id": "S-03",
+    "room": "S",
+    "node": "outlet_S-03",
+    "pos": [
+     7.924,
+     0.85,
+     4.82
+    ],
+    "yaw": 1.570796
+   },
+   {
+    "id": "S-04",
+    "room": "S",
+    "node": "outlet_S-04",
+    "pos": [
+     7.924,
+     0.85,
+     4.78
+    ],
+    "yaw": 1.570796
+   },
+   {
+    "id": "S-05",
+    "room": "S",
+    "node": "outlet_S-05",
+    "pos": [
+     7.924,
+     0.85,
+     6.62
+    ],
+    "yaw": 1.570796
+   },
+   {
+    "id": "S-06",
+    "room": "S",
+    "node": "outlet_S-06",
+    "pos": [
+     7.924,
+     0.85,
+     6.58
+    ],
+    "yaw": 1.570796
+   },
+   {
+    "id": "S-07",
+    "room": "S",
+    "node": "outlet_S-07",
+    "pos": [
+     6.18,
+     0.85,
+     8.324
+    ],
+    "yaw": 0.0
+   },
+   {
+    "id": "S-08",
+    "room": "S",
+    "node": "outlet_S-08",
+    "pos": [
+     6.22,
+     0.85,
+     8.324
+    ],
+    "yaw": 0.0
+   }
+  ]
+ },
+ "slots": [
+  {
+   "node": "slot_ws_B1",
+   "kind": "workstation",
+   "index": 1,
+   "room": "B",
+   "pos": [
+    0.37,
+    0.74,
+    3.6
+   ],
+   "yaw": -1.570796,
+   "ws": "desktop"
+  },
+  {
+   "node": "slot_ws_B2",
+   "kind": "workstation",
+   "index": 2,
+   "room": "B",
+   "pos": [
+    0.37,
+    0.74,
+    5.4
+   ],
+   "yaw": -1.570796,
+   "ws": "notebook_dock"
+  },
+  {
+   "node": "slot_ws_B3",
+   "kind": "workstation",
+   "index": 3,
+   "room": "B",
+   "pos": [
+    0.37,
+    0.74,
+    7.2
+   ],
+   "yaw": -1.570796,
+   "ws": "notebook"
+  },
+  {
+   "node": "slot_ws_B4",
+   "kind": "workstation",
+   "index": 4,
+   "room": "B",
+   "pos": [
+    4.83,
+    0.74,
+    7.2
+   ],
+   "yaw": 1.570796,
+   "ws": "desktop"
+  },
+  {
+   "node": "slot_ws_B5",
+   "kind": "workstation",
+   "index": 5,
+   "room": "B",
+   "pos": [
+    4.83,
+    0.74,
+    5.4
+   ],
+   "yaw": 1.570796,
+   "ws": "notebook_dock"
+  },
+  {
+   "node": "slot_ws_B6",
+   "kind": "workstation",
+   "index": 6,
+   "room": "B",
+   "pos": [
+    4.83,
+    0.74,
+    3.6
+   ],
+   "yaw": 1.570796,
+   "ws": "desktop"
+  },
+  {
+   "node": "slot_ws_S1",
+   "kind": "workstation",
+   "index": 1,
+   "room": "S",
+   "pos": [
+    7.63,
+    0.74,
+    5.2
+   ],
+   "yaw": 1.570796,
+   "ws": "desktop"
+  },
+  {
+   "node": "slot_ws_S2",
+   "kind": "workstation",
+   "index": 2,
+   "room": "S",
+   "pos": [
+    7.63,
+    0.74,
+    7.0
+   ],
+   "yaw": 1.570796,
+   "ws": "notebook_dock"
+  },
+  {
+   "node": "slot_ws_S3",
+   "kind": "workstation",
+   "index": 3,
+   "room": "S",
+   "pos": [
+    6.3,
+    0.73,
+    4.0
+   ],
+   "yaw": 1.570796,
+   "ws": "notebook"
+  },
+  {
+   "node": "slot_printer_B",
+   "kind": "printer",
+   "index": 1,
+   "room": "B",
+   "pos": [
+    2.6,
+    0.745,
+    8.1
+   ],
+   "yaw": 0.0
+  },
+  {
+   "node": "slot_ws_K1",
+   "kind": "workstation",
+   "index": 1,
+   "room": "K",
+   "pos": [
+    -2.3,
+    0.74,
+    4.0
+   ],
+   "yaw": 0.0,
+   "ws": "notebook"
+  }
+ ]
+}

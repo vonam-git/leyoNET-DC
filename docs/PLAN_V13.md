@@ -19,9 +19,8 @@ Koordinaten wie room_v3 (Blender, Meter; Gang y −2.2…−0.2, x 0…8, Gangwa
 | Raum | Lage | Grösse | Inhalt |
 |---|---|---|---|
 | Grossraumbüro | hinter Tür «Büros» (x 2.6), x 0…5.2, y −8.4…−2.4 | 5.2 × 6 m | 6 Arbeitsplätze gemischt (Desktop-PC mit Monitor, Notebook, Notebook mit Dockingstation), Brüstungskanal mit beschrifteten Dosen, Drucker, Fenster nach aussen |
-| Servicedesk | hinter Tür «Servicedesk» (x 6.7), x 5.4…8, y −6.4…−2.4 | 2.6 × 4 m | Theke mit 2 Support-Plätzen, Ticket-Bildschirm an der Wand, Ersatzteilregal, beschriftete Dosen |
+| Servicedesk | hinter Tür «Servicedesk» (x 6.7), x 5.4…8, y −8.4…−2.4 | 2.6 × 6 m | Theke mit 2 Support-Plätzen, Ticket-Bildschirm an der Wand, Ersatzteilregal, beschriftete Dosen |
 | Besprechung | hinter Tür «Besprechung» (Gang links), x −4.2…0, y −5.2…−0.2 | 4.2 × 5 m | Tisch für 8, Bildschirm/Beamer, Konferenztelefon, Bodendose im Tisch, Fenster |
-| (Teeküche, optional) | x 5.4…8, y −8.4…−6.6 | 2.6 × 1.8 m | Atmosphäre, kein Netz |
 
 Fenster nach aussen zeigen die Wiese (Aussenwelt deckt 400 m Radius ab, Tageslauf gilt auch dort).
 
@@ -97,3 +96,14 @@ Später, eigener Plan: Telefonie/PoE und WLAN (Erweiterung im leyoNET-Kern, Subm
 5. **Figuren:** später; zuerst Namensschilder an den Plätzen.
 
 Noch offen: Version des Releases (2.0.0 oder 1.x) – entscheiden bei B5.
+
+## Stand B1 (2026-12-08)
+
+- `blender/lib/office_v1.py`, Task `blender/tasks/office_v1.py` -> `assets/out/office_v1.glb` (+ Manifest: Räume,
+  28 Dosen B-01…B-14, S-01…S-08, K-01…K-06, 10 Arbeitsplätze `slot_ws_*` mit Art desktop/notebook/notebook_dock,
+  Druckerplatz). Rund 111k Dreiecke.
+- Gang-Türen (room_v3): echte Öffnung mit Zarge und drehbarem Blatt (Vision-Glas), Schild an der Wand; Manifest
+  `corridor.doors[]` mit Scharnier, Winkel, Box. Teeküche entfällt, der Servicedesk geht über die ganze Tiefe.
+- Teppich: ambientCG Carpet016 (CC0), graublau getönt. Besprechung: leichte Freischwinger (Polycount).
+- Offen in B1: neue Bausatz-Geräte (Desktop-PC, Monitor, Dockingstation) im Kit.
+

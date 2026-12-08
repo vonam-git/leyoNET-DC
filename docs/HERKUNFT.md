@@ -22,6 +22,7 @@
 | Set | Verwendet für |
 |---|---|
 | [Cardboard004](https://ambientcg.com/view?id=Cardboard004) | Karton |
+| [Carpet016](https://ambientcg.com/view?id=Carpet016) | Teppich Büros |
 | [Concrete030](https://ambientcg.com/view?id=Concrete030) | Betonwände |
 | [Fabric030](https://ambientcg.com/view?id=Fabric030) | Stoff Bürostuhl |
 | [Fingerprints002](https://ambientcg.com/view?id=Fingerprints002) | Fingerabdrücke |

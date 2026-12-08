@@ -93,13 +93,13 @@ def build_room_shell(w=W, d=D, h=H, door=(DOOR_X0, DOOR_X1, DOOR_H)):
     return out
 
 
-def build_door(x0=DOOR_X0, x1=DOOR_X1, height=DOOR_H, wall_t=WALL_T, split=False):
+def build_door(x0=DOOR_X0, x1=DOOR_X1, height=DOOR_H, wall_t=WALL_T, split=False, name="door"):
     """Steel door in the front wall (y = 0 is the interior wall face): wrap-around
     frame, leaf with vision panel, lever handles both sides.
     Returns (door_obj, glass_obj); split=True (Plan v12, Tuer laesst sich oeffnen): (frame_obj "door_frame",
     leaf_obj "door" mit Ursprung im Scharnier, glass_obj)."""
-    mb = MeshBuilder("door")
-    fb = MeshBuilder("door_frame") if split else mb
+    mb = MeshBuilder(name)
+    fb = MeshBuilder(f"{name}_frame") if split else mb
     f = 0.05                                    # frame profile
     yo, yi = -wall_t - 0.01, 0.012              # frame lips outside / inside
     for (a, b) in ((x0, x0 + f), (x1 - f, x1)):  # jambs
@@ -135,7 +135,7 @@ def build_door(x0=DOOR_X0, x1=DOOR_X1, height=DOOR_H, wall_t=WALL_T, split=False
     mb.box(lx0 + 0.05, lx0 + 0.45, ly1, ly1 + 0.05, lz1 - 0.06, lz1 - 0.01, "door_painted_worn")  # closer
     door = mb.finish("room")
 
-    gb = MeshBuilder("door_glass")
+    gb = MeshBuilder(f"{name}_glass")
     gb.box(gx0, gx1, -0.046, -0.040, gz0, gz1, "glass_smudged")
     glass = gb.finish("room_glass")
     if not split:

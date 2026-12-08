@@ -275,15 +275,51 @@
   "doors": [
    {
     "node": "corridor_door_servicedesk",
-    "label": "Servicedesk"
+    "label": "Servicedesk",
+    "wall": "back",
+    "hinge": [
+     6.255,
+     2.265
+    ],
+    "open": -1.55,
+    "box": [
+     6.2,
+     7.2,
+     2.2,
+     2.4
+    ]
    },
    {
     "node": "corridor_door_bueros",
-    "label": "B\u00fcros"
+    "label": "B\u00fcros",
+    "wall": "back",
+    "hinge": [
+     2.155,
+     2.265
+    ],
+    "open": -1.55,
+    "box": [
+     2.1,
+     3.1,
+     2.2,
+     2.4
+    ]
    },
    {
     "node": "corridor_door_besprechung",
-    "label": "Besprechung"
+    "label": "Besprechung",
+    "wall": "left",
+    "hinge": [
+     -0.065,
+     0.755
+    ],
+    "open": -1.55,
+    "box": [
+     -0.2,
+     0.0,
+     0.7,
+     1.7
+    ]
    }
   ]
  }
