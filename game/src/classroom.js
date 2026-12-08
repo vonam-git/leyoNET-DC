@@ -90,7 +90,7 @@ export class Classroom {
     return null;
   }
   get observed() { return !!(this.me && this.info.observe); }
-  levelOpen(id) { const l = this.me && this.info.settings?.levels; return !l || l.includes(id); }
+  levelOpen(id) { const l = this.me && this.info.settings?.levels; return !l || l.includes(id) || /^X[A-Z0-9]{5}$/.test(id); } // eigene Levels: freigegeben, wenn vorhanden
 
   async join(code) { return this._enter(await this._call('POST', 'join', { code })); }
   async resume(code) { return this._enter({ code, ...(await this._call('POST', 'resume', { code })) }); }

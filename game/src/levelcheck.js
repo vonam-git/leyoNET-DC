@@ -1,0 +1,102 @@
+// Plan v10 E1-E3: eigene Levels der Lehrpersonen. Reine Pruefung ohne Kern und ohne DOM: laeuft im Admin-Board (sofort beim
+// Bearbeiten) und auf dem Server (vor dem Speichern, zusammen mit dem Probelauf im Kern: server-kern.js checkLevel).
+import { LEVELS } from './levels.js';
+
+/** Eigene Level-IDs: X + 5 Zeichen (passt in das Server-Muster /^[A-Z][A-Z0-9]{0,7}$/, nie wie eingebaute L1..L26) */
+export const CUSTOM_ID = /^X[A-Z0-9]{5}$/;
+export const LIMITS = { title: 80, text: 2000, goals: 12, goalText: 160, bytes: 64 * 1024, budget: 1_000_000, perTeacher: 50 };
+
+/** Ziel-Arten, die der Editor anbietet: Vorlage + kurze Erklaerung (alle pruefen der DC-Kern bzw. leyoNET core) */
+export const GOAL_TYPES = {
+  power: { label: 'Geräte haben Strom', vorlage: { typ: 'power', devices: ['sw1'] } },
+  link: { label: 'Kabel zwischen zwei Ports', vorlage: { typ: 'link', a: 'sw1/01', b: 'srv1/01' } },
+  redundant: { label: 'Zwei Netzteile an zwei PDUs', vorlage: { typ: 'redundant', devices: ['srv1'] } },
+  core: { label: 'Netz-Prüfung (Ping, Webseite, DNS …)', vorlage: { typ: 'core', check: { type: 'ping', from: 'nb1', to: '192.168.1.80' } } },
+  tickets: { label: 'Störungstickets gelöst', vorlage: { typ: 'tickets', min: 1 } },
+  verdient: { label: 'Einnahmen im Betrieb (CHF)', vorlage: { typ: 'verdient', min: 500 } },
+  temperatur: { label: 'Zuluft je Rack höchstens … °C', vorlage: { typ: 'temperatur', max: 27 } },
+  einhausung: { label: 'Kaltgang eingehaust', vorlage: { typ: 'einhausung' } },
+  strombudget: { label: 'PDUs höchstens …% belastet', vorlage: { typ: 'strombudget', max: 0.8 } },
+  config_backup: { label: 'Konfiguration auf TFTP-Server', vorlage: { typ: 'config_backup', devices: ['sw1'] } },
+  backup: { label: 'Server gesichert', vorlage: { typ: 'backup', devices: ['srv2'] } },
+  ntp: { label: 'Uhr per NTP gestellt', vorlage: { typ: 'ntp', devices: ['sw1'] } },
+  snmp: { label: 'Gerät per SNMP überwacht', vorlage: { typ: 'snmp', server: 'srv3', targets: ['192.168.1.2'] } },
+  trap: { label: 'Gerät meldet per SNMP-Trap', vorlage: { typ: 'trap', server: 'srv3', devices: ['sw1'] } },
+  etiketten: { label: 'Alle Geräte beschriftet', vorlage: { typ: 'etiketten' } },
+};
+/** Ziel-Arten der eingebauten Levels, die ein importiertes Level ebenfalls verwenden darf */
+const KNOWN_TYPES = new Set([...Object.keys(GOAL_TYPES), ...LEVELS.flatMap((l) => (l.scenario.ziele ?? []).map((g) => g.typ))]);
+const CHECK_TYPES = new Set(['ping', 'http', 'dnsRecord', 'connected', 'sameNetwork', 'configSaved', 'linkUp', 'noPing', 'defaultRoute', 'address', 'dhcpLease', 'hostVlan', 'trunk', 'gateway', 'inNetwork']);
+
+const BUILTIN = new Set(LEVELS.map((l) => l.id));
+const isObj = (x) => x && typeof x === 'object' && !Array.isArray(x);
+
+/** Neue ID fuer ein eigenes Level (zufaellig, nur Grossbuchstaben und Ziffern) */
+export function newLevelId(rand = Math.random) {
+  const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let s = 'X';
+  for (let k = 0; k < 5; k++) s += A[Math.floor(rand() * A.length)];
+  return s;
+}
+
+/** Neues eigenes Level aus einem eingebauten (tiefe Kopie, ohne Bauplan), Ziele behalten */
+export function levelFrom(base, id = newLevelId()) {
+  const b = base ? structuredClone(base) : { title: 'Neues Level', text: '', tags: [], scenario: { modus: 'katalog', budget: 2000, hardware_katalog: LEVELS[0].scenario.hardware_katalog, inventar: {}, ziele: [] } };
+  return { id, title: (b.title ?? '').replace(/^Level \d+ - /, '').slice(0, LIMITS.title) || 'Neues Level', text: b.text ?? '', tags: ['Klasse', ...(b.tags ?? []).filter((t) => t !== 'Klasse')].slice(0, 6),
+    custom: true, scenario: { ...b.scenario, id: `${id}-eigen` } };
+}
+
+/** Geraete-IDs, die ein Ziel nennt (fuer die Pruefung, ob es sie im Aufbau gibt) */
+export function goalDevices(g) {
+  const ids = [];
+  const dev = (x) => { if (typeof x === 'string' && /^[a-z]{2,4}\d+(\/|$)/.test(x)) ids.push(x.split('/')[0]); };
+  for (const k of ['a', 'b', 'device', 'server', 'from', 'to']) dev(g[k]);
+  for (const x of g.devices ?? []) dev(x);
+  if (isObj(g.check)) for (const k of ['from', 'to', 'device', 'a', 'b']) dev(g.check[k]);
+  for (const x of g.check?.devices ?? []) dev(x);
+  return [...new Set(ids)];
+}
+
+/**
+ * Aufbau und Ziele eines eigenen Levels pruefen (ohne Kern). -> { errors: [Text], warnings: [Text] }
+ * errors verhindern das Speichern, warnings nur die Freigabe-Empfehlung.
+ */
+export function validateLevel(def) {
+  const errors = [];
+  const warnings = [];
+  if (!isObj(def)) return { errors: ['Kein Level (JSON-Objekt erwartet).'], warnings };
+  let size = 0;
+  try { size = JSON.stringify(def).length; } catch { errors.push('Level lässt sich nicht speichern (JSON).'); }
+  if (size > LIMITS.bytes) errors.push(`Level ist zu gross (${Math.round(size / 1024)} KB, höchstens 64 KB).`);
+  if (!CUSTOM_ID.test(def.id ?? '')) errors.push('ID fehlt oder ist ungültig (X + 5 Zeichen).');
+  if (BUILTIN.has(def.id)) errors.push('Die ID gehört einem eingebauten Level.');
+  if (typeof def.title !== 'string' || !def.title.trim() || def.title.length > LIMITS.title) errors.push(`Titel: 1–${LIMITS.title} Zeichen.`);
+  if (typeof def.text !== 'string' || def.text.length > LIMITS.text) errors.push(`Auftrag: höchstens ${LIMITS.text} Zeichen.`);
+  if (!def.text?.trim()) warnings.push('Der Auftrag ist leer – die Lernenden wissen nicht, was zu tun ist.');
+  const s = def.scenario;
+  if (!isObj(s)) { errors.push('Szenario fehlt.'); return { errors, warnings }; }
+  if (s.modus !== 'katalog') errors.push('Nur Levels mit Shop (modus katalog) sind möglich.');
+  if (!(Number.isFinite(s.budget) && s.budget >= 0 && s.budget <= LIMITS.budget)) errors.push(`Budget: 0 bis ${LIMITS.budget} CHF.`);
+  if (!Array.isArray(s.hardware_katalog) || !s.hardware_katalog.every((c) => isObj(c) && typeof c.item === 'string')) errors.push('Katalog fehlt oder ist ungültig.');
+  if (s.verbund) errors.push('Verbundaufgaben lassen sich nicht als eigenes Level speichern.');
+  for (const k of ['aufbau', 'kabel', 'konfig']) if (s[k] !== undefined && !Array.isArray(s[k])) errors.push(`${k} muss eine Liste sein.`);
+  const goals = s.ziele;
+  if (!Array.isArray(goals) || !goals.length) errors.push('Mindestens ein Ziel.');
+  else {
+    if (goals.length > LIMITS.goals) errors.push(`Höchstens ${LIMITS.goals} Ziele.`);
+    const seen = new Set();
+    goals.forEach((g, k) => {
+      const n = `Ziel ${k + 1}`;
+      if (!isObj(g)) { errors.push(`${n}: ungültig.`); return; }
+      if (!/^[a-z0-9_]{1,12}$/i.test(g.id ?? '') || seen.has(g.id)) errors.push(`${n}: ID fehlt oder kommt doppelt vor.`);
+      seen.add(g.id);
+      if (!KNOWN_TYPES.has(g.typ)) errors.push(`${n}: unbekannte Ziel-Art «${g.typ}».`);
+      if (typeof g.text !== 'string' || !g.text.trim() || g.text.length > LIMITS.goalText) errors.push(`${n}: Text 1–${LIMITS.goalText} Zeichen.`);
+      if (g.typ === 'core' && (!isObj(g.check) || !CHECK_TYPES.has(g.check.type))) errors.push(`${n}: Netz-Prüfung «${g.check?.type ?? '?'}» wird nicht unterstützt.`);
+      if (g.typ === 'core' && g.check?.type === 'http' && !/^http:\/\/[^\s/]+\/\S*$/.test(g.check.url ?? '')) errors.push(`${n}: Adresse der Webseite, z. B. http://192.168.1.80/`);
+    });
+  }
+  // Katalog: kaufbare Geraete-Rollen
+  if (Array.isArray(s.hardware_katalog) && s.budget > 0 && !s.hardware_katalog.some((c) => (c.preis ?? 0) <= s.budget)) warnings.push('Mit diesem Budget lässt sich nichts aus dem Katalog kaufen.');
+  return { errors, warnings };
+}

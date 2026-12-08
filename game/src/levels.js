@@ -741,6 +741,17 @@ export const LEVELS = [
 
 export const levelById = (id) => LEVELS.find((l) => l.id === id) ?? LEVELS[0];
 
+/** Plan v10 E2: eigene Levels der Klasse (vom Server, /api/me) oder ein Probelauf der Lehrperson - hinten an LEVELS,
+ *  ersetzt die vorherigen. Nur die gespeicherte Form wird uebernommen (Pruefung: levelcheck.js auf dem Server). */
+export function setCustomLevels(defs = []) {
+  for (let k = LEVELS.length - 1; k >= 0; k--) if (LEVELS[k].custom) LEVELS.splice(k, 1);
+  for (const d of defs) {
+    if (!d || !/^X[A-Z0-9]{5}$/.test(d.id ?? '') || !d.scenario?.ziele?.length) continue;
+    LEVELS.push({ id: d.id, title: String(d.title ?? d.id), text: String(d.text ?? ''), tags: Array.isArray(d.tags) ? d.tags.map(String).slice(0, 6) : ['Klasse'],
+      custom: true, ...(d.probe ? { probe: true } : {}), scenario: d.scenario });
+  }
+}
+
 /**
  * Plan v4 E: Szenario «fertig aufgebaut». Der Bauplan ist gestellt: Geraete eingebaut (ohne Strom, die Kabel steckt der
  * Spieler), uebrige Artikel des Bauplans (Kabel) im Inventar, Budget um den Kaufpreis kleiner - wie selbst gekauft.

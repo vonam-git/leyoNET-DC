@@ -220,3 +220,15 @@ Je Thema ein Level (Nummern ab 18 nach Reihenfolge der Fertigstellung), Musterl�
   bei Link-Wechseln; darum prüft L26 Traps. Absicht `snmp_manager` (community, targets), `device_info.snmpManager`
   (Abfrage-Ergebnis, Traps). Reiter «Dienste»: Abschnitt «Überwachung (SNMP)». Level 26 «Monitoring: Zeit und
   Überwachung (NTP, SNMP)». Hilfe «Monitoring». Tests 656 OK, Server 28 OK, Browser: SNMP-Abschnitt.
+- 2026-12-08: **E1-E3 Level-Editor erledigt**: Admin-Board Menü «Eigene Levels» (admin-levels.js): Grundlage leer oder
+  eingebautes Level, Titel/Auftrag/Budget, Ziele je Art (Formular aus der Vorlage, GOAL_TYPES in levelcheck.js),
+  Katalog (Häkchen), Störungen im Betrieb (Takt, Arten), Startzustand aus dem 3D-Spiel (Menü → Admin-Board → «Aufbau als
+  Startzustand merken» -> `scenario.start`: Absichten, die der Kern beim ersten hello nachspielt, ohne Budget, nicht im
+  Protokoll). Prüfen: sofort im Board (validateLevel) und auf dem Server im Worker (`checkLevel`: Aufbau startet,
+  Geräte der Ziele vorhanden oder kaufbar, Budget reicht, nicht schon erfüllt, abgelehnte Startschritte). Server
+  `/api/admin/levels` (Liste, Lesen, Prüfen/Speichern, Löschen; je Lehrperson, Admin alle; DATA_DIR/levels, max. 50),
+  Freigabe je Klasse (`settings.custom`, max. 20), Lernende bekommen die Levels über /api/me und sehen sie im
+  Level-Menü; Nachspiel mit dem Szenario aus dem Server-Speicher. Probelauf «Testen»: neuer Tab `?probe=1` (Level in
+  localStorage, zählt nirgends). Austausch nur als Datei (Export/Import, fremde IDs bekommen eine neue). Sterne-Zeiten:
+  gibt es in den eingebauten Levels nicht, darum auch nicht im Editor. Tests: Server 29 OK (neuer Test eigene Levels),
+  Spiel 656 OK, Browser: Editor, Speichern, Liste, Probelauf.

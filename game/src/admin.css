@@ -94,3 +94,14 @@ html:has(body.admin), body.admin { height: auto; min-height: 100%; overflow: aut
 .adm-table td.adm-att.noTarget, .adm-table td.adm-att.wait { color: var(--muted); }
 .adm-attack select { max-width: 100%; }
 .adm-badges { display: block; font-size: 10.5px; letter-spacing: 1px; opacity: .85; }
+/* Plan v10 E1: Level-Editor */
+.adm-editor h2 { margin: 22px 0 8px; font-size: 1.05rem; }
+.adm-editor textarea { width: 100%; font: inherit; padding: 8px; border: 1px solid var(--line); border-radius: 6px; }
+.adm-editor .field input { min-width: 200px; }
+.adm-editor input.mono.wide { min-width: 420px; }
+.adm-editor input.bad { outline: 2px solid #c0392b; }
+.adm-goal { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin: 8px 0; }
+.adm-goal .row > input { flex: 1; min-width: 240px; }
+.adm-lvcat { display: flex; flex-wrap: wrap; gap: 6px 16px; padding-top: 8px; }
+.adm-lvcheck .ui-msg, .adm-editor .ui-msg { margin: 6px 0; }
+.adm-actions { position: sticky; top: 0; background: var(--bg, #fff); padding: 6px 0; z-index: 2; }

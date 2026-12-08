@@ -418,6 +418,31 @@ export class LocalKern {
     this._delta(before, [], [{ id: link.id, reason, by }]);
   }
 
+  /** Plan v10 E1: Startzustand eines eigenen Levels (scenario.start: Absichten, im 3D-Spiel gebaut) - beim ersten hello
+   *  nachgespielt, kostet kein Budget, zaehlt nicht als Fehlgriff, gehoert nicht ins Protokoll (Spiel und Server gleich). */
+  async _applyStart() {
+    this._startDone = true;
+    const list = Array.isArray(this.scenario?.start) ? this.scenario.start : [];
+    if (!list.length) return;
+    const ls = this.listeners;
+    const quiet = this.quiet;
+    const budget = this.budget;
+    const unlimited = this.unlimited;
+    this.listeners = [];
+    this.quiet = true;
+    this.unlimited = true; // Kaeufe des Startzustands gehen nicht aufs Budget
+    this.startRejects = 0;
+    for (const i of list) {
+      if (!i || typeof i !== 'object' || typeof i.action !== 'string' || i.action === 'hello' || AUTO_ACTIONS.has(i.action)) continue;
+      try { if ((await this._send(i))?.type === 'reject') this.startRejects++; } catch { this.startRejects++; }
+    }
+    this.unlimited = unlimited;
+    this.budget = budget;
+    this.quiet = quiet;
+    this.listeners = ls;
+    this.rev++;
+  }
+
   async send(intent) {
     const r = await this._send(intent);
     // Plan v8: Fehlgriffe zaehlen - nicht die Schritte, die das Spiel selbst ausloest (Takt, Stoerung, Meldungen)
@@ -431,6 +456,7 @@ export class LocalKern {
     if (intent.action === 'hello') {
       this._setup();
       this.started = true;
+      if (!this._startDone) await this._applyStart();
       const ack = { type: 'ack', seq, rev: this.rev, manifest: this.manifest.json, modus: this.modus,
         catalog: [...this.catalog.values()] };
       queueMicrotask(() => this._emit(this.state()));

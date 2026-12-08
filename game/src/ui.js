@@ -1129,7 +1129,9 @@ export class GameUI {
         el('p', {}, actions.classroom?.server ? 'Für Lehrpersonen: Klassen eröffnen, Fortschritt und Zeiten sehen, live zuschauen, anhalten und freigeben. Anmeldung mit Passwort und Authenticator-App.'
           : 'Das Admin-Board braucht den leyoNET-DC-Server. Auf dieser Seite läuft er nicht.'),
         ...(actions.classroom?.server ? [el('div', { class: 'row' }, ext('Admin-Board öffnen', './admin.html', 'btn'))] : []),
-        el('p', {}, `Geschaffte Levels in diesem Browser: ${loadWon().size} von ${this.levels.filter((l) => !l.sandbox).length}`)),
+        el('p', {}, `Geschaffte Levels in diesem Browser: ${loadWon().size} von ${this.levels.filter((l) => !l.sandbox).length}`),
+        ...(actions.startzustand ? [el('h3', {}, 'Eigenes Level'), el('p', {}, 'Den Aufbau, der gerade im Rechenzentrum steht, als Startzustand für ein eigenes Level merken (Admin-Board, Levels).'),
+          el('div', { class: 'row' }, el('button', { class: 'btn secondary', onclick: (e) => { const t = actions.startzustand(); e.currentTarget.after(el('span', { class: 'ui-msg ok' }, t)); } }, 'Aufbau als Startzustand merken'))] : [])),
       Version: () => el('div', { class: 'ui-doc' }, el('h3', {}, `leyoNET DC ${VERSION}`),
         ...CHANGES.map((c) => el('div', { class: 'ver' }, el('div', { class: 'ver-head' }, el('b', {}, c.v), el('span', {}, c.date)),
           el('ul', {}, ...c.items.map((t) => el('li', {}, t)))))),

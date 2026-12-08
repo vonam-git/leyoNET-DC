@@ -5,6 +5,7 @@ import { VERSION } from './info.js';
 import { logoEl } from './logo.js';
 import { statsPanel } from './admin-statistik.js';
 import { verbundPanel } from './admin-verbund.js';
+import { levelsView } from './admin-levels.js';
 import { drawPlan, fitView, planModel, THEME } from './netplan.js';
 import { formatTime } from './timer.js';
 import { BADGE_BY_ID, rankFor, verbundXp, xpFrom } from './awards.js';
@@ -23,6 +24,7 @@ const ERR = { login: 'Bitte neu anmelden.', loginWrong: 'Anmeldung stimmt nicht.
   codeWrong: 'Der Code stimmt nicht.', setupExpired: 'Zu lange gewartet – bitte neu beginnen.', exists: 'Gibt es schon.', tooMany: 'Zu viele Anfragen – kurz warten.', forbidden: 'Dafür fehlt die Berechtigung.',
   'invalid:password': 'Das Passwort braucht mindestens 12 Zeichen.', 'invalid:label': 'Bezeichnung: 1–30 Zeichen, z.B. INF22a.', 'invalid:until': 'Das Datum liegt in der Vergangenheit oder zu weit weg.',
   'invalid:user': 'Kürzel: 2–20 Kleinbuchstaben, Ziffern, Punkt oder Strich.', classUnknown: 'Diese Klasse gibt es nicht mehr.', noTask: 'Keine Aufgabe freigegeben.', taskUnknown: 'Diese Aufgabe kennt der Server nicht – Server aktualisieren.', busy: 'Der Server ist ausgelastet – gleich nochmals versuchen.', offline: 'Der Server ist nicht erreichbar.' };
+ERR.levelLocked = 'Dieses Level ist nicht freigegeben.'; ERR.levelUnknown = 'Dieses Level gibt es nicht (mehr).'; ERR['invalid:custom'] = 'Höchstens 20 eigene Levels je Klasse.';
 ERR.attacksOff = 'Angriffe sind für diese Klasse ausgeschaltet (Einstellungen).';
 // Plan v5 G: Angriffe aus dem leyoNET-Kern, je eine STRIDE-Kategorie (Texte wie im Spiel, embedded-kern.js ATTACKS)
 const ATTACKS = [['arpSpoof', 'S', 'ARP-Spoofing'], ['dhcpRogue', 'T', 'Falscher DHCP-Server'], ['portScan', 'I', 'Portscan'], ['synFlood', 'D', 'SYN-Flood (DoS)'], ['sshGuess', 'E', 'SSH-Passwort raten']];
@@ -181,13 +183,13 @@ async function start() {
 function frame(content) {
   clearInterval(poll);
   const nav = (name, label) => el('button', { class: view.name === name || (name === 'klassen' && view.name === 'klasse') ? 'on' : '', onclick: () => { view = { name }; render(); } }, label);
-  app.replaceChildren(el('header', { class: 'adm-top' }, brand(), el('nav', {}, nav('klassen', 'Klassen'), nav('statistik', 'Statistik'), me.role === 'admin' ? nav('konten', 'Konten') : null, nav('protokoll', 'Protokoll'), nav('hilfe', 'Erste Schritte')),
+  app.replaceChildren(el('header', { class: 'adm-top' }, brand(), el('nav', {}, nav('klassen', 'Klassen'), nav('levels', 'Eigene Levels'), nav('statistik', 'Statistik'), me.role === 'admin' ? nav('konten', 'Konten') : null, nav('protokoll', 'Protokoll'), nav('hilfe', 'Erste Schritte')),
     el('span', { class: 'sp' }), el('span', { class: 'muted' }, `${me.user} · ${me.role === 'admin' ? 'Admin' : 'Lehrperson'} · v${VERSION}`),
     button('Abmelden', async () => { try { await post('logout'); } catch { /* egal */ } setToken(null); loginView(); }, 'secondary')), el('main', { class: 'adm-main' }, content));
   return content;
 }
 function render() {
-  ({ klassen: classesView, klasse: classView, konten: accountsView, protokoll: auditView, hilfe: helpView, statistik: statsView })[view.name]();
+  ({ klassen: classesView, klasse: classView, konten: accountsView, protokoll: auditView, hilfe: helpView, statistik: statsView, levels: () => levelsView({ el, button, sure, msg, show, errText, get, post, frame, me, faults: FAULTS }) })[view.name]();
 }
 const loading = () => frame(el('p', { class: 'muted' }, 'Wird geladen …'));
 
@@ -245,6 +247,16 @@ async function classView() {
     const kind = attackSelect();
     const fkind = faultSelect();
     const open = new Set(c.settings.levels ?? me.levels.map((l) => l.id));
+    // Plan v10 E2: eigene Levels freigeben (nur eigene, die gespeichert sind)
+    const customRow = el('div', { class: 'row' });
+    get('levels').then(({ levels: mine }) => {
+      if (!mine.length) { customRow.replaceChildren(el('span', { class: 'muted' }, 'Eigene Levels: noch keine (Menü «Eigene Levels»).')); return; }
+      const on = new Set(c.settings.custom ?? []);
+      customRow.replaceChildren(el('span', { class: 'muted' }, 'Eigene Levels:'), ...mine.map((x) => {
+        const i = el('input', { type: 'checkbox', checked: on.has(x.id), onchange: () => { if (i.checked) on.add(x.id); else on.delete(x.id); settings({ custom: [...on] }, 'Gespeichert. Die Lernenden sehen das Level im Level-Menü (nach dem nächsten Lebenszeichen).'); } });
+        return el('label', { class: 'adm-check', title: x.id }, i, x.title);
+      }));
+    }).catch(() => {});
     const lv = me.levels.map((l) => { const i = el('input', { type: 'checkbox', checked: open.has(l.id), onchange: () => { if (i.checked) open.add(l.id); else open.delete(l.id); settings({ levels: open.size === me.levels.length ? null : [...open] }, 'Gespeichert.'); } }); return el('label', { class: 'adm-check', title: l.title }, i, l.id); });
     head.replaceChildren(el('div', { class: 'adm-head' }, el('div', {}, el('button', { class: 'adm-back', onclick: () => { view = { name: 'klassen' }; render(); } }, '← Klassen'), el('h1', {}, c.label),
       el('p', { class: 'muted' }, `${stateText(c)} · Daten werden am ${day(c.deleted)} gelöscht`)), el('div', { class: 'adm-code' }, el('small', {}, 'Klassencode'), el('b', {}, c.code))),
@@ -254,7 +266,7 @@ async function classView() {
       button('CSV herunterladen', async () => { try { save(`${c.label}.csv`, await get(`classes/${id}/csv`)); } catch (e) { show(m, errText(e)); } }, 'secondary'),
       sure('Klasse löschen', 'Wirklich alles löschen?', async () => { try { await post(`classes/${id}/delete`); view = { name: 'klassen' }; render(); } catch (e) { show(m, errText(e)); } })),
     el('details', { class: 'adm-set' }, el('summary', {}, 'Einstellungen'), el('div', { class: 'row' }, timer, trip, toggle('leaderboard', 'Rangliste für die Klasse (Pseudonyme)'), (() => { const i = el('input', { type: 'checkbox', checked: c.settings.teams !== false, onchange: () => settings({ teams: i.checked }, 'Gespeichert.') }); return el('label', { class: 'adm-check' }, i, 'Teams erlaubt (bis 4 im selben Rechenzentrum)'); })(), el('label', { class: 'adm-check' }, 'Semesterende ', until)),
-      el('div', { class: 'row' }, el('span', { class: 'muted' }, 'Offene Levels:'), ...lv), el('div', { class: 'row' }, angriffe)),
+      el('div', { class: 'row' }, el('span', { class: 'muted' }, 'Offene Levels:'), ...lv), customRow, el('div', { class: 'row' }, angriffe)),
     // Plan v5 G: Angriff an alle, die gerade spielen
     (c.settings.angriffe ?? 'auto') === 'aus' ? '' : el('div', { class: 'row adm-attack' }, el('span', { class: 'muted' }, 'Angriff (STRIDE):'), kind,
       button('An alle online schicken', () => act(async () => { const r = await post(`classes/${id}/attack`, { kind: kind.value }); show(m, `${attackName(kind.value)} an ${r.count} Personen geschickt. Sie sehen ihn mit dem nächsten Lebenszeichen (bis 15 s).`, true); }), 'secondary'),

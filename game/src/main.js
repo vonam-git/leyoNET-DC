@@ -23,7 +23,7 @@ import * as leyonet from '@leyonet/core'; // Simulationskern (vendor/leyonet, AG
 import { RoomManifest, defaultCableLabel, defaultLabel, reduceState } from './kern.js';
 import { ATTACKS, EmbeddedKern, FAULTS } from './embedded-kern.js'; // leyoNET-Simulationskern (vendor/leyonet)
 import { verbundLevel } from './verbund.js';
-import { LEVELS, levelById, readyScenario } from './levels.js';
+import { LEVELS, levelById, readyScenario, setCustomLevels } from './levels.js';
 import { awardsFor } from './awards.js';
 import { cableGrade } from './ordnung.js';
 import { loadLocal, profileOf, recordRun } from './profile.js';
@@ -281,6 +281,12 @@ function openMenu() {
     verbund: () => verbundInfo(),
     openVerbund: () => openVerbund(),
     team: { team, open: openTeam, join: joinTeam, leave: leaveTeam, list: () => team.list(), canList: () => classroom.joined, level: () => currentLevel },
+    // Plan v10 E1: Aufbau dieses Laufs fuer den Level-Editor merken (nur auf diesem Geraet, das Admin-Board liest ihn)
+    startzustand: currentLevel && !currentLevel.verbund ? () => {
+      const intents = classroom.log.filter((i) => i.action !== 'hello');
+      try { localStorage.setItem('leyonet-dc.startzustand', JSON.stringify({ level: currentLevel.id, ready: currentReady, title: currentLevel.title, intents, at: Date.now() })); } catch { return 'Konnte nicht gemerkt werden (Speicher voll oder gesperrt).'; }
+      return `Gemerkt: ${intents.length} Schritte aus «${currentLevel.title.replace(/^Level \d+ - /, '')}». Im Admin-Board unter Levels «Startzustand aus dem Spiel» wählen.`;
+    } : null,
   }));
 }
 document.getElementById('source')?.prepend(`v${VERSION} · `);
@@ -462,6 +468,9 @@ const classroom = new Classroom({
   getState: () => ({ level: currentLevel?.id ?? null, goals: room?.kernState?.goals ?? [], kern: room?.kernState,
     attack: liveAttack ? { kind: liveAttack.kind, effect: attackStatus?.effect ?? 'noTarget', auto: liveAttack.auto } : null }),
   onChange: () => {
+    // Plan v10 E2: freigegebene eigene Levels der Klasse (Probelauf der Lehrperson bleibt)
+    const probe = LEVELS.filter((l) => l.probe);
+    if (!probe.length) setCustomLevels(classroom.joined ? classroom.info?.custom ?? [] : []);
     const text = classroom.blocked;
     if (text && lockEl.hidden) { keys.clear(); touch.reset(); zoomHeld = false; if (document.pointerLockElement) document.exitPointerLock(); }
     lockEl.hidden = !text;
@@ -497,7 +506,7 @@ async function openTeam() {
   if (!currentLevel || currentLevel.verbund) return 'Teams gibt es in den Levels, nicht in Verbundaufgaben.';
   try { await team.open(currentLevel.id, currentReady, [...classroom.log]); } catch (e) { return teamError(e.message); }
   teamDetach = team.attach(room.kern);
-  if (classroom.joined && currentLevel.scenario.ziele?.length) classroom.startRun(currentLevel.id, currentReady, true);
+  if (classroom.joined && currentLevel.scenario.ziele?.length && !currentLevel.probe) classroom.startRun(currentLevel.id, currentReady, true);
   return null;
 }
 /** Mit Code beitreten: Level des Teams starten und das Protokoll nachspielen */
@@ -657,7 +666,13 @@ async function loadRoom() {
   rebuildDevices([]);
   // Level-Start erst, wenn Kabel, Oberflaeche und Interaktion stehen (?level=L1 ueberspringt das Menue)
   const params = new URLSearchParams(location.search);
-  const want = params.get('level');
+  let want = params.get('level');
+  // Plan v10 E3: Probelauf aus dem Admin-Board (Level liegt in localStorage, nur auf diesem Geraet)
+  if (params.has('probe')) {
+    let def = null;
+    try { def = JSON.parse(localStorage.getItem('leyonet-dc.probe') ?? 'null'); } catch { /* gesperrt */ }
+    if (def) { setCustomLevels([{ ...def, probe: true, title: `Probelauf: ${def.title}` }]); want = def.id; }
+  }
   if (!want) showWelcome();
   else if (unlock.open(levelById(want))) startSession(want, params.get('start') === 'fertig');
   else openUi(() => ui.onLocked(levelById(want)));
@@ -1067,7 +1082,7 @@ async function startSession(levelId, ready = false, verbund = null, load = null,
   if (currentLevel.scenario.fehlersuche && !room.kernState?.puzzle && (!team.active || team.host)) {
     await room.kern.send({ action: 'puzzle', seed: crypto.getRandomValues(new Uint32Array(1))[0] });
   }
-  if (currentLevel.scenario.ziele?.length && classroom.joined && !verbund && !load) classroom.startRun(currentLevel.id, !!ready, !!opts.team).then((e) => e && flash(e, 5000, 'err'));
+  if (currentLevel.scenario.ziele?.length && classroom.joined && !verbund && !load && !currentLevel.probe) classroom.startRun(currentLevel.id, !!ready, !!opts.team).then((e) => e && flash(e, 5000, 'err'));
   if (currentLevel.scenario.ziele?.length && !verbund) timer.start(levelKey(currentLevel.id, ready), load ? { ms: load.save.ms, counts: false } : {});
   log(`[kern] hello ok (${currentLevel.id}): ${res.manifest.devices.length} Geraete, Modus ${res.modus}, `
     + `${missing.length ? `${missing.length} FEHLENDE Nodes` : 'Manifest ok'}`);

@@ -202,6 +202,48 @@ test('Klassensteuerung: Zwischenstopp, Sperren, Levels, Schluss', async () => {
   ctx.pid = pid;
 });
 
+test('Eigene Levels (Plan v10 E1-E3): prüfen, speichern, je Klasse freigeben, Szenario vom Server, löschen', async () => {
+  const { customFrom } = require('./kern.cjs');
+  const id = ctx.cls.id;
+  const def = customFrom('L1', 'XTEST1');
+  def.text = 'Zwei Notebooks verbinden.';
+  const lv = (p, t = ctx.lp1) => post('/api/admin/levels', p, t);
+  let r = (await lv({ level: def, save: false })).json;
+  assert.deepEqual([r.saved, r.errors], [false, []], JSON.stringify(r));
+  assert.deepEqual((await get('/api/admin/levels', ctx.lp1)).json.levels, [], 'nur geprüft, nicht gespeichert');
+  r = (await lv({ level: { ...def, scenario: { ...def.scenario, ziele: [] } }, save: true })).json;
+  assert.equal(r.saved, false);
+  assert.ok(r.errors.length);
+  r = (await lv({ level: { ...def, scenario: { ...def.scenario, budget: 0, start: [] } }, save: false })).json;
+  assert.ok(r.errors.some((e) => /Budget/.test(e)), 'Budget reicht nicht fuer die Notebooks');
+  assert.equal((await lv({ level: { ...def, id: 'L1' }, save: true })).status, 400);
+  r = (await lv({ level: def, save: true })).json;
+  assert.equal(r.saved, true, JSON.stringify(r));
+  assert.equal((await get('/api/admin/levels/XTEST1', ctx.lp2)).status, 404, 'fremdes Level unsichtbar');
+  assert.equal((await lv({ level: def, save: true }, ctx.lp2)).json.error, 'exists', 'fremdes Level nicht überschreiben');
+  assert.equal((await get('/api/admin/levels/XTEST1', ctx.lp1)).json.level.title, def.title);
+  // Freigabe je Klasse
+  assert.equal((await post('/api/run', { level: 'XTEST1', ready: false }, ctx.p.token)).json.error, 'levelLocked');
+  assert.equal((await post(`/api/admin/classes/${id}/settings`, { custom: ['XTEST1'] }, ctx.lp2)).status, 404);
+  assert.equal((await post(`/api/admin/classes/${id}/settings`, { custom: ['XNOPE1'] }, ctx.lp1)).status, 404);
+  assert.equal((await post(`/api/admin/classes/${id}/settings`, { custom: ['XTEST1'] }, ctx.lp1)).status, 200);
+  const me = (await get('/api/me', ctx.p.token)).json;
+  assert.deepEqual(me.custom.map((x) => x.id), ['XTEST1']);
+  assert.deepEqual((await get('/api/admin/levels', ctx.lp1)).json.levels[0].classes, ['INF22a']);
+  // Spielen: das Szenario (mit Startzustand) kommt vom Server
+  assert.equal((await post('/api/run', { level: 'XTEST1', ready: true }, ctx.p.token)).status, 400, 'kein Bauplan');
+  const run = (await post('/api/run', { level: 'XTEST1', ready: false }, ctx.p.token)).json.run;
+  clock += 60_000;
+  const fin = await post('/api/finish', { run, intents: L1 }, ctx.p.token);
+  assert.equal(fin.status, 200, JSON.stringify(fin.json));
+  assert.ok((await get('/api/me', ctx.p.token)).json.results.XTEST1.best);
+  // Loeschen: Freigabe weg, Lauf nicht mehr moeglich
+  assert.equal((await post('/api/admin/levels/XTEST1/delete', {}, ctx.lp2)).status, 404);
+  assert.equal((await post('/api/admin/levels/XTEST1/delete', {}, ctx.lp1)).status, 200);
+  assert.deepEqual((await get('/api/me', ctx.p.token)).json.custom, []);
+  assert.equal((await post('/api/run', { level: 'XTEST1', ready: false }, ctx.p.token)).json.error, 'levelLocked');
+});
+
 test('Live-Beobachtung nur auf Anfrage und nur im Speicher', async () => {
   const u = `/api/admin/classes/${ctx.cls.id}/players/${ctx.pid}`;
   assert.equal((await post('/api/beat', { plan: { devices: ['geheim'] } }, ctx.p.token)).json.observe, false);
@@ -305,7 +347,7 @@ test('Statistik: nur Zahlen, Rechte, Summen und Tageswerte', async () => {
   assert.equal(before.server.days.length, 30);
   const today = before.server.days.at(-1);
   assert.equal(today.levels, before.server.total.levels);
-  assert.deepEqual([before.server.total.levels, before.levels.find((l) => l.id === 'L1').count, before.levels.find((l) => l.id === 'L1').players], [3, 3, 1]);
+  assert.deepEqual([before.server.total.levels, before.levels.find((l) => l.id === 'L1').count, before.levels.find((l) => l.id === 'L1').players], [4, 3, 1]); // 3x L1 + 1x eigenes Level
   assert.equal(before.levels.find((l) => l.id === 'L1').ready.best, 42_000);
   await get('/api/status');
   await get('/api/status');
