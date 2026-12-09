@@ -1287,6 +1287,9 @@ const DHCP = ['enable', 'configure terminal', 'ip dhcp excluded-address 192.168.
   await send({ action: 'host_http', device: 'nb2', url: 'http://198.51.100.10/' });
   await send({ action: 'host_ping', device: 'nb2', target: '192.168.10.80' });
   await send({ action: 'host_http', device: 'nb1', url: 'http://192.168.10.80/' });
+  check('L35: Router-ACL GAESTE zaehlt Treffer', (await (async () => { const ss = await send({ action: 'console_open', device: 'rt1', from: 'kvm1' });
+    await send({ action: 'console', session: ss.session, line: 'enable' });
+    return (await send({ action: 'console', session: ss.session, line: 'show access-lists' })).lines.join(' '); })()).includes('GAESTE'));
   check('L35: alle Ziele', Object.values(g()).every(Boolean), JSON.stringify(k.goals().map((x: any) => [x.id, x.done, x.reason ?? x.hint ?? ''])));
 }
 // --- Geraete-Etiketten (Plan v9) ----------------------------------------------------------------

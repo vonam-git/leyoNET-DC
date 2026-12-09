@@ -329,7 +329,7 @@ Workflow `desktop.yml`), das gleiche Werkzeug: **Tauri 2** (kleiner als Electron
 - Levels L33 «Etagenverteiler» (Elektriker, Wandschrank, PoE), L34 «WLAN für das Büro» (APs, WLC, Option 43, SSID),
   L35 «Gäste-WLAN» (VLAN 30, Trunk zum AP). Funktionsschalter `infra.wlan` (Stufe 3), Hilfe, Test `check-wlan.ts`.
 - Abweichungen: Steigleitung (Glasfaser) im Hausplan noch nicht; Voucher am Empfang = fester WPA2-Schluessel;
-  die Zugriffsliste fuer Gaeste liegt am Switch (der Router-Kern hat keine ACL).
+  die Zugriffsliste fuer Gaeste liegt seit dem Kern-Stand cd86687 am Router (ETH2 eingehend).
 
 ## Stand C6b (2026-12-09)
 
@@ -340,7 +340,7 @@ Workflow `desktop.yml`), das gleiche Werkzeug: **Tauri 2** (kleiner als Electron
 
 ## Offene Punkte (Stand 2026-12-09)
 
-- **Router-ACL (User 2026-12-09):** kommt im leyoNET-Kern; danach L35 auf die Zugriffsliste am Router umstellen (heute am Switch) und den Kern anheben.
+- Router-ACL: erledigt (Kern auf leyoNET develop cd86687, L35 mit «ip access-group GAESTE in» am Router ETH2). Offen: Submodul auf das Tag v1.17.0 heben, sobald es erscheint.
 - Tickets «Telefon dunkel», «Gespräch abgehackt», «WLAN im Sitzungszimmer weg», «Gäste sehen das Büro-Netz».
 - Hausplan: Glasfaser-Steigleitung, Baustellen-Darstellung, Level-Editor-Schalter, freie Dosen-Platzierung.
 - **Easteregg (User 2026-12-09):** Mini-Spiel im Büro – Papierkorb, zerknüllte Papierkugeln aufnehmen und in den Papierkorb werfen

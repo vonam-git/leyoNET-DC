@@ -989,7 +989,7 @@ export const LEVELS = [
   {
     id: 'L35', tags: ['Büro', 'WLAN', 'WLC', 'VLAN', 'Gäste', 'Trunk'], title: 'Level 35 - Gäste-WLAN',
     text: 'Das Büro-WLAN läuft. Jetzt sollen Gäste im Besprechungsraum ins Internet, aber nicht ins Büro. Das Gästenetz gibt es schon: VLAN 30 '
-      + '(192.168.30.0/24, Router ETH2 192.168.30.1, DHCP-Pool GAESTE, Zugriffsliste GAESTE an den AP-Ports des Switches). Lege am Controller ein zweites WLAN an: '
+      + '(192.168.30.0/24, Router ETH2 192.168.30.1, DHCP-Pool GAESTE, Zugriffsliste GAESTE am Router auf ETH2 eingehend). Lege am Controller ein zweites WLAN an: '
       + 'SSID «leyoNET-Gäste», Schlüssel «Willkommen26» (steht am Empfang), VLAN 30. Der Access Point schaltet den Verkehr seiner Clients selbst ins VLAN '
       + 'und schickt ihn getaggt zum Switch: Die Switch-Ports der Access Points (SW1 Port 21 und 22) müssen deshalb Trunks sein '
       + '(interface port21 / switchport mode trunk – Verwaltung und Büro-WLAN bleiben ungetaggt in VLAN 1). Dann das Gast-Notebook NB2 (K1) mit dem Gäste-WLAN verbinden.',
@@ -1006,14 +1006,13 @@ export const LEVELS = [
         { from: 'pp1/21', to: 'sw1/21', item: 'patch-cat6-0.5-blau' }, { from: 'pp1/22', to: 'sw1/22', item: 'patch-cat6-0.5-blau' },
         { from: 'rt1/01', to: 'isp1/01', item: 'patch-cat6-2.0-gruen' }, { from: 'rt1/03', to: 'sw1/23', item: 'patch-cat6-1.0-gelb' }],
       konfig: [...BUERO_KONFIG, ...BUERO_START('nb1', 'nb2'),
-        { action: 'cli', device: 'sw1', lines: ['enable', 'configure terminal', 'vlan 30', 'name GAESTE', 'exit', 'interface port23', 'switchport access vlan 30', 'exit',
-          'ip access-list extended GAESTE', 'deny ip 192.168.30.0 0.0.0.255 192.168.10.0 0.0.0.255', 'permit ip any any', 'exit',
-          ...['port21', 'port22'].flatMap((p) => [`interface ${p}`, 'ip access-group GAESTE in', 'exit']), 'end'] },
+        { action: 'cli', device: 'sw1', lines: ['enable', 'configure terminal', 'vlan 30', 'name GAESTE', 'exit', 'interface port23', 'switchport access vlan 30', 'end'] },
         { action: 'cli', device: 'rt1', lines: ['enable', 'configure terminal', 'interface eth0', 'ip address 203.0.113.2 255.255.255.252', 'ip nat outside', 'no shutdown', 'exit',
           'interface eth1', 'ip nat inside', 'exit', 'interface eth2', 'ip address 192.168.30.1 255.255.255.0', 'ip nat inside', 'no shutdown', 'exit',
           'ip route 0.0.0.0 0.0.0.0 203.0.113.1', ...DHCP_BUERO, 'ip dhcp pool BUERO', 'option 43 ip 192.168.10.5', 'exit',
           'ip dhcp excluded-address 192.168.30.1 192.168.30.99', 'ip dhcp pool GAESTE', 'network 192.168.30.0 255.255.255.0', 'default-router 192.168.30.1', 'exit',
-          'end'] },
+          'ip access-list extended GAESTE', 'deny ip 192.168.30.0 0.0.0.255 192.168.10.0 0.0.0.255', 'permit ip any any', 'exit',
+          'interface eth2', 'ip access-group GAESTE in', 'end'] },
         { action: 'set_ip', device: 'wc1', ip: '192.168.10.5', mask: '255.255.255.0', gateway: '192.168.10.1' },
         { action: 'wlc_config', device: 'wc1', profiles: [{ id: 1, name: 'BUERO', ssid: 'leyoNET-Büro', password: 'Sommer2026!', vlan: 1, band: 'both' }] },
         ...['nb1', 'nb2'].map((device) => ({ action: 'set_ip', device, dhcp: true })),
