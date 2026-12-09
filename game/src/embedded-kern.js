@@ -1030,6 +1030,7 @@ export class EmbeddedKern extends LocalKern {
     }
     return { sfp, power, docked, thermal: this.thermal(), pduLoad: this.pduLoad(), racksec: structuredClone(this.racksec), zutritt: this.zutritt ? structuredClone(this.zutritt) : null, trunks: this.trunks.map((t) => ({ ...t })), trips: { links: [...this.trips], fines: this.tripFines, watch: this.tripState.on }, plan: this._plan(), attack: this.attack ?? null,
       haus: this.scenario?.buero ? this._hausState() : null, // Plan v14 C3b
+      lastLoad: this.scenario?.last ? `${this.scenario.last.from.toUpperCase()} → ${this.scenario.last.to}, ${(this.scenario.last.kbps ?? 3000) / 1000} Mbit/s` : null, // Plan v14 C4
       tickets: this.tickets.map(({ snapshot, ...t }) => ({ ...t, notes: (t.notes ?? []).map((x) => ({ ...x })) })), // Plan v10 B4: Konfig-Vergleich bleibt im Kern
       puzzle: this.puzzle ? { count: this.puzzle.faults.length, open: this.puzzle.faults.filter((f) => !puzzleFixed(this, f)).length, hints: [...this.puzzle.hints] } : null,
       incidents: { usb: this.usb ? { ...this.usb } : null, fires: [...this.fires], broken: [...this.broken], disks: Object.fromEntries(this.disks),
@@ -1312,6 +1313,32 @@ export class EmbeddedKern extends LocalKern {
   }
 
   /** Plan v14 C1: neues Ticket mit Prioritaet, Kategorie, meldender Person (Buero) und leerem Verlauf */
+  /**
+   * Plan v14 C4: QoS in der Konsole (der leyoNET-Kern hat die Funktion, aber keinen Befehl dafuer): «mls qos» (global) schaltet
+   * Prioritaets-Warteschlangen ein, «mls qos trust dscp» uebernimmt die DSCP-Markierung (Standard), «no mls qos trust» setzt sie
+   * auf 0, «no mls qos» schaltet aus; «show mls qos». Rueckgabe { lines, t } oder null (kein QoS-Befehl).
+   */
+  _consoleQos(session, cid, line) {
+    const show = /^\s*(do\s+)?sh(o|ow)?\s+mls\s+qos\s*$/i.test(line);
+    const m = /^\s*(no\s+)?mls\s+qos(\s+trust(\s+(dscp|cos))?)?\s*$/i.exec(line);
+    if (!show && !m) return null;
+    const d = cid && this.t.devices.find((x) => x.id === cid);
+    if (!d || !['switch', 'l3switch', 'router', 'firewall'].includes(d.type)) return { lines: ['% Invalid input detected'] };
+    if (show) {
+      return { lines: d.qos ? ['QoS is enabled', `QoS trust: ${d.qos.trust === false ? 'none (DSCP reset to 0)' : 'dscp'}`, 'Queues: 4, strict priority (EF first)']
+        : ['QoS is disabled', 'All traffic uses one queue (first in, first out)'] };
+    }
+    if (!['config', 'if'].includes(session.mode)) return { lines: ['% Invalid input detected (configure terminal)'] };
+    const no = !!m[1];
+    const trust = !!m[2];
+    let cfg;
+    if (!trust) cfg = no ? null : (d.qos ?? {});
+    else if (!d.qos) return { lines: ['% QoS is disabled - first: mls qos'] };
+    else cfg = no ? { trust: false } : {};
+    const r = core.setQos(this.t, cid, cfg);
+    return r.ok ? { lines: [], t: r.value } : { lines: [`% ${r.error.code}`] };
+  }
+
   // ---------- Plan v14 C3b: Hausinstallationsplan ----------
   /** Ziele (Datendosen, AP-Montagepunkte) mit Position: Map ziel -> { ziel, room, pos, wd } */
   _hausZiele() {
@@ -2073,12 +2100,15 @@ export class EmbeddedKern extends LocalKern {
         if (!/^[0-9.]{2,15}$/.test(target)) return reject('rule', 'Rufnummer oder IP-Adresse eingeben');
         const sim = new core.Simulation(this._simT());
         sim.runUntil(SIM_BOOT_MS);
+        // mit Last: erst waehlen, nach dem Verbindungsaufbau (1.5 s) startet der Download - so zeigt die Statistik das
+        // abgehackte Gespraech statt eines verlorenen Anrufs
         const last = intent.last && this.scenario?.last;
+        sim.call(d.id, target, 5);
         if (last) {
+          sim.runUntil(sim.now + 1500);
           const src = this.coreId.get(last.from);
           if (src) sim.iperf(src, last.to, last.kbps ?? 3000, 10);
         }
-        sim.call(d.id, target, 5);
         const end = sim.now + 9000;
         while (sim.now < end && sim.runUntil(end) > 0);
         const c = sim.getDeviceState(d.id).voip?.call ?? null;
@@ -2380,6 +2410,11 @@ export class EmbeddedKern extends LocalKern {
       const before = this._leds();
       // show-Befehle sehen den laufenden Zustand (gelernte Routen, Nachbarn, DHCP); beim Nachspielen (quiet) ohne Simulation
       const cid = this.coreId.get(this.sessionDev.get(intent.session));
+      const qos = this._consoleQos(session, cid, String(intent.line ?? ''));
+      if (qos) {
+        if (qos.t) { this.t = qos.t; this._delta(before, [], []); }
+        return { type: 'ack', seq, rev: this.rev, lines: qos.lines, prompt: core.prompt(this.t, session), close: false };
+      }
       const live = !this.quiet && cid && /^\s*(do\s+)?sh(o|ow)?\s/i.test(String(intent.line ?? '')) ? this._liveSim() : null;
       const out = core.execute(session, intent.line, { topology: this.t, ...(live ? { state: live.getDeviceState(cid), now: live.now } : {}) });
       let lines = out.action?.kind === 'ping' && cid && !this.quiet ? [...out.lines, ...this._consolePing(cid, out.action)] : out.lines;

@@ -1329,7 +1329,8 @@ function useTarget() {
   if (id?.startsWith('kvm')) {
     const net = room.cables.manifest.json.devices.filter((d) => /^(cs|sw|rt|fw)/.test(d.id));
     openUi(() => ui.openKvm(id, net));
-  } else if (id) openUi(() => ui.openNotebook(id, id.toUpperCase()));
+  } else if (id?.startsWith('ph')) openUi(() => ui.openPhone(id)); // Plan v14 C4
+  else if (id) openUi(() => ui.openNotebook(id, id.toUpperCase()));
   else if (seated) standUp(); // im Sitzen: E ohne Ziel = aufstehen
 }
 
@@ -1700,9 +1701,10 @@ function niceDevice(node) {
   // Plan v13 B3: Buerotrakt - Datendose, Dock, Arbeitsplatz-Geraete (ws_B2_notebook, ws_B1_pc)
   const dose = doseOfNode(node);
   if (dose) return `Datendose ${dose}`;
-  const ws = /^ws_([A-Z])(\d+)_(pc|notebook|dock)$/.exec(node ?? '');
+  if (/^conf_[A-Z]_phone$/.test(node ?? '')) return `Konferenztelefon${id ? ` ${id.toUpperCase()}` : ''} (Besprechung)`; // Plan v14 C4
+  const ws = /^ws_([A-Z])(\d+)_(pc|notebook|dock|phone)$/.exec(node ?? '');
   if (ws) {
-    const what = { pc: 'Desktop-PC', notebook: 'Notebook', dock: 'Dockingstation' }[ws[3]];
+    const what = { pc: 'Desktop-PC', notebook: 'Notebook', dock: 'Dockingstation', phone: 'Telefon' }[ws[3]];
     const rk0 = officeManifest.slots?.find((x) => x.node === `slot_ws_${ws[1]}${ws[2]}`)?.room ?? ws[1]; // Plan v14 C3: B7-B12 liegen im Grossraumbuero 2
     return `${what}${id && ws[3] !== 'dock' ? ` ${id.toUpperCase()}` : ''} (${officeManifest.office.rooms[rk0]?.name ?? rk0}, Platz ${ws[1]}${ws[2]})`;
   }
@@ -1773,7 +1775,7 @@ function updatePrompt() {
     const node = it?.screenHover;
     const id = node && room.cables.manifest?.byNode.get(node)?.id;
     setPrompt(a ? `${head}Ziel-Port anvisieren · Q: abbrechen`
-      : id?.startsWith('kvm') ? `Rack-Konsole ${id.toUpperCase()} — E: öffnen` : id ? `${niceDevice(node)} — E: ${id.startsWith('pc') ? 'PC' : 'Notebook'} benutzen · R: wegräumen`
+      : id?.startsWith('kvm') ? `Rack-Konsole ${id.toUpperCase()} — E: öffnen` : id ? `${niceDevice(node)} — E: ${id.startsWith('pc') ? 'PC' : id.startsWith('ph') ? 'Telefon' : 'Notebook'} benutzen · R: wegräumen`
       : seated ? 'Am Tisch — Bildschirm anvisieren: {use} benutzen · {left}{right} rollen · {forward}{back} oder E: aufstehen'
       : gardenHover() ? `Schalter «Garten» — E: Beleuchtung der Statue ${room.aussen?.lightsOn ? 'aus' : 'ein'}`
       : gangDoorHover() ? `Tür ${room.gang.open ? '' : 'zum Gang '}— E: ${room.gang.open ? 'schliessen' : 'öffnen'}`

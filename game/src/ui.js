@@ -178,12 +178,105 @@ export class GameUI {
       Speicher: () => this._diskTab(srv, info),
       Dienste: () => this._svcTab(srv, info),
       DNS: () => this._dnsTab(srv, info),
+      Telefonanlage: () => this._sipTab(srv, info), // Plan v14 C4
       Sicherung: () => this._backupTab(srv, info),
       Sicherheit: () => this._secTab(srv, info),
     };
     const w = this._win(label, tabs, { icon: 'SRV', sub: `Server · NIC1 ${info.ip || 'noch keine IP'}` });
     this._show(w.win);
     w.select('Netzwerk');
+  }
+
+  /** Plan v14 C4: Telefonanlage (SIP-Registrar und -Proxy) auf dem Server */
+  _sipTab(srv, info) {
+    const on = el('input', { type: 'checkbox', ...(info.sipServer ? { checked: '' } : {}) });
+    const msg = el('div', { class: 'ui-msg' });
+    const regs = info.sipRegistrations ?? [];
+    const save = el('button', { class: 'btn', onclick: async () => {
+      const r = await this.kern().send({ action: 'server_sip', device: srv, enabled: on.checked });
+      msg.className = `ui-msg ${r.type === 'ack' ? 'ok' : 'err'}`;
+      msg.textContent = r.type === 'ack' ? (on.checked ? 'Telefonanlage läuft – Telefone melden sich an, sobald ihre Anlage auf diese Adresse zeigt.' : 'Telefonanlage aus.') : r.reason;
+    } }, 'Übernehmen');
+    return el('div', { class: 'ui-form ops' },
+      el('div', { class: 'lead' }, 'SIP-Telefonanlage (RFC 3261): Telefone melden ihre Rufnummer hier an (REGISTER), Anrufe laufen über die Anlage, die Sprache (RTP) direkt von Telefon zu Telefon.'),
+      el('label', { class: 'check' }, on, el('span', {}, `Telefonanlage auf ${srv.toUpperCase()} (${info.ip || 'noch keine IP'})`)),
+      el('div', {}, save), msg,
+      el('h4', {}, `Angemeldete Telefone (${regs.length})`),
+      regs.length ? el('table', { class: 'mon' }, el('thead', {}, el('tr', {}, el('th', {}, 'Nummer'), el('th', {}, 'Adresse'))),
+        el('tbody', {}, ...regs.map((x) => el('tr', {}, el('td', { class: 'mono' }, x.number), el('td', { class: 'mono' }, x.address)))))
+        : el('div', { class: 'lead' }, 'Noch kein Telefon angemeldet.'));
+  }
+
+  /** Plan v14 C4: IP-Telefon - Strom (PoE), Rufnummer und Anlage, Waehlen; Reiter Netzwerk wie am PC */
+  async openPhone(ph) {
+    const info = await this.kern().send({ action: 'device_info', device: ph });
+    if (info.type === 'reject') return;
+    const p = info.phone ?? {};
+    const label = ph.toUpperCase();
+    if (!p.poe?.powered) {
+      const why = { noCable: 'Kein Kabel am Netzwerkanschluss des Telefons.', noSource: 'Das Kabel endet nicht an einem PoE-Switch (normaler Switch, Patchpanel ohne Weiterführung?).',
+        portOff: 'Am Switch-Port ist PoE ausgeschaltet (power inline never) oder der Port ist shutdown.', classTooHigh: 'Der Switch liefert für diese PoE-Klasse zu wenig.',
+        budget: 'Das PoE-Budget des Switches ist aufgebraucht – Ports mit weniger wichtigen Geräten abschalten (power inline never) oder einen grösseren PoE-Switch nehmen.' }[p.poe?.reason] ?? '';
+      const w = this._win(label, { Telefon: () => el('div', { class: 'boot' }, el('div', {}, el('div', { class: 't' }, `${label}: Display dunkel – kein Strom`),
+        el('div', { class: 's' }, `Ein IP-Telefon hat kein Netzteil: Es bekommt den Strom über das Netzwerkkabel (PoE, IEEE 802.3at) vom Switch. ${why} Am Switch zeigt «show power inline» die Ports und das Budget.`))) },
+      { icon: 'TEL', sub: 'IP-Telefon · ohne Strom' });
+      this._show(w.win);
+      w.select('Telefon');
+      return;
+    }
+    const tabs = { Telefon: () => this._phoneTab(ph, info), Netzwerk: () => this._netTab(ph, info) };
+    const w = this._win(label, tabs, { icon: 'TEL', sub: `IP-Telefon · PoE Klasse ${p.poeClass}, ${p.poe.watts} W von ${p.poe.source?.toUpperCase() ?? '?'}` });
+    this._show(w.win);
+    w.select('Telefon');
+  }
+
+  _phoneTab(ph, info) {
+    const p = info.phone ?? {};
+    const f = (name, value, ph0) => el('input', { name, value: value ?? '', placeholder: ph0, inputmode: 'numeric' });
+    const number = f('number', p.voip?.number, '201');
+    const server = f('server', p.voip?.server, '192.168.20.5 (leer = nur direkt per IP)');
+    const marking = el('input', { type: 'checkbox', ...(p.voip?.marking === false ? {} : { checked: '' }) });
+    const dial = f('dial', '', 'Nummer oder IP-Adresse');
+    const last = el('input', { type: 'checkbox' });
+    const msg = el('div', { class: 'ui-msg' });
+    const out = el('div', { class: 'phone-call' });
+    const show = (c) => {
+      if (!c) { out.replaceChildren(); return; }
+      const st = c.stats;
+      const ok = c.phase === 'ended' && st?.received > 0;
+      const why = { 404: 'Nummer unbekannt (404) – bei der Anlage nicht angemeldet', 486: 'besetzt (486)', timeout: 'keine Antwort (Zeitüberschreitung)',
+        noServer: 'keine Telefonanlage eingetragen', noAddress: 'keine IP-Adresse', noPower: 'kein Strom' }[c.reason] ?? c.reason ?? 'fehlgeschlagen';
+      const q = { good: 'gut', fair: 'mittel', poor: 'schlecht' }[st?.quality] ?? '–';
+      out.replaceChildren(el('h4', {}, `Letzter Anruf an ${c.target}${c.last ? ' (mit Last im Netz)' : ''}`),
+        ok ? el('table', { class: 'mon' }, el('tbody', {},
+          el('tr', {}, el('td', {}, 'Qualität'), el('td', {}, el('span', { class: `pill ${st.quality === 'good' ? 'up' : st.quality === 'poor' ? 'down' : ''}` }, q))),
+          el('tr', {}, el('td', {}, 'Pakete (RTP)'), el('td', {}, `${st.received} von ${st.sent} angekommen, ${st.loss} % Verlust`)),
+          el('tr', {}, el('td', {}, 'Laufzeit / Jitter'), el('td', {}, `${st.delay} ms / ${st.jitter} ms`))))
+          : el('div', { class: 'lead neg' }, `Kein Gespräch: ${why}.`));
+    };
+    show(p.call);
+    for (const i of [number, server, dial]) i.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); if (e.key === 'Enter' && i === dial) call.click(); });
+    const save = el('button', { class: 'btn', onclick: async () => {
+      const r = await this.kern().send({ action: 'phone_voip', device: ph, number: number.value.trim(), server: server.value.trim(), marking: marking.checked });
+      msg.className = `ui-msg ${r.type === 'ack' ? 'ok' : 'err'}`;
+      msg.textContent = r.type === 'ack' ? 'Gespeichert – das Telefon meldet sich bei der Anlage an.' : r.reason;
+    } }, 'Übernehmen');
+    const call = el('button', { class: 'btn', onclick: async () => {
+      out.replaceChildren(el('div', { class: 'lead' }, 'Es klingelt …'));
+      const r = await this.kern().send({ action: 'phone_call', device: ph, target: dial.value.trim(), last: last.checked });
+      if (r.type === 'reject') { out.replaceChildren(el('div', { class: 'lead neg' }, r.reason)); return; }
+      show(r.call);
+    } }, 'Anrufen (5 s)');
+    const field = (lab, input) => el('label', { class: 'field' }, el('span', {}, lab), input);
+    const st = this.state() ?? {};
+    return el('div', { class: 'ui-form ops' },
+      el('div', { class: 'lead' }, p.registered ? `Angemeldet als ${p.voip?.number} bei ${p.voip?.server}.` : p.voip?.server ? `Nicht angemeldet bei ${p.voip.server} – läuft dort die Telefonanlage? Hat das Telefon eine IP-Adresse?` : 'Keine Telefonanlage eingetragen: Anrufe nur direkt an eine IP-Adresse.'),
+      field('Rufnummer', number), field('Telefonanlage (IP)', server),
+      el('label', { class: 'check' }, marking, el('span', {}, 'Sprache mit DSCP EF (46) markieren, Signalisierung CS5 (für QoS)')),
+      el('div', {}, save), msg,
+      el('h4', {}, 'Wählen'), field('Ziel', dial),
+      ...(st.lastLoad ? [el('label', { class: 'check' }, last, el('span', {}, `Während des Anrufs läuft ein grosser Download (${st.lastLoad})`))] : []),
+      el('div', {}, call), out);
   }
 
   _webTab(srv, info) {
@@ -266,7 +359,7 @@ export class GameUI {
     const dns = f('dns', info.dns, '(leer = keiner)'); // Plan v10 N2
     const msg = el('div', { class: 'ui-msg' });
     // Plan v5 F: Notebooks koennen die Adresse per DHCP beziehen
-    const isNb = nb.startsWith('nb');
+    const isNb = nb.startsWith('nb') || nb.startsWith('ph'); // Plan v14 C4: Telefone beziehen die Adresse meist per DHCP
     const dhcp = el('input', { type: 'checkbox', ...(info.dhcp ? { checked: '' } : {}) });
     const leaseInfo = el('div', { class: 'lead' });
     const sync = () => {
@@ -1468,9 +1561,11 @@ export class GameUI {
         const { min, max } = g.boundingBox;
         const pos = g.attributes.position;
         const uv = new Float32Array(pos.count * 2);
+        // Plan v14 C4: liegende Displays (Telefone) - Hoehe der Anzeige entlang -z (oben = vom Nutzer weg)
+        const flat = max.y - min.y < 0.3 * (max.z - min.z);
         for (let k = 0; k < pos.count; k++) {
           uv[2 * k] = (pos.getX(k) - min.x) / (max.x - min.x || 1);
-          uv[2 * k + 1] = (pos.getY(k) - min.y) / (max.y - min.y || 1);
+          uv[2 * k + 1] = flat ? (max.z - pos.getZ(k)) / (max.z - min.z || 1) : (pos.getY(k) - min.y) / (max.y - min.y || 1);
         }
         g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
       }
@@ -1485,6 +1580,28 @@ export class GameUI {
     this.drawScreens();
   }
 
+  /** Plan v14 C4: Display des IP-Telefons - Nummer, Anmeldung, Adresse */
+  _drawPhone(s, i) {
+    const g = s.canvas.getContext('2d');
+    const W = s.canvas.width, H = s.canvas.height;
+    const p = i.phone ?? {};
+    g.fillStyle = '#b9d3c6';
+    g.fillRect(0, 0, W, H);
+    g.fillStyle = '#1d2a24';
+    g.font = "700 46px 'Courier New', 'Liberation Mono', monospace";
+    g.fillText(p.voip?.number ? `☎ ${p.voip.number}` : '☎ ---', 24, 70);
+    g.font = "30px 'Courier New', 'Liberation Mono', monospace";
+    g.fillText(p.registered ? 'Angemeldet' : p.voip?.server ? 'Registriere ...' : 'Keine Anlage', 24, 130);
+    const ip = i.dhcp ? i.lease?.ip ?? 'DHCP ...' : i.ip || 'keine IP';
+    g.fillText(ip, 24, 180);
+    const c = p.call;
+    if (c) g.fillText(c.phase === 'ended' && c.stats?.received ? `Letzter: ${c.target} ok` : `Letzter: ${c.target} --`, 24, 230);
+    g.fillRect(0, H - 50, W, 2);
+    g.font = "26px 'Courier New', 'Liberation Mono', monospace";
+    g.fillText(`${i.phone?.poe?.watts ?? 0} W PoE`, 24, H - 16);
+    s.tex.needsUpdate = true;
+  }
+
   async drawScreens() {
     const kern = this.kern?.();
     if (!kern) return;
@@ -1493,6 +1610,7 @@ export class GameUI {
       const i = await kern.send({ action: 'device_info', device: s.id });
       const g = s.canvas.getContext('2d');
       const W = s.canvas.width, H = s.canvas.height;
+      if (s.id.startsWith('ph') && i.power !== 'off') { this._drawPhone(s, i); continue; } // Plan v14 C4
       if (i.power === 'off') {
         // aus: schwarzes Panel mit leichtem Glanz
         const off = g.createLinearGradient(0, 0, W, H);

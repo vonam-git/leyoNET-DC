@@ -43,6 +43,14 @@ export const HILFE = {
       + 'Jede Dose ist fest mit einem Port des Gebäude-Panels im Serverraum verbunden – welcher, zeigt der Hinweis beim Anvisieren der Dose oder des Panel-Ports. '
       + 'Am Platz steckst du das Kabel vom PC, vom Notebook oder von der Dockingstation in die Dose, im Serverraum patchst du den Panel-Port auf den Switch. '
       + 'Steckt ein Notebook in der Dockingstation, hat es über das Dock Netz; sein eigener Netzwerkanschluss bleibt dann frei.'),
+    H('Telefonie, PoE und QoS'), P('IP-Telefone (Shop: IP-Telefon, Konferenztelefon) stellst du neben einen Arbeitsplatz bzw. auf den Besprechungstisch und steckst sie in eine Datendose. '
+      + 'Sie haben kein Netzteil: Den Strom liefert ein PoE-Switch über das Netzwerkkabel (IEEE 802.3at, Tischtelefon Klasse 2 = 7 W, Konferenztelefon Klasse 3 = 15.4 W). '
+      + 'Jeder PoE-Switch hat ein Budget (65 W oder 370 W); verteilt wird nach Portnummer. An der Rack-Konsole: «show power inline» zeigt Ports, Klassen und Budget, '
+      + '«power inline never» schaltet PoE an einem Port ab, «power inline auto» wieder ein. Mit {use} auf das Display öffnest du das Telefon: Rufnummer, Telefonanlage, Wählen; '
+      + 'nach dem Anruf stehen Qualität, Verlust, Laufzeit und Jitter da. Die Telefonanlage (SIP) schaltest du auf einem Server ein (Server-Fenster, Reiter «Telefonanlage»). '
+      + 'QoS: Die Telefone markieren Sprache mit DSCP EF (46). Am Engpass (Router oder Switch) mit «configure terminal», «mls qos» Prioritäts-Warteschlangen einschalten – '
+      + 'dann geht Sprache vor Daten. «show mls qos» zeigt den Stand, «no mls qos trust» setzt die Markierung auf 0, «no mls qos» schaltet aus. '
+      + 'Im Etagenverteiler des Ostflügels hängt ein Wandschrank mit 12 Höheneinheiten.'),
     H('Hausinstallationsplan und Elektriker'), P('Mit {hausplan} (oder im Notebook-Reiter «Hausplan») öffnest du den Grundriss des Bürotrakts von oben: '
       + 'Kreise sind Datendosen, Quadrate Montagepunkte für Access Points an der Decke, graue Kästchen die Patchpanels im Serverraum. '
       + 'In Levels mit Elektriker (z. B. «Sandbox – Büro und Hausinstallation») klickst du freie Dosen oder Montagepunkte an – jede bekommt den nächsten freien Port '

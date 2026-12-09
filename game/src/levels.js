@@ -856,6 +856,81 @@ export const LEVELS = [
       ],
     },
   },
+  // ---------- Plan v14 C4: Telefonie und PoE ----------
+  {
+    id: 'L31', tags: ['Büro', 'Telefonie', 'PoE', 'SIP'], title: 'Level 31 - Telefone mit Strom über das Kabel',
+    text: 'Die Shop AG stellt auf IP-Telefonie um. Auf den Tischen B1–B6, S1, S2 und im Besprechungsraum stehen die neuen Telefone schon, '
+      + 'eingesteckt in die zweite Buchse jeder Datendose (B-02, B-04 … B-12, S-02, S-04, K-02 → Gebäude-Panel PP1, gleiche Portnummer). '
+      + 'Ein IP-Telefon hat kein Netzteil: Es bekommt den Strom über das Netzwerkkabel (PoE, IEEE 802.3at). Kaufe einen PoE-Switch (Shop, Taste B), '
+      + 'baue ihn ins Rack 8 ein, schliesse den Strom an und patche die Telefon-Ports von PP1 (0.5-m-Kabel) sowie den Server SRV1 (2-m-Kabel) auf ihn. '
+      + 'Das Budget reicht nur für den PoE-Switch mit 65 W: Tischtelefone brauchen je 7 W (Klasse 2), das Konferenztelefon 15.4 W (Klasse 3). '
+      + 'Platz B6 ist zurzeit leer – an der Rack-Konsole zeigt «show power inline» Budget und Ports, «power inline never» schaltet PoE an einem Port ab. '
+      + 'Zum Schluss auf SRV1 die Telefonanlage einschalten (Server-Fenster, Reiter «Telefonanlage»): Die Telefone sind schon auf 192.168.10.80 eingestellt.',
+    scenario: {
+      id: 'L31-poe', modus: 'katalog', budget: 1000, hardware_katalog: KATALOG, buero: true, gebaeude: { panel: 'pp1' },
+      inventar: { 'patch-cat6-0.5-blau': 10, 'patch-cat6-2.0-gruen': 1, 'strom-c13-2.0': 1 },
+      aufbau: [{ vorlage: 'kit_rack', slot: 'slot_rack_8' }, { vorlage: 'kit_patchpanel', rack: 'rack_8', u: 42, etikett: 'PP1 Gebäude' },
+        { vorlage: 'kit_server', rack: 'rack_8', u: 37, strom: false }, { vorlage: 'kit_kvm', rack: 'rack_8', u: 35, strom: false },
+        ...['B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'S1', 'S2'].map((w) => ({ vorlage: 'kit_ipphone', slot: `slot_phone_${w}` })),
+        { vorlage: 'kit_confphone', slot: 'slot_conf_K' }],
+      kabel: [{ from: 'srv1/psu', to: 'pdu2/01', item: 'strom-c13-2.0' }, { from: 'kvm1/psu', to: 'pdu2/02', item: 'strom-c13-2.0' },
+        ...[2, 4, 6, 8, 10, 12, 16, 18, 24].map((n, k) => ({ from: `ph${k + 1}/01`, to: `wd${n}/01`, item: 'patch-cat6-3.0-grau' }))],
+      konfig: [
+        { action: 'set_ip', device: 'srv1', ip: '192.168.10.80', mask: '255.255.255.0', gateway: '' },
+        ...[1, 2, 3, 4, 5, 6, 7, 8, 9].flatMap((k) => [
+          { action: 'set_ip', device: `ph${k}`, ip: `192.168.10.${k === 9 ? 30 : 20 + k}`, mask: '255.255.255.0', gateway: '' },
+          { action: 'phone_voip', device: `ph${k}`, number: k === 9 ? '300' : `20${k}`, server: '192.168.10.80' }]),
+      ],
+      ziele: [
+        { id: 'g1', typ: 'core', text: 'PoE-Switch eingebaut: Telefon von Lea Brunner (B1, PH1) hat Strom', check: { type: 'poePowered', device: 'ph1' } },
+        { id: 'g2', typ: 'core', text: 'Servicedesk S1 (PH7) hat Strom', requires: 'g1', check: { type: 'poePowered', device: 'ph7' } },
+        { id: 'g3', typ: 'core', text: 'Servicedesk S2 (PH8) hat Strom', requires: 'g1', check: { type: 'poePowered', device: 'ph8' } },
+        { id: 'g4', typ: 'core', text: 'Das Konferenztelefon (PH9) hat Strom – das Budget reicht nur, wenn der leere Platz B6 kein PoE bekommt', requires: 'g1', check: { type: 'poePowered', device: 'ph9' } },
+        { id: 'g5', typ: 'core', text: 'Telefonanlage auf SRV1: Lea (201) ruft den Servicedesk (207) an', requires: 'g2', check: { type: 'call', from: 'ph1', to: 'ph7' } },
+      ],
+    },
+  },
+  {
+    id: 'L32', tags: ['Büro', 'Telefonie', 'QoS', 'Router'], title: 'Level 32 - Sprache vor Daten: QoS',
+    text: 'Büro (192.168.10.0/24, PoE-Switch SW1) und Servicedesk mit Server (192.168.20.0/24, PoE-Switch SW2) sind über den Router RT1 verbunden. '
+      + 'Die Leitung von RT1 ins Büro (ETH1) schafft nur 1 Mbit/s – wie eine schwache WAN-Leitung. Lea Brunner (B1, Telefon 201) ruft den Servicedesk (202) an: '
+      + 'ohne Last klar. Läuft aber gleichzeitig ihr Backup-Download vom Server (3 Mbit/s), ist das Gespräch abgehackt: Die Warteschlange am Engpass läuft voll, '
+      + 'auch Sprachpakete gehen verloren. Die Telefone markieren die Sprache mit DSCP EF (46). Schalte am Router QoS ein – Rack-Konsole, '
+      + 'configure terminal, mls qos – dann geht EF zuerst durch. Prüfen: Telefon-Fenster «Anrufen» mit «Download läuft», am Router «show mls qos».',
+    scenario: {
+      id: 'L32-qos', modus: 'katalog', budget: 0, hardware_katalog: KATALOG, buero: true, gebaeude: { panel: 'pp1' }, inventar: {},
+      last: { from: 'srv1', to: '192.168.10.10', kbps: 3000 },
+      aufbau: [{ vorlage: 'kit_rack', slot: 'slot_rack_8' }, { vorlage: 'kit_patchpanel', rack: 'rack_8', u: 42, etikett: 'PP1 Gebäude' },
+        { vorlage: 'kit_poeswitch', rack: 'rack_8', u: 41, strom: false, item: 'poe-switch-24', etikett: 'SW1 Büro' },
+        { vorlage: 'kit_router', rack: 'rack_8', u: 39, strom: false },
+        { vorlage: 'kit_poeswitch', rack: 'rack_8', u: 38, strom: false, item: 'poe-switch-24', etikett: 'SW2 Servicedesk' },
+        { vorlage: 'kit_server', rack: 'rack_8', u: 36, strom: false }, { vorlage: 'kit_kvm', rack: 'rack_8', u: 34, strom: false },
+        { vorlage: 'kit_desktop_pc', slot: 'slot_ws_B1' }, { vorlage: 'kit_ipphone', slot: 'slot_phone_B1' }, { vorlage: 'kit_ipphone', slot: 'slot_phone_S1' }],
+      kabel: [...['sw1', 'rt1', 'sw2', 'srv1', 'kvm1'].map((d, k) => ({ from: `${d}/psu`, to: `pdu2/0${k + 1}`, item: 'strom-c13-2.0' })),
+        { from: 'pc1/01', to: 'wd1/01', item: 'patch-cat6-3.0-grau' }, { from: 'ph1/01', to: 'wd2/01', item: 'patch-cat6-3.0-grau' },
+        { from: 'ph2/01', to: 'wd16/01', item: 'patch-cat6-3.0-grau' },
+        { from: 'pp1/01', to: 'sw1/01', item: 'patch-cat6-0.5-blau' }, { from: 'pp1/02', to: 'sw1/02', item: 'patch-cat6-0.5-blau' },
+        { from: 'pp1/16', to: 'sw2/02', item: 'patch-cat6-0.5-blau' }, { from: 'srv1/01', to: 'sw2/01', item: 'patch-cat6-2.0-gruen' },
+        { from: 'sw1/24', to: 'rt1/02', item: 'patch-cat6-1.0-gelb' }, { from: 'sw2/24', to: 'rt1/03', item: 'patch-cat6-1.0-gelb' }],
+      konfig: [
+        { action: 'cli', device: 'rt1', lines: ['enable', 'configure terminal', 'hostname RT1', 'interface eth1', 'ip address 192.168.10.1 255.255.255.0', 'no shutdown',
+          'interface eth2', 'ip address 192.168.20.1 255.255.255.0', 'no shutdown', 'end'] },
+        { action: 'port_rate', device: 'rt1', port: 2, kbps: 1000 },
+        { action: 'set_ip', device: 'pc1', ip: '192.168.10.10', mask: '255.255.255.0', gateway: '192.168.10.1' },
+        { action: 'set_ip', device: 'srv1', ip: '192.168.20.80', mask: '255.255.255.0', gateway: '192.168.20.1' },
+        { action: 'set_ip', device: 'ph1', ip: '192.168.10.21', mask: '255.255.255.0', gateway: '192.168.10.1' },
+        { action: 'set_ip', device: 'ph2', ip: '192.168.20.22', mask: '255.255.255.0', gateway: '192.168.20.1' },
+        { action: 'server_sip', device: 'srv1', enabled: true },
+        { action: 'phone_voip', device: 'ph1', number: '201', server: '192.168.20.80' },
+        { action: 'phone_voip', device: 'ph2', number: '202', server: '192.168.20.80' },
+      ],
+      ziele: [
+        { id: 'g1', typ: 'core', text: 'Lea (201) erreicht den Servicedesk (202) – ohne Last klar', check: { type: 'call', from: 'ph1', to: 'ph2' } },
+        { id: 'g2', typ: 'core', text: 'Auch während des Backups (3 Mbit/s über 1 Mbit/s) ist das Gespräch gut: höchstens 1 % Verlust', requires: 'g1',
+          check: { type: 'call', from: 'ph1', to: 'ph2', loadFrom: 'srv1', loadTo: 'pc1', loadKbps: 3000, maxLoss: 1 } },
+      ],
+    },
+  },
   {
     id: 'SB', tags: ['Sandbox', 'Budget ∞'], title: 'Sandbox - einfach drauflos bauen',
     text: 'Unbeschränktes Budget, leerer Raum: kaufe Racks, Switches, Router, Firewalls, Patchpanels, KVM und Notebooks '

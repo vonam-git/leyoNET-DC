@@ -296,3 +296,21 @@ Workflow `desktop.yml`), das gleiche Werkzeug: **Tauri 2** (kleiner als Electron
    Vorschlag: zuerst nur Daten; Strom im Büro ist heute nicht simuliert.
 4. ~~C8: Zertifikat oder unsigniert?~~ → zuerst unsigniert (User 2026-12-09).
 5. C1: Soll die Lehrperson Tickets auch selbst schreiben können (freier Text an eine Person/Klasse)?
+
+## Stand C4 (2026-12-09)
+
+- Bausatz (kit.glb, 22 Vorlagen): `kit_poeswitch` (24 Ports, gelbe Blende, 65 W oder 370 W je Shop-Artikel),
+  `kit_ipphone` (3.0k Tris), `kit_confphone` (3.3k Tris), `kit_wallrack` (12 HE, Glastuer, im Etagenverteiler Ost).
+  Telefon-Plaetze `slot_phone_<Platz>` neben jedem Arbeitsplatz, `slot_conf_K` im Besprechungsraum.
+- Kern (embedded-kern.js): PoE ueber `setPoe`/`setPoeClass` (Tischtelefon Klasse 2 = 7 W, Konferenz Klasse 3 = 15.4 W),
+  Intents `phone_voip`, `server_sip`, `phone_call` (5 s, optional mit Last aus `scenario.last`), `qos`, `port_rate`
+  (nur im Level-Aufbau). Konsole: `mls qos`, `no mls qos`, `mls qos trust dscp|cos`, `no mls qos trust`, `show mls qos`
+  (vom DC abgefangen, der Kern hat dafuer keine CLI).
+- Oberflaeche: Telefon-Fenster (E auf das Display: Rufnummer, Anlage, Waehlen, Qualitaet/Verlust/Laufzeit/Jitter,
+  Reiter Netzwerk), Display im Raum zeigt Nummer/Anmeldung/IP, Server-Reiter «Telefonanlage» mit Anmeldungen.
+- Levels L31 «Telefone mit Strom über das Kabel» (65-W-Switch, Budget, `power inline never`, Telefonanlage)
+  und L32 «Sprache vor Daten: QoS» (1-Mbit/s-Engpass am Router, Backup-Download, `mls qos`). Funktionsschalter
+  `svc.telefonie` (Stufe 3), Hilfe-Eintrag.
+- Abweichungen vom Plan (Kern-Grenzen, leyoNET 1.15): kein Voice-VLAN (`switchport voice vlan`) und kein PC-Durchschleifen
+  am Telefon (eine Schnittstelle) - das Telefon bekommt deshalb eine eigene Dosen-Buchse; keine PoE-LEDs je Port am
+  Switch-Modell. Offen: Tickets «Telefon dunkel» / «Gespräch abgehackt» (folgen mit C6).

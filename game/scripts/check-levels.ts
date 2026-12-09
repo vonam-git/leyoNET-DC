@@ -1188,6 +1188,41 @@ const DHCP = ['enable', 'configure terminal', 'ip dhcp excluded-address 192.168.
   await send({ action: 'host_http', device: 'pc1', url: 'http://198.51.100.10/' });
   check('L30: Buero im Internet -> alle Ziele', Object.values(g()).every(Boolean), JSON.stringify(g()));
 }
+// Plan v14 C4: L31 PoE-Budget und Telefonanlage, L32 QoS am Engpass
+{
+  const { k, send } = await play('L31', false);
+  const g = () => Object.fromEntries(k.goals().map((x: any) => [x.id, x.done]));
+  check('L31: Start - Telefone dunkel', !Object.values(g()).some(Boolean), JSON.stringify(g()));
+  let r = await send({ action: 'buy', item: 'poe-switch-24', qty: 1 });
+  check('L31: PoE-Switch 370 W zu teuer', r.type === 'reject', r.reason);
+  r = await send({ action: 'buy', item: 'poe-switch-24-65', qty: 1 });
+  r = await send({ action: 'install', item: 'poe-switch-24-65', rack: 'rack_8', u: 40 });
+  check('L31: PoE-Switch 65 W gekauft und eingebaut', r.type === 'ack', r.reason);
+  await send({ action: 'link', from: 'sw1/psu', to: 'pdu2/03', cable: cable('strom-c13-2.0') });
+  const ports = [2, 4, 6, 8, 10, 12, 16, 18, 24];
+  for (const [k2, n] of ports.entries()) {
+    const rr = await send({ action: 'link', from: `pp1/${String(n).padStart(2, '0')}`, to: `sw1/${String(k2 + 1).padStart(2, '0')}`, cable: cable('patch-cat6-0.5-blau') });
+    if (rr.type !== 'ack') check(`L31: patch ${n}`, false, rr.reason);
+  }
+  r = await send({ action: 'link', from: 'srv1/01', to: 'sw1/20', cable: cable('patch-cat6-2.0-gruen') });
+  check('L31: Server mit 2-m-Kabel am PoE-Switch', r.type === 'ack', r.reason);
+  check('L31: alle gepatcht - Tischtelefone an, Konferenztelefon dunkel (Budget)', g().g1 && g().g2 && g().g3 && !g().g4, JSON.stringify(g()));
+  check('L31: Konsole show power inline', (await kvm(send, 'sw1', ['enable', 'show power inline'])) === '');
+  check('L31: power inline never am leeren Platz B6 (SW1 Port 6)', (await kvm(send, 'sw1', ['enable', 'configure terminal', 'interface port6', 'power inline never', 'end'])) === '' && g().g4, JSON.stringify(g()));
+  check('L31: ohne Telefonanlage kein Anruf', !g().g5);
+  r = await send({ action: 'server_sip', device: 'srv1', enabled: true });
+  check('L31: Telefonanlage auf SRV1 -> alle Ziele', r.type === 'ack' && Object.values(g()).every(Boolean), JSON.stringify(g()));
+}
+{
+  const { k, send } = await play('L32', false);
+  const g = () => Object.fromEntries(k.goals().map((x: any) => [x.id, x.done]));
+  check('L32: Start - Anruf ohne Last ok, unter Last schlecht', g().g1 && !g().g2, JSON.stringify(g()));
+  let r: any = await send({ action: 'phone_call', device: 'ph1', target: '202', last: true });
+  check('L32: Telefon-Fenster zeigt das abgehackte Gespraech', r.call.stats.loss > 1, JSON.stringify(r.call.stats));
+  check('L32: mls qos am Router', (await kvm(send, 'rt1', ['enable', 'configure terminal', 'mls qos', 'end', 'show mls qos'])) === '' && g().g2, JSON.stringify(g()));
+  r = await send({ action: 'phone_call', device: 'ph1', target: '202', last: true });
+  check('L32: mit QoS gut', r.call.stats.quality === 'good', JSON.stringify(r.call.stats));
+}
 // --- Geraete-Etiketten (Plan v9) ----------------------------------------------------------------
 {
   const { k, send, st } = await play('L2', false);
