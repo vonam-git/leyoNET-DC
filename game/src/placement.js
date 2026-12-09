@@ -121,6 +121,7 @@ export class Placement {
 
   /** Masse des Einbau-Gestells (Rack oder Pult-Gestell) zu seinem Node */
   _spec(node) {
+    if (node.startsWith('wallrack')) return this.kit.get('kit_wallrack'); // Plan v14 C4
     return node.startsWith('bench') ? this.kit.get('kit_bench') : this.rackSpec;
   }
 
@@ -145,6 +146,10 @@ export class Placement {
       c.applyMatrix4(this._slotMatrix(sl));
       root.add(c);
       if (isFrame(p)) this.racks.set(p.node, c);
+      if (p.vorlage === 'kit_wallrack') { // Plan v14 C4: Glastuer des Wandschranks steht offen (kein Zutrittssystem im Verteiler)
+        const door = c.getObjectByName(`${p.node}_door_front`);
+        if (door) door.rotation.y = -1.85;
+      }
       if (p.vorlage === 'kit_cooler') this._coolers.set(p.node, c);
     }
     // Plan v10 B1: Kaltgang-Einhausung ueber dem Gang zwischen den Reihen (Mitte aus den Rack-Plaetzen)
@@ -342,6 +347,28 @@ export class Placement {
       return taken ? { ok: false, text: `${label} ist belegt` }
         : { ok: true, text: `${name} → ${label} — E: aufstellen`, intent: { action: 'install', item: c.item, slot: best.node } };
     }
+    if (c.typ === 'telefon') {
+      // Plan v14 C4: Tischtelefon neben dem Arbeitsplatz, Konferenztelefon auf dem Besprechungstisch
+      const kind = c.vorlage === 'kit_confphone' ? 'conf' : 'phone';
+      const ph = [...this.slots.values()].filter((s) => s.kind === kind && this.buero);
+      let best = null;
+      for (const y of new Set(ph.map((s) => s.pos[1]))) {
+        this._p.set(new THREE.Vector3(0, 1, 0), -y);
+        const hit = r.intersectPlane(this._p, this._v);
+        if (!hit || hit.distanceTo(head) > REACH_DESK) continue;
+        for (const s of ph) {
+          const d = s.pos[1] === y ? Math.hypot(s.pos[0] - hit.x, s.pos[2] - hit.z) : Infinity;
+          if (d <= 0.45 && (!best || d < best.d)) best = { s, d };
+        }
+      }
+      if (!best) return null;
+      const taken = this.placed.some((p) => p.slot === best.s.node);
+      const size = kind === 'conf' ? new THREE.Vector3(0.28, 0.04, 0.28) : new THREE.Vector3(0.2, 0.09, 0.19);
+      this._showGhost(this._slotMatrix(best.s), size, new THREE.Vector3(0, size.y / 2, 0), !taken);
+      const where = kind === 'conf' ? 'Besprechungstisch' : `Arbeitsplatz ${best.s.ws?.replace('slot_ws_', '') ?? best.s.index}`;
+      return taken ? { ok: false, text: `${where}: da steht schon ein Telefon` }
+        : { ok: true, text: `${name} → ${where} — E: hinstellen`, intent: { action: 'install', item: c.item, slot: best.s.node } };
+    }
     if (c.typ === 'notebook' || c.typ === 'pc') {
       // Plan v13 B3: im Buerotrakt (Level mit scenario.buero) auch die Arbeitsplaetze - Desktop-PC nur auf «desktop»
       const ws = (s) => s.kind === 'workstation' && this.buero && (c.typ === 'pc' ? s.ws === 'desktop' : s.ws !== 'desktop');
@@ -391,7 +418,7 @@ export class Placement {
     const depth = tpl?.depth || 0.3;
     this._showGhost(best.rack.matrixWorld, new THREE.Vector3(0.483, he * spec.u - 0.0008, depth),
       new THREE.Vector3(mx, my + (best.u - 1) * spec.u + (he * spec.u) / 2, mz - depth / 2 + 0.002), !taken);
-    const where = best.node.startsWith('bench') ? 'Pult-Gestell' : `Rack ${best.node.replace('rack_', '')}`;
+    const where = best.node.startsWith('bench') ? 'Pult-Gestell' : best.node.startsWith('wallrack') ? 'Wandschrank' : `Rack ${best.node.replace('rack_', '')}`;
     const hes = he > 1 ? `HE ${best.u}-${best.u + he - 1}` : `HE ${best.u}`;
     return taken ? { ok: false, text: `${where} · ${hes} ist belegt` }
       : { ok: true, text: `${name} → ${where} · ${hes} — E: einbauen`,

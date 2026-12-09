@@ -22,18 +22,19 @@ const fmtM = (m) => `${+m.toFixed(2)} m`;
 export const PORT_CLASS = { rj45: 'copper', keystone: 'copper', sfp: 'sfp', console: 'console', power: 'power' };
 
 // Plan v3: Kern-Rolle je Geraetetyp (wie blender/lib/bake.py ROLE) und Node-Name je Bausatz-Vorlage
-export const ROLE = [['inrow_cooler', 'ac'], ['isp_ont', 'isp'], ['coreswitch', 'cs'], ['switch', 'sw'], ['patchpanel', 'pp'], ['server', 'srv'], ['pdu', 'pdu'],
+export const ROLE = [['inrow_cooler', 'ac'], ['isp_ont', 'isp'], ['coreswitch', 'cs'], ['poeswitch', 'sw'], ['switch', 'sw'], ['ipphone', 'ph'], // Plan v14 C4
+  ['patchpanel', 'pp'], ['server', 'srv'], ['pdu', 'pdu'],
   ['notebook', 'nb'], ['router', 'rt'], ['firewall', 'fw'], ['kvm', 'kvm'], ['desk_strip', 'sl'], ['table_outlet', 'td'], ['ups', 'ups'],
   ['desktop_pc', 'pc'], ['dock', 'dk'], ['wall_outlet', 'wd']]; // Plan v13 B3: Buerotrakt
 export const roleOf = (type) => ROLE.find(([k]) => String(type).startsWith(k))?.[1] ?? null;
-const NODE_KIND = { kit_switch: 'switch', kit_coreswitch: 'coreswitch', kit_patchpanel: 'patchpanel', kit_server: 'server',
+const NODE_KIND = { kit_switch: 'switch', kit_poeswitch: 'switch', kit_coreswitch: 'coreswitch', kit_patchpanel: 'patchpanel', kit_server: 'server',
   kit_router: 'router', kit_firewall: 'firewall', kit_kvm: 'kvm', kit_blank_1u: 'blank', kit_blank_2u: 'blank', kit_pdu_1u: 'pdu', kit_ups: 'ups', kit_isp: 'isp' };
 // Plan v4 D: feste Einrichtung des Pults (Raum-Manifest slots kind 'fixed'): Node-Name je Vorlage
 const FIXED_NODE = { kit_bench: 'bench_1', kit_desk_strip: 't1_strip_1', kit_table_outlet: 't1_outlet_1' };
 // Plan v13 B3: feste Einrichtung im Buero (Node je Platz: slot.device, z. B. dose_B03, ws_B2_dock)
-const FIXED_OFFICE = new Set(['kit_wall_outlet', 'kit_dock']);
+const FIXED_OFFICE = new Set(['kit_wall_outlet', 'kit_dock', 'kit_wallrack']); // Plan v14 C4: Wandschrank im Etagenverteiler
 /** Einbau-Gestell mit Hoeheneinheiten: Rack oder 19-Zoll-Gestell auf dem Pult */
-export const isFrame = (p) => p.vorlage === 'kit_rack' || p.vorlage === 'kit_bench';
+export const isFrame = (p) => p.vorlage === 'kit_rack' || p.vorlage === 'kit_bench' || p.vorlage === 'kit_wallrack'; // Plan v14 C4
 
 /** Raum-Manifest: GLB-Node <-> Kern-Ref (PortRef `sw1/07`, LedRef `sw1/led_p07`). */
 export class RoomManifest {
@@ -266,6 +267,18 @@ export class LocalKern {
       // Plan v10 B1: Kaltgang-Einhausung - eine je Raum, ueber dem Gang zwischen den Reihen
       if (this.placed.some((p) => p.vorlage === tpl.node)) return err('occupied', 'der Kaltgang ist schon eingehaust');
       entry = { node: 'containment_1', vorlage: tpl.node, item: spec.item ?? null, slot: null, rack: null, u: 0, he: 0 };
+    } else if (tpl.type === 'ipphone') {
+      // Plan v14 C4: Tischtelefon neben dem PC (slot_phone_*), Konferenztelefon auf dem Besprechungstisch (slot_conf_*)
+      const sl = this.slots.get(spec.slot);
+      const conf = tpl.node === 'kit_confphone';
+      if (!this.scenario?.buero || sl?.kind !== (conf ? 'conf' : 'phone')) {
+        return err('rule', conf ? 'Das Konferenztelefon gehört auf den Besprechungstisch' : 'Das Telefon gehört an einen Arbeitsplatz im Büro');
+      }
+      if (this.placed.some((p) => p.slot === sl.node)) return err('occupied', 'Hier steht schon ein Telefon');
+      const node = conf ? `conf_${sl.room}_phone` : `${wsOf(sl.ws ?? sl.node)}_phone`;
+      entry = { node, vorlage: tpl.node, item: spec.item ?? null, slot: sl.node, rack: null, u: 0, he: 0 };
+      const r = row(tpl, entry.node, '');
+      if (r) rows.push(r);
     } else if (tpl.type === 'notebook' || tpl.type === 'desktop_pc') {
       const sl = this.slots.get(spec.slot);
       // Plan v13 B3: Arbeitsplatz im Buero - Notebook auf «notebook»/«notebook_dock», Desktop-PC auf «desktop»
@@ -288,12 +301,14 @@ export class LocalKern {
       if (u < 1 || u + he - 1 > spec42) return err('rule', `passt nicht: HE ${u}${he > 1 ? `-${u + he - 1}` : ''} liegt ausserhalb 1-${spec42}`);
       const clash = this.placed.find((p) => p.rack === rack.node && u <= p.u + p.he - 1 && p.u <= u + he - 1);
       if (clash) return err('occupied', `HE ${u} ist belegt`);
-      const idx = rack.node.replace('rack_', 'r').replace('bench_', 'b'); // rack_3 -> r3, bench_1 -> b1
+      const idx = rack.node.replace(/^wallrack_/, 'w').replace('rack_', 'r').replace('bench_', 'b'); // rack_3 -> r3, bench_1 -> b1, wallrack_1 -> w1
       entry = { node: `${idx}_${NODE_KIND[tpl.node] ?? 'device'}_U${u}`, vorlage: tpl.node, item: spec.item ?? null,
         slot: null, rack: rack.node, u, he };
       const r = row(tpl, entry.node, rack.node);
       if (r) rows.push(r);
     }
+    // Plan v14 C4: PoE-Budget des Switches aus dem Katalog-Artikel (Watt), sonst 370 W (24 Port PoE+)
+    if (String(tpl.type).startsWith('poeswitch') && rows[0]) rows[0].poe = this.catalog?.get(spec.item ?? '')?.poe_w ?? spec.poe_w ?? 370;
     entry.ids = rows.map((r) => r.id);
     this.placed.push(entry);
     this._setManifest({ ...this.manifest.json, devices: [...devs, ...rows] });

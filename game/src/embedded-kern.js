@@ -263,6 +263,7 @@ export class EmbeddedKern extends LocalKern {
     this.nextSession = 1;
     this.trunks = []; // { id, a: 'pp1', b: 'pp3', item } - Patchpanel <-> Patchpanel ueber die Gitterrinnen; Tischdose (Plan v4 D):
     // { id, a: 'td1', b: 'pp1', first: 9, ports: 8, desk: true } - Dose 1..8 <-> Patchpanel-Port 9..16
+    this.calls = new Map(); // Plan v14 C4: letzter Anruf je Telefon (Anzeige)
     // Plan v14 C3b: Hausinstallationsplan - Leitungen Dose/AP-Punkt -> Patchpanel, gezogen vom Elektriker
     // (nur in Buero-Levels mit scenario.elektriker; sonst ist die Gebaeudeverkabelung vorgegeben und nur lesbar)
     const el = scenario?.elektriker;
@@ -309,6 +310,12 @@ export class EmbeddedKern extends LocalKern {
     let r = null;
     if (d.id.startsWith('sw')) {
       r = val(core.addDevice(this.t, 'switch', d.id, pos(), { ports: SWITCH_PORTS, sfpSlots: SWITCH_SFP }));
+      // Plan v14 C4: PoE+-Switch (IEEE 802.3at) mit Budget aus dem Katalog
+      if (String(d.type).startsWith('poeswitch')) r = { ...r, topology: val(core.setPoe(r.topology, r.id, { standard: 'at', budget: d.poe ?? 370 })) };
+    } else if (d.id.startsWith('ph')) {
+      // Plan v14 C4: IP-Telefon (leyoNET 'ipphone'): Strom nur per PoE ueber Port 01; Konferenztelefon Klasse 3
+      r = val(core.addDevice(this.t, 'ipphone', d.id, pos()));
+      if (/^conf_/.test(d.node)) r = { ...r, topology: val(core.setPoeClass(r.topology, r.id, 3)) };
     } else if (d.id.startsWith('cs')) {
       // Core-Switch = leyoNET 'l3switch': VLAN-Routing (ip routing, interface vlan N) und SSH
       r = val(core.addDevice(this.t, 'l3switch', d.id, pos(), { ports: SWITCH_PORTS, sfpSlots: SWITCH_SFP }));
@@ -2037,12 +2044,62 @@ export class EmbeddedKern extends LocalKern {
       this._delta(this._leds(), [], []);
       return { type: 'ack', seq, rev: this.rev };
     }
+    if (/^(phone_voip|phone_call|server_sip|qos|port_rate)$/.test(intent.action ?? '')) { // Plan v14 C4: Telefonie, QoS
+      const d = this._dev(intent.device);
+      if (!d) return reject('unknown_port', 'unbekanntes Gerät');
+      const before = this._leds();
+      let r = null;
+      let extra = {};
+      if (intent.action === 'phone_voip') {
+        if (d.type !== 'ipphone') return reject('rule', 'nur für Telefone');
+        const number = String(intent.number ?? '').trim();
+        const server = String(intent.server ?? '').trim();
+        r = core.setVoip(this.t, d.id, number ? { number, ...(server ? { server } : {}), ...(intent.marking === false ? { marking: false } : {}) } : null);
+      } else if (intent.action === 'server_sip') {
+        if (d.type !== 'server') return reject('rule', 'die Telefonanlage läuft auf einem Server');
+        if (!this.powered.has(intent.device)) return reject('rule', `${intent.device.toUpperCase()} hat keinen Strom`);
+        r = core.setSipServer(this.t, d.id, !!intent.enabled);
+      } else if (intent.action === 'qos') {
+        // an: Prioritaets-Warteschlangen, DSCP wird uebernommen (trust); trust false: DSCP auf 0 setzen; aus: eine Warteschlange
+        if (!['switch', 'l3switch', 'router', 'firewall'].includes(d.type)) return reject('rule', 'QoS gibt es auf Switches, Routern und Firewalls');
+        r = core.setQos(this.t, d.id, intent.enabled ? (intent.trust === false ? { trust: false } : {}) : null);
+      } else if (intent.action === 'port_rate') {
+        // Engpass (z. B. WAN-Leitung 1 Mbit/s) - nur im Szenario-Aufbau (konfig)
+        if (!this._inSetup) return reject('rule', 'die Bandbreite legt das Level fest');
+        r = core.setPortRate(this.t, d.id, Number(intent.port) - 1, intent.kbps ? Number(intent.kbps) : null);
+      } else { // phone_call: Anruf in einer frischen Simulation (gleich wie die Ziel-Pruefung, also auch beim Nachspielen gleich)
+        if (d.type !== 'ipphone') return reject('rule', 'anrufen kann nur ein Telefon');
+        const target = String(intent.target ?? '').trim();
+        if (!/^[0-9.]{2,15}$/.test(target)) return reject('rule', 'Rufnummer oder IP-Adresse eingeben');
+        const sim = new core.Simulation(this._simT());
+        sim.runUntil(SIM_BOOT_MS);
+        const last = intent.last && this.scenario?.last;
+        if (last) {
+          const src = this.coreId.get(last.from);
+          if (src) sim.iperf(src, last.to, last.kbps ?? 3000, 10);
+        }
+        sim.call(d.id, target, 5);
+        const end = sim.now + 9000;
+        while (sim.now < end && sim.runUntil(end) > 0);
+        const c = sim.getDeviceState(d.id).voip?.call ?? null;
+        const call = { target, last: !!last, phase: c?.phase ?? 'failed', reason: c?.reason ?? (c ? null : 'noPower'),
+          stats: c?.stats ? { ...c.stats } : null };
+        this.calls.set(intent.device, call);
+        this._delta(before, [], []);
+        return { type: 'ack', seq, rev: this.rev, call };
+      }
+      if (!r.ok) return reject('rule', `ungültige Eingabe (${r.error.code}${r.error.field ? `: ${r.error.field}` : ''})`);
+      this.t = r.value;
+      this._delta(before, [], []);
+      return { type: 'ack', seq, rev: this.rev, ...extra };
+    }
     if (intent.action === 'device_info') {
       const d = this._dev(intent.device);
       if (!d) return reject('unknown_port', 'unbekanntes Geraet');
       const i = d.interfaces[0] ?? {};
       const srv = d.type === 'server' ? { web: d.webServer ? { files: d.webServer.files.map((f) => ({ ...f })) } : null, lb: d.loadBalancer ?? null } : {};
-      const on = !['notebook', 'server'].includes(d.type) || this.powered.has(intent.device);
+      const poeSt = d.type === 'ipphone' ? core.poeReport(this.t).devices.get(d.id) ?? { powered: false, reason: 'noCable' } : null; // Plan v14 C4
+      const on = d.type === 'ipphone' ? !!poeSt.powered : !['notebook', 'server'].includes(d.type) || this.powered.has(intent.device);
       // Plan v5 F: Schutz (ARP-Waechter, SYN-Cookies, Syslog-Server), Warnungen und empfangene Syslog-Meldungen
       const sec = ['notebook', 'server'].includes(d.type) ? this._security(d, on) : {};
       if (d.type === 'server') sec.disks = [...this._disks(intent.device)];
@@ -2064,6 +2121,16 @@ export class EmbeddedKern extends LocalKern {
       const v6 = on && d.ipv6Auto ? this._liveSim().getDeviceState(d.id)?.ipv6 ?? null : null;
       if (this.t.ipMode === 'dual' || this.t.ipMode === 'ipv6') sec.ipv6 = { auto: !!d.ipv6Auto, address: i.ipv6 ?? '', gateway: d.gateway6 ?? '', dns: d.dns6 ?? '',
         learned: (v6?.addresses ?? []).filter((a) => a.origin === 'slaac' || a.origin === 'dhcpv6').map((a) => `${a.address}/${a.prefix}`), router: v6?.gateway ?? '', state: v6?.config ?? '' };
+      if (d.type === 'ipphone') { // Plan v14 C4: PoE-Strom, Rufnummer, Anmeldung an der Telefonanlage, letzter Anruf
+        const v = on ? this._liveSim().getDeviceState(d.id)?.voip ?? null : null;
+        const src = poeSt.source ? [...this.coreId].find(([, c]) => c === poeSt.source.device)?.[0] : null;
+        sec.phone = { poe: { powered: !!poeSt.powered, reason: poeSt.reason ?? null, watts: poeSt.watts ?? 0, source: src ? `${src}/${String(poeSt.source.iface + 1).padStart(2, '0')}` : null },
+          poeClass: core.poeClassOf(d), voip: d.voip ? { ...d.voip } : null, registered: !!v?.registered, call: this.calls.get(intent.device) ?? null };
+      }
+      if (d.type === 'server') { // Plan v14 C4: Telefonanlage (SIP-Registrar)
+        sec.sipServer = !!d.sipServer;
+        sec.sipRegistrations = d.sipServer && on ? (this._liveSim().getDeviceState(d.id)?.sipRegistrations ?? []).map((x) => ({ ...x })) : [];
+      }
       if (d.type === 'server') sec.dnsServer = d.dnsServer ? { records: d.dnsServer.records.map((x) => ({ ...x })), forwarder: d.dnsServer.forwarder ?? '' } : null; // Plan v10 N2
       return { type: 'ack', seq, rev: this.rev, ip: i.ip ?? '', mask: i.mask ?? '', gateway: d.gateway ?? '', dns: d.dns ?? '',
         ...(d.dhcp ? { dhcp: true, lease: lease?.ip ? { ip: lease.ip, mask: lease.mask ?? '', gateway: lease.gateway ?? '' } : null } : {}),
@@ -2189,13 +2256,13 @@ export class EmbeddedKern extends LocalKern {
     }
     if (intent.action === 'set_ip') {
       const d = this._dev(intent.device);
-      if (!d || !['notebook', 'server', 'pc'].includes(d.type)) return reject('rule', 'nur fuer Notebooks, PCs und Server');
+      if (!d || !['notebook', 'server', 'pc', 'ipphone'].includes(d.type)) return reject('rule', 'nur fuer Notebooks, PCs, Telefone und Server');
       if (d.type === 'server' && !this.powered.has(intent.device)) return reject('rule', `${intent.device.toUpperCase()} hat keinen Strom`);
       const before = this._leds();
       // leyoNET configureHost: IP, Maske, Gateway in einem Schritt (atomar, eigene Pruefung);
       // leeres Gateway = keins. (setDefaultGateway ist die Default-Route fuer Router, nicht fuer Hosts.)
       // Plan v5 F: Notebooks auch per DHCP (Adresse, Maske, Gateway vom DHCP-Server, z.B. Pool auf dem Router)
-      const dhcp = !!intent.dhcp && (d.type === 'notebook' || d.type === 'pc');
+      const dhcp = !!intent.dhcp && (d.type === 'notebook' || d.type === 'pc' || d.type === 'ipphone');
       const r = core.configureHost(this.t, d.id, dhcp ? { ip: '', mask: '', gateway: '', dns: '', dhcp: true }
         : { ip: intent.ip ?? '', mask: intent.mask ?? '', gateway: intent.gateway ?? '', dns: intent.dns ?? d.dns ?? '' }); // Plan v10 N2: DNS-Server
       if (!r.ok) return reject('rule', `ungueltige Eingabe (${r.error.code}${r.error.field ? `: ${r.error.field}` : ''})`);

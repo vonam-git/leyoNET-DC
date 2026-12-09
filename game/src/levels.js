@@ -34,6 +34,11 @@ const HARDWARE_KATALOG = [
   { item: 'notebook', name: 'Notebook (Admin/Client)', kurz: 'Notebook', typ: 'notebook', vorlage: 'kit_notebook', farbe: '#4a4f58', preis: 950 },
   // Plan v13 B3: Arbeitsplatz im Buero (Mini-Tower mit Monitor 24 Zoll)
   { item: 'desktop-pc', name: 'Desktop-PC mit Monitor 24″', kurz: 'Desktop-PC', typ: 'pc', vorlage: 'kit_desktop_pc', farbe: '#3a3f48', preis: 1100 },
+  // Plan v14 C4: Telefonie und PoE (Strom fuer Telefone ueber das Netzwerkkabel, IEEE 802.3at)
+  { item: 'poe-switch-24', name: 'PoE+-Switch 24 Port + 4 SFP (Budget 370 W)', kurz: 'PoE-Switch', typ: 'geraet', vorlage: 'kit_poeswitch', he: 1, farbe: '#d9b43d', preis: 1250, poe_w: 370 },
+  { item: 'poe-switch-24-65', name: 'PoE+-Switch 24 Port + 4 SFP (Budget 65 W)', kurz: 'PoE-Switch 65 W', typ: 'geraet', vorlage: 'kit_poeswitch', he: 1, farbe: '#e0c870', preis: 820, poe_w: 65 },
+  { item: 'ip-telefon', name: 'IP-Telefon (SIP, PoE Klasse 2)', kurz: 'Telefon', typ: 'telefon', vorlage: 'kit_ipphone', farbe: '#30343a', preis: 160 },
+  { item: 'konferenztelefon', name: 'Konferenztelefon (SIP, PoE Klasse 3)', kurz: 'Konferenztelefon', typ: 'telefon', vorlage: 'kit_confphone', farbe: '#30343a', preis: 590 },
 ];
 
 // Katalog (CHF; Patchkabel: leyoNET-Richtpreis tp = 8, Konsolkabel nicht im leyoNET-Katalog -> 15)

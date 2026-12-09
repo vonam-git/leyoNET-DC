@@ -19,6 +19,10 @@ export const doseOfNode = (node) => { const m = /^dose_([A-Z])(\d\d)$/.exec(node
 export const wsOf = (slot) => slot.replace(/^slot_/, '');
 
 const DOCK_OFFSET = [0.30, 0.0, 0.02]; // Dock rechts neben dem Notebook (Slot-lokal, glTF)
+// Plan v14 C4: Tischtelefon rechts vom PC/Dock (wie slot_phone_* im Ostfluegel), Konferenztelefon Tischmitte Besprechung
+const PHONE_OFFSET = [0.55, 0.0, 0.0];
+const WALLRACK_D = 0.465; // kit_wallrack: Tiefe 0.45 m + Wandschienen 12 mm + Luft
+const CONF_SLOT = { node: 'slot_conf_K', kind: 'conf', index: 1, room: 'K', pos: [-2.3, 0.745, 2.75], yaw: 0 };
 const PC_OFFSET = [0.27, 0.0, 0.0]; // kit_desktop_pc: Ursprung = Tower, Monitor 0.37 m links -> Monitor vor den Stuhl
 /** Slot-lokal (glTF, Drehung um y) -> Welt */
 const shift = (s, [ox, oy, oz]) => {
@@ -40,13 +44,26 @@ const officeManifest = mergeOffice(officeV1, officeExt);
 /** Buero-Plaetze fuer den Kern (glTF-Koordinaten, Drehung um y wie die Raum-Slots) */
 export function officeSlots(om = officeManifest) {
   const out = [];
+  const phones = new Set((om.slots ?? []).filter((s) => s.kind === 'phone').map((s) => s.ws));
   for (const s of om.slots ?? []) {
+    if (s.kind === 'wallrack') { // Plan v14 C4: Wandschrank 12 HE im Etagenverteiler - fest eingebaut
+      // Slot = Wandoberflaeche (Westwand, Raum liegt in +x); Ursprung des Schranks = Front -> Tiefe 450 mm + Wandschienen
+      // davor, Front schaut in den Raum (yaw +90 Grad wie die Arbeitsplaetze an der Westwand)
+      out.push({ ...s, kind: 'fixed', vorlage: 'kit_wallrack', buero: true, device: `wallrack_${s.index ?? 1}`, wallrack: true,
+        pos: [s.pos[0] + WALLRACK_D, s.pos[1], s.pos[2]], yaw: Math.PI / 2 });
+      continue;
+    }
     out.push({ ...s, buero: true, ...(s.ws === 'desktop' ? { pos: shift(s, PC_OFFSET) } : {}) });
+    if (s.kind === 'workstation' && s.room !== 'K' && !phones.has(s.node)) { // Bestand: Telefonplatz neben dem Arbeitsplatz
+      out.push({ node: s.node.replace('slot_ws_', 'slot_phone_'), kind: 'phone', index: s.index, room: s.room, buero: true, ws: s.node,
+        pos: shift(s, PHONE_OFFSET), yaw: s.yaw });
+    }
     if (s.ws === 'notebook_dock') {
       out.push({ node: `${s.node}_dock`, kind: 'fixed', vorlage: 'kit_dock', index: s.index, room: s.room, buero: true, ws: s.node,
         device: `${wsOf(s.node)}_dock`, pos: shift(s, DOCK_OFFSET), yaw: s.yaw });
     }
   }
+  if (om.office?.rooms?.K) out.push({ ...CONF_SLOT, buero: true });
   // Plan v13 B4: Reihenfolge wie die Gebaeude-Ports (B, S, K) -> wd1 = B-01 ... wd15 = S-01 ... wd23 = K-01
   for (const o of [...(om.office?.outlets ?? [])].sort((x, y) => doseRank(x.id) - doseRank(y.id))) {
     out.push({ node: o.node, kind: 'fixed', vorlage: 'kit_wall_outlet', index: 1, room: o.room, buero: true, dose: o.id,

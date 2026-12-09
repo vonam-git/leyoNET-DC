@@ -185,3 +185,130 @@ def build_workstation_pc(name="pc_1", collection=None):
         elif c.name.endswith("_screen"):                      # Bildschirm gehoert zum PC (Spiel: <pc>_screen)
             c.name = f"{name}_screen"
     return pc
+
+
+# ---------- Plan v14 C4: Telefonie ----------
+PHONE_W, PHONE_D = 0.200, 0.190
+
+
+def _quad_pts(name, parent, pts, mat, props, normal):
+    """Quad aus 4 beliebigen Punkten (lokal), Normale moeglichst in Richtung `normal`; UV 0..1 ueber die Ecken."""
+    from mathutils import Vector
+    me = bpy.data.meshes.new(name)
+    bm = bmesh.new()
+    f = bm.faces.new([bm.verts.new(p) for p in pts])
+    f.normal_update()
+    if f.normal.dot(Vector(normal)) < 0:
+        f.normal_flip()
+    uvl = bm.loops.layers.uv.new("UVMap")
+    for loop, uv in zip(f.loops, ((0, 0), (1, 0), (1, 1), (0, 1))):
+        loop[uvl].uv = uv
+    bm.to_mesh(me)
+    bm.free()
+    me.materials.append(materials.get(mat))
+    o = bpy.data.objects.new(name, me)
+    parent.users_collection[0].objects.link(o)
+    o.parent = parent
+    for k, v in props.items():
+        o[k] = v
+    return o
+
+
+def build_ip_phone(name="ipphone_1", collection=None):
+    """IP-Tischtelefon (SIP, PoE Klasse 2): Koerper mit schraeger Oberseite, Display <name>_screen (Spiel zeichnet
+    Nummer/Status), Waehltasten 4x3, Funktionstasten, Hoerer links in der Gabel, Nachrichten-LED. Hinten RJ45
+    <name>_port_01 (Strom kommt per PoE ueber dieses Kabel, kein Netzteil) mit Link-LED. Nutzer bei -y."""
+    mb = MeshBuilder(name)
+    x0, x1, y0, y1 = -PHONE_W / 2, PHONE_W / 2, -PHONE_D / 2, PHONE_D / 2
+    zf, zb = 0.030, 0.085                                                                   # Oberseite vorne/hinten
+    slope = (zb - zf) / (y1 - y0)
+    top = lambda y: zf + (y - y0) * slope                                                  # noqa: E731
+    _prism(mb, [(y0, 0.004), (y1, 0.004), (y1, zb), (y0 + 0.010, zf), (y0, zf - 0.008)], x0, x1, "device_dark", axis="x")
+    for sx in (-1, 1):                                                                       # Gummifuesse
+        for sy in (-1, 1):
+            mb.box(sx * 0.080 - 0.008, sx * 0.080 + 0.008, sy * 0.070 - 0.008, sy * 0.070 + 0.008, 0.0, 0.004, "rubber")
+    # Gabel links: Mulde + Hoerer (liegt quer in y)
+    hx0, hx1 = x0 + 0.008, x0 + 0.058
+    mb.box(hx0, hx1, y0 + 0.012, y1 - 0.012, top(y1 - 0.012) - 0.002, top(y1 - 0.012) + 0.002, "plastic_black")
+    # Hoerer: liegt auf der Gabel, folgt der Schraege (Profil in y/z, unten auf der Oberseite + 2 mm)
+    hp = [(y0 + 0.006, 0.0), (y1 - 0.006, 0.0), (y1 - 0.006, 0.022), (y1 - 0.040, 0.030), (y0 + 0.040, 0.030), (y0 + 0.006, 0.022)]
+    _prism(mb, [(y, z + top(y) + 0.002) for y, z in hp], hx0 + 0.004, hx1 - 0.004, "device_dark", axis="x")
+    # Waehltasten 4x3 + Funktionstasten (rechts vom Hoerer)
+    for r in range(4):
+        for c in range(3):
+            kx = 0.000 + c * 0.024
+            ky = y0 + 0.030 + r * 0.019
+            kz = top(ky)
+            mb.box(kx - 0.009, kx + 0.009, ky - 0.006, ky + 0.006, kz - 0.001, kz + 0.0035, "plastic_grey")
+    for r in range(4):                                                                       # Funktionstasten rechts
+        ky = y0 + 0.030 + r * 0.019
+        mb.box(0.070, 0.088, ky - 0.006, ky + 0.006, top(ky) - 0.001, top(ky) + 0.0030, "plastic_black")
+    # Displayrahmen hinten
+    dy0, dy1 = y0 + 0.112, y1 - 0.012
+    mb.box(-0.012, 0.092, dy0 - 0.003, dy1 + 0.003, top(dy0) - 0.002, top(dy1) + 0.003, "plastic_black")
+    # Rueckseite: RJ45 (Buchse senkrecht in der Rueckwand)
+    _rj45_back(mb, 0.040, 0.020, y1)
+    ph = mb.finish("device", collection=collection)
+    ph["leyonet_type"] = "ipphone"
+    _bevel(ph, 0.0005, 2)
+    e = 0.0035
+    _quad_pts(f"{name}_screen", ph, [(-0.008, dy0, top(dy0) + e), (0.088, dy0, top(dy0) + e), (0.088, dy1, top(dy1) + e), (-0.008, dy1, top(dy1) + e)],
+              "screen_dark", {"leyonet_overlay": "screen"}, (0, -slope, 1))
+    ly = y0 + 0.018
+    _top_quad(f"{name}_led_pwr", ph, 0.078, 0.086, ly - 0.003, ly + 0.003, top(ly) + 0.0005, "led_red",
+              {"leyonet_overlay": "led", "leyonet_led_state": "off"})
+    _back_quad(f"{name}_led_p01", ph, 0.0505, 0.0525, y1 + 0.0009, 0.0355, 0.0375, "led_green",
+               {"leyonet_overlay": "led", "leyonet_led_state": "off"})
+    _back_quad(f"{name}_port_01", ph, 0.0320, 0.0480, y1 + 0.0010, 0.0200, 0.0335, "port_black",
+               {"leyonet_overlay": "port", "leyonet_port": "01", "leyonet_port_kind": "rj45"})
+    return ph
+
+
+CONF_R = 0.140
+
+
+def build_conference_phone(name="confphone_1", collection=None):
+    """Konferenztelefon (Spinne) fuer den Besprechungstisch: dreiarmiger Koerper, Lautsprechergitter in der Mitte,
+    drei Mikrofone mit LED an den Armen, Display <name>_screen, Tasten. Kabel hinten am Arm +y: RJ45 <name>_port_01
+    (PoE). Im Kern ein IP-Telefon wie das Tischtelefon."""
+    import math
+    mb = MeshBuilder(name)
+    h = 0.032
+    pts = []
+    for k in range(3):                                                                       # abgerundetes Dreieck
+        a = math.radians(90 + k * 120)
+        for d in (-22, 0, 22):
+            r = CONF_R if d == 0 else CONF_R * 0.82
+            pts.append((r * math.cos(a + math.radians(d)), r * math.sin(a + math.radians(d))))
+        a2 = math.radians(90 + k * 120 + 60)
+        pts.append((CONF_R * 0.45 * math.cos(a2), CONF_R * 0.45 * math.sin(a2)))
+    _prism(mb, pts, 0.004, h, "device_dark")
+    _prism(mb, _circle(0, 0, 0.050, 16), h, h + 0.004, "plastic_black")                    # Lautsprecher-Kuppel
+    for k in range(6):                                                                       # Gitter
+        a = k * math.pi / 3
+        mb.box(0.030 * math.cos(a) - 0.004, 0.030 * math.cos(a) + 0.004, 0.030 * math.sin(a) - 0.004,
+               0.030 * math.sin(a) + 0.004, h + 0.004, h + 0.0045, "hole_black")
+    for k in range(3):                                                                       # Mikrofone
+        a = math.radians(90 + k * 120)
+        mx, my = 0.105 * math.cos(a), 0.105 * math.sin(a)
+        _prism(mb, _circle(mx, my, 0.008, 10), h, h + 0.002, "hole_black")
+    for k in range(3):                                                                       # Fuesse
+        a = math.radians(90 + k * 120)
+        _prism(mb, _circle(0.090 * math.cos(a), 0.090 * math.sin(a), 0.010, 8), 0.0, 0.004, "rubber")
+    # Tasten am vorderen Arm (-y)
+    for c in range(3):
+        mb.box(-0.022 + c * 0.016 - 0.006, -0.022 + c * 0.016 + 0.006, -0.088, -0.080, h, h + 0.003, "plastic_grey")
+    _rj45_back(mb, 0.0, 0.006, CONF_R * 0.82 * math.sin(math.radians(68)))
+    cp = mb.finish("device", collection=collection)
+    cp["leyonet_type"] = "ipphone"
+    _bevel(cp, 0.0005, 2)
+    _top_quad(f"{name}_screen", cp, -0.026, 0.026, -0.072, -0.056, h + 0.0005, "screen_dark", {"leyonet_overlay": "screen"})
+    for k in range(3):
+        a = math.radians(90 + k * 120)
+        mx, my = 0.122 * math.cos(a), 0.122 * math.sin(a)
+        _top_quad(f"{name}_led_{'pwr' if k == 0 else f'mic{k}'}", cp, mx - 0.004, mx + 0.004, my - 0.002, my + 0.002, h + 0.0005,
+                  "led_green", {"leyonet_overlay": "led", "leyonet_led_state": "off"})
+    yb = CONF_R * 0.82 * math.sin(math.radians(68))
+    _back_quad(f"{name}_port_01", cp, -0.0080, 0.0080, yb + 0.0010, 0.0060, 0.0195, "port_black",
+               {"leyonet_overlay": "port", "leyonet_port": "01", "leyonet_port_kind": "rj45"})
+    return cp
