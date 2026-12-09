@@ -9,7 +9,7 @@ gleich für Access-Points entstehen: Man kann Elektriker beauftragen, dort und d
 dort und dort dieses Kabel zu ziehen – das kann man alles über einen Hausinstallationsplan tun.» → Etappe C3b.
 Nachtrag 2 (User 2026-12-09): «Dann eine Offline-Version mit Windows- und Linux-Installer, Mac noch warten.» → Etappe C8.
 
-**Status: Entscheidungen getroffen (User 2026-12-09), Umsetzung ab C0.**
+**Status: Entscheidungen getroffen (User 2026-12-09). Erledigt: C1, C2; C0 in Arbeit.**
 
 ## Entscheidungen (User 2026-12-09)
 
@@ -208,6 +208,30 @@ Workflow `desktop.yml`), das gleiche Werkzeug: **Tauri 2** (kleiner als Electron
   **2.2.0** nach C3, C3b, C4 (Büro-Erweiterung, Hausinstallationsplan, Telefonie/PoE); **3.0.0** nach C5–C6 (WLAN mit Controller, neues Kern-Release).
 - Je Release: `npm run check`, `vite build`, `build:server`, Server-Tests, Herkunft-Prüfung, CHANGELOG, STATUS,
   PR develop → main nur mit Go des Users.
+
+## Stand C1 (2026-12-09)
+
+- Fenster «Ticketsystem» (`game/src/tickets.js`, `ui.openTickets`): Taste U, Ticket-Bildschirm im Servicedesk (E), Reiter
+  «Tickets» am PC/Notebook (ersetzt «Helpdesk»). Ansichten Eingang/Meine/Erledigt/Alle, Kategorie-Filter, Suche,
+  Detail mit Priorität, Kategorie, meldender Person, Gerät, Status, Verlauf.
+- Kern: `_addTicket` setzt `prio` (P1–P4), `category`, `reporter` (Büro: «Name (Platz B2)»), `taken`, `asks`, `notes[]`;
+  Intents `ticket_take`, `ticket_note` (max. 500 Zeichen, 20 Notizen, Steuerzeichen raus), `ticket_ask` (einmal je
+  Ticket, Hinweis wo suchen, −CHF 30 von der Prämie). Lösen weiterhin nur durch den Kern.
+- `el` liegt jetzt in `dom.js` (ui.js exportiert es weiter), damit Node-Tests Fenster-Module laden können.
+- Test `check-tickets.ts`. Nicht umgesetzt (offen): «Eskalieren» an die Lehrperson, Abzeichen «Sauber dokumentiert».
+
+## Stand C2 (2026-12-09)
+
+- `game/src/features.js`: 29 Funktionen in 6 Gruppen (Netzwerk, Dienste, Sicherheit, Infrastruktur, Betrieb, Spiel),
+  Stufen 1–5 + «eigene»; Level-Sperre über die Level-Tags (`levelMissing`), Sandbox/Demo nie gesperrt.
+  Stufe 1 = L1–L3, Stufe 5 = alles (Standard, bestehende Spielstände unverändert).
+- Wirkung: gesperrte Levels (Level-Liste «⊘ im Profil aus»), Zufallsstörungen nur erlaubter Arten (`FAULT_FEATURE`),
+  automatische Angriffe, Hinweis-Taste, Kabelphysik, Stolperfallen, Abzeichen-Meldung allein.
+- Einstellungen → Reiter «Funktionen» (Profil, Schalter, Datei `leyonet-dc-features` speichern/laden).
+- Klasse: Admin-Board «Funktionen: …» + «fest»; Server `settings.features` (geprüft mit `cleanProfile` aus dem
+  Kern-Bundle), `featureLocked` → `levelLocked` bei Lauf, Spielstand, Team. Nicht umgesetzt: Shop-Artikel
+  ausblenden und Konsolenbefehle sperren (in Levels kaum nötig, da diese gesperrt sind; Sandbox zeigt alles).
+- Tests `check-features.ts`, Server-Test in `app.test.mjs`.
 
 ## Regeln, die zu beachten sind
 

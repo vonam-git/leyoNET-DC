@@ -1,4 +1,6 @@
-# Status - Stand 2026-12-08 (2.0.0: Buerotrakt, Gebaeudeverkabelung, Levels 28-30)
+# Status - Stand 2026-12-09 (Plan v14 in Arbeit)
+
+- 2026-12-09: Plan v14 (docs/PLAN_V14.md): Ticketsystem, Funktionsprofile, Buero-Erweiterung, Hausinstallationsplan, Telefonie/PoE, WLAN mit Controller (leyoNET-Kern), Desktop-App Windows/Linux. Erledigt auf develop: C1 Ticketsystem, C2 Funktionsprofile; C0 (Servicedesk-Theke weg) in Arbeit. Prompt fuer die leyoNET-Sitzung (WLAN-Controller): docs/prompts/leyonet-wlc.md
 
 - 2026-12-08: Release 2.0.0 veröffentlicht (PR #23, Tag v2.0.0; Plan v13 B1–B5, docs/PLAN_V13.md): Buerotrakt mit Grossraumbuero, Servicedesk und Besprechung, Datendosen + Gebaeude-Panel, Desktop-PC/Dock, Levels 28–30. Offen: Arbeitsblaetter L28–L30 (lokal), Telefonie/PoE und WLAN (eigener Plan), `show environment`, Sprachen P3
 
