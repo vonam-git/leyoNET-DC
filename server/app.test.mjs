@@ -192,6 +192,20 @@ test('Klassensteuerung: Zwischenstopp, Sperren, Levels, Schluss', async () => {
   await post(`/api/admin/classes/${id}/settings`, { stolperfalle: 'aus' }, ctx.lp1);
   assert.equal((await get('/api/me', ctx.p.token)).json.settings.stolperfalle, 'aus');
   assert.equal((await post(`/api/admin/classes/${id}/settings`, { stolperfalle: 'vielleicht' }, ctx.lp1)).status, 400);
+  // Plan v14 C2: Funktionsprofil der Klasse - Vorgabe sichtbar, «fest» sperrt Levels mit ausgeschalteten Funktionen auch auf dem Server
+  await post(`/api/admin/classes/${id}/settings`, { levels: ['L1', 'L2', 'L4'], features: { profile: 1 } }, ctx.lp1);
+  assert.deepEqual((await get('/api/me', ctx.p.token)).json.settings.features, { profile: 1 });
+  assert.notEqual((await post('/api/run', { level: 'L4', ready: false }, ctx.p.token)).json.error, 'levelLocked', 'nur Vorgabe: Lernende duerfen selbst waehlen');
+  await post(`/api/admin/classes/${id}/settings`, { features: { profile: 1, fest: true } }, ctx.lp1);
+  assert.equal((await post('/api/run', { level: 'L4', ready: false }, ctx.p.token)).json.error, 'levelLocked', 'L4 braucht Routing (Stufe 2)');
+  assert.notEqual((await post('/api/run', { level: 'L1', ready: false }, ctx.p.token)).json.error, 'levelLocked');
+  await post(`/api/admin/classes/${id}/settings`, { features: { profile: 'eigene', custom: { 'net.routing': true, 'net.ssh': true, 'gibt.es.nicht': true }, fest: true } }, ctx.lp1);
+  const fs = (await get('/api/me', ctx.p.token)).json.settings.features;
+  assert.equal(fs.custom['gibt.es.nicht'], undefined, 'unbekannte Funktion faellt weg');
+  assert.notEqual((await post('/api/run', { level: 'L4', ready: false }, ctx.p.token)).json.error, 'levelLocked');
+  for (const bad of [{ profile: 9 }, { profile: 'alles' }, [], 'x', { profile: 'eigene', custom: [] }]) assert.equal((await post(`/api/admin/classes/${id}/settings`, { features: bad }, ctx.lp1)).status, 400, JSON.stringify(bad));
+  await post(`/api/admin/classes/${id}/settings`, { levels: ['L1', 'L2'], features: null }, ctx.lp1);
+  assert.equal((await get('/api/me', ctx.p.token)).json.settings.features, null);
   assert.equal((await get('/api/me', ctx.p.token)).json.leaderboard['L1+'][0].name, ctx.p.name);
   await post(`/api/admin/classes/${id}/players/${pid}`, { action: 'lock' }, ctx.lp1);
   assert.equal((await post('/api/beat', {}, ctx.p.token)).json.locked, true);

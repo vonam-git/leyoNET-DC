@@ -22,7 +22,8 @@ import { HARDWARE, KIT_ENV, Placement } from './placement.js';
 import { addPortLabels, cableFlags, deviceLabels, disposeDeviceLabels } from './labels.js';
 import * as leyonet from '@leyonet/core'; // Simulationskern (vendor/leyonet, AGPL-3.0-or-later)
 import { RoomManifest, defaultCableLabel, defaultLabel, reduceState } from './kern.js';
-import { ATTACKS, EmbeddedKern, FAULTS } from './embedded-kern.js'; // leyoNET-Simulationskern (vendor/leyonet)
+import { ATTACKS, EmbeddedKern, FAULTS } from './embedded-kern.js';
+import { FAULT_FEATURE, FEATURE_BY_ID, effective, levelMissing } from './features.js'; // Plan v14 C2 // leyoNET-Simulationskern (vendor/leyonet)
 import { verbundLevel } from './verbund.js';
 import { LEVELS, levelById, readyScenario, setCustomLevels } from './levels.js';
 import { awardsFor } from './awards.js';
@@ -383,13 +384,14 @@ function physicsWanted() {
   const want = new URLSearchParams(location.search).get('physik');
   if (want === '1' || want === '0') return want === '1';
   // Klasse gibt Stolperfallen vor -> Physik an (ohne Physik liegt kein Kabel am Boden, die Busse waere umgehbar)
+  if (!featureOn('game.physik')) return false; // Plan v14 C2
   return classTrip() === 'ein' || settings.physics;
 }
 navigator.keyboard?.getLayoutMap?.().then((m) => { settings.layout = m; applySettings(); }, () => {});
 const showWelcome = () => openUi(() => openWelcome(ui, { settings, levels: () => ui.openLevels(), open: () => showSaves(showWelcome), openSettings: () => showSettings(showWelcome), openHelp: () => openHelp(ui, settings, { onBack: showWelcome }) }));
 function showSettings(onBack) {
   const st = classTrip();
-  openSettings(ui, settings, { onBack, aaNow, timer, tripForce: st === 'ein' ? true : st === 'aus' ? false : null, stats: () => ({ fps: live.fps, ms: live.ms, width: renderer.domElement.width, height: renderer.domElement.height, calls: renderer.info.render.calls }) });
+  openSettings(ui, settings, { onBack, aaNow, timer, features: { get: features, classSet: () => (classroom.joined ? classroom.info.settings?.features ?? null : null) }, tripForce: st === 'ein' ? true : st === 'aus' ? false : null, stats: () => ({ fps: live.fps, ms: live.ms, width: renderer.domElement.width, height: renderer.domElement.height, calls: renderer.info.render.calls }) });
 }
 function askCode(level, onOk, onBack) { openUnlock(ui, { unlock, title: level.title, onOk, onBack }); }
 
@@ -719,6 +721,7 @@ async function loadRoom() {
     selected: () => room.cables?.selected ?? null,
     onSelectItem: (item) => selectItem(item),
     levelOpen: (id) => classroom.levelOpen(id),
+    featureBlock: (level) => featureBlock(level),
     codeOpen: (level) => unlock.open(level),
     onHome: () => showWelcome(),
     onLocked: (level) => askCode(level, () => ui.chooseStart(level), () => ui.openLevels()),
@@ -834,6 +837,7 @@ const goalsEl = document.getElementById('goals');
 
 /** Plan v9: Fehlersuche - Hinweis anfordern (Taste G) */
 function askClue() {
+  if (!featureOn('game.hinweise')) { flash('Hinweise sind im Funktionsprofil ausgeschaltet.', 2200); return; }
   if (!room?.kernState?.puzzle) { flash('Hinweise gibt es nur in der Fehlersuche (Level 16).', 2200); return; }
   room.kern.send({ action: 'hint' }).then((r) => flash(r.type === 'ack' ? `Hinweis: ${r.hint}` : r.reason, r.type === 'ack' ? 9000 : 3000, r.type === 'ack' ? '' : 'ok'));
 }
@@ -883,7 +887,7 @@ function renderGoals(st) {
       const after = profileOf(classroom.info.results ?? {});
       return { before: classBefore, after, xp: after.xp - classBefore.xp };
     } } : r)) : null; // Server spielt das Protokoll nach
-    const awards = classroom.joined ? null : { badges, fresh: rec.fresh, xp: rec.xp, before: profileOf(local), after: profileOf(rec.results) };
+    const awards = classroom.joined || !featureOn('game.abzeichen') ? null : { badges, fresh: rec.fresh, xp: rec.xp, before: profileOf(local), after: profileOf(rec.results) };
     const k = LEVELS.indexOf(currentLevel);
     const bonus = autoAttack(run); // Plan v5 G: schnell fertig -> das Rechenzentrum wird angegriffen
     const grade = typeof kern?.rejects === 'number' ? cableGrade(kern) : null; // Plan v10 B3
@@ -946,6 +950,7 @@ function teacherAttack() {
 /** Schnell fertig (unter 10 Minuten) und Klasse erlaubt es: ein Angriff, der in diesem Netz wirkt -> { kind, name } */
 function autoAttack(run) {
   const mode = classroom.joined ? classroom.info.settings?.angriffe ?? 'auto' : 'auto';
+  if (!featureOn('sec.angriffe')) return null; // Plan v14 C2
   if (mode !== 'auto' || liveAttack || currentLevel.sandbox || !run || run.ms > FAST_MS) return null;
   const kind = room.kern.effectiveAttack?.();
   if (!kind) return null;
@@ -982,6 +987,7 @@ async function raiseFault(kind = 'any', { auto = false, target = null } = {}) {
   let all = room.kern?.faultCandidates?.() ?? [];
   const cfg = currentLevel?.scenario?.betrieb;
   if (auto && cfg?.arten) all = all.filter((c) => cfg.arten.includes(c.kind));
+  if (auto && !target) all = all.filter((c) => featureOn(FAULT_FEATURE[c.kind] ?? 'ops.tickets')); // Plan v14 C2: Zufallsstoerungen nur, was im Profil an ist
   if (target) { // Plan v13 B4: Ziel = Port/Link-ID oder ein betroffenes Geraet (z. B. 'pc1': Kabel am Arbeitsplatz)
     const t = all.filter((c) => c.kind === kind && c.target === target);
     const near = all.filter((c) => c.kind === kind && c.about.includes(target));
@@ -1182,7 +1188,18 @@ async function startSession(levelId, ready = false, verbund = null, load = null,
 
 // ---------- Plan v7: Stolperfalle (Kabel im Gehbereich auf dem Boden) ----------
 /** eingeschaltet? Klasse gibt vor (ein/aus), sonst die eigene Einstellung */
-function classTrip() { return classroom.joined ? classroom.info.settings?.stolperfalle ?? 'frei' : 'frei'; }
+function classTrip() {
+  if (!featureOn('game.stolperfalle')) return 'aus'; // Plan v14 C2: im Profil ausgeschaltet
+  return classroom.joined ? classroom.info.settings?.stolperfalle ?? 'frei' : 'frei';
+}
+/** Plan v14 C2: Funktionsprofil - die Lehrperson (Klasse, «fest») geht vor der eigenen Wahl */
+function features() { return effective(settings.features, classroom.joined ? classroom.info.settings?.features ?? null : null); }
+function featureOn(id) { return features().on.has(id); }
+/** Grund, warum ein Level im Profil gesperrt ist (null = spielbar) */
+function featureBlock(level) {
+  const miss = levelMissing(level, features().on);
+  return miss.length ? `Im Funktionsprofil ausgeschaltet: ${miss.map((id) => FEATURE_BY_ID.get(id).name).join(', ')}` : null;
+}
 function tripOn() {
   const t = classTrip();
   return t === 'ein' ? true : t === 'aus' ? false : settings.trip;

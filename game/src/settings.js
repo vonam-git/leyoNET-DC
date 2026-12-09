@@ -1,5 +1,7 @@
 // Einstellungen (Plan 2026-11-24): Tastenbelegung, Grafik, Anzeige. Nur im Browser dieses Spielers (localStorage, «leyonet-dc.settings»).
 // Ohne DOM, damit scripts/check-settings.mjs es pruefen kann. Alle Texte im Spiel holen ihre Tasten von hier (key / legacy / fill).
+import { cleanProfile } from './features.js';
+
 const KEY = 'leyonet-dc.settings';
 
 /** letter: Buchstabe, unter dem die Taste in aelteren Texten steht («E:», «(B)») */
@@ -61,6 +63,8 @@ export class Settings {
     this.volume = Number.isFinite(s?.volume) ? Math.min(1, Math.max(0, s.volume)) : 0.6; // Klang (0 = aus)
     this.quality = Object.hasOwn(QUALITY, s?.quality ?? '') ? s.quality : 'hoch';
     this.dayMinutes = [12, 24, 48, 0].includes(s?.dayMinutes) ? s.dayMinutes : 24; // Aussenwelt: Echtzeit-Minuten je Tag, 0 = immer Tag
+    this.features = null; // Plan v14 C2: eigenes Funktionsprofil { profile, custom } (null = Standard, alles an)
+    try { if (s?.features) this.features = cleanProfile(s.features); } catch { /* kaputt: Standard */ }
     this.keys = {};
     const used = new Set();
     const want = s?.keys && typeof s.keys === 'object' ? s.keys : {};
@@ -72,7 +76,7 @@ export class Settings {
 
   save() {
     const keys = Object.fromEntries(ACTIONS.filter((a) => this.keys[a.id] !== a.code).map((a) => [a.id, this.keys[a.id]]));
-    try { this.storage?.setItem(KEY, JSON.stringify({ hints: this.hints, fps: this.fps, quality: this.quality, physics: this.physics, trip: this.trip, volume: this.volume, dayMinutes: this.dayMinutes, keys })); } catch { /* privat */ }
+    try { this.storage?.setItem(KEY, JSON.stringify({ hints: this.hints, fps: this.fps, quality: this.quality, physics: this.physics, trip: this.trip, volume: this.volume, dayMinutes: this.dayMinutes, features: this.features, keys })); } catch { /* privat */ }
     this.onChange();
   }
   set(name, value) { this[name] = value; this.save(); }

@@ -9,6 +9,7 @@ import { levelsView } from './admin-levels.js';
 import { drawPlan, fitView, planModel, THEME } from './netplan.js';
 import { formatTime } from './timer.js';
 import { BADGE_BY_ID, rankFor, verbundXp, xpFrom } from './awards.js';
+import { FEATURES, GROUPS, PROFILE_LEVELS, PROFILE_NAMES, enabledSet } from './features.js';
 import './style.css';
 import './admin.css';
 
@@ -246,6 +247,21 @@ async function classView() {
     const angriffe = el('select', { onchange: () => settings({ angriffe: angriffe.value }, 'Gespeichert.') }, [['auto', 'Angriffe: automatisch bei schnellem Abschluss + von mir'], ['lehrperson', 'Angriffe: nur von mir'], ['aus', 'Angriffe: aus']].map(([v, t]) => el('option', { value: v, selected: (c.settings.angriffe ?? 'auto') === v }, t)));
     const kind = attackSelect();
     const fkind = faultSelect();
+    // Plan v14 C2: Funktionsprofil der Klasse (wie leyoNET): Vorgabe oder fest; «eigene» mit einzelnen Funktionen
+    const fs = c.settings.features ?? null;
+    const fprof = el('select', { title: 'Welche Funktionen des Spiels die Klasse sieht. Levels, die eine ausgeschaltete Funktion brauchen, sind gesperrt.',
+      onchange: () => settings({ features: fprof.value === '' ? null : fprof.value === 'eigene'
+        ? { profile: 'eigene', custom: Object.fromEntries(FEATURES.map((x) => [x.id, enabledSet(fs ?? {}).has(x.id)])), fest: !!fs?.fest } : { profile: Number(fprof.value), fest: !!fs?.fest } }, 'Gespeichert.') },
+      [['', 'Funktionen: Lernende wählen selbst'], ...PROFILE_LEVELS.map((n) => [String(n), `Funktionen: Stufe ${n} – ${PROFILE_NAMES[n]}`]), ['eigene', 'Funktionen: eigene Auswahl']]
+        .map(([v, t]) => el('option', { value: v, selected: String(fs?.profile ?? '') === v }, t)));
+    const ffest = el('input', { type: 'checkbox', checked: !!fs?.fest, disabled: !fs, onchange: () => settings({ features: { ...fs, fest: ffest.checked } }, 'Gespeichert.') });
+    const fon = enabledSet(fs ?? {});
+    const fcustom = fs?.profile === 'eigene' ? el('details', { class: 'adm-feat' }, el('summary', {}, `Funktionen einzeln (${fon.size} von ${FEATURES.length} an)`),
+      ...Object.entries(GROUPS).map(([g, name]) => el('div', { class: 'row' }, el('span', { class: 'muted' }, `${name}:`), ...FEATURES.filter((x) => x.group === g).map((x) => {
+        const i = el('input', { type: 'checkbox', checked: fon.has(x.id), onchange: () => settings({ features: { ...fs, custom: { ...Object.fromEntries(FEATURES.map((y) => [y.id, fon.has(y.id)])), [x.id]: i.checked } } }, 'Gespeichert.') });
+        return el('label', { class: 'adm-check', title: x.hint }, i, x.name);
+      })))) : '';
+    const featRow = el('div', {}, el('div', { class: 'row' }, fprof, el('label', { class: 'adm-check', title: 'Fest: Die Lernenden können das Profil nicht ändern, gesperrte Levels nimmt auch der Server nicht an.' }, ffest, 'fest (Lernende können es nicht ändern)')), fcustom);
     const open = new Set(c.settings.levels ?? me.levels.map((l) => l.id));
     // Plan v10 E2: eigene Levels freigeben (nur eigene, die gespeichert sind)
     const customRow = el('div', { class: 'row' });
@@ -266,7 +282,7 @@ async function classView() {
       button('CSV herunterladen', async () => { try { save(`${c.label}.csv`, await get(`classes/${id}/csv`)); } catch (e) { show(m, errText(e)); } }, 'secondary'),
       sure('Klasse löschen', 'Wirklich alles löschen?', async () => { try { await post(`classes/${id}/delete`); view = { name: 'klassen' }; render(); } catch (e) { show(m, errText(e)); } })),
     el('details', { class: 'adm-set' }, el('summary', {}, 'Einstellungen'), el('div', { class: 'row' }, timer, trip, toggle('leaderboard', 'Rangliste für die Klasse (Pseudonyme)'), (() => { const i = el('input', { type: 'checkbox', checked: c.settings.teams !== false, onchange: () => settings({ teams: i.checked }, 'Gespeichert.') }); return el('label', { class: 'adm-check' }, i, 'Teams erlaubt (bis 4 im selben Rechenzentrum)'); })(), el('label', { class: 'adm-check' }, 'Semesterende ', until)),
-      el('div', { class: 'row' }, el('span', { class: 'muted' }, 'Offene Levels:'), ...lv), customRow, el('div', { class: 'row' }, angriffe)),
+      el('div', { class: 'row' }, el('span', { class: 'muted' }, 'Offene Levels:'), ...lv), customRow, el('div', { class: 'row' }, angriffe), featRow),
     // Plan v5 G: Angriff an alle, die gerade spielen
     (c.settings.angriffe ?? 'auto') === 'aus' ? '' : el('div', { class: 'row adm-attack' }, el('span', { class: 'muted' }, 'Angriff (STRIDE):'), kind,
       button('An alle online schicken', () => act(async () => { const r = await post(`classes/${id}/attack`, { kind: kind.value }); show(m, `${attackName(kind.value)} an ${r.count} Personen geschickt. Sie sehen ihn mit dem nächsten Lebenszeichen (bis 15 s).`, true); }), 'secondary'),

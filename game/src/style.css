@@ -517,3 +517,6 @@ button.link { background: none; border: 0; padding: 0 0 0 4px; color: var(--focu
 .tix-log .n-answer div { font-style: italic; }
 .tix-note textarea { width: 100%; box-sizing: border-box; font: inherit; }
 @media (max-width: 700px) { .tix-main { grid-template-columns: 1fr; } }
+
+/* Plan v14 C2: Funktionsprofile */
+.feat .lvl { display: inline; color: var(--muted); font-weight: 400; margin-left: 4px; }

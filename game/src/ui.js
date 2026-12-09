@@ -70,8 +70,8 @@ function terminal({ prompt = '> ', onLine, secret = () => false, onTab = null, t
 
 export class GameUI {
   /** kern(): aktueller Kern, state(): aktueller Kern-Zustand, level(): aktives Level, onClose(), onLevel(id) */
-  constructor({ kern, state, level, levels, onOpen, onClose, onLevel, selected, onSelectItem, levelOpen = () => true, codeOpen = () => true, onLocked = () => {}, onHome = null, settings, flash = null }) {
-    Object.assign(this, { kern, state, level, levels, onOpen, onClose, onLevel, selected, onSelectItem, levelOpen, codeOpen, onLocked, onHome, settings, flash });
+  constructor({ kern, state, level, levels, onOpen, onClose, onLevel, selected, onSelectItem, levelOpen = () => true, codeOpen = () => true, onLocked = () => {}, onHome = null, settings, flash = null, featureBlock = () => null }) {
+    Object.assign(this, { kern, state, level, levels, onOpen, onClose, onLevel, selected, onSelectItem, levelOpen, codeOpen, onLocked, onHome, settings, flash, featureBlock });
     this.overlay = null;
     this.screens = new Map(); // GLB-Node -> { mesh, canvas, tex }
   }
@@ -1207,11 +1207,11 @@ export class GameUI {
     const won = loadWon();
     const grid = el('div', { class: 'level-grid' });
     this.levels.forEach((l, k) => {
-      const card = el('button', { class: `level ${won.has(l.id) ? 'won' : ''}`, onclick: () => this.chooseStart(l), ...(this.levelOpen(l.id) ? {} : { disabled: '', title: 'für deine Klasse noch nicht offen' }) },
+      const card = el('button', { class: `level ${won.has(l.id) ? 'won' : ''}`, onclick: () => this.chooseStart(l), ...(this.levelOpen(l.id) ? this.featureBlock(l) ? { disabled: '', title: this.featureBlock(l) } : {} : { disabled: '', title: 'für deine Klasse noch nicht offen' }) },
         el('div', { class: 'top' }, el('div', { class: 'num' }, won.has(l.id) ? '✓' : String(k + 1)),
           el('div', { class: 'title' }, l.title.replace(/^Level \d+ - /, ''))),
         el('div', { class: 'desc' }, this.settings.legacy(l.text)),
-        el('div', { class: 'tags' }, ...(this.codeOpen(l) ? [] : [el('span', { class: 'lock' }, '🔒 mit Zugangscode')]), ...(l.tags ?? []).map((t) => el('span', {}, t))));
+        el('div', { class: 'tags' }, ...(this.codeOpen(l) ? [] : [el('span', { class: 'lock' }, '🔒 mit Zugangscode')]), ...(this.featureBlock(l) ? [el('span', { class: 'lock' }, '⊘ im Profil aus')] : []), ...(l.tags ?? []).map((t) => el('span', {}, t))));
       grid.append(card);
     });
     const hero = el('div', { class: 'menu-hero' }, logoEl(), el('p', {}, 'Serverraum bauen, verkabeln und konfigurieren – mit dem leyoNET-Simulationskern.'));
@@ -1223,6 +1223,7 @@ export class GameUI {
   /** Plan v4 E: selbst aufbauen oder mit gestelltem Aufbau starten (nur Levels mit Bauplan) */
   chooseStart(level) {
     if (!this.levelOpen(level.id)) { toast('Dieses Level ist für deine Klasse noch nicht offen.', 'err'); return; }
+    if (this.featureBlock(level)) { toast(`${this.featureBlock(level)} (Einstellungen → Funktionen).`, 'err'); return; }
     if (!this.codeOpen(level)) { this.onLocked(level); return; }
     const go = (ready) => { this.close(); this.onLevel(level.id, ready); };
     if (!level.bauplan) { go(false); return; }

@@ -1,5 +1,6 @@
 // Nachspielen auf dem Server (Plan v4 F, Konzept Kap. 9: «Client sendet Absichten, nie Ergebnisse»): dieselben Levels, derselbe
 // EmbeddedKern. Wird mit esbuild zu server/kern.cjs gebuendelt (npm run build:server) und laeuft dort in einem Worker.
+import { levelMissing } from './features.js';
 import { EmbeddedKern } from './embedded-kern.js';
 import * as core from '../../vendor/leyonet/src/core/index.ts';
 import { LEVELS, readyScenario } from './levels.js';
@@ -15,7 +16,8 @@ import { roleOf } from './kern.js';
 
 /** Absichten, die am Zustand nichts aendern, gehoeren nicht ins Protokoll (auch im Spiel: classroom.js). */
 export const READ_ONLY = new Set(['device_info', 'console_complete']);
-export const LEVEL_LIST = LEVELS.map((l) => ({ id: l.id, title: l.title, goals: l.scenario.ziele?.length ?? 0, plan: !!l.bauplan }));
+export const LEVEL_LIST = LEVELS.map((l) => ({ id: l.id, title: l.title, goals: l.scenario.ziele?.length ?? 0, plan: !!l.bauplan, features: levelMissing(l, new Set()) })); // Plan v14 C2: gebrauchte Funktionen
+export { FEATURES, cleanProfile, enabledSet } from './features.js';
 
 /** Protokoll eines Levels nachspielen -> { done, total } nach dem Urteil des Kerns. */
 export async function replay({ level, ready = false, intents, ms = null, resumed = false, team = false, custom = null }) {
