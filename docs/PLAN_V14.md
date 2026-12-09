@@ -17,6 +17,7 @@ Nachtrag 2 (User 2026-12-09): «Dann eine Offline-Version mit Windows- und Linux
 |---|---|
 | Büro-Erweiterung | **alles:** neue Räume, mehr Arbeitsplätze, Etagenverteiler, WLAN-Abdeckung |
 | WLAN-Controller | **im leyoNET-Kern** (neuer Gerätetyp `wlc`, eigenes Repo/Release), danach im DC eingebaut |
+| Grundriss Büro-Erweiterung (C3) | **Variante A – Ostflügel** (User 2026-12-09), siehe Bild unten |
 | Desktop-App Windows | **zuerst unsigniert** (SmartScreen-Warnung «Unbekannter Herausgeber» in Kauf nehmen; Zertifikat später) |
 | Funktionsprofile | **Spieler + Lehrperson:** allein in den Einstellungen wählbar; in einer Klasse legt die Lehrperson im Admin-Board fest, was gilt bzw. gesperrt ist |
 
@@ -91,10 +92,18 @@ Ladebudget: `office_v1.glb` hat 5.1 MB (Ziel < 6 MB). Die Erweiterung kommt desh
 `assets/out/office_ext.glb` (eigener Task `blender/tasks/office_ext.py`), das erst beim Betreten des Bürotrakts nachlädt.
 Ziel < 5 MB, < 150k Tris (zusammen mit office_v1 < 300k pro Raum-Verbund).
 
-- **Mehr Arbeitsplätze:** Tischinsel in der Mitte des Grossraumbüros (B7–B10, je 2 gegenüber), Bodentank mit Dosen
-  B-08…B-11; jeder Platz bekommt einen Telefon-Platz (Slot für IP-Telefon).
-- **Neue Räume** (Grundriss im Etappenstart per Render festlegen, Lage westlich/südlich des bestehenden Bürotrakts,
-  Zugang über den Gang oder das Grossraumbüro):
+- **Mehr Arbeitsplätze:** Grossraumbüro 2 mit B7–B12 (eine Tischinsel im bestehenden Büro passt nicht: zwischen den
+  Tischreihen bleibt nur der 2-m-Durchgang); jeder Platz bekommt einen Telefon-Platz (Slot für IP-Telefon).
+- **Grundriss: Variante A – Ostflügel** (User 2026-12-09; Zeichnung `scripts/grundriss_v14.py`):
+
+  ![Grundriss Variante A](bilder/plan_v14/grundriss_A.png)
+
+  Gang um 8.4 m nach Osten verlängert (x 8.2…16.6, y −2.2…−0.2) mit Haupteingang am Ostende. Nordseite: Etagenverteiler
+  (x 8.2…10.4, y 0…2.6) direkt an der Serverraum-Ostwand (kurze Glasfaser), Druck/Kopie (x 10.6…13.0), Büro Leitung
+  (x 13.2…16.6, y 0…4, Platz L1). Südseite: Grossraumbüro 2 (x 8.2…13.4, y −8.4…−2.4, Plätze B7–B12 wie im
+  Grossraumbüro) und Empfang (x 13.6…16.6, y −6.0…−2.4, Theke E1). Verworfen: Variante B (kompakt, nur Technik und
+  Druck in der Westecke) – [Bild](bilder/plan_v14/grundriss_B.png).
+- **Neue Räume:**
   - Einzelbüro Leitung (1 Platz, Telefon, Drucker klein)
   - Empfang mit Theke (Gäste melden sich an → Gäste-WLAN-Voucher in L32)
   - Druck-/Kopierraum (Multifunktionsdrucker, feste IP)
@@ -243,10 +252,7 @@ Workflow `desktop.yml`), das gleiche Werkzeug: **Tauri 2** (kleiner als Electron
 
 ## Offene Fragen (vor der jeweiligen Etappe klären)
 
-1. C3: genaue Lage der neuen Räume – Grundriss-Render 2026-12-09 vorgelegt: Variante A Ostflügel (Gang +8.4 m nach
-   Osten mit Haupteingang; Nord: Etagenverteiler an der Serverraum-Ostwand, Druck/Kopie, Büro Leitung; Süd:
-   Grossraumbüro 2 mit B7–B12, Empfang) oder Variante B kompakt (Etagenverteiler + Druck in der Westecke unter der
-   Besprechung). Wartet auf User-Go.
+1. ~~C3: Lage der neuen Räume~~ → Variante A Ostflügel (User 2026-12-09).
 2. C5: Soll der WLC in leyoNET zusätzlich als Cloud-Controller-Variante (ohne Rack-Gerät) kommen?
 3. C3b: Sollen Stromleitungen (Steckdosen, Sicherungen) auch in den Plan, oder nur Daten (Dosen, APs, Glasfaser)?
    Vorschlag: zuerst nur Daten; Strom im Büro ist heute nicht simuliert.
