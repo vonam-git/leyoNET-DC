@@ -1,12 +1,15 @@
 # Desktop-App (Plan v14 C8): Installer fuer Windows (NSIS .exe, .msi) und Linux (.deb, .AppImage) mit Tauri 2.
 # Tag v1.2.3 (gleicher Tag wie release.yml): Installer an den Release-ENTWURF haengen, den release.yml anlegt.
-# Von Hand (Actions -> Desktop -> Run workflow): nur bauen, Installer als Artefakte des Laufs.
+# Von Hand (Actions -> Desktop -> Run workflow) oder im PR: nur bauen, Installer als Artefakte des Laufs.
 # Die Installer sind nicht signiert (User 2026-12-09): Windows SmartScreen warnt beim ersten Start, siehe docs/DESKTOP.md.
 name: Desktop
 on:
   push:
     tags: ['v*.*.*']
   workflow_dispatch: {}
+  # PR mit Aenderungen an der App: Installer probehalber bauen (Windows laesst sich lokal nicht testen)
+  pull_request:
+    paths: ['desktop/**', 'game/src/desktop.js', '.github/workflows/desktop.yml']
 permissions:
   contents: read
 jobs:
