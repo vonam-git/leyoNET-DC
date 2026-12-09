@@ -20,7 +20,9 @@ if (!need.every((n) => kit.templates.some((t: any) => t.node === n))) {
 
 // --- Standort-Manifest
 const os = officeSlots();
-check('28 Datendosen als feste Plaetze', os.filter((s: any) => s.vorlage === 'kit_wall_outlet').length === 28 && DOSEN.length === 28, DOSEN.slice(0, 3).join(' '));
+// Plan v14 C3: 28 im Bestand + 20 im Ostfluegel; die Bestands-Dosen behalten ihre Nummern (wd1-wd28), der Ostfluegel kommt hinten dran
+check('48 Datendosen als feste Plaetze', os.filter((s: any) => s.vorlage === 'kit_wall_outlet').length === 48 && DOSEN.length === 48, DOSEN.slice(0, 3).join(' '));
+check('Ostfluegel-Dosen hinten: C, L, E, D', DOSEN[27] === 'K-06' && DOSEN[28] === 'C-01' && DOSEN.at(-1) === 'D-02', DOSEN.slice(26, 30).join(' '));
 check('Docks an den Notebook-Dock-Plaetzen', os.filter((s: any) => s.vorlage === 'kit_dock').length === os.filter((s: any) => s.ws === 'notebook_dock').length);
 check('Dosen der Reihe nach: Bueros, Servicedesk, Besprechung', DOSEN[0] === 'B-01' && DOSEN[14] === 'S-01' && DOSEN[22] === 'K-01');
 
@@ -51,7 +53,7 @@ const send = (i: any) => k.send(i) as Promise<any>;
 await send({ action: 'hello' });
 await Promise.resolve();
 const dose = (id: string) => st.devices.find((d: any) => d.dose === id)?.id;
-check('Dosen im Kern (wd, Beschriftung)', st.devices.filter((d: any) => d.id.startsWith('wd')).length === 28 && !!dose('B-01'), dose('B-01'));
+check('Dosen im Kern (wd, Beschriftung)', st.devices.filter((d: any) => d.id.startsWith('wd')).length === 48 && !!dose('B-01'), dose('B-01'));
 check('Desktop-PC pc1 am Platz B1 (immer an)', st.placed.some((p: any) => p.node === 'ws_B1_pc' && p.ids[0] === 'pc1') && st.power.pc1 === 'on');
 check('Notebook nb1 steckt im Dock', st.docked && Object.values(st.docked).includes('nb1'), JSON.stringify(st.docked));
 const dk = Object.keys(st.docked)[0];

@@ -33,7 +33,7 @@ export function cutDoors(r, boxes) {
 /** Waende aller Bueroraeume (Rechtecke aussen um die Innenflaeche), Oeffnungen an den Gang-Tueren. */
 export function officeWalls(office, corridor) {
   const T = office.wall ?? 0.2;
-  const boxes = (corridor?.doors ?? []).map((d) => d.box);
+  const boxes = [...(corridor?.doors ?? []).map((d) => d.box), ...(office.openings ?? [])]; // Plan v14 C3: Durchgaenge im Ostfluegel
   const out = [];
   for (const r of Object.values(office.rooms)) {
     for (const w of [
@@ -53,7 +53,7 @@ export function areaAt(x, z, { bounds, corridor, office }) {
 }
 
 // Moebel, die man nicht durchlaufen kann. Buerostuehle am Platz nicht: sie stehen zwischen Spieler und Tisch (Dose, Geraete).
-const SOLID = /^(desk_[A-Z]\d+_top|service_shelf|office_sideboard|meeting_table_top|meeting_chair_\d+)$/;
+const SOLID = /^(desk_[A-Z]\d+_top|service_shelf|office_sideboard|meeting_table_top|meeting_chair_\d+|reception_counter|print_table|print_shelf|network_shelf)$/; // Plan v14 C3: Ostfluegel
 const SHRINK_CHAIR = 0.12;
 
 /** Moebel-Kollider und Tischplatten aus dem Buero-GLB (vor dem Buendeln) */
@@ -75,7 +75,7 @@ export class Office {
     this.scene = scene;
     this.m = manifest.office;
     this.slots = manifest.slots ?? [];
-    this.url = url;
+    this.urls = [url].flat(); // Plan v14 C3: office_v1 + Ostfluegel (office_ext)
     this.loader = loader;
     this.root = null;
     this.ready = false;
@@ -87,19 +87,31 @@ export class Office {
 
   /** einmal laden (weitere Aufrufe geben dasselbe Promise zurueck) */
   load() {
-    this._p ??= this.loader.loadAsync(this.url).then((gltf) => this._prepare(gltf.scene)).catch((e) => { this._p = null; throw e; });
+    this._p ??= Promise.all(this.urls.map((u) => this.loader.loadAsync(u))).then((gs) => this._prepare(gs.map((g) => g.scene))).catch((e) => { this._p = null; throw e; });
     return this._p;
   }
 
-  _prepare(root) {
-    this.root = root;
-    root.name = 'office';
-    this.scene.add(root);
-    root.updateMatrixWorld(true);
-    this.stats = applyLightmaps(root);
-    Object.assign(this, furniture(root));
-    for (const n of ['office_shell', 'office_windows', 'office_glass']) root.getObjectByName(n)?.traverse((o) => o.isMesh && this.cameraBlockers.push(o));
-    this.batch = batchRoom(root); // Originale bleiben fuer Raycast/Kamera gueltig
+  _prepare(roots) {
+    // Plan v14 C3: erstes GLB = Bestand (office_v1), weitere = Ostfluegel; der Ostfluegel bleibt immer sichtbar
+    // (man sieht ihn durch die Glasfront), der Bestand nur, wenn man ihn sehen kann.
+    this.roots = roots;
+    this.root = roots[0];
+    this.colliders = [];
+    this.supports = [];
+    this.stats = [];
+    this.batches = [];
+    roots.forEach((root, i) => {
+      root.name = i ? `office_${i}` : 'office';
+      this.scene.add(root);
+      root.updateMatrixWorld(true);
+      this.stats.push(applyLightmaps(root));
+      const f = furniture(root);
+      this.colliders.push(...f.colliders);
+      this.supports.push(...f.supports);
+      for (const n of ['office_shell', 'office_windows', 'office_glass', 'officex_shell', 'officex_windows', 'officex_glass']) root.getObjectByName(n)?.traverse((o) => o.isMesh && this.cameraBlockers.push(o));
+      this.batches.push(batchRoom(root)); // Originale bleiben fuer Raycast/Kamera gueltig
+    });
+    this.batch = { merged: this.batches.flatMap((b) => b.merged), screens: this.batches.flatMap((b) => b.screens), stats: this.batches.map((b) => b.stats) };
     this.ready = true;
     return this;
   }

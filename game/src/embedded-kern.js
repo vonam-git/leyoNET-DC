@@ -77,7 +77,10 @@ function inNet(ip, cidr) {
 
 /** Plan v13 B4: Mitarbeitende an den Bueroplaetzen (Tickets nennen Name und Platz; scenario.personen ueberschreibt) */
 export const PERSONEN = { B1: 'Lea Brunner', B2: 'Jonas Keller', B3: 'Mia Huber', B4: 'Noah Frei', B5: 'Sara Graf', B6: 'Luca Steiner',
-  S1: 'Elif Kaya', S2: 'Timo Baumann', S3: 'Nina Roth', K1: 'Besprechungsraum' };
+  S1: 'Elif Kaya', S2: 'Timo Baumann', S3: 'Nina Roth', K1: 'Besprechungsraum',
+  // Plan v14 C3: Ostfluegel
+  B7: 'Anna Meier', B8: 'David Weber', B9: 'Lara Schmid', B10: 'Elias Fischer', B11: 'Sofia Moser', B12: 'Nico Wyss',
+  L1: 'Claudia Bachmann (Leitung)', E1: 'Empfang' };
 
 export const FAULTS = {
   cable: { name: 'Kabel defekt', bonus: 150 },

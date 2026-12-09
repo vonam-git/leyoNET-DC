@@ -3,10 +3,13 @@
 // scenario.buero aktiv (feste Einrichtung wird sonst nicht aufgebaut, Arbeitsplaetze nehmen nichts an).
 // Gemeinsam fuer Spiel, Server-Kern (server-kern.js) und die Checks.
 import roomManifest from '../../assets/out/room_v3.manifest.json';
-import officeManifest from '../../assets/out/office_v1.manifest.json';
+import officeV1 from '../../assets/out/office_v1.manifest.json';
+import officeExt from '../../assets/out/office_ext.manifest.json'; // Plan v14 C3: Ostfluegel
+import { DOSE_ORDER } from './kern.js'; // Plan v14 C3: gemeinsame Dosen-Reihenfolge
 
 /** Sortierschluessel einer Dose: Bueros, Servicedesk, Besprechung, dann Nummer */
-const doseRank = (id) => 'BSK'.indexOf(id[0]) * 100 + Number(id.slice(2));
+// Plan v14 C3: eine Reihenfolge fuer Kern und Standort (neue Raeume hinten, wd1..wd28 der Levels L28-L30 bleiben gleich)
+const doseRank = DOSE_ORDER;
 
 /** 'B-03' -> 'dose_B03' (Kern-Node der Datendose) */
 export const doseNode = (id) => `dose_${id.replace('-', '')}`;
@@ -22,6 +25,17 @@ const shift = (s, [ox, oy, oz]) => {
   const c = Math.cos(s.yaw), n = Math.sin(s.yaw);
   return [s.pos[0] + ox * c + oz * n, s.pos[1] + oy, s.pos[2] - ox * n + oz * c];
 };
+
+/**
+ * Plan v14 C3: Bestand (office_v1) + Ostfluegel (office_ext) als EIN Buero-Manifest: Raeume, Dosen, Plaetze,
+ * Durchgaenge (openings: Wandoeffnungen zwischen Gang Ost und den Raeumen).
+ */
+export function mergeOffice(v1, ext) {
+  if (!ext?.office) return v1;
+  return { ...v1, office: { ...v1.office, rooms: { ...v1.office.rooms, ...ext.office.rooms }, outlets: [...v1.office.outlets, ...ext.office.outlets],
+    openings: [...(v1.office.openings ?? []), ...(ext.office.openings ?? [])] }, slots: [...(v1.slots ?? []), ...(ext.slots ?? [])] };
+}
+const officeManifest = mergeOffice(officeV1, officeExt);
 
 /** Buero-Plaetze fuer den Kern (glTF-Koordinaten, Drehung um y wie die Raum-Slots) */
 export function officeSlots(om = officeManifest) {

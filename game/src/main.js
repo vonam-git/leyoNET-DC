@@ -10,6 +10,7 @@ const CHARACTER = false;
 import roomUrl from '../../assets/out/room_v3.glb?url';
 import kitUrl from '../../assets/out/kit.glb?url';
 import officeUrl from '../../assets/out/office_v1.glb?url';
+import officeExtUrl from '../../assets/out/office_ext.glb?url'; // Plan v14 C3: Ostfluegel
 import kitJson from '../../assets/out/kit.kit.json';
 import { CharacterAnimator } from './character.js';
 import { prepareRoom, resolveCollisions } from './room.js';
@@ -52,12 +53,12 @@ import { ZutrittView } from './zutritt.js';
 import { Boden, LIFT_REACH } from './boden.js';
 import { Gang, DOOR_REACH } from './gang.js';
 import { Office, areaAt, officeWalls } from './office.js';
-import { doseOfNode, siteManifest } from './site.js';
+import { doseOfNode, siteManifest, officeManifest } from './site.js';
 import { Aussen } from './aussen.js';
 import './style.css'; // Designsystem
 // Raum-Manifest (E1): liegt beim Kern; LocalKern laedt es hier stellvertretend
 import roomManifest from '../../assets/out/room_v3.manifest.json';
-import officeManifest from '../../assets/out/office_v1.manifest.json';
+// Plan v14 C3: Buero-Manifest = office_v1 + Ostfluegel (site.js)
 const SITE = siteManifest(roomManifest, officeManifest); // Plan v13 B3: Serverraum + Buerotrakt (Plaetze fuer den Kern)
 
 // Level / Szenarien: game/src/levels.js (spaeter YAML im Kern - docs/SCENARIO_API.md Kap. 5)
@@ -687,7 +688,7 @@ async function loadRoom() {
   if (room.gang) room.baseColliders = [...room.baseColliders.filter((_, i) => i !== 3), ...room.gang.walls]; // 3 = Vorderwand (room.js)
   // Plan v13 B2: Buerokomplex - Waende sofort (Manifest), das GLB laedt nach dem Levelstart bzw. beim Oeffnen einer Tuer
   if (room.gang && officeManifest.office) {
-    room.office = new Office({ scene, manifest: officeManifest, url: officeUrl, loader });
+    room.office = new Office({ scene, manifest: officeManifest, url: [officeUrl, officeExtUrl], loader });
     room.baseColliders.push(...officeWalls(officeManifest.office, roomManifest.corridor));
   }
   // Plan v11: Aussenwelt (Tageslauf) und Doppelboden (Saugheber, lose Platte) vor dem Buendeln herausloesen
@@ -1676,7 +1677,8 @@ function niceDevice(node) {
   const ws = /^ws_([A-Z])(\d+)_(pc|notebook|dock)$/.exec(node ?? '');
   if (ws) {
     const what = { pc: 'Desktop-PC', notebook: 'Notebook', dock: 'Dockingstation' }[ws[3]];
-    return `${what}${id && ws[3] !== 'dock' ? ` ${id.toUpperCase()}` : ''} (${officeManifest.office.rooms[ws[1]]?.name ?? ws[1]}, Platz ${ws[2]})`;
+    const rk0 = officeManifest.slots?.find((x) => x.node === `slot_ws_${ws[1]}${ws[2]}`)?.room ?? ws[1]; // Plan v14 C3: B7-B12 liegen im Grossraumbuero 2
+    return `${what}${id && ws[3] !== 'dock' ? ` ${id.toUpperCase()}` : ''} (${officeManifest.office.rooms[rk0]?.name ?? rk0}, Platz ${ws[1]}${ws[2]})`;
   }
   const rk = /^rack_(\d+)$/.exec(node ?? '');
   if (rk) return `Rack ${rk[1]}`;

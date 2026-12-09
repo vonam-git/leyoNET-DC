@@ -1,0 +1,30 @@
+{
+  "name": "office_ext",
+  "groups": {
+    "officex": {
+      "objects": 8,
+      "png": "assets/build/office_ext/LM_officex.png",
+      "res": 2048,
+      "samples": 64,
+      "scale": 48.60048559188834,
+      "coverage": 0.5672988891601562,
+      "mean_encoded": 0.11790549010038376,
+      "clipped_frac": 0.008606284546175881,
+      "denoised": true
+    },
+    "officex_furn": {
+      "objects": 76,
+      "png": "assets/build/office_ext/LM_officex_furn.png",
+      "res": 1024,
+      "samples": 64,
+      "scale": 3.55072576642036,
+      "coverage": 0.14081382751464844,
+      "mean_encoded": 0.38199275732040405,
+      "clipped_frac": 0.007544665230877592,
+      "denoised": true
+    }
+  },
+  "raw_glb": "assets/out/office_ext.raw.glb",
+  "optimize": "npx gltf-transform optimize assets/out/office_ext.raw.glb assets/out/office_ext.opt.glb --compress false --texture-compress false --join false --palette false --instance false && nice -n 19 npx gltf-transform uastc assets/out/office_ext.opt.glb assets/out/office_ext.opt.glb --slots normalTexture --level 2 --zstd 18 --jobs 2 && nice -n 19 npx gltf-transform etc1s assets/out/office_ext.opt.glb assets/out/office_ext.opt.glb --slots '!normalTexture' --jobs 2 && npx gltf-transform draco assets/out/office_ext.opt.glb assets/out/office_ext.glb && rm assets/out/office_ext.opt.glb",
+  "room_manifest": "assets/out/office_ext.manifest.json"
+}

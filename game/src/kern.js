@@ -12,7 +12,9 @@
 import { RACK_TAUT, needFor } from './rackweg.js';
 // Plan v13 B3: Arbeitsplatz-Praefix (slot_ws_B2 -> ws_B2) und Reihenfolge der Datendosen (Bueros, Servicedesk, Besprechung)
 const wsOf = (slot) => slot.replace(/^slot_/, '');
-const DOSE_ORDER = (id) => 'BSK'.indexOf(id[0]) * 100 + Number(id.slice(2));
+/** Reihenfolge der Datendosen (Gebaeude-Ports «der Reihe nach», Kern-IDs wd1 ...): Bueros, Servicedesk, Besprechung, dann
+ *  Plan v14 C3 Ostfluegel (Grossraumbuero 2, Leitung, Empfang, Druck) - neue Raeume immer hinten anhaengen. */
+export const DOSE_ORDER = (id) => 'BSKCLED'.indexOf(id[0]) * 100 + Number(id.slice(2));
 
 /** 0.5 -> «0.5 m», 1.37 -> «1.37 m» */
 const fmtM = (m) => `${+m.toFixed(2)} m`;

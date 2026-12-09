@@ -9,7 +9,7 @@ gleich für Access-Points entstehen: Man kann Elektriker beauftragen, dort und d
 dort und dort dieses Kabel zu ziehen – das kann man alles über einen Hausinstallationsplan tun.» → Etappe C3b.
 Nachtrag 2 (User 2026-12-09): «Dann eine Offline-Version mit Windows- und Linux-Installer, Mac noch warten.» → Etappe C8.
 
-**Status: Entscheidungen getroffen (User 2026-12-09). Erledigt: C0, C1, C2.**
+**Status: Entscheidungen getroffen (User 2026-12-09). Erledigt: C0, C1, C2, C3.**
 
 ## Entscheidungen (User 2026-12-09)
 
@@ -242,6 +242,25 @@ Workflow `desktop.yml`), das gleiche Werkzeug: **Tauri 2** (kleiner als Electron
   Kern-Bundle), `featureLocked` → `levelLocked` bei Lauf, Spielstand, Team. Nicht umgesetzt: Shop-Artikel
   ausblenden und Konsolenbefehle sperren (in Levels kaum nötig, da diese gesperrt sind; Sandbox zeigt alles).
 - Tests `check-features.ts`, Server-Test in `app.test.mjs`.
+
+## Stand C3 (2026-12-09)
+
+- Ostfluegel als eigenes GLB `assets/out/office_ext.glb` (5.15 MB, 97'939 Tris; mit office_v1 zusammen ~204k < 300k),
+  Lib `blender/lib/office_ext.py`, Task `blender/tasks/office_ext.py`, Lib-Test `blender/tasks/test_office_ext.py`.
+- Raeume (Variante A): Gang Ost (G), Etagenverteiler (V), Druck/Kopie (D), Buero Leitung (L), Grossraumbuero 2 (C),
+  Empfang (E). Vom Gang Ost aus Durchgaenge ohne Tuerblatt (Manifest `openings`); Glas-Haupteingang bleibt zu.
+- room_v3: 4. Gang-Tuer `corridor_door_ost` in der Stirnwand (wall 'right'), room_v3.glb neu gebacken.
+- 20 neue Dosen C-01..C-12, L-01..L-04, E-01/02, D-01/02 -> Kern wd29..wd48. Reihenfolge `DOSE_ORDER` ('BSKCLED')
+  jetzt nur noch in kern.js, site.js importiert sie (vorher zwei Kopien -> falsche Panel-Ports, L28/L29 rot).
+- 29 Plaetze: B7..B12, L1, E1 (Arbeitsplaetze), slot_phone_* (fuer C4), slot_printer_D, slot_wallrack_V (C4),
+  slot_ap_* (Montagepunkte fuer C3b/C6).
+- Spiel: Office laedt beide GLBs, site.js `mergeOffice`, Kollider fuer Theke/Drucktisch/Regale, Gang-Wand rechts
+  mit Oeffnung, Hilfe nachgefuehrt. Tests: check-office (Ostfluegel begehbar, alle Plaetze/Dosen erreichbar),
+  check-buero (48 Dosen, Ostfluegel hinten). npm run check gruen, Server-Tests 23/23.
+- Referenz-Vergleich (Regel 3): docs/refs/ hat nur Serverraum-Fotos, kein Buero. Gegen uebliche Bueros:
+  1. Waende leer (keine Pinnwand/Bilder/Uhr), 2. Tische ohne Bildschirme/Telefone (kommen ueber Kit/C4),
+  3. Etagenverteiler leer (Wandschrank kommt mit C4). Kein Fix jetzt: 2 und 3 sind Spielinhalt der naechsten
+  Etappen; 1 als Feinschliff vormerken (Buero-Ref-Foto in docs/refs/ ergaenzen).
 
 ## Regeln, die zu beachten sind
 
