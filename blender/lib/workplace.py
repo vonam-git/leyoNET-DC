@@ -375,3 +375,87 @@ def build_access_point(name="ap_1", collection=None):
               "led_green", {"leyonet_overlay": "led", "leyonet_led_state": "off"}, (1, 0, 0))
     return ap
 
+
+
+# --- Easteregg (User 2026-12-09): Papierkorb + Papierkugel ---------------------
+BIN_R0, BIN_R1, BIN_H = 0.120, 0.150, 0.320    # Papierkorb: Radius unten/oben, Hoehe (Buero-Standard ~18 l)
+BALL_R = 0.034                                   # zerknuellte A4-Kugel
+
+
+def build_wastebasket(name="papierkorb_1", collection=None):
+    """Easteregg: runder Buero-Papierkorb aus schwarzem Kunststoff, nach oben weiter, oben offen, mit Rollrand.
+    Ursprung = Boden (Mitte), z nach oben. Wand 3 mm, Boden 4 mm, Rand 6 mm breit."""
+    import math
+    mb = MeshBuilder(name)
+    seg, t = 40, 0.003
+    mi = mb._mi("plastic_black")
+    bm = mb.bm
+
+    def ring(r, z):
+        return [bm.verts.new((r * math.cos(2 * math.pi * k / seg), r * math.sin(2 * math.pi * k / seg), z)) for k in range(seg)]
+
+    def band(a, b, out):
+        for k in range(seg):
+            j = (k + 1) % seg
+            f = bm.faces.new((a[k], a[j], b[j], b[k]))
+            f.material_index = mi
+            f.normal_update()
+            mid = (a[k].co + b[j].co) / 2
+            n = mid.copy()
+            n.z = 0
+            if (f.normal.dot(n) < 0) == out:
+                f.normal_flip()
+
+    # Aussen- und Innenwand (konisch), Rollrand oben, Boden innen/aussen
+    o0, o1 = ring(BIN_R0, 0.0), ring(BIN_R1, BIN_H)
+    i0, i1 = ring(BIN_R0 - t, 0.004), ring(BIN_R1 - t, BIN_H)
+    lip_o, lip_t = ring(BIN_R1 + 0.006, BIN_H - 0.010), ring(BIN_R1 + 0.006, BIN_H + 0.002)
+    lip_i = ring(BIN_R1 - t, BIN_H + 0.002)
+    band(o0, o1, True)
+    band(i0, i1, False)
+    band(o1, lip_o, True)
+    band(lip_o, lip_t, True)
+    for k in range(seg):   # Randoberseite (flach, nach oben)
+        j = (k + 1) % seg
+        f = bm.faces.new((lip_t[k], lip_t[j], lip_i[j], lip_i[k]))
+        f.material_index = mi
+        f.normal_update()
+        if f.normal.z < 0:
+            f.normal_flip()
+    band(i1, lip_i, False)
+    for rr, up in ((o0, False), (i0, True)):
+        f = bm.faces.new(rr)
+        f.material_index = mi
+        f.normal_update()
+        if (f.normal.z > 0) != up:
+            f.normal_flip()
+    obj = mb.finish("prop", collection=collection)
+    for poly in obj.data.polygons:   # runde Wand weich, Kanten bleiben ueber den Bevel scharf genug
+        poly.use_smooth = True
+    _bevel(obj, 0.0005, 2)
+    return obj
+
+
+def build_paper_ball(name="papierkugel_1", collection=None, seed=7):
+    """Easteregg: zerknuelltes A4-Blatt als Kugel (r ~3.4 cm). Ikosaeder mit deterministischer Verformung, flach
+    schattiert -> Knitterfalten. Ursprung = Mitte der Kugel."""
+    import random
+    rnd = random.Random(seed)
+    bm = bmesh.new()
+    bmesh.ops.create_icosphere(bm, subdivisions=2, radius=BALL_R)
+    for v in bm.verts:
+        v.co *= 1.0 + rnd.uniform(-0.22, 0.12)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    me.materials.append(materials.get("paper_white"))
+    for poly in me.polygons:
+        poly.use_smooth = False
+    obj = bpy.data.objects.new(name, me)
+    (collection or bpy.context.scene.collection).objects.link(obj)
+    from . import uvtools
+    uvtools.box_project_aligned(obj, 1.0)
+    obj["leyonet_kind"] = "prop"
+    _bevel(obj, 0.0005, 2)
+    return obj

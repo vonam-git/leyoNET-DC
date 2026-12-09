@@ -764,6 +764,24 @@
     0.049999999999999996,
     -0.06
    ]
+  },
+  {
+   "node": "kit_papierkorb",
+   "type": "prop",
+   "he": 0,
+   "ports": {},
+   "leds": [],
+   "r0": 0.12,
+   "r1": 0.15,
+   "height": 0.32
+  },
+  {
+   "node": "kit_papierkugel",
+   "type": "prop",
+   "he": 0,
+   "ports": {},
+   "leds": [],
+   "r": 0.034
   }
  ]
 }

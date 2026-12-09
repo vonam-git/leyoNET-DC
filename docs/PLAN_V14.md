@@ -361,7 +361,9 @@ Workflow `desktop.yml`), das gleiche Werkzeug: **Tauri 2** (kleiner als Electron
 
 - Router-ACL: erledigt (Kern auf leyoNET develop cd86687, L35 mit «ip access-group GAESTE in» am Router ETH2). Offen: Submodul auf das Tag v1.17.0 heben, sobald es erscheint.
 - Hausplan: Glasfaser-Steigleitung, Baustellen-Darstellung, Level-Editor-Schalter, freie Dosen-Platzierung.
-- **Easteregg (User 2026-12-09):** Mini-Spiel im Büro – Papierkorb, zerknüllte Papierkugeln aufnehmen und in den Papierkorb werfen
-  (Wurf mit Bogen, Treffer zählen). Asset Papierkorb + Papierkugel per Blender-Task (Realismus-Regeln, Polycount).
+- ~~Easteregg Papierkorb~~ erledigt (2026-12-09): `kit_papierkorb` (1.5k Tris, Kunststoff schwarz, Rollrand) und `kit_papierkugel`
+  (~350 Tris, verknittertes Ikosaeder) im Bausatz, Lib-Test `blender/tasks/test_papierkorb.py`. Spiel `game/src/papierkorb.js`:
+  Korb an der Rueckwand des Grossraumbueros, 5 Kugeln verstreut; E aufheben, E/Klick werfen (Bogen), Q fallen lassen; Treffer,
+  Serie und Rekord (nur lokal, nicht im Kern/Spielstand). Test `check-papierkorb.ts`.
 - **Werbevideo (User 2026-12-09):** neues Werbevideo für die Website leyonet.ch (Büro, Telefonie, WLAN, Hausplan zeigen).
 

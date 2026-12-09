@@ -25,6 +25,7 @@ import * as leyonet from '@leyonet/core'; // Simulationskern (vendor/leyonet, AG
 import { RoomManifest, defaultCableLabel, defaultLabel, reduceState } from './kern.js';
 import { ATTACKS, EmbeddedKern, FAULTS } from './embedded-kern.js';
 import { DESKTOP, apiBase, apiFetch, hasWebGL2 } from './desktop.js'; // Plan v14 C8
+import { Papierkorb } from './papierkorb.js'; // Easteregg
 import { FAULT_FEATURE, FEATURE_BY_ID, effective, levelMissing } from './features.js'; // Plan v14 C2 // leyoNET-Simulationskern (vendor/leyonet)
 import { verbundLevel } from './verbund.js';
 import { LEVELS, levelById, readyScenario, setCustomLevels } from './levels.js';
@@ -726,6 +727,8 @@ async function loadRoom() {
   room.incidents = new Incidents({ scene, placement: room.placement, nodeOf: (id) => room.cables?.manifest?.byId.get(id)?.node,
     tableSlot: (roomManifest.slots ?? []).find((x) => x.node === 'slot_nb_1') ?? { pos: [5.5, 0.74, -4.67] },
     send: (i) => room.kern.send(i), flash });
+  // Easteregg: Papierkorb und Papierkugeln im Grossraumbuero (nur lokal)
+  room.papier = room.office ? new Papierkorb({ scene, placement: room.placement, rooms: officeManifest.office.rooms, flash }) : null;
   room.cables = new CableManager({ scene, batch: room.static, getHand, hulls: [], supports: room.supports,
     physics, fixed: room.cableFixed });
   ui = new GameUI({
@@ -1297,6 +1300,7 @@ function usePort() {
 /** E: Port (Kabel) hat Vorrang, sonst Notebook-Display -> Notebook-Fenster. */
 function useTarget() {
   if (!room?.interact) return;
+  if (room.papier?.held) { room.papier.throw(camera); return; } // Easteregg: Papierkugel werfen
   // Plan v3: Hardware in der Hand -> einbauen (Rack-Platz, HE im Rack, Tisch-Platz)
   const inHand = room.cables.catalog.find((c) => c.item === room.cables.selected);
   if (room.place && HARDWARE.has(inHand?.typ)) {
@@ -1320,6 +1324,8 @@ function useTarget() {
     return;
   }
   if (stickHover()) { openUi(() => ui.openUsb()); return; }
+  const ball = papierHover();
+  if (ball) { room.papier.pickUp(ball); return; }
   if (readerHover()) { openAccess(); return; }
   if (gardenHover()) { toggleGarden(); return; }
   if (lifterHover()) { useLifter(); return; }
@@ -1457,6 +1463,13 @@ function syncDeviceLabels(st) {
   room.deviceLabels = deviceLabels(room.placement.labelSpots(), st.labels);
   scene.add(room.deviceLabels);
 }
+/** Easteregg: anvisierte Papierkugel (liegend, keine Hardware in der Hand) */
+function papierHover() {
+  if (!room?.papier?.on || room.cables?.selected && HARDWARE.has(room.cables.catalog.find((c) => c.item === room.cables.selected)?.typ)) return null;
+  ray.setFromCamera(new THREE.Vector2(0, 0), camera);
+  return room.papier.hit(ray);
+}
+
 function stickHover() {
   if (!room?.incidents?.stick) return false;
   ray.setFromCamera(new THREE.Vector2(0, 0), camera);
@@ -1709,6 +1722,7 @@ function updateHop(dt) {
 }
 
 function cancelCable() {
+  if (room?.papier?.held) { room.papier.drop(); return; } // Easteregg
   if (room?.trunkFrom) { room.trunkFrom = null; flash('Trunk abgebrochen'); return; }
   if (!room?.cables?.pending || room.cables.awaiting) return; // laufende Anfrage nicht abbrechen
   room.cables.cancel();
@@ -1776,6 +1790,7 @@ function updatePrompt() {
     return;
   }
   room.placement.hide();
+  if (room.papier?.held) { setPrompt(`Papierkugel in der Hand — ${settings.key('use')}/Klick: werfen (Papierkorb anvisieren) · ${settings.key('cancel')}: fallen lassen`); return; }
   if (hand?.typ === 'trunk' && !seated) {
     it?.update();
     const pp = trunkTarget();
@@ -1819,6 +1834,7 @@ function updatePrompt() {
         return s.locked ? `${name} (abgeschlossen) — R: aufschliessen` : `${name} — E: ${s[d.side] ? 'schliessen' : 'öffnen'}${!s.front && !s.rear ? ' · R: abschliessen' : ''}`; })()
       : fireHover() ? `Brand an ${fireHover().toUpperCase()} — E: mit dem CO₂-Löscher löschen`
       : stickHover() ? 'USB-Stick, gefunden — E: untersuchen'
+      : papierHover() ? 'Papierkugel — E: aufheben'
       : serverHover()?.startsWith('wc') ? `WLAN-Controller ${serverHover().toUpperCase()} — E: verwalten (WLANs, Access Points, Clients) · R: ausbauen`
       : serverHover() ? `Server ${serverHover().toUpperCase()} — E: verwalten (IP, Webserver, Load Balancer, Speicher) · R: ausbauen`
       : apHover() ? `Access Point ${apHover().toUpperCase()} — E: Status (Strom, Controller, Funknetze) · R: abmontieren`
@@ -2177,6 +2193,7 @@ renderer.setAnimationLoop(() => {
   coolingView.tick(dt, player?.position);
   gamepad.poll(dt);
   room?.incidents?.tick(dt);
+  room?.papier?.tick(dt, camera);
   avatars.tick(dt);
   updatePlayer(dt);
   updateHop(dt);
