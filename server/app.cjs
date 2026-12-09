@@ -1274,6 +1274,7 @@ function createApp(opts = {}) {
   });
 
   // --- HTTP ---
+  const APP_ORIGINS = new Set(['tauri://localhost', 'http://tauri.localhost', 'https://tauri.localhost']); // Plan v14 C8: Desktop-App
   const HEAD = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY', 'Cache-Control': 'no-store',
     'Cross-Origin-Resource-Policy': 'same-origin', 'Permissions-Policy': 'camera=(), microphone=(), geolocation=()', 'Strict-Transport-Security': 'max-age=15552000',
     'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'" };
@@ -1310,6 +1311,16 @@ function createApp(opts = {}) {
         if (p === '/admin' && !STATIC) return send(res, 302, 'text/plain', '', { Location: '/admin.html' });
         if (STATIC && req.method === 'GET') return serveStatic(req, res, p);
         throw err(404, 'notFound');
+      }
+      // Plan v14 C8: die Desktop-App (Tauri) fragt von ihrem eigenen Ursprung aus an - nur Spiel-Schnittstellen, nie /api/admin.
+      // Keine Cookies (Anmeldung per Bearer-Token), darum ohne Allow-Credentials.
+      const origin = req.headers.origin;
+      if (origin && APP_ORIGINS.has(origin) && !p.startsWith('/api/admin')) {
+        res.setHeader('Access-Control-Allow-Origin', origin);
+        res.setHeader('Vary', 'Origin');
+        if (req.method === 'OPTIONS') {
+          return send(res, 204, 'text/plain', '', { 'Access-Control-Allow-Methods': 'GET, POST', 'Access-Control-Allow-Headers': 'Content-Type, Authorization', 'Access-Control-Max-Age': '600' });
+        }
       }
       limit(req, 'all', 1800); // eine Schulklasse teilt sich oft eine Adresse
       for (const r of routes) {

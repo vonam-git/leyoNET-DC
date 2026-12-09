@@ -6,6 +6,7 @@ import { LINKS, VERSION } from './info.js';
 import { logoEl } from './logo.js';
 import { saveDate } from './saves.js';
 import { formatTime } from './timer.js';
+import { DESKTOP, cleanServer, serverAddress, setServerAddress } from './desktop.js';
 import { FEATURES, GROUPS, PROFILE_LEVELS, PROFILE_NAMES, fromFile, toFile } from './features.js';
 
 const btn = (label, sub, fn, primary = false) => el('button', { class: `menu-btn ${primary ? 'primary' : ''}`, onclick: fn }, el('b', {}, label), el('span', {}, sub));
@@ -195,7 +196,29 @@ export function openSettings(ui, settings, { onBack = null, stats, aaNow, timer 
     render();
     return box;
   };
-  const tabs = { Tasten: keysTab, Grafik: gfxTab, Anzeige: viewTab, ...(features ? { Funktionen: featTab } : {}) };
+  // Plan v14 C8: Desktop-App - Server fuer Klasse, Team und Verbund (z. B. dc.leyonet.ch oder ein Schulserver)
+  const serverTab = () => {
+    stop();
+    const msg = el('div', { class: 'ui-msg', role: 'status' });
+    const inp = el('input', { type: 'text', 'aria-label': 'Server-Adresse', placeholder: 'dc.leyonet.ch', spellcheck: 'false', autocomplete: 'off' });
+    inp.value = serverAddress().replace(/^https:\/\//, '');
+    const apply = (v) => {
+      const c = cleanServer(v);
+      if (c === null) { msg.className = 'ui-msg err'; msg.textContent = 'Ungültige Adresse – z. B. dc.leyonet.ch (ohne TLS nur im Schulnetz, z. B. http://192.168.1.10:8787).'; return; }
+      setServerAddress(c);
+      msg.className = 'ui-msg ok';
+      msg.textContent = c ? `Gespeichert: ${c} – die App startet neu.` : 'Ohne Server – die App startet neu.';
+      setTimeout(() => location.reload(), 900);
+    };
+    return el('div', { class: 'ui-doc' },
+      el('p', {}, 'Die Desktop-App läuft ohne Internet: alle Einzel-Levels, Sandbox und Level-Editor. Für Klasse, Team und Verbund braucht es einen Server – '
+        + 'trage hier seine Adresse ein (z. B. dc.leyonet.ch oder den Server deiner Schule). Ohne Adresse bleiben diese Menüs grau.'),
+      el('label', { class: 'opt' }, el('span', {}, el('b', {}, 'Server'), el('small', {}, serverAddress() || 'kein Server eingetragen')), inp),
+      msg,
+      el('div', { class: 'row' }, el('button', { class: 'btn', onclick: () => apply(inp.value) }, 'Speichern und neu starten'),
+        el('button', { class: 'btn secondary', onclick: () => apply('') }, 'Ohne Server')));
+  };
+  const tabs = { Tasten: keysTab, Grafik: gfxTab, Anzeige: viewTab, ...(features ? { Funktionen: featTab } : {}), ...(DESKTOP ? { Server: serverTab } : {}) };
   const w = ui._win('Einstellungen', tabs, { icon: '⚙', sub: 'Tastenbelegung, Grafik, Anzeige, Funktionen', onBack });
   ui._show(w.win);
   ui.onceClosed = stop;

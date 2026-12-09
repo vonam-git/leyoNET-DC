@@ -36,3 +36,7 @@ docs/refs/*
 
 # Schriften (Roh-Download, OFL; fuer Blender-Text der Statue)
 assets/src/fonts/
+
+# Desktop-App (Plan v14 C8): Rust-Build und erzeugte Schemas
+desktop/src-tauri/target/
+desktop/src-tauri/gen/

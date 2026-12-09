@@ -1,0 +1,16 @@
+{
+  "name": "leyonet-dc-desktop",
+  "private": true,
+  "version": "2.1.0",
+  "description": "leyoNET DC als Desktop-App (Tauri 2): liefert game/dist lokal aus, läuft ohne Internet",
+  "license": "AGPL-3.0-or-later",
+  "scripts": {
+    "tauri": "tauri",
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "build:linux": "tauri build --bundles deb,appimage"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.12.4"
+  }
+}

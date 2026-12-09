@@ -17,6 +17,7 @@ Das Büro wächst: ein Ticketsystem, der Ostflügel mit Hausinstallation, Telefo
 - Handy (Taste O): WLAN mit Roaming zwischen den Access Points, Funkabdeckung, Tickets und Browser
 - Level 31 Telefone mit Strom über das Kabel, Level 32 Sprache vor Daten: QoS, Level 33 Etagenverteiler, Level 34 WLAN für das Büro, Level 35 Gäste-WLAN (Zugriffsliste am Router)
 - Neue Störungen: Telefon dunkel, Gespräch abgehackt, WLAN weg, Gäste sehen das Büro-Netz (auch im Admin-Board wählbar)
+- Desktop-App für Windows (Installer .exe/.msi) und Linux (.deb/.AppImage): läuft ohne Internet; für Klasse, Team und Verbund trägt man unter Einstellungen → Server die Adresse ein. Noch nicht signiert
 
 ### Geändert
 

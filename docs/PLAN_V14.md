@@ -348,6 +348,15 @@ Workflow `desktop.yml`), das gleiche Werkzeug: **Tauri 2** (kleiner als Electron
 - Release-Entscheid (User 2026-12-09): naechstes Release ist **2.1.0** (statt 2.1/2.2/3.0 einzeln), danach C8 und die kleinen Punkte.
   Release-Vorbereitung 2.1.0 erledigt (C7), PR develop -> main offen.
 
+## Stand C8 (2026-12-09)
+
+- `desktop/` (Tauri 2, Rust 1.100 auf der VM): Linux-Build lokal gruen (`.deb` 31 MB, `.AppImage` 113 MB), App startet im xvfb und zeigt
+  den Raum aus den lokalen Dateien. Windows (NSIS, MSI) baut `.github/workflows/desktop.yml`, haengt die Installer beim Tag an den Entwurf.
+- Spiel: `desktop.js` (App erkennen, Server-Adresse unter Einstellungen → Server, WebGL2-Pruefung), Server: CORS nur fuer die App-Urspruenge,
+  nie /api/admin (Server-Test). Rust-Lizenzen `THIRD_PARTY_RUST.md` (cargo-about), Version in check-version. Doku `docs/DESKTOP.md`.
+- Offen: Reiter «Server» in der App von Hand pruefen (im xvfb kein Klick-Werkzeug); erster CI-Lauf fuer Windows; Lizenzliste der
+  Rust-Pakete im «Über»-Fenster verlinken (liegt heute nur im Installer).
+
 ## Offene Punkte (Stand 2026-12-09)
 
 - Router-ACL: erledigt (Kern auf leyoNET develop cd86687, L35 mit «ip access-group GAESTE in» am Router ETH2). Offen: Submodul auf das Tag v1.17.0 heben, sobald es erscheint.
@@ -355,5 +364,4 @@ Workflow `desktop.yml`), das gleiche Werkzeug: **Tauri 2** (kleiner als Electron
 - **Easteregg (User 2026-12-09):** Mini-Spiel im Büro – Papierkorb, zerknüllte Papierkugeln aufnehmen und in den Papierkorb werfen
   (Wurf mit Bogen, Treffer zählen). Asset Papierkorb + Papierkugel per Blender-Task (Realismus-Regeln, Polycount).
 - **Werbevideo (User 2026-12-09):** neues Werbevideo für die Website leyonet.ch (Büro, Telefonie, WLAN, Hausplan zeigen).
-- C8 Desktop-App (Windows/Linux, unsigniert), C7 Releases (2.2.0 / 3.0.0).
 

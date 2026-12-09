@@ -49,6 +49,21 @@ test('Status ohne Anmeldung, Admin gesperrt', async () => {
   assert.equal((await post('/api/join', [])).status, 400);
 });
 
+test('Desktop-App (Plan v14 C8): CORS nur fuer die App-Urspruenge und nie fuer /api/admin', async () => {
+  const pre = (p, origin) => fetch(base + p, { method: 'OPTIONS', headers: { Origin: origin, 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'authorization,content-type', 'X-Forwarded-For': '10.9.9.9' } });
+  let r = await pre('/api/join', 'tauri://localhost');
+  assert.equal(r.status, 204);
+  assert.equal(r.headers.get('access-control-allow-origin'), 'tauri://localhost');
+  assert.match(r.headers.get('access-control-allow-headers'), /Authorization/);
+  r = await fetch(`${base}/api/status`, { headers: { Origin: 'http://tauri.localhost', 'X-Forwarded-For': '10.9.9.9' } });
+  assert.equal(r.headers.get('access-control-allow-origin'), 'http://tauri.localhost');
+  assert.equal(r.headers.get('access-control-allow-credentials'), null);
+  r = await fetch(`${base}/api/status`, { headers: { Origin: 'https://boese.example', 'X-Forwarded-For': '10.9.9.9' } });
+  assert.equal(r.headers.get('access-control-allow-origin'), null);
+  r = await pre('/api/admin/me', 'tauri://localhost');
+  assert.equal(r.headers.get('access-control-allow-origin'), null);
+});
+
 test('erster Admin: Einladung, Passwort, TOTP-Pflicht', async () => {
   assert.equal((await post('/api/admin/activate', { invite: 'falsch-falsch-falsch', password: 'x'.repeat(14) })).status, 403);
   assert.equal((await post('/api/admin/activate', { invite: INVITE, password: 'kurz' })).status, 400);

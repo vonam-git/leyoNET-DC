@@ -24,6 +24,7 @@ import { addPortLabels, cableFlags, deviceLabels, disposeDeviceLabels } from './
 import * as leyonet from '@leyonet/core'; // Simulationskern (vendor/leyonet, AGPL-3.0-or-later)
 import { RoomManifest, defaultCableLabel, defaultLabel, reduceState } from './kern.js';
 import { ATTACKS, EmbeddedKern, FAULTS } from './embedded-kern.js';
+import { DESKTOP, apiBase, apiFetch, hasWebGL2 } from './desktop.js'; // Plan v14 C8
 import { FAULT_FEATURE, FEATURE_BY_ID, effective, levelMissing } from './features.js'; // Plan v14 C2 // leyoNET-Simulationskern (vendor/leyonet)
 import { verbundLevel } from './verbund.js';
 import { LEVELS, levelById, readyScenario, setCustomLevels } from './levels.js';
@@ -88,6 +89,13 @@ for (const ev of ['pointerdown', 'keydown', 'touchstart']) window.addEventListen
 const unlock = new Unlock();
 
 // ---------- Renderer / Szene ----------
+// Plan v14 C8: ohne WebGL2 (alte Grafiktreiber, v. a. in der WebView der Desktop-App) laeuft die 3D-Ansicht nicht
+if (!hasWebGL2()) {
+  document.body.replaceChildren(Object.assign(document.createElement('div'), { className: 'nogl', role: 'alert',
+    innerHTML: '<h1>3D-Grafik nicht verfügbar</h1><p>Dieses Gerät bietet kein WebGL2. Bitte den Grafiktreiber aktualisieren'
+      + (DESKTOP ? ' (Windows Update bzw. Hersteller der Grafikkarte) oder leyoNET DC im Browser öffnen: <b>dc.leyonet.ch</b>.' : ' oder einen aktuellen Browser verwenden.') + '</p>' }));
+  throw new Error('kein WebGL2');
+}
 const aaNow = QUALITY[settings.quality].aa; // nur beim Erzeugen waehlbar
 const renderer = new THREE.WebGLRenderer({ antialias: aaNow, powerPreference: 'high-performance' });
 renderer.setPixelRatio(pixelRatio(settings.quality, window.devicePixelRatio));
@@ -490,6 +498,7 @@ const timer = new SpeedTimer(document.getElementById('timer'));
 // ---------- Klasse (Plan v4 F) ----------
 const lockEl = document.getElementById('classlock');
 const classroom = new Classroom({
+  base: apiBase(), fetchFn: apiFetch, // Plan v14 C8: in der Desktop-App die eingetragene Server-Adresse
   getState: () => ({ level: currentLevel?.id ?? null, goals: room?.kernState?.goals ?? [], kern: room?.kernState,
     attack: liveAttack ? { kind: liveAttack.kind, effect: attackStatus?.effect ?? 'noTarget', auto: liveAttack.auto } : null }),
   onChange: () => {
@@ -516,6 +525,7 @@ const classroom = new Classroom({
 const avatars = new Avatars(scene);
 let teamDetach = null;
 const team = new Team({
+  base: apiBase(), fetchFn: apiFetch,
   token: () => classroom.me?.token ?? null,
   onChange: () => { avatars.update(team.members); if (room?.kernState && currentLevel) renderGoals(room.kernState); },
   onPose: () => (player ? { x: +player.position.x.toFixed(3), y: +hop.y.toFixed(3), z: +player.position.z.toFixed(3), yaw: +yaw.toFixed(3), pitch: +pitch.toFixed(3), crouch: crouched } : null),

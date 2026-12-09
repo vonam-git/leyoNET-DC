@@ -35,6 +35,6 @@
     { "muster": "^docs/refs/SOURCES\\.md$", "titel": "Quellenliste der Referenzfotos", "herkunft": "eigene Datei", "lizenz": "AGPL-3.0-or-later", "ausgeliefert": false }
   ],
   "links": {
-    "github.com": "Quelltext", "patreon.com": "Unterstützung", "vonam.ch": "Entwickler", "leyonet.ch": "Projektseite", "www.w3.org": "XML-Namensraum (kein Abruf)"
+    "github.com": "Quelltext", "patreon.com": "Unterstützung", "vonam.ch": "Entwickler", "leyonet.ch": "Projektseite", "dc.leyonet.ch": "Spiel-Server (Vorschlag in der Desktop-App, Klasse/Team)", "www.w3.org": "XML-Namensraum (kein Abruf)"
   }
 }
