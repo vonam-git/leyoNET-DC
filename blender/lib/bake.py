@@ -481,7 +481,7 @@ def apply_modifiers(objs):
     return len(objs)
 
 
-ROLE = (("coreswitch", "cs"), ("switch", "sw"), ("patchpanel", "pp"), ("server", "srv"), ("pdu", "pdu"), ("notebook", "nb"), ("router", "rt"), ("firewall", "fw"), ("kvm", "kvm"), ("desk_strip", "sl"), ("table_outlet", "td"))
+ROLE = (("coreswitch", "cs"), ("switch", "sw"), ("patchpanel", "pp"), ("lwl_panel", "pp"), ("server", "srv"), ("pdu", "pdu"), ("notebook", "nb"), ("router", "rt"), ("firewall", "fw"), ("kvm", "kvm"), ("desk_strip", "sl"), ("table_outlet", "td"))
 
 
 def write_room_manifest(name, objs):

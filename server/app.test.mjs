@@ -49,6 +49,21 @@ test('Status ohne Anmeldung, Admin gesperrt', async () => {
   assert.equal((await post('/api/join', [])).status, 400);
 });
 
+test('Desktop-App (Plan v14 C8): CORS nur fuer die App-Urspruenge und nie fuer /api/admin', async () => {
+  const pre = (p, origin) => fetch(base + p, { method: 'OPTIONS', headers: { Origin: origin, 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'authorization,content-type', 'X-Forwarded-For': '10.9.9.9' } });
+  let r = await pre('/api/join', 'tauri://localhost');
+  assert.equal(r.status, 204);
+  assert.equal(r.headers.get('access-control-allow-origin'), 'tauri://localhost');
+  assert.match(r.headers.get('access-control-allow-headers'), /Authorization/);
+  r = await fetch(`${base}/api/status`, { headers: { Origin: 'http://tauri.localhost', 'X-Forwarded-For': '10.9.9.9' } });
+  assert.equal(r.headers.get('access-control-allow-origin'), 'http://tauri.localhost');
+  assert.equal(r.headers.get('access-control-allow-credentials'), null);
+  r = await fetch(`${base}/api/status`, { headers: { Origin: 'https://boese.example', 'X-Forwarded-For': '10.9.9.9' } });
+  assert.equal(r.headers.get('access-control-allow-origin'), null);
+  r = await pre('/api/admin/me', 'tauri://localhost');
+  assert.equal(r.headers.get('access-control-allow-origin'), null);
+});
+
 test('erster Admin: Einladung, Passwort, TOTP-Pflicht', async () => {
   assert.equal((await post('/api/admin/activate', { invite: 'falsch-falsch-falsch', password: 'x'.repeat(14) })).status, 403);
   assert.equal((await post('/api/admin/activate', { invite: INVITE, password: 'kurz' })).status, 400);
@@ -192,6 +207,20 @@ test('Klassensteuerung: Zwischenstopp, Sperren, Levels, Schluss', async () => {
   await post(`/api/admin/classes/${id}/settings`, { stolperfalle: 'aus' }, ctx.lp1);
   assert.equal((await get('/api/me', ctx.p.token)).json.settings.stolperfalle, 'aus');
   assert.equal((await post(`/api/admin/classes/${id}/settings`, { stolperfalle: 'vielleicht' }, ctx.lp1)).status, 400);
+  // Plan v14 C2: Funktionsprofil der Klasse - Vorgabe sichtbar, «fest» sperrt Levels mit ausgeschalteten Funktionen auch auf dem Server
+  await post(`/api/admin/classes/${id}/settings`, { levels: ['L1', 'L2', 'L4'], features: { profile: 1 } }, ctx.lp1);
+  assert.deepEqual((await get('/api/me', ctx.p.token)).json.settings.features, { profile: 1 });
+  assert.notEqual((await post('/api/run', { level: 'L4', ready: false }, ctx.p.token)).json.error, 'levelLocked', 'nur Vorgabe: Lernende duerfen selbst waehlen');
+  await post(`/api/admin/classes/${id}/settings`, { features: { profile: 1, fest: true } }, ctx.lp1);
+  assert.equal((await post('/api/run', { level: 'L4', ready: false }, ctx.p.token)).json.error, 'levelLocked', 'L4 braucht Routing (Stufe 2)');
+  assert.notEqual((await post('/api/run', { level: 'L1', ready: false }, ctx.p.token)).json.error, 'levelLocked');
+  await post(`/api/admin/classes/${id}/settings`, { features: { profile: 'eigene', custom: { 'net.routing': true, 'net.ssh': true, 'gibt.es.nicht': true }, fest: true } }, ctx.lp1);
+  const fs = (await get('/api/me', ctx.p.token)).json.settings.features;
+  assert.equal(fs.custom['gibt.es.nicht'], undefined, 'unbekannte Funktion faellt weg');
+  assert.notEqual((await post('/api/run', { level: 'L4', ready: false }, ctx.p.token)).json.error, 'levelLocked');
+  for (const bad of [{ profile: 9 }, { profile: 'alles' }, [], 'x', { profile: 'eigene', custom: [] }]) assert.equal((await post(`/api/admin/classes/${id}/settings`, { features: bad }, ctx.lp1)).status, 400, JSON.stringify(bad));
+  await post(`/api/admin/classes/${id}/settings`, { levels: ['L1', 'L2'], features: null }, ctx.lp1);
+  assert.equal((await get('/api/me', ctx.p.token)).json.settings.features, null);
   assert.equal((await get('/api/me', ctx.p.token)).json.leaderboard['L1+'][0].name, ctx.p.name);
   await post(`/api/admin/classes/${id}/players/${pid}`, { action: 'lock' }, ctx.lp1);
   assert.equal((await post('/api/beat', {}, ctx.p.token)).json.locked, true);
@@ -423,7 +452,7 @@ test('Statistik wird nie überschrieben: Abschlüsse je Level bleiben, beschädi
   assert.ok(app.warnings.some((w) => /beschädigt/.test(w)));
   // die Statistik kennt alle eingebauten Levels (Liste aus dem Kern), auch die neuesten
   const { LEVEL_LIST } = require('./kern.cjs');
-  assert.ok(LEVEL_LIST.some((l) => l.id === 'L30') && LEVEL_LIST.filter((l) => /^L\d+$/.test(l.id)).length === 30, 'Level 1-30 in der Statistik');
+  assert.ok(LEVEL_LIST.some((l) => l.id === 'L35') && LEVEL_LIST.filter((l) => /^L\d+$/.test(l.id)).length === 35, 'Level 1-35 in der Statistik');
 });
 
 test('Datenschutz: keine Adresse, kein Klartext-Geheimnis, kein Protokoll auf der Platte', () => {

@@ -51,7 +51,8 @@ N_PER_ROW = 4
 # Plan v12: Gang hinter der Tuer (spaeter Buerokomplex): ganze Gebaeudebreite, 2 m breit, 2.7 m hoch
 CORR = dict(x0=0.0, x1=W, y0=-0.20 - 2.0, y1=-0.20, h=2.70)
 CORR_DOORS = (("corridor_door_servicedesk", "Servicedesk", "back", 6.70), ("corridor_door_bueros", "Büros", "back", 2.60),
-              ("corridor_door_besprechung", "Besprechung", "left", -1.20))   # back: x; left: y
+              ("corridor_door_besprechung", "Besprechung", "left", -1.20),   # back: x; left/right: y
+              ("corridor_door_ost", "Ostflügel", "right", -1.20))             # Plan v14 C3: Ostfluegel (office_ext.glb)
 DOOR_OPEN = -1.55                          # rad um glTF +y: Blatt schwenkt in den Gang (glTF +z)
 # Plan v4 D: grosses Pult (Laenge entlang x, Nutzer bei -y), 0.7 m Durchgang zur Glasfront (Geraete-Rueckseiten)
 DESK = dict(x=6.15, y=4.85, length=2.80, depth=0.90)
@@ -364,6 +365,8 @@ def _corr_door_xform(wall, pos):
     c = CORR
     if wall == "back":
         return 0.0, Vector((pos, c["y0"], 0.0))
+    if wall == "right":                                     # Plan v14 C3: Stirnwand rechts: Gang bei -x, Ostfluegel bei +x
+        return math.pi / 2, Vector((c["x1"], pos, 0.0))
     return -math.pi / 2, Vector((c["x0"], pos, 0.0))      # Stirnwand links: Gang bei +x, Buero bei -x
 
 
@@ -396,7 +399,14 @@ def build_corridor():
         mb.box(x0 - t, x0, pos - hw, pos + hw, dh, hc, "corridor_paint", skip=keep("+x"))
         b = pos + hw
     mb.box(x0 - t, x0, b, y1, 0.0, hc, "corridor_paint", skip=keep("+x"))
-    mb.box(x1, x1 + t, y0, y1, 0.0, hc, "corridor_paint", skip=keep("-x"))                # Stirnwand rechts
+    # Stirnwand rechts mit Oeffnung zum Ostfluegel (Plan v14 C3, Gangseite -x)
+    rpos = [pos for _, _, wall, pos in CORR_DOORS if wall == "right"]
+    b = y0
+    for pos in sorted(rpos):
+        mb.box(x1, x1 + t, b, pos - hw, 0.0, hc, "corridor_paint", skip=keep("-x"))
+        mb.box(x1, x1 + t, pos - hw, pos + hw, dh, hc, "corridor_paint", skip=keep("-x"))
+        b = pos + hw
+    mb.box(x1, x1 + t, b, y1, 0.0, hc, "corridor_paint", skip=keep("-x"))
     d0, d1, ddh = DOOR                                                                   # Serverraum-Wand, Gangseite
     yw = y1
     mb.box(x0, d0, yw, yw + 0.001, 0.0, hc, "corridor_paint", skip=keep("-y"))
@@ -419,7 +429,13 @@ def build_corridor():
             mb.box(x0, x0 + 0.010, b, e, 0.0, 0.08, "tile_edge_pvc", skip=("-x", "-z"))
         if pos is not None:
             b = pos + hw + 0.05
-    mb.box(x1 - 0.010, x1, y0, y1, 0.0, 0.08, "tile_edge_pvc", skip=("+x", "-z"))
+    b = y0
+    for pos in sorted(rpos) + [None]:
+        e = (pos - hw - 0.05) if pos is not None else y1
+        if e > b:
+            mb.box(x1 - 0.010, x1, b, e, 0.0, 0.08, "tile_edge_pvc", skip=("+x", "-z"))
+        if pos is not None:
+            b = pos + hw + 0.05
     shell = mb.finish("room")
     uvtools.box_project(shell, 1.0)
     # Deckenleuchten: Panels 1.2 x 0.3 m laengs, mittig

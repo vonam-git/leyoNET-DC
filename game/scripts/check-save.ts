@@ -72,7 +72,7 @@ const tokens = [...texts.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).filter((t) => 
 check('Hilfetexte: alle Tasten bekannt', tokens.length === 0, tokens.join(','));
 
 // ---- Zugangscode
-check('Code nötig: nur Levels ohne Budgetgrenze', LEVELS.filter((l: any) => needsCode(l)).map((l: any) => l.id).join() === 'SB,DEMO');
+check('Code nötig: nur Levels ohne Budgetgrenze', LEVELS.filter((l: any) => needsCode(l)).map((l: any) => l.id).join() === 'SB,SBB,DEMO');
 const codes = [{ id: 'mark', salt: 's1', hash: await derive('TESTT-TESTT-11111', 's1') }, { id: 'weitergabe', salt: 's2', hash: await derive('TESTT-TESTT-22222', 's2') }];
 const us = mem();
 const u = new Unlock(codes, us as any);

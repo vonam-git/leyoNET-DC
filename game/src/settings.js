@@ -1,5 +1,7 @@
 // Einstellungen (Plan 2026-11-24): Tastenbelegung, Grafik, Anzeige. Nur im Browser dieses Spielers (localStorage, «leyonet-dc.settings»).
 // Ohne DOM, damit scripts/check-settings.mjs es pruefen kann. Alle Texte im Spiel holen ihre Tasten von hier (key / legacy / fill).
+import { cleanProfile } from './features.js';
+
 const KEY = 'leyonet-dc.settings';
 
 /** letter: Buchstabe, unter dem die Taste in aelteren Texten steht («E:», «(B)») */
@@ -21,6 +23,10 @@ export const ACTIONS = [
   { id: 'map', group: 'Anzeigen', label: 'Minikarte', code: 'KeyM', letter: 'M', hint: 'Karte', help: 'Raum, Netzplan oder aus.' },
   { id: 'timer', group: 'Anzeigen', label: 'Speedrun-Timer', code: 'KeyT', letter: 'T', hint: 'Timer', help: 'Stoppt die Zeit bis zum letzten Ziel.' },
   { id: 'verbund', group: 'Anzeigen', label: 'Verbundauftrag', code: 'KeyJ', letter: 'J', hint: 'Auftrag', help: 'Auftragsblatt der Verbundaufgabe (nur in einer Klasse).' },
+  { id: 'hausplan', group: 'Anzeigen', label: 'Hausinstallationsplan', code: 'KeyP', letter: 'P', help: 'Bürotrakt: Datendosen und AP-Montagepunkte auf Panel-Ports planen, Elektriker beauftragen, Messprotokoll.' },
+  { id: 'handy', group: 'Anzeigen', label: 'Handy', code: 'KeyO', letter: 'O', help: 'Bürotrakt: dein Smartphone – WLAN mit Roaming, Abdeckung, Tickets, Browser.' }, // Plan v14 C6b
+  { id: 'wlan', group: 'Anzeigen', label: 'WLAN-Abdeckung', code: 'KeyV', letter: 'V', help: 'Bürotrakt: Funkabdeckung der Access Points als Farbe am Boden (grün gut, gelb mittel, orange schwach, rot keins).' }, // Plan v14 C6
+  { id: 'tickets', group: 'Anzeigen', label: 'Ticketsystem', code: 'KeyU', letter: 'U', help: 'Störungen und Meldungen der Mitarbeitenden: übernehmen, Rückfrage, Lösungsweg notieren.' },
   { id: 'clue', group: 'Anzeigen', label: 'Hinweis (Fehlersuche)', code: 'KeyG', letter: 'G', help: 'Fehlersuche: ein Tipp zum nächsten offenen Fehler (kostet das Abzeichen «Spürnase»).' },
   { id: 'help', group: 'Anzeigen', label: 'Hilfe', code: 'KeyH', hint: 'Hilfe', help: 'Kurze Anleitungen zum Spiel.' },
   { id: 'hints', group: 'Anzeigen', label: 'Tastenhinweise', code: 'KeyK', hint: 'Hinweise aus', help: 'Die Leiste unten ein- und ausblenden.' },
@@ -60,6 +66,8 @@ export class Settings {
     this.volume = Number.isFinite(s?.volume) ? Math.min(1, Math.max(0, s.volume)) : 0.6; // Klang (0 = aus)
     this.quality = Object.hasOwn(QUALITY, s?.quality ?? '') ? s.quality : 'hoch';
     this.dayMinutes = [12, 24, 48, 0].includes(s?.dayMinutes) ? s.dayMinutes : 24; // Aussenwelt: Echtzeit-Minuten je Tag, 0 = immer Tag
+    this.features = null; // Plan v14 C2: eigenes Funktionsprofil { profile, custom } (null = Standard, alles an)
+    try { if (s?.features) this.features = cleanProfile(s.features); } catch { /* kaputt: Standard */ }
     this.keys = {};
     const used = new Set();
     const want = s?.keys && typeof s.keys === 'object' ? s.keys : {};
@@ -71,7 +79,7 @@ export class Settings {
 
   save() {
     const keys = Object.fromEntries(ACTIONS.filter((a) => this.keys[a.id] !== a.code).map((a) => [a.id, this.keys[a.id]]));
-    try { this.storage?.setItem(KEY, JSON.stringify({ hints: this.hints, fps: this.fps, quality: this.quality, physics: this.physics, trip: this.trip, volume: this.volume, dayMinutes: this.dayMinutes, keys })); } catch { /* privat */ }
+    try { this.storage?.setItem(KEY, JSON.stringify({ hints: this.hints, fps: this.fps, quality: this.quality, physics: this.physics, trip: this.trip, volume: this.volume, dayMinutes: this.dayMinutes, features: this.features, keys })); } catch { /* privat */ }
     this.onChange();
   }
   set(name, value) { this[name] = value; this.save(); }

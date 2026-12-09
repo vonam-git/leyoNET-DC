@@ -320,6 +320,22 @@
      0.7,
      1.7
     ]
+   },
+   {
+    "node": "corridor_door_ost",
+    "label": "Ostfl\u00fcgel",
+    "wall": "right",
+    "hinge": [
+     8.065,
+     1.645
+    ],
+    "open": -1.55,
+    "box": [
+     8.0,
+     8.2,
+     0.7,
+     1.7
+    ]
    }
   ]
  }

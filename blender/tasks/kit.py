@@ -27,6 +27,7 @@ units = [
     devices.build_switch_24("kit_switch", seed=41),
     devices.build_switch_24("kit_coreswitch", seed=37, core=True),
     devices.build_patchpanel_24("kit_patchpanel"),
+    devices.build_lwl_panel_12("kit_lwlpanel"),          # Hausplan: Glasfaser-Steigleitung (LWL-Panel 12 LC-Duplex)
     devices.build_server_1u("kit_server", seed=101),
     devices.build_router_1u("kit_router"),
     devices.build_firewall_1u("kit_firewall"),
@@ -36,6 +37,8 @@ units = [
     devices.build_pdu("kit_pdu_1u", style="1u", amps="0.0"),
     devices.build_ups_2u("kit_ups"),                    # Plan v9: USV 2 HE
     devices.build_isp_ont_1u("kit_isp"),                # Plan v10 N1: Provider-Uebergabepunkt (ONT)
+    devices.build_switch_24("kit_poeswitch", seed=53, poe=True),   # Plan v14 C4: PoE+-Switch (802.3at)
+    devices.build_wlc_1u("kit_wlc"),                    # Plan v14 C6: WLAN-Controller 1 HE
 ]
 bench = furniture.build_bench("kit_bench")             # Plan v4 D: Pult - Gestell, Steckdosenleiste, Tischdose
 desk_units = [devices.build_desk_strip("kit_desk_strip"), devices.build_table_outlet("kit_table_outlet")]
@@ -48,7 +51,12 @@ containment = devices.build_containment("kit_containment", length=2.4, width=1.2
 badge = devices.build_badge_reader("kit_badge")        # 2026-12-08: Zutritt - Badge-Leser an der Raumtuer
 # Plan v13 B3: Buerokomplex - Datendose (Keystone je Buchse), Arbeitsplatz-PC (Tower + Monitor), Dockingstation
 office_units = [workplace.build_wall_jack("kit_wall_outlet"), workplace.build_workstation_pc("kit_desktop_pc"),
-                workplace.build_dock("kit_dock")]
+                workplace.build_dock("kit_dock"),
+                workplace.build_ip_phone("kit_ipphone"), workplace.build_conference_phone("kit_confphone"),   # Plan v14 C4
+                workplace.build_access_point("kit_ap")]                                                       # Plan v14 C6
+wallrack = devices.build_wallrack_12he("kit_wallrack")  # Plan v14 C4: Wandschrank 12 HE im Etagenverteiler
+easter = [workplace.build_wastebasket("kit_papierkorb"), workplace.build_paper_ball("kit_papierkugel")]  # Easteregg (User 2026-12-09)
+baustelle = workplace.build_site_ladder("kit_baustelle")   # Hausplan: Elektriker bei der Arbeit
 
 # Aufstellung nur fuer die Renders (das Spiel setzt die Transformation jeder Kopie selbst)
 for k, d in enumerate(units):
@@ -62,6 +70,10 @@ for k, d in enumerate(desk_units):
 cooler.location = (-0.8, 0.0, 0.0)
 containment.location = (-2.9, 0.6, 0.0)
 badge.location = (2.3, 0.0, 1.4)
+wallrack.location = (-4.2, 0.0, 1.0)
+easter[0].location = (3.2, 0.6, 0.0)
+easter[1].location = (3.5, 0.6, workplace.BALL_R)
+baustelle.location = (4.4, 0.8, 0.0)
 for k, d in enumerate(office_units):
     d.location = (3.2 + k * 0.6, 0.0, 0.3)
 bpy.context.view_layer.update()
@@ -80,6 +92,15 @@ meta["kit_bench"] = {"z_u1": bench["z_u1"], "y_front_rail": bench["y_front_rail"
                      "depth": float(bench["depth"]), "mount_gltf": [0.0, bench["z_u1"], -bench["y_front_rail"]]}
 for d in [*units, *desk_units]:
     meta[d.name] = {"depth": float(d.get("depth", 0.0))}
+meta["kit_wallrack"] = {"z_u1": wallrack["z_u1"], "y_front_rail": wallrack["y_front_rail"], "y_rear_rail": wallrack["y_rear_rail"],
+                        "u": devices.U, "slots": int(wallrack["he"]), "width": wallrack["width"], "height": wallrack["height"],
+                        "depth": float(wallrack["depth"]), "mount_gltf": [0.0, wallrack["z_u1"], -wallrack["y_front_rail"]]}
+meta["kit_ipphone"] = {"footprint": [workplace.PHONE_W, workplace.PHONE_D]}
+meta["kit_confphone"] = {"footprint": [2 * workplace.CONF_R, 2 * workplace.CONF_R]}
+meta["kit_ap"] = {"footprint": [2 * workplace.AP_R, 2 * workplace.AP_R], "ceiling": True}
+meta["kit_papierkorb"] = {"r0": workplace.BIN_R0, "r1": workplace.BIN_R1, "height": workplace.BIN_H}
+meta["kit_papierkugel"] = {"r": workplace.BALL_R}
+meta["kit_baustelle"] = {"ceiling": workplace.CEIL_H, "height": workplace.LADDER_H}
 meta["kit_notebook"] = {"footprint": [furniture.NB_W, furniture.NB_D]}
 meta["kit_desktop_pc"] = {"footprint": [workplace.PC_W, workplace.PC_D]}
 meta["kit_dock"] = {"footprint": [workplace.DOCK_W, workplace.DOCK_D]}
@@ -92,7 +113,7 @@ render.setup_lights(objs)
 render.render_front(NAME, objs, res_long=1600, samples=32, front=(0, -1, 0))
 render.render_turntable(NAME, objs, frames=8, res=(960, 720), samples=12, elevation=0.4)
 
-templates = [rack, *units, nb, bench, *desk_units, *props_h, cooler, containment, badge, *office_units]
+templates = [rack, *units, nb, bench, *desk_units, *props_h, cooler, containment, badge, *office_units, wallrack, *easter, baustelle]
 for t in templates:   # Vorlagen fuer den Export in den Ursprung (Spiel klont + positioniert)
     t.location = (0.0, 0.0, 0.0)
 bpy.context.view_layer.update()

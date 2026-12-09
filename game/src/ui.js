@@ -10,6 +10,11 @@ import { BADGES, BADGE_BY_ID, RANKS } from './awards.js';
 import QUELLEN from './herkunft.json'; // erzeugt von scripts/herkunft-bot.mjs
 import favicon from '../../vendor/leyonet/branding/favicon.svg?url';
 import { logoEl } from './logo.js';
+import { ticketView } from './tickets.js';
+import { hausplanView } from './hausplan-ui.js';
+import { officeManifest, roomManifest } from './site.js';
+import { el } from './dom.js';
+import { coveragePlan } from './coverage.js'; // Plan v14 C6b
 
 // Bedienoberflaeche (Plan v2): Notebook-Fenster (Netzwerk / Terminal / Konsole), Shop + Inventar,
 // Level-Menue, Bildschirm-Texturen der Notebooks. Alles spricht nur ueber Kern-Intents
@@ -26,16 +31,7 @@ function starsBox(sterne, ms) {
     el('span', {}, n === 3 ? 'Alle drei Sterne!' : `${n + 1}. Stern: unter ${formatTime(next * 1000)}`));
 }
 
-export function el(tag, attrs = {}, ...kids) {
-  const e = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (k === 'class') e.className = v;
-    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
-    else e.setAttribute(k, v);
-  }
-  for (const c of kids) e.append(c);
-  return e;
-}
+export { el }; // Plan v14 C1: liegt in dom.js (ohne Three/Assets, auch in Node-Tests nutzbar)
 
 /** Terminal-Baustein: Ausgabe + Eingabezeile mit Prompt, Verlauf (Pfeil hoch/runter). */
 function terminal({ prompt = '> ', onLine, secret = () => false, onTab = null, title = 'Terminal' }) {
@@ -77,8 +73,8 @@ function terminal({ prompt = '> ', onLine, secret = () => false, onTab = null, t
 
 export class GameUI {
   /** kern(): aktueller Kern, state(): aktueller Kern-Zustand, level(): aktives Level, onClose(), onLevel(id) */
-  constructor({ kern, state, level, levels, onOpen, onClose, onLevel, selected, onSelectItem, levelOpen = () => true, codeOpen = () => true, onLocked = () => {}, onHome = null, settings }) {
-    Object.assign(this, { kern, state, level, levels, onOpen, onClose, onLevel, selected, onSelectItem, levelOpen, codeOpen, onLocked, onHome, settings });
+  constructor({ kern, state, level, levels, onOpen, onClose, onLevel, selected, onSelectItem, levelOpen = () => true, codeOpen = () => true, onLocked = () => {}, onHome = null, settings, flash = null, featureBlock = () => null, featureOn = () => true }) {
+    Object.assign(this, { kern, state, level, levels, onOpen, onClose, onLevel, selected, onSelectItem, levelOpen, codeOpen, onLocked, onHome, settings, flash, featureBlock, featureOn });
     this.overlay = null;
     this.screens = new Map(); // GLB-Node -> { mesh, canvas, tex }
   }
@@ -141,10 +137,12 @@ export class GameUI {
       Konsole: () => this._consoleTab(nb),
       Sicherheit: () => this._secTab(nb, info),
     };
+    if (info.wifi) tabs.WLAN = () => this._wifiTab(nb, info); // Plan v14 C6
     // Plan v5 I/J: Helpdesk (Tickets), sobald es Tickets gibt oder das Level Betrieb hat; Monitoring nur im Betrieb
     const st = this.state();
-    if (st?.betrieb || st?.tickets?.length) tabs.Helpdesk = () => this._opsTab('helpdesk');
+    if (st?.betrieb || st?.tickets?.length) tabs.Tickets = () => this._opsTab('helpdesk'); // Plan v14 C1: Ticketsystem
     if (st?.betrieb) tabs.Monitoring = () => this._opsTab('monitoring');
+    if (st?.haus && this.featureOn('infra.hausplan')) tabs.Hausplan = () => this._opsTab('hausplan'); // Plan v14 C3b
     // Plan v13 B4: Desktop-PC am Arbeitsplatz - gleiche Reiter, aber immer an (kein Herunterfahren)
     const pc = /^pc\d/.test(nb);
     const kind = pc ? 'Desktop-PC' : 'Notebook';
@@ -182,12 +180,274 @@ export class GameUI {
       Speicher: () => this._diskTab(srv, info),
       Dienste: () => this._svcTab(srv, info),
       DNS: () => this._dnsTab(srv, info),
+      Telefonanlage: () => this._sipTab(srv, info), // Plan v14 C4
       Sicherung: () => this._backupTab(srv, info),
       Sicherheit: () => this._secTab(srv, info),
     };
     const w = this._win(label, tabs, { icon: 'SRV', sub: `Server · NIC1 ${info.ip || 'noch keine IP'}` });
     this._show(w.win);
     w.select('Netzwerk');
+  }
+
+  // ---------- Plan v14 C6: WLAN ----------
+  /** Notebook: WLAN-Profil (SSID aus den Netzen in Reichweite, WPA2-Schluessel), Verbindung, Signal */
+  _wifiTab(nb, info) {
+    const w = info.wifi;
+    const ssid = el('input', { value: w.ssid, placeholder: 'SSID', spellcheck: 'false', list: `nets-${nb}` });
+    const pw = el('input', { type: 'password', placeholder: w.saved ? '(gespeichert – leer lassen = unverändert)' : 'WPA2-Schlüssel (8–63 Zeichen, leer = offen)' });
+    for (const i of [ssid, pw]) i.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); });
+    const msg = el('div', { class: 'ui-msg' });
+    const status = el('div', { class: 'lead' });
+    const show = (x) => {
+      status.textContent = x.ap ? `Verbunden mit «${x.ssid}» über ${x.ap.id.toUpperCase()} – Signal ${x.ap.signal} %` : x.wrongKey ? `«${x.ssid}»: Anmeldung abgelehnt – der WPA2-Schlüssel stimmt nicht.` : x.ssid ? `«${x.ssid}» nicht verbunden: kein Access Point in Reichweite strahlt es aus, falscher Schlüssel, oder ein Kabel steckt (Kabel hat Vorrang).` : 'WLAN aus.';
+    };
+    show(w);
+    const go = async (on) => {
+      const r = await this.kern().send({ action: 'wifi', device: nb, ssid: on ? ssid.value.trim() : '', password: pw.value || (on && w.saved && ssid.value.trim() === w.ssid ? undefined : '') });
+      msg.className = `ui-msg ${r.type === 'ack' ? 'ok' : 'err'}`;
+      msg.textContent = r.type === 'ack' ? 'Gespeichert.' : r.reason;
+      if (r.wifi) show(r.wifi);
+    };
+    const field = (lab, input) => el('label', { class: 'field' }, el('span', {}, lab), input);
+    return el('div', { class: 'ui-form ops' }, status,
+      el('h4', {}, 'Netze in Reichweite'),
+      w.nets.length ? el('table', { class: 'mon' }, el('tbody', {}, ...w.nets.map((n) => el('tr', { style: 'cursor:pointer', onclick: () => { ssid.value = n.ssid; } },
+        el('td', { class: 'mono' }, n.ssid), el('td', {}, `${n.signal} %`)))))
+        : el('div', { class: 'lead' }, 'Keine – hier strahlt kein Access Point (Strom per PoE? beim Controller? WLAN-Profil angelegt?).'),
+      el('datalist', { id: `nets-${nb}` }, ...w.nets.map((n) => el('option', { value: n.ssid }))),
+      field('SSID', ssid), field('Schlüssel', pw),
+      el('div', {}, el('button', { class: 'btn', onclick: () => go(true) }, 'Verbinden'), ' ', el('button', { class: 'btn', onclick: () => go(false) }, 'WLAN aus')), msg);
+  }
+
+  /** Access Point an der Decke: Strom (PoE), Beitritt beim Controller (CAPWAP), Netze */
+  async openAp(ap) {
+    const info = await this.kern().send({ action: 'device_info', device: ap });
+    if (info.type === 'reject') return;
+    const a = info.ap;
+    const phase = { run: 'in Betrieb (Run)', join: 'Beitritt (Join)', configure: 'erhält Konfiguration', discovery: 'sucht den Controller (Discovery)', idle: 'ohne Adresse', down: 'Controller weg – arbeitet mit der letzten Konfiguration weiter' }[a.phase] ?? a.phase;
+    const why = !a.poe.powered ? ({ noCable: 'Kein Kabel: Der Montagepunkt ist am Patchpanel nicht auf einen Switch gepatcht.', noSource: 'Das Kabel endet nicht an einem PoE-Switch.',
+      portOff: 'Am Switch-Port ist PoE aus (power inline never) oder der Port ist shutdown.', classTooHigh: 'Der Switch liefert für Klasse 4 (30 W) zu wenig.', budget: 'Das PoE-Budget des Switches ist aufgebraucht.' }[a.poe.reason] ?? '') : '';
+    const row = (k, v) => el('tr', {}, el('td', {}, k), el('td', {}, v));
+    const tab = () => el('div', { class: 'ui-form ops' },
+      el('div', { class: 'lead' }, 'Ein verwalteter Access Point holt seine Funknetze vom WLAN-Controller (CAPWAP, RFC 5415). Die Adresse des Controllers kennt er per DHCP-Option 43 (am DHCP-Pool: option 43 ip …) oder er findet ihn per Broadcast im selben Netz.'),
+      el('table', { class: 'mon' }, el('tbody', {},
+        row('Montagepunkt', a.mount ?? '–'),
+        row('Strom (PoE Klasse 4)', a.poe.powered ? `${a.poe.watts} W von ${a.poe.source?.toUpperCase()}` : `kein Strom. ${why}`),
+        row('Verwaltungsadresse', a.ip || '– (DHCP)'),
+        row('Controller', a.controller ? a.controller.toUpperCase() : 'unbekannt'),
+        row('Zustand', a.poe.powered ? phase : 'aus'),
+        row('Funknetze (SSID)', a.ssids.length ? a.ssids.join(', ') : 'keine'))));
+    const w = this._win(ap.toUpperCase(), { 'Access Point': tab }, { icon: 'AP', sub: `Access Point · ${a.joined ? 'beim Controller' : a.poe.powered ? 'ohne Controller' : 'ohne Strom'}` });
+    this._show(w.win);
+    w.select('Access Point');
+  }
+
+  /** WLAN-Controller im Rack: Verwaltungsadresse, WLANs (Profile), Access Points, Clients */
+  async openWlc(wc) {
+    const info = await this.kern().send({ action: 'device_info', device: wc });
+    if (info.type === 'reject') return;
+    const label = wc.toUpperCase();
+    if (info.power === 'off') {
+      const w = this._win(label, { Controller: () => el('div', { class: 'boot' }, el('div', {}, el('div', { class: 't' }, `${label} hat keinen Strom`),
+        el('div', { class: 's' }, 'Stromkabel von einer PDU-Steckdose an das Netzteil PSU stecken.'))) }, { icon: 'WLC', sub: 'WLAN-Controller · aus' });
+      this._show(w.win);
+      w.select('Controller');
+      return;
+    }
+    const tabs = { Netzwerk: () => this._netTab(wc, info), WLANs: () => this._wlcProfiles(wc, info), 'Access Points': () => this._wlcAps(info), Clients: () => this._wlcClients(info),
+      Abdeckung: () => this._coverageTab() }; // Plan v14 C6b: Grundriss mit Funkabdeckung
+    const w = this._win(label, tabs, { icon: 'WLC', sub: `WLAN-Controller · MGMT ${info.ip || 'noch keine IP'} · ${info.wlc.aps.filter((a) => a.phase === 'run').length} APs` });
+    this._show(w.win);
+    w.select(info.ip ? 'WLANs' : 'Netzwerk');
+  }
+
+  _wlcProfiles(wc, info) {
+    const rows = (info.wlc.config.profiles ?? []).map((p) => ({ ...p }));
+    const msg = el('div', { class: 'ui-msg' });
+    const body = el('tbody');
+    const inp = (p, k, attrs = {}) => {
+      const i = el('input', { value: p[k] ?? '', spellcheck: 'false', ...attrs, oninput: (e) => { p[k] = attrs.type === 'number' ? Number(e.target.value) : e.target.value; } });
+      i.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); });
+      return i;
+    };
+    const draw = () => body.replaceChildren(...rows.map((p, k) => {
+      const band = el('select', { onchange: (e) => { p.band = e.target.value; } }, ...['both', '5', '2.4'].map((b) => el('option', { value: b, ...(p.band === b ? { selected: '' } : {}) }, b === 'both' ? '2.4 + 5 GHz' : `${b} GHz`)));
+      return el('tr', {}, el('td', {}, String(p.id)), el('td', {}, inp(p, 'name', { size: 8 })), el('td', {}, inp(p, 'ssid', { size: 14 })),
+        el('td', {}, inp(p, 'password', { type: 'password', size: 10, placeholder: 'offen' })), el('td', {}, inp(p, 'vlan', { type: 'number', min: 1, max: 4094, style: 'width:4.5em' })),
+        el('td', {}, band), el('td', {}, el('button', { class: 'btn', onclick: () => { rows.splice(k, 1); draw(); } }, '✕')));
+    }));
+    draw();
+    const add = el('button', { class: 'btn', onclick: () => {
+      const id = [...Array(16).keys()].map((x) => x + 1).find((x) => !rows.some((p) => p.id === x));
+      if (!id) return;
+      rows.push({ id, name: `WLAN${id}`, ssid: '', password: '', vlan: 1, band: 'both' });
+      draw();
+    } }, '+ WLAN');
+    const save = el('button', { class: 'btn', onclick: async () => {
+      const r = await this.kern().send({ action: 'wlc_config', device: wc, profiles: rows.map((p) => ({ ...p, password: p.password || undefined })), groups: info.wlc.config.groups ?? [], aps: info.wlc.config.aps ?? [] });
+      msg.className = `ui-msg ${r.type === 'ack' ? 'ok' : 'err'}`;
+      msg.textContent = r.type === 'ack' ? 'Übernommen – die Access Points strahlen die WLANs aus.' : r.reason;
+    } }, 'Übernehmen');
+    return el('div', { class: 'ui-form ops' },
+      el('div', { class: 'lead' }, 'Jedes WLAN (Profil) hat eine SSID, optional einen WPA2-Schlüssel (8–63 Zeichen) und ein VLAN: In dieses VLAN schaltet der Access Point den Verkehr seiner Clients (der Switch-Port zum AP muss es als Trunk führen, VLAN 1 geht ungetaggt).'),
+      el('table', { class: 'mon' }, el('thead', {}, el('tr', {}, ...['ID', 'Profil', 'SSID', 'Schlüssel', 'VLAN', 'Band', ''].map((h) => el('th', {}, h)))), body),
+      el('div', {}, add, ' ', save), msg);
+  }
+
+  /** Plan v14 C6b: Grundriss des Bueros mit Funkabdeckung, Access Points und Clients (aktualisiert sich, solange offen) */
+  _coverageTab() {
+    const wrap = el('div', { class: 'ui-form ops' });
+    const pic = el('div', { style: 'overflow:auto;max-width:100%' });
+    const legend = el('div', { class: 'lead' }, 'Grün gut · gelb mittel · orange schwach · rot kein Empfang. Blau = Access Point (grau ohne Strom), ',
+      'grün = Notebook, rosa = dein Handy; gestrichelt: mit welchem AP ein Client verbunden ist. Wände dämpfen das Signal.');
+    const draw = async () => {
+      if (!wrap.isConnected && wrap.dataset.drawn) { clearInterval(timer); return; }
+      const r = await this.kern().send({ action: 'wifi_aps' });
+      if (r.type !== 'ack') return;
+      const c = coveragePlan(officeManifest.office?.rooms ?? {}, r.aps, r.clients ?? []);
+      c.style.maxWidth = '100%';
+      pic.replaceChildren(c);
+      wrap.dataset.drawn = '1';
+    };
+    const timer = setInterval(draw, 1500);
+    draw();
+    wrap.append(legend, pic);
+    return wrap;
+  }
+
+  /** Plan v14 C6b: Smartphone - WLAN (mit Roaming), Abdeckung, Tickets, Browser */
+  async openHandy() {
+    const info = await this.kern().send({ action: 'device_info', device: 'hd1' });
+    if (info.type === 'reject' || !info.wifi) return;
+    const st = this.state();
+    const tabs = { WLAN: () => this._handyWifi(info), Abdeckung: () => this._coverageTab() };
+    if (st?.tickets?.length || st?.betrieb) tabs.Tickets = () => this._opsTab('helpdesk');
+    tabs.Browser = () => this._browserTab('hd1');
+    const w = this._win('Handy', tabs, { icon: 'TEL', sub: info.wifi.ap ? `WLAN «${info.wifi.ssid}» · ${info.wifi.ap.id.toUpperCase()} · ${info.wifi.ap.signal} %` : 'kein WLAN' });
+    this._show(w.win);
+    w.select(st?.tickets?.some((t) => t.solved === null) ? 'Tickets' : 'WLAN');
+  }
+
+  _handyWifi(info) {
+    const box = this._wifiTab('hd1', info);
+    const roam = info.wifi.roam ?? [];
+    box.append(el('h4', {}, 'Roaming (Wechsel zwischen Access Points)'),
+      roam.length ? el('table', { class: 'mon' }, el('thead', {}, el('tr', {}, ...['#', 'von', 'zu', 'Signal', 'Raum'].map((h) => el('th', {}, h)))),
+        el('tbody', {}, ...roam.slice().reverse().map((x) => el('tr', {}, el('td', {}, String(x.n)), el('td', { class: 'mono' }, x.from.toUpperCase()),
+          el('td', { class: 'mono' }, x.to.toUpperCase()), el('td', {}, `${x.signal} %`), el('td', {}, x.room)))))
+      : el('div', { class: 'lead' }, 'Noch kein Wechsel. Geh mit dem Handy durchs Büro: Es bleibt beim bisherigen Access Point, bis das Signal unter 35 % fällt oder ein anderer deutlich (12 Punkte) stärker ist.'));
+    return box;
+  }
+
+  _wlcAps(info) {
+    const aps = info.wlc.aps;
+    const ph = { run: 'Run', join: 'Join', configure: 'Configure', discovery: 'Discovery', idle: '–', down: 'weg' };
+    return el('div', { class: 'ui-form ops' },
+      aps.length ? el('table', { class: 'mon' }, el('thead', {}, el('tr', {}, ...['AP', 'Adresse', 'Zustand', 'Gruppe', 'WLANs', 'Clients'].map((h) => el('th', {}, h)))),
+        el('tbody', {}, ...aps.map((a) => el('tr', {}, el('td', { class: 'mono' }, (a.dc ?? a.name).toUpperCase()), el('td', { class: 'mono' }, a.ip ?? '–'),
+          el('td', {}, el('span', { class: `pill ${a.phase === 'run' ? 'up' : 'down'}` }, ph[a.phase] ?? a.phase)), el('td', {}, a.group), el('td', {}, a.ssids.join(', ') || '–'), el('td', {}, String(a.clients))))))
+        : el('div', { class: 'lead' }, 'Noch kein Access Point beigetreten. Der AP braucht Strom (PoE), eine Adresse (DHCP) und die Adresse des Controllers (DHCP-Option 43 oder gleiches Netz).'));
+  }
+
+  _wlcClients(info) {
+    const cl = info.wlc.clients;
+    return el('div', { class: 'ui-form ops' },
+      cl.length ? el('table', { class: 'mon' }, el('thead', {}, el('tr', {}, ...['Gerät', 'MAC', 'Adresse', 'AP', 'SSID', 'VLAN'].map((h) => el('th', {}, h)))),
+        el('tbody', {}, ...cl.map((c) => el('tr', {}, el('td', { class: 'mono' }, (c.dc ?? c.name ?? '?').toUpperCase()), el('td', { class: 'mono' }, c.mac), el('td', { class: 'mono' }, c.ip ?? '–'),
+          el('td', { class: 'mono' }, (c.apDc ?? c.ap).toUpperCase()), el('td', {}, c.ssid), el('td', {}, String(c.vlan))))))
+        : el('div', { class: 'lead' }, 'Keine Clients im WLAN.'));
+  }
+
+  /** Plan v14 C4: Telefonanlage (SIP-Registrar und -Proxy) auf dem Server */
+  _sipTab(srv, info) {
+    const on = el('input', { type: 'checkbox', ...(info.sipServer ? { checked: '' } : {}) });
+    const msg = el('div', { class: 'ui-msg' });
+    const regs = info.sipRegistrations ?? [];
+    const save = el('button', { class: 'btn', onclick: async () => {
+      const r = await this.kern().send({ action: 'server_sip', device: srv, enabled: on.checked });
+      msg.className = `ui-msg ${r.type === 'ack' ? 'ok' : 'err'}`;
+      msg.textContent = r.type === 'ack' ? (on.checked ? 'Telefonanlage läuft – Telefone melden sich an, sobald ihre Anlage auf diese Adresse zeigt.' : 'Telefonanlage aus.') : r.reason;
+    } }, 'Übernehmen');
+    return el('div', { class: 'ui-form ops' },
+      el('div', { class: 'lead' }, 'SIP-Telefonanlage (RFC 3261): Telefone melden ihre Rufnummer hier an (REGISTER), Anrufe laufen über die Anlage, die Sprache (RTP) direkt von Telefon zu Telefon.'),
+      el('label', { class: 'check' }, on, el('span', {}, `Telefonanlage auf ${srv.toUpperCase()} (${info.ip || 'noch keine IP'})`)),
+      el('div', {}, save), msg,
+      el('h4', {}, `Angemeldete Telefone (${regs.length})`),
+      regs.length ? el('table', { class: 'mon' }, el('thead', {}, el('tr', {}, el('th', {}, 'Nummer'), el('th', {}, 'Adresse'))),
+        el('tbody', {}, ...regs.map((x) => el('tr', {}, el('td', { class: 'mono' }, x.number), el('td', { class: 'mono' }, x.address)))))
+        : el('div', { class: 'lead' }, 'Noch kein Telefon angemeldet.'));
+  }
+
+  /** Plan v14 C4: IP-Telefon - Strom (PoE), Rufnummer und Anlage, Waehlen; Reiter Netzwerk wie am PC */
+  async openPhone(ph) {
+    const info = await this.kern().send({ action: 'device_info', device: ph });
+    if (info.type === 'reject') return;
+    const p = info.phone ?? {};
+    const label = ph.toUpperCase();
+    if (!p.poe?.powered) {
+      const why = { noCable: 'Kein Kabel am Netzwerkanschluss des Telefons.', noSource: 'Das Kabel endet nicht an einem PoE-Switch (normaler Switch, Patchpanel ohne Weiterführung?).',
+        portOff: 'Am Switch-Port ist PoE ausgeschaltet (power inline never) oder der Port ist shutdown.', classTooHigh: 'Der Switch liefert für diese PoE-Klasse zu wenig.',
+        budget: 'Das PoE-Budget des Switches ist aufgebraucht – Ports mit weniger wichtigen Geräten abschalten (power inline never) oder einen grösseren PoE-Switch nehmen.' }[p.poe?.reason] ?? '';
+      const w = this._win(label, { Telefon: () => el('div', { class: 'boot' }, el('div', {}, el('div', { class: 't' }, `${label}: Display dunkel – kein Strom`),
+        el('div', { class: 's' }, `Ein IP-Telefon hat kein Netzteil: Es bekommt den Strom über das Netzwerkkabel (PoE, IEEE 802.3at) vom Switch. ${why} Am Switch zeigt «show power inline» die Ports und das Budget.`))) },
+      { icon: 'TEL', sub: 'IP-Telefon · ohne Strom' });
+      this._show(w.win);
+      w.select('Telefon');
+      return;
+    }
+    const tabs = { Telefon: () => this._phoneTab(ph, info), Netzwerk: () => this._netTab(ph, info) };
+    const w = this._win(label, tabs, { icon: 'TEL', sub: `IP-Telefon · PoE Klasse ${p.poeClass}, ${p.poe.watts} W von ${p.poe.source?.toUpperCase() ?? '?'}` });
+    this._show(w.win);
+    w.select('Telefon');
+  }
+
+  _phoneTab(ph, info) {
+    const p = info.phone ?? {};
+    const f = (name, value, ph0) => el('input', { name, value: value ?? '', placeholder: ph0, inputmode: 'numeric' });
+    const number = f('number', p.voip?.number, '201');
+    const server = f('server', p.voip?.server, '192.168.20.5 (leer = nur direkt per IP)');
+    const marking = el('input', { type: 'checkbox', ...(p.voip?.marking === false ? {} : { checked: '' }) });
+    const dial = f('dial', '', 'Nummer oder IP-Adresse');
+    const last = el('input', { type: 'checkbox' });
+    const msg = el('div', { class: 'ui-msg' });
+    const out = el('div', { class: 'phone-call' });
+    const show = (c) => {
+      if (!c) { out.replaceChildren(); return; }
+      const st = c.stats;
+      const ok = c.phase === 'ended' && st?.received > 0;
+      const why = { 404: 'Nummer unbekannt (404) – bei der Anlage nicht angemeldet', 486: 'besetzt (486)', timeout: 'keine Antwort (Zeitüberschreitung)',
+        noServer: 'keine Telefonanlage eingetragen', noAddress: 'keine IP-Adresse', noPower: 'kein Strom' }[c.reason] ?? c.reason ?? 'fehlgeschlagen';
+      const q = { good: 'gut', fair: 'mittel', poor: 'schlecht' }[st?.quality] ?? '–';
+      out.replaceChildren(el('h4', {}, `Letzter Anruf an ${c.target}${c.last ? ' (mit Last im Netz)' : ''}`),
+        ok ? el('table', { class: 'mon' }, el('tbody', {},
+          el('tr', {}, el('td', {}, 'Qualität'), el('td', {}, el('span', { class: `pill ${st.quality === 'good' ? 'up' : st.quality === 'poor' ? 'down' : ''}` }, q))),
+          el('tr', {}, el('td', {}, 'Pakete (RTP)'), el('td', {}, `${st.received} von ${st.sent} angekommen, ${st.loss} % Verlust`)),
+          el('tr', {}, el('td', {}, 'Laufzeit / Jitter'), el('td', {}, `${st.delay} ms / ${st.jitter} ms`))))
+          : el('div', { class: 'lead neg' }, `Kein Gespräch: ${why}.`));
+    };
+    show(p.call);
+    for (const i of [number, server, dial]) i.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); if (e.key === 'Enter' && i === dial) call.click(); });
+    const save = el('button', { class: 'btn', onclick: async () => {
+      const r = await this.kern().send({ action: 'phone_voip', device: ph, number: number.value.trim(), server: server.value.trim(), marking: marking.checked });
+      msg.className = `ui-msg ${r.type === 'ack' ? 'ok' : 'err'}`;
+      msg.textContent = r.type === 'ack' ? 'Gespeichert – das Telefon meldet sich bei der Anlage an.' : r.reason;
+    } }, 'Übernehmen');
+    const call = el('button', { class: 'btn', onclick: async () => {
+      out.replaceChildren(el('div', { class: 'lead' }, 'Es klingelt …'));
+      const r = await this.kern().send({ action: 'phone_call', device: ph, target: dial.value.trim(), last: last.checked });
+      if (r.type === 'reject') { out.replaceChildren(el('div', { class: 'lead neg' }, r.reason)); return; }
+      show(r.call);
+    } }, 'Anrufen (5 s)');
+    const field = (lab, input) => el('label', { class: 'field' }, el('span', {}, lab), input);
+    const st = this.state() ?? {};
+    return el('div', { class: 'ui-form ops' },
+      el('div', { class: 'lead' }, p.registered ? `Angemeldet als ${p.voip?.number} bei ${p.voip?.server}.` : p.voip?.server ? `Nicht angemeldet bei ${p.voip.server} – läuft dort die Telefonanlage? Hat das Telefon eine IP-Adresse?` : 'Keine Telefonanlage eingetragen: Anrufe nur direkt an eine IP-Adresse.'),
+      field('Rufnummer', number), field('Telefonanlage (IP)', server),
+      el('label', { class: 'check' }, marking, el('span', {}, 'Sprache mit DSCP EF (46) markieren, Signalisierung CS5 (für QoS)')),
+      el('div', {}, save), msg,
+      el('h4', {}, 'Wählen'), field('Ziel', dial),
+      ...(st.lastLoad ? [el('label', { class: 'check' }, last, el('span', {}, `Während des Anrufs läuft ein grosser Download (${st.lastLoad})`))] : []),
+      el('div', {}, call), out);
   }
 
   _webTab(srv, info) {
@@ -270,7 +530,7 @@ export class GameUI {
     const dns = f('dns', info.dns, '(leer = keiner)'); // Plan v10 N2
     const msg = el('div', { class: 'ui-msg' });
     // Plan v5 F: Notebooks koennen die Adresse per DHCP beziehen
-    const isNb = nb.startsWith('nb');
+    const isNb = nb.startsWith('nb') || nb.startsWith('ph'); // Plan v14 C4: Telefone beziehen die Adresse meist per DHCP
     const dhcp = el('input', { type: 'checkbox', ...(info.dhcp ? { checked: '' } : {}) });
     const leaseInfo = el('div', { class: 'lead' });
     const sync = () => {
@@ -466,23 +726,37 @@ export class GameUI {
     w.select('Badges');
   }
 
+  /** Plan v14 C1: Ticketsystem als eigenes Fenster (Servicedesk-PC, Ticket-Bildschirm, Menue) */
+  openTickets() {
+    const w = this._win('Ticketsystem', { Tickets: () => this._opsTab('helpdesk') }, { icon: 'TK', sub: 'Servicedesk · Meldungen der Mitarbeitenden und des Monitorings' });
+    this._show(w.win);
+    w.select('Tickets');
+  }
+
+  /** Plan v14 C3b: Hausinstallationsplan als eigenes Fenster (Taste P, Notebook-Reiter) */
+  openHausplan() {
+    const w = this._win('Hausinstallationsplan', { Plan: () => this._opsTab('hausplan') }, { icon: 'HI', sub: 'Datendosen und AP-Montagepunkte planen · Elektriker beauftragen · Messprotokoll' });
+    this._show(w.win);
+    w.select('Plan');
+  }
+
   /** Helpdesk (Tickets) und Monitoring (Kundendienste, Einnahmen) - zeichnet sich bei jeder Aenderung neu */
   _opsTab(kind) {
+    if (kind === 'hausplan') {
+      const v = hausplanView({ state: this.state, send: (i) => this.kern().send(i), flash: (t, ms, k) => this.flash?.(t, ms, k),
+        geo: { corridor: roomManifest.corridor, office: officeManifest.office } });
+      this._ops = v;
+      return v;
+    }
+    if (kind === 'helpdesk') { // Plan v14 C1: Ticketsystem statt Liste
+      const v = ticketView({ state: this.state, send: (i) => this.kern().send(i), flash: (t, ms, k) => this.flash?.(t, ms, k) });
+      this._ops = v;
+      return v;
+    }
     const box = el('div', { class: 'ui-form wide ops' });
     box.render = () => {
       const st = this.state() ?? {};
       const b = st.betrieb;
-      if (kind === 'helpdesk') {
-        const list = (st.tickets ?? []).slice().reverse();
-        const open = list.filter((t) => t.solved === null);
-        box.replaceChildren(
-          el('div', { class: 'lead' }, open.length ? `${open.length} offene${open.length > 1 ? '' : 's'} Ticket${open.length > 1 ? 's' : ''}. Ursache finden und beheben – das Ticket schliesst sich, sobald es wieder funktioniert. Schneller gelöst = mehr Prämie.`
-            : list.length ? 'Alles erledigt. Neue Tickets erscheinen hier.' : 'Noch keine Tickets.'),
-          ...list.map((t) => el('div', { class: `ticket ${t.solved === null ? 'open' : 'done'}` },
-            el('div', { class: 'th' }, el('b', {}, `${t.id} · ${t.name}`), el('span', {}, t.solved === null ? (b ? `offen seit ${Math.max(0, b.ticks - t.opened)} Takten` : 'offen') : `gelöst · +CHF ${t.bonus}`)),
-            el('p', {}, t.text))));
-        return;
-      }
       if (!b) { box.replaceChildren(el('div', { class: 'lead' }, 'Kein Betrieb in diesem Level.')); return; }
       const total = b.income - b.penalty + b.bonus;
       box.replaceChildren(
@@ -839,7 +1113,7 @@ export class GameUI {
   openKvm(kvm, devices) {
     const tabs = {};
     for (const d of devices) {
-      const label = { sw: 'Switch', cs: 'Core-Switch', rt: 'Router', fw: 'Firewall' }[d.id.slice(0, 2)] ?? d.id;
+      const label = { sw: 'Switch', cs: 'Core-Switch', rt: 'Router', fw: 'Firewall', wc: 'WLAN-Controller' }[d.id.slice(0, 2)] ?? d.id;
       tabs[`${label} ${d.id}`] = () => this._kvmTab(kvm, d.id);
     }
     const w = this._win('Rack-Konsole', tabs, { icon: 'KVM', sub: `${kvm.toUpperCase()} · Konsolserver für alle Netzgeräte im Rack` });
@@ -1213,11 +1487,11 @@ export class GameUI {
     const won = loadWon();
     const grid = el('div', { class: 'level-grid' });
     this.levels.forEach((l, k) => {
-      const card = el('button', { class: `level ${won.has(l.id) ? 'won' : ''}`, onclick: () => this.chooseStart(l), ...(this.levelOpen(l.id) ? {} : { disabled: '', title: 'für deine Klasse noch nicht offen' }) },
+      const card = el('button', { class: `level ${won.has(l.id) ? 'won' : ''}`, onclick: () => this.chooseStart(l), ...(this.levelOpen(l.id) ? this.featureBlock(l) ? { disabled: '', title: this.featureBlock(l) } : {} : { disabled: '', title: 'für deine Klasse noch nicht offen' }) },
         el('div', { class: 'top' }, el('div', { class: 'num' }, won.has(l.id) ? '✓' : String(k + 1)),
           el('div', { class: 'title' }, l.title.replace(/^Level \d+ - /, ''))),
         el('div', { class: 'desc' }, this.settings.legacy(l.text)),
-        el('div', { class: 'tags' }, ...(this.codeOpen(l) ? [] : [el('span', { class: 'lock' }, '🔒 mit Zugangscode')]), ...(l.tags ?? []).map((t) => el('span', {}, t))));
+        el('div', { class: 'tags' }, ...(this.codeOpen(l) ? [] : [el('span', { class: 'lock' }, '🔒 mit Zugangscode')]), ...(this.featureBlock(l) ? [el('span', { class: 'lock' }, '⊘ im Profil aus')] : []), ...(l.tags ?? []).map((t) => el('span', {}, t))));
       grid.append(card);
     });
     const hero = el('div', { class: 'menu-hero' }, logoEl(), el('p', {}, 'Serverraum bauen, verkabeln und konfigurieren – mit dem leyoNET-Simulationskern.'));
@@ -1229,6 +1503,7 @@ export class GameUI {
   /** Plan v4 E: selbst aufbauen oder mit gestelltem Aufbau starten (nur Levels mit Bauplan) */
   chooseStart(level) {
     if (!this.levelOpen(level.id)) { toast('Dieses Level ist für deine Klasse noch nicht offen.', 'err'); return; }
+    if (this.featureBlock(level)) { toast(`${this.featureBlock(level)} (Einstellungen → Funktionen).`, 'err'); return; }
     if (!this.codeOpen(level)) { this.onLocked(level); return; }
     const go = (ready) => { this.close(); this.onLevel(level.id, ready); };
     if (!level.bauplan) { go(false); return; }
@@ -1457,9 +1732,11 @@ export class GameUI {
         const { min, max } = g.boundingBox;
         const pos = g.attributes.position;
         const uv = new Float32Array(pos.count * 2);
+        // Plan v14 C4: liegende Displays (Telefone) - Hoehe der Anzeige entlang -z (oben = vom Nutzer weg)
+        const flat = max.y - min.y < 0.3 * (max.z - min.z);
         for (let k = 0; k < pos.count; k++) {
           uv[2 * k] = (pos.getX(k) - min.x) / (max.x - min.x || 1);
-          uv[2 * k + 1] = (pos.getY(k) - min.y) / (max.y - min.y || 1);
+          uv[2 * k + 1] = flat ? (max.z - pos.getZ(k)) / (max.z - min.z || 1) : (pos.getY(k) - min.y) / (max.y - min.y || 1);
         }
         g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
       }
@@ -1474,6 +1751,28 @@ export class GameUI {
     this.drawScreens();
   }
 
+  /** Plan v14 C4: Display des IP-Telefons - Nummer, Anmeldung, Adresse */
+  _drawPhone(s, i) {
+    const g = s.canvas.getContext('2d');
+    const W = s.canvas.width, H = s.canvas.height;
+    const p = i.phone ?? {};
+    g.fillStyle = '#b9d3c6';
+    g.fillRect(0, 0, W, H);
+    g.fillStyle = '#1d2a24';
+    g.font = "700 46px 'Courier New', 'Liberation Mono', monospace";
+    g.fillText(p.voip?.number ? `☎ ${p.voip.number}` : '☎ ---', 24, 70);
+    g.font = "30px 'Courier New', 'Liberation Mono', monospace";
+    g.fillText(p.registered ? 'Angemeldet' : p.voip?.server ? 'Registriere ...' : 'Keine Anlage', 24, 130);
+    const ip = i.dhcp ? i.lease?.ip ?? 'DHCP ...' : i.ip || 'keine IP';
+    g.fillText(ip, 24, 180);
+    const c = p.call;
+    if (c) g.fillText(c.phase === 'ended' && c.stats?.received ? `Letzter: ${c.target} ok` : `Letzter: ${c.target} --`, 24, 230);
+    g.fillRect(0, H - 50, W, 2);
+    g.font = "26px 'Courier New', 'Liberation Mono', monospace";
+    g.fillText(`${i.phone?.poe?.watts ?? 0} W PoE`, 24, H - 16);
+    s.tex.needsUpdate = true;
+  }
+
   async drawScreens() {
     const kern = this.kern?.();
     if (!kern) return;
@@ -1482,6 +1781,7 @@ export class GameUI {
       const i = await kern.send({ action: 'device_info', device: s.id });
       const g = s.canvas.getContext('2d');
       const W = s.canvas.width, H = s.canvas.height;
+      if (s.id.startsWith('ph') && i.power !== 'off') { this._drawPhone(s, i); continue; } // Plan v14 C4
       if (i.power === 'off') {
         // aus: schwarzes Panel mit leichtem Glanz
         const off = g.createLinearGradient(0, 0, W, H);

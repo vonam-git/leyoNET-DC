@@ -389,7 +389,15 @@ function createApp(opts = {}) {
   const classOpen = (c) => c.settings.open && Date.parse(c.until) + DAY > now();
   // Plan v5 G: Angriffe - «auto» (Spiel greift nach schnellem Abschluss an, Lehrperson kann schicken), «lehrperson» (nur sie), «aus»
   const angriffeOf = (c) => c.settings.angriffe ?? 'auto';
-  const publicClass = (c) => ({ label: c.label, until: c.until, settings: { timer: c.settings.timer, levels: c.settings.levels, leaderboard: c.settings.leaderboard, angriffe: angriffeOf(c), teams: c.settings.teams !== false, stolperfalle: c.settings.stolperfalle ?? 'frei' } });
+  // Plan v14 C2: Level im festgelegten Funktionsprofil der Klasse ausgeschaltet?
+  const featureLocked = (c, level) => {
+    const f = c.settings.features;
+    const k = kern();
+    if (!f?.fest || !k?.enabledSet) return false;
+    const on = k.enabledSet(f);
+    return (levels().find((l) => l.id === level)?.features ?? []).some((id) => !on.has(id));
+  };
+  const publicClass = (c) => ({ label: c.label, until: c.until, settings: { timer: c.settings.timer, levels: c.settings.levels, leaderboard: c.settings.leaderboard, angriffe: angriffeOf(c), teams: c.settings.teams !== false, stolperfalle: c.settings.stolperfalle ?? 'frei', features: c.settings.features ?? null } });
   const stateFor = (c, p, l) => ({ locked: !!p.locked, paused: !!c.settings.paused, closed: !classOpen(c) || !!l.closed, observe: l.observe > now(), settings: publicClass(c).settings, verbund: vbFor(c, p, l),
     attack: angriffeOf(c) !== 'aus' && l.attack ? l.attack : null, fault: l.fault ?? null });
   function leaderboard(c) {
@@ -564,6 +572,7 @@ function createApp(opts = {}) {
     if (!classOpen(c) || p.locked || c.settings.paused) throw err(403, 'notAllowed');
     const custom = CUSTOM.test(level);
     if (custom ? !(c.settings.custom ?? []).includes(level) || !customs.has(level) : c.settings.levels && !c.settings.levels.includes(level)) throw err(403, 'levelLocked');
+    if (level && featureLocked(c, level)) throw err(403, 'levelLocked');
     if (custom && b.ready === true && !customs.get(level)?.def?.bauplan) throw err(400, 'invalid:ready'); // «fertig aufgebaut» nur mit Bauplan
     l.closed = false;
     l.run = { id: crypto.randomBytes(8).toString('hex'), level, ready: bool(b.ready, 'ready'), start: now(), ...(b.team === true ? { team: true } : {}) };
@@ -677,6 +686,7 @@ function createApp(opts = {}) {
     if (!save) throw err(404, 'saveUnknown');
     if (p.locked || c.settings.paused) throw err(403, 'notAllowed');
     if (c.settings.levels && !c.settings.levels.includes(save.level)) throw err(403, 'levelLocked');
+    if (featureLocked(c, save.level)) throw err(403, 'levelLocked');
     const l = liveOf(pid);
     l.run = null; // ein offener Lauf gehört zum verlassenen Level
     if (classOpen(c) && save.elapsed !== null) l.run = { id: crypto.randomBytes(8).toString('hex'), level: save.level, ready: save.ready, start: now() - save.elapsed, resumed: true };
@@ -784,6 +794,7 @@ function createApp(opts = {}) {
     if (!classOpen(c) || p.locked || c.settings.paused) throw err(403, 'notAllowed');
     if (c.settings.teams === false) throw err(403, 'teamsOff');
     if (level && c.settings.levels && !c.settings.levels.includes(level)) throw err(403, 'levelLocked');
+    if (level && featureLocked(c, level)) throw err(403, 'levelLocked');
     return c.id;
   }
   const teamView = (t, me) => ({ team: t.id, code: t.code, level: t.level, ready: t.ready, host: t.host === me,
@@ -996,6 +1007,14 @@ function createApp(opts = {}) {
     if (b.timer !== undefined) s.timer = str(b.timer, /^(frei|ein|aus)$/, 'timer');
     if (b.stolperfalle !== undefined) s.stolperfalle = str(b.stolperfalle, /^(frei|ein|aus)$/, 'stolperfalle');
     if (b.angriffe !== undefined) s.angriffe = str(b.angriffe, /^(auto|lehrperson|aus)$/, 'angriffe');
+    if (b.features !== undefined) { // Plan v14 C2: Funktionsprofil der Klasse (null = Lernende waehlen selbst)
+      if (b.features === null) s.features = null;
+      else {
+        const k = kern();
+        if (!k?.cleanProfile || JSON.stringify(b.features).length > 4000) throw err(400, 'invalid:features');
+        try { s.features = k.cleanProfile(b.features); } catch { throw err(400, 'invalid:features'); }
+      }
+    }
     if (b.levels !== undefined) {
       if (b.levels !== null && (!Array.isArray(b.levels) || b.levels.length > 40)) throw err(400, 'invalid:levels');
       s.levels = b.levels === null ? null : b.levels.map((x) => str(x, LEVEL, 'levels'));
@@ -1255,6 +1274,7 @@ function createApp(opts = {}) {
   });
 
   // --- HTTP ---
+  const APP_ORIGINS = new Set(['tauri://localhost', 'http://tauri.localhost', 'https://tauri.localhost']); // Plan v14 C8: Desktop-App
   const HEAD = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY', 'Cache-Control': 'no-store',
     'Cross-Origin-Resource-Policy': 'same-origin', 'Permissions-Policy': 'camera=(), microphone=(), geolocation=()', 'Strict-Transport-Security': 'max-age=15552000',
     'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'" };
@@ -1291,6 +1311,16 @@ function createApp(opts = {}) {
         if (p === '/admin' && !STATIC) return send(res, 302, 'text/plain', '', { Location: '/admin.html' });
         if (STATIC && req.method === 'GET') return serveStatic(req, res, p);
         throw err(404, 'notFound');
+      }
+      // Plan v14 C8: die Desktop-App (Tauri) fragt von ihrem eigenen Ursprung aus an - nur Spiel-Schnittstellen, nie /api/admin.
+      // Keine Cookies (Anmeldung per Bearer-Token), darum ohne Allow-Credentials.
+      const origin = req.headers.origin;
+      if (origin && APP_ORIGINS.has(origin) && !p.startsWith('/api/admin')) {
+        res.setHeader('Access-Control-Allow-Origin', origin);
+        res.setHeader('Vary', 'Origin');
+        if (req.method === 'OPTIONS') {
+          return send(res, 204, 'text/plain', '', { 'Access-Control-Allow-Methods': 'GET, POST', 'Access-Control-Allow-Headers': 'Content-Type, Authorization', 'Access-Control-Max-Age': '600' });
+        }
       }
       limit(req, 'all', 1800); // eine Schulklasse teilt sich oft eine Adresse
       for (const r of routes) {

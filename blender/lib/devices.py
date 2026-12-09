@@ -329,9 +329,10 @@ def build_server_1u(name="server_1u", depth=0.70, seed=0, collection=None):
                                   collection, rear_y=depth)
 
 
-def build_switch_24(name="switch_24", depth=0.30, seed=0, collection=None, core=False):
+def build_switch_24(name="switch_24", depth=0.30, seed=0, collection=None, core=False, poe=False):
     """1U access switch: 24x RJ45 (2x12, two blocks of 6 columns), 4x SFP+, console.
     core=True: Core-Switch (Layer 3, leyoNET 'l3switch') - blaues Typenschild, Typ coreswitch_24.
+    poe=True (Plan v14 C4): PoE+-Switch (802.3at) - gelbes Typenschild, PoE-LED an, Typ poeswitch_24.
     Ports _port_01..24 (top row odd, bottom row even), _port_25..28 (SFP+), _port_con,
     _port_mgmt; LEDs _led_p01..p28, _led_mgmt, _led_pwr/_sys/_fan/_poe."""
     rnd = random.Random(seed)
@@ -345,13 +346,15 @@ def build_switch_24(name="switch_24", depth=0.30, seed=0, collection=None, core=
 
     # system LEDs + console (left)
     for k, (lid, lit) in enumerate((("pwr", "led_green"), ("sys", "led_green"),
-                                     ("fan", "led_green"), ("poe", "led_off"))):
+                                     ("fan", "led_green"), ("poe", "led_amber" if poe else "led_off"))):
         lz = 0.0310 - k * 0.0062
         mb.led(lid, -0.2120, -0.2085, lz, lz + 0.0025, yf - 0.0003, lit)
     mb.front(-0.2040, -0.1880, 0.0040, 0.0165, yf, 0.0004, "port_vga")       # console (blue RJ45)
     mb.front(-0.2025, -0.1895, 0.0060, 0.0145, yf - 0.0004, 0.0002, "port_black")
     mb.port("con", "console", -0.2025, -0.1895, 0.0060, 0.0145, yf - 0.0006)
-    mb.front(-0.2040, -0.1720, 0.0300, 0.0360, yf, 0.0002, "port_vga" if core else "label_white")  # logo plate
+    mb.front(-0.2040, -0.1720, 0.0300, 0.0360, yf, 0.0002, "port_vga" if core else "cable_yellow" if poe else "label_white")  # logo plate
+    if poe:                                                                   # PoE+-Etikett ueber den Ports
+        mb.front(-0.1590, -0.1290, 0.0410, 0.0428, yf, 0.0002, "cable_yellow")
 
     # 24x RJ45
     pitch = 0.0145
@@ -398,7 +401,8 @@ def build_switch_24(name="switch_24", depth=0.30, seed=0, collection=None, core=
     lb = MeshBuilder(name)
     lb.box(-bw, bw, yf, depth, z0, z1, "device_dark")
     _low_ears(lb, 1, bw)
-    return retrofit.finish_device(f"{'coreswitch' if core else 'switch'}_24_d{round(depth * 1000)}", mb, lb, "device", 1, depth,
+    kind = "coreswitch" if core else "poeswitch" if poe else "switch"
+    return retrofit.finish_device(f"{kind}_24_d{round(depth * 1000)}", mb, lb, "device", 1, depth,
                                   collection, rear_y=depth)
 
 
@@ -469,6 +473,12 @@ def build_router_1u(name="router_1u", collection=None):
 def build_firewall_1u(name="firewall_1u", collection=None):
     """1U-Firewall, 4x RJ45 WAN/LAN/DMZ/OPT1 (leyoNET 'firewall': default deny, Zonen), Konsole."""
     return _appliance_1u(name, "firewall_1u", ("WAN", "LAN", "DMZ", "OPT1"), "extinguisher_red", collection=collection)
+
+
+def build_wlc_1u(name="wlc_1u", collection=None):
+    """Plan v14 C6: WLAN-Controller 1U (leyoNET 'wlc'): MGMT = eth0 (Verwaltungsadresse, CAPWAP), P2-P4 ohne
+    Funktion in der Simulation (Redundanz), Konsole."""
+    return _appliance_1u(name, "wlc_1u", ("MGMT", "P2", "P3", "P4"), "cable_blue", collection=collection)
 
 
 def build_isp_ont_1u(name="isp_ont_1u", depth=0.22, collection=None):
@@ -554,6 +564,39 @@ def build_patchpanel_24(name="patchpanel_24", collection=None):
         lb.box(s * span / 2, s * (span / 2 + 0.004), 0.0, depth, 0.0040, 0.0350, "rack_black",
                skip=("-y",))
     return retrofit.finish_device("patchpanel_24", mb, lb, "device", 1, depth, collection, rear_y=None)
+
+
+def build_lwl_panel_12(name="lwl_panel_12", collection=None):
+    """Hausplan (Glasfaser-Steigleitung): 1U-LWL-Spleissbox, 12 LC-Duplex-Kupplungen (OM3, aqua) in 2 Bloecken zu 6,
+    Beschriftungsstreifen, hinten geschlossenes Spleissgehaeuse. Ports _port_01..12 (Art 'lc', Glasfaser-Patchkabel)."""
+    mb = MeshBuilder("lwl_panel_12__high")
+    z0, z1 = panel_z(1)
+    yf = -0.0020
+    depth = 0.200
+    mb.box(-PANEL_W / 2, PANEL_W / 2, yf, 0.0, z0, z1, "rack_black")
+    for s in (-1, 1):
+        mb.cyl_y(s * HOLE_PITCH_X / 2, HOLE_OFFSETS[1], 0.0055, yf - 0.0018, 0.0018, "screw", seg=10)
+    pitch, gap = 0.0230, 0.0300
+    span = 2 * 6 * pitch + gap
+    x_start = -span / 2
+    n = 0
+    for blk in range(2):
+        bx0 = x_start + blk * (6 * pitch + gap)
+        mb.front(bx0, bx0 + 6 * pitch, 0.0330, 0.0395, yf, 0.0003, "label_white")
+        for c in range(6):
+            n += 1
+            cx = bx0 + c * pitch + pitch / 2
+            mb.front(cx - 0.0068, cx + 0.0068, 0.0110, 0.0250, yf, 0.0060, "plastic_aqua")      # LC-Duplex-Kupplung
+            yk = yf - 0.0060
+            for dx in (-0.0032, 0.0032):                                                      # zwei LC-Oeffnungen
+                mb.front(cx + dx - 0.0022, cx + dx + 0.0022, 0.0140, 0.0220, yk, 0.0002, "hole_black")
+            mb.port(f"{n:02d}", "lc", cx - 0.0056, cx + 0.0056, 0.0140, 0.0220, yk - 0.0002)
+            mb.front(cx - 0.0010, cx + 0.0010, 0.0345, 0.0375, yf - 0.0003, 0.0001, "port_black")
+    mb.box(-span / 2 - 0.010, span / 2 + 0.010, 0.0, depth, 0.0030, 0.0415, "rack_black", skip=("-y",))   # Spleissgehaeuse
+    lb = MeshBuilder(name)
+    lb.box(-PANEL_W / 2, PANEL_W / 2, yf, 0.0, z0, z1, "rack_black")
+    lb.box(-span / 2 - 0.010, span / 2 + 0.010, 0.0, depth, 0.0030, 0.0415, "rack_black", skip=("-y",))
+    return retrofit.finish_device("lwl_panel_12", mb, lb, "device", 1, depth, collection, rear_y=None)
 
 
 def build_pdu(name="pdu", style="1u", outlets=None, amps="3.2", collection=None):
@@ -1047,6 +1090,89 @@ def build_rack_42he(name="rack_42he", width=0.600, depth=1.200, height=2.000,
     obj["width"] = width
     obj["height"] = z_top
     obj["slots"] = [0] * hu
+    return obj
+
+
+def build_wallrack_12he(name="wallrack_12he", width=0.600, depth=0.450, hu=12, collection=None):
+    """Plan v14 C4: Wandschrank 12 HE (Etagenverteiler) - 600 x 450 mm, an der Wand haengend. Rahmen, Seitenwaende,
+    Rueckwand mit Wandschienen, Kabeleinfuehrung oben/unten (Buerste), 19"-Schienen vorne/hinten mit Vierkantloechern,
+    Glastuer vorne (Kind <name>_door_front, Scharnier links, leyonet_overlay "door"). Ursprung: Unterkante, Vorderkante
+    des Rahmens, Mitte in x; Rueckwand bei y = depth (Wand). Props wie build_rack_42he (z_u1, y_front_rail ...)."""
+    mb = MeshBuilder(name)
+    SKIN = "rack_powder"
+    hw = width / 2
+    t = 0.0015
+    bot, topf = 0.045, 0.045
+    z_u1 = bot + 0.005
+    z_top = z_u1 + hu * U + 0.005 + topf
+    yfr, yrr = 0.060, 0.060 + 0.300
+    # Gehaeuse: Boden, Dach, Seiten, Rueckwand (aussen) und Rahmenprofile vorne
+    mb.box(-hw, hw, 0.0, depth, 0.0, t, SKIN)
+    mb.box(-hw, hw, 0.0, depth, z_top - t, z_top, SKIN)
+    for sx in (-1, 1):
+        mb.box(sx * hw, sx * (hw - t), 0.0, depth, t, z_top - t, SKIN)
+        mb.box(sx * hw, sx * (hw - 0.030), 0.0, 0.020, t, z_top - t, SKIN)           # Frontrahmen seitlich
+    mb.box(-hw + t, hw - t, depth - t, depth, t, z_top - t, SKIN)
+    mb.box(-hw + 0.030, hw - 0.030, 0.0, 0.020, t, bot, SKIN)                        # Frontrahmen unten
+    mb.box(-hw + 0.030, hw - 0.030, 0.0, 0.020, z_top - topf, z_top - t, SKIN)       # Frontrahmen oben
+    # Kabeleinfuehrung oben und unten (Buerstenleiste)
+    for zz, sgn in ((z_top, 1), (0.0, -1)):
+        z0, z1 = sorted((zz, zz + sgn * 0.004))
+        mb.box(-0.180, 0.180, depth - 0.120, depth - 0.040, z0, z1, "plastic_black")
+        z2, z3 = sorted((zz + sgn * 0.004, zz + sgn * 0.0048))
+        mb.box(-0.165, 0.165, depth - 0.110, depth - 0.050, z2, z3, "rubber")
+    # Wandschienen hinten (Aufhaengung)
+    for zz in (0.080, z_top - 0.080):
+        mb.box(-hw + 0.040, hw - 0.040, depth, depth + 0.012, zz - 0.020, zz + 0.020, "steel_zinc")
+    # 19"-Schienen mit Vierkantloechern
+    rz0, rz1 = bot, z_top - topf
+    flange_in = RAIL_OPENING / 2
+    for y in (yfr, yrr):
+        for sx in (-1, 1):
+            mb.box(sx * flange_in, sx * 0.2475, y, y + 0.002, rz0, rz1, "steel_zinc")
+            mb.box(sx * 0.2475, sx * 0.2495, y, y + 0.030, rz0, rz1, "steel_zinc")
+            mb.box(sx * 0.2495, sx * (hw - t), y + 0.010, y + 0.020, rz0, rz1, SKIN)  # Halter zur Seitenwand
+            hx = sx * HOLE_PITCH_X / 2
+            for u in range(hu):
+                for off in HOLE_OFFSETS:
+                    hz = z_u1 + u * U + off
+                    mb.quad_front(hx - HOLE_SIZE / 2, hx + HOLE_SIZE / 2, hz - HOLE_SIZE / 2, hz + HOLE_SIZE / 2,
+                                  y - 0.0001, "hole_black")
+            if y == yfr:
+                for u in range(hu + 1):
+                    tz = z_u1 + u * U
+                    mb.quad_front(sx * 0.2440, sx * 0.2470, tz - 0.0003, tz + 0.0003, y - 0.0001, "label_white")
+    obj = mb.finish("rack", he=hu, depth=depth, collection=collection)
+    obj["z_u1"] = z_u1
+    obj["y_front_rail"] = yfr
+    obj["y_rear_rail"] = yrr
+    obj["width"] = width
+    obj["height"] = z_top
+    obj["slots"] = [0] * hu
+    bm_ = obj.modifiers.new("Bevel", "BEVEL")                     # Realismus-Regel 1: Geraet 0.5 mm / 2
+    bm_.width, bm_.segments, bm_.limit_method, bm_.angle_limit, bm_.use_clamp_overlap = 0.0005, 2, "ANGLE", 0.5236, True
+    # Glastuer vorne (Scharnier links), Ursprung = Scharnier
+    dm = MeshBuilder(f"{name}_door_front")
+    fw, dt = 0.025, 0.018
+    dw = width - 0.004
+    z0d, z1d = 0.004, z_top - 0.004
+    dm.box(0.0, dw, -dt, 0.0, z0d, z0d + fw, SKIN)
+    dm.box(0.0, dw, -dt, 0.0, z1d - fw, z1d, SKIN)
+    dm.box(0.0, fw, -dt, 0.0, z0d, z1d, SKIN)
+    dm.box(dw - fw, dw, -dt, 0.0, z0d, z1d, SKIN)
+    dm.box(fw, dw - fw, -dt / 2 - 0.002, -dt / 2 + 0.002, z0d + fw, z1d - fw, "glass_front")
+    zg = (z0d + z1d) / 2
+    dm.box(dw - 0.045, dw - 0.020, -dt - 0.012, -dt, zg - 0.060, zg + 0.060, "plastic_black")   # Griffmulde
+    dm.box(dw - 0.040, dw - 0.026, -dt - 0.016, -dt - 0.012, zg + 0.035, zg + 0.050, "steel_zinc")  # Schloss
+    for zh in (z0d + 0.08, z1d - 0.08):
+        dm.box(-0.006, 0.006, -dt - 0.004, 0.004, zh - 0.03, zh + 0.03, "steel_zinc")
+    d = dm.finish("rack_door", collection=collection)
+    m = d.modifiers.new("Bevel", "BEVEL")
+    m.width, m.segments, m.limit_method, m.angle_limit, m.use_clamp_overlap = 0.0005, 2, "ANGLE", 0.5236, True
+    d.location = (-hw, -0.002, 0.0)
+    d.parent = obj
+    d["leyonet_overlay"] = "door"
+    d["hinge"] = "front"
     return obj
 
 

@@ -481,3 +481,89 @@ button.link { background: none; border: 0; padding: 0 0 0 4px; color: var(--focu
 /* Sterne-Zeiten eigener Levels (2026-12-08) */
 .done-box .stars { margin: -6px 0 16px; } .done-box .stars b { display: block; font-size: 30px; letter-spacing: 4px; color: #e0a516; }
 .done-box .stars span { font-size: 13px; color: var(--muted, #667); }
+
+/* Plan v14 C1: Ticketsystem */
+.tix { display: flex; flex-direction: column; gap: 10px; }
+.tix-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.tix-bar .sp { flex: 1; }
+.tix-bar input[type=search] { min-width: 200px; }
+.tix-views { display: flex; gap: 4px; }
+.tix-views button { border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px; background: transparent; color: var(--ink); cursor: pointer; }
+.tix-views button.on { border-color: var(--focus); background: var(--warn-soft); }
+.tix-views .n { margin-left: 6px; font-size: 11px; padding: 0 6px; border-radius: 999px; background: var(--canvas); }
+.tix-main { display: grid; grid-template-columns: minmax(220px, 2fr) 3fr; gap: 12px; min-height: 320px; }
+.tix-list { display: flex; flex-direction: column; gap: 4px; max-height: 60vh; overflow: auto; }
+.tix-row { display: grid; grid-template-columns: auto auto 1fr auto; gap: 8px; align-items: center; text-align: left; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; background: transparent; color: var(--ink); cursor: pointer; font-size: 13px; }
+.tix-row.open { border-left: 3px solid var(--err); }
+.tix-row.done { opacity: .7; }
+.tix-row.on { border-color: var(--focus); background: var(--warn-soft); }
+.tix-row .id { font-family: var(--code); color: var(--muted); }
+.tix-row .nm small { display: block; color: var(--muted); font-size: 11px; }
+.tix-row .age { font-size: 11px; color: var(--muted); }
+.tix .prio { font: 700 11px/1 var(--code); padding: 3px 6px; border-radius: 6px; background: var(--canvas); }
+.tix .prio.p1 { background: var(--err); color: #fff; }
+.tix .prio.p2 { background: var(--err-soft); color: var(--err); }
+.tix .prio.p3 { background: var(--warn-soft); color: var(--warn); }
+.tix .prio.p4 { background: var(--ok-soft); color: var(--ok); }
+.tix-detail { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; max-height: 60vh; overflow: auto; }
+.tix-h { display: flex; gap: 8px; align-items: center; }
+.tix-text { margin: 0; font-size: 14px; }
+.tix-meta { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 0; font-size: 13px; }
+.tix-meta dt { color: var(--muted); }
+.tix-meta dd { margin: 0; }
+.tix-detail h4 { margin: 4px 0 0; font-size: 13px; }
+.tix-log { margin: 0; padding-left: 18px; font-size: 13px; display: flex; flex-direction: column; gap: 4px; }
+.tix-log small { color: var(--muted); }
+.tix-log .n-answer div { font-style: italic; }
+.tix-note textarea { width: 100%; box-sizing: border-box; font: inherit; }
+@media (max-width: 700px) { .tix-main { grid-template-columns: 1fr; } }
+
+/* Plan v14 C2: Funktionsprofile */
+.feat .lvl { display: inline; color: var(--muted); font-weight: 400; margin-left: 4px; }
+
+/* Plan v14 C3b: Hausinstallationsplan */
+.haus-main { display: grid; grid-template-columns: minmax(300px, 1fr) minmax(360px, 1fr); gap: 14px; }
+.haus-left, .haus-right { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.haus-right { max-height: 66vh; overflow: auto; }
+.haus-svg { width: 100%; height: auto; max-height: 58vh; background: var(--paper); border: 1px solid var(--line); border-radius: 8px; }
+.haus-svg .room { fill: var(--canvas); stroke: var(--ink); stroke-width: 0.06; }
+.haus-svg .room.srv { fill: var(--warn-soft); }
+.haus-svg .rl { font: 0.3px var(--code, monospace); fill: var(--muted); pointer-events: none; }
+.haus-svg .pl { font: 700 0.3px var(--code, monospace); fill: var(--ink); text-anchor: middle; pointer-events: none; }
+.haus-svg .pp { fill: var(--graphite, #555); }
+.haus-svg .pp.on { stroke: var(--focus); stroke-width: 0.08; }
+.haus-svg .pt { stroke: var(--ink); stroke-width: 0.035; cursor: pointer; }
+.haus-svg .pt:hover, .haus-svg .pt.sel { stroke: var(--focus); stroke-width: 0.08; }
+.haus .haus-svg .run { fill: none; stroke-width: 0.045; pointer-events: none; }
+.haus .haus-svg .run.verkabelt { stroke: var(--ok); }
+.haus .haus-svg .run.fehler { stroke: var(--err); }
+.haus .haus-svg .run.plan, .haus .haus-svg .run.bestellt { stroke: var(--warn); stroke-dasharray: 0.15 0.1; }
+.haus .frei { fill: var(--paper); }
+.haus .geplant, .haus .bestellt { fill: var(--warn); }
+.haus .verkabelt { fill: var(--ok); }
+.haus .fehler { fill: var(--err); }
+.haus-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--muted); }
+.haus-legend .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; border: 1px solid var(--ink); }
+.haus-legend .dot.frei { background: var(--paper); } .haus-legend .dot.geplant, .haus-legend .dot.bestellt { background: var(--warn); }
+.haus-legend .dot.verkabelt { background: var(--ok); } .haus-legend .dot.fehler { background: var(--err); }
+.haus-legend .dot.ap { border-radius: 2px; background: var(--paper); } .haus-legend .dot.pp { border-radius: 2px; background: var(--graphite, #555); }
+.haus input.port { width: 4.5em; }
+.haus table.mon { font-size: 12px; }
+.haus table.mon th, .haus table.mon td { padding: 4px 6px; white-space: nowrap; }
+.haus .num { text-align: right; font-variant-numeric: tabular-nums; }
+.haus tr.sum td { font-weight: 700; }
+.haus td.neg, .haus .lead.neg { color: var(--err); }
+.haus .btn.small { min-height: 28px; padding: 0 0.6rem; font-size: 12px; }
+.haus-order { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
+.haus .pill.warn { background: var(--warn-soft); color: var(--warn); }
+.haus h4 { margin: 4px 0 0; font-size: 13px; }
+@media (max-width: 860px) { .haus-main { grid-template-columns: 1fr; } }
+
+/* Plan v14 C8: Meldung ohne WebGL2 */
+.nogl { max-width: 36rem; margin: 15vh auto; padding: 1.5rem; font: 16px/1.5 system-ui, sans-serif; color: #e8eef5; background: #1b2430; border-radius: 8px; }
+.nogl h1 { font-size: 1.3rem; margin: 0 0 .5rem; }
+/* Hausplan: LWL-Panels und Glasfaser-Steigleitung (aqua wie OM3) */
+.haus-svg .pp.lwl { fill: #2fc7c9; }
+.haus .haus-svg .run.lwl { stroke: #2fc7c9; stroke-width: 0.09; }
+.haus .haus-svg .run.lwl.plan, .haus .haus-svg .run.lwl.bestellt { stroke-dasharray: 0.2 0.12; }
+.haus-legend .dot.lwl { border-radius: 2px; background: #2fc7c9; }

@@ -1,0 +1,686 @@
+{
+ "room": "office_ext",
+ "version": 1,
+ "devices": [],
+ "office": {
+  "version": 1,
+  "h": 2.7,
+  "wall": 0.2,
+  "rooms": {
+   "G": {
+    "name": "Gang Ost",
+    "x0": 8.2,
+    "x1": 16.6,
+    "z0": 0.2,
+    "z1": 2.2,
+    "door": "corridor_door_ost",
+    "via": null
+   },
+   "V": {
+    "name": "Etagenverteiler",
+    "x0": 8.2,
+    "x1": 10.4,
+    "z0": -2.6,
+    "z1": -0.0,
+    "door": null,
+    "via": "G"
+   },
+   "D": {
+    "name": "Druck/Kopie",
+    "x0": 10.6,
+    "x1": 13.0,
+    "z0": -2.6,
+    "z1": -0.0,
+    "door": null,
+    "via": "G"
+   },
+   "L": {
+    "name": "B\u00fcro Leitung",
+    "x0": 13.2,
+    "x1": 16.6,
+    "z0": -4.0,
+    "z1": -0.0,
+    "door": null,
+    "via": "G"
+   },
+   "C": {
+    "name": "Grossraumb\u00fcro 2",
+    "x0": 8.2,
+    "x1": 13.4,
+    "z0": 2.4000000000000004,
+    "z1": 8.4,
+    "door": null,
+    "via": "G"
+   },
+   "E": {
+    "name": "Empfang",
+    "x0": 13.6,
+    "x1": 16.6,
+    "z0": 2.4000000000000004,
+    "z1": 6.0,
+    "door": null,
+    "via": "G"
+   }
+  },
+  "openings": [
+   [
+    8.825,
+    9.775,
+    -0.0,
+    0.2
+   ],
+   [
+    11.325,
+    12.275,
+    -0.0,
+    0.2
+   ],
+   [
+    14.425,
+    15.375,
+    -0.0,
+    0.2
+   ],
+   [
+    10.325,
+    11.275,
+    2.2,
+    2.4
+   ],
+   [
+    14.625,
+    15.575,
+    2.2,
+    2.4
+   ]
+  ],
+  "outlets": [
+   {
+    "id": "C-01",
+    "room": "C",
+    "node": "outlet_C-01",
+    "pos": [
+     8.276,
+     0.85,
+     3.22
+    ],
+    "yaw": 1.570796
+   },
+   {
+    "id": "C-02",
+    "room": "C",
+    "node": "outlet_C-02",
+    "pos": [
+     8.276,
+     0.85,
+     3.18
+    ],
+    "yaw": 1.570796
+   },
+   {
+    "id": "C-03",
+    "room": "C",
+    "node": "outlet_C-03",
+    "pos": [
+     8.276,
+     0.85,
+     5.02
+    ],
+    "yaw": 1.570796
+   },
+   {
+    "id": "C-04",
+    "room": "C",
+    "node": "outlet_C-04",
+    "pos": [
+     8.276,
+     0.85,
+     4.98
+    ],
+    "yaw": 1.570796
+   },
+   {
+    "id": "C-05",
+    "room": "C",
+    "node": "outlet_C-05",
+    "pos": [
+     8.276,
+     0.85,
+     6.82
+    ],
+    "yaw": 1.570796
+   },
+   {
+    "id": "C-06",
+    "room": "C",
+    "node": "outlet_C-06",
+    "pos": [
+     8.276,
+     0.85,
+     6.78
+    ],
+    "yaw": 1.570796
+   },
+   {
+    "id": "C-07",
+    "room": "C",
+    "node": "outlet_C-07",
+    "pos": [
+     13.324,
+     0.85,
+     6.82
+    ],
+    "yaw": -1.570796
+   },
+   {
+    "id": "C-08",
+    "room": "C",
+    "node": "outlet_C-08",
+    "pos": [
+     13.324,
+     0.85,
+     6.78
+    ],
+    "yaw": -1.570796
+   },
+   {
+    "id": "C-09",
+    "room": "C",
+    "node": "outlet_C-09",
+    "pos": [
+     13.324,
+     0.85,
+     5.02
+    ],
+    "yaw": -1.570796
+   },
+   {
+    "id": "C-10",
+    "room": "C",
+    "node": "outlet_C-10",
+    "pos": [
+     13.324,
+     0.85,
+     4.98
+    ],
+    "yaw": -1.570796
+   },
+   {
+    "id": "C-11",
+    "room": "C",
+    "node": "outlet_C-11",
+    "pos": [
+     13.324,
+     0.85,
+     3.22
+    ],
+    "yaw": -1.570796
+   },
+   {
+    "id": "C-12",
+    "room": "C",
+    "node": "outlet_C-12",
+    "pos": [
+     13.324,
+     0.85,
+     3.18
+    ],
+    "yaw": -1.570796
+   },
+   {
+    "id": "D-01",
+    "room": "D",
+    "node": "outlet_D-01",
+    "pos": [
+     10.676,
+     0.85,
+     -1.28
+    ],
+    "yaw": 1.570796
+   },
+   {
+    "id": "D-02",
+    "room": "D",
+    "node": "outlet_D-02",
+    "pos": [
+     10.676,
+     0.85,
+     -1.32
+    ],
+    "yaw": 1.570796
+   },
+   {
+    "id": "E-01",
+    "room": "E",
+    "node": "outlet_E-01",
+    "pos": [
+     16.524,
+     0.85,
+     4.82
+    ],
+    "yaw": -1.570796
+   },
+   {
+    "id": "E-02",
+    "room": "E",
+    "node": "outlet_E-02",
+    "pos": [
+     16.524,
+     0.85,
+     4.78
+    ],
+    "yaw": -1.570796
+   },
+   {
+    "id": "L-01",
+    "room": "L",
+    "node": "outlet_L-01",
+    "pos": [
+     16.524,
+     0.85,
+     -1.98
+    ],
+    "yaw": -1.570796
+   },
+   {
+    "id": "L-02",
+    "room": "L",
+    "node": "outlet_L-02",
+    "pos": [
+     16.524,
+     0.85,
+     -2.02
+    ],
+    "yaw": -1.570796
+   },
+   {
+    "id": "L-03",
+    "room": "L",
+    "node": "outlet_L-03",
+    "pos": [
+     13.276,
+     0.85,
+     -0.98
+    ],
+    "yaw": 1.570796
+   },
+   {
+    "id": "L-04",
+    "room": "L",
+    "node": "outlet_L-04",
+    "pos": [
+     13.276,
+     0.85,
+     -1.02
+    ],
+    "yaw": 1.570796
+   }
+  ]
+ },
+ "slots": [
+  {
+   "node": "slot_ws_B7",
+   "kind": "workstation",
+   "index": 7,
+   "room": "C",
+   "pos": [
+    8.57,
+    0.74,
+    3.6
+   ],
+   "yaw": 1.570796,
+   "ws": "desktop"
+  },
+  {
+   "node": "slot_phone_B7",
+   "kind": "phone",
+   "index": 7,
+   "room": "C",
+   "pos": [
+    8.57,
+    0.74,
+    3.05
+   ],
+   "yaw": 1.570796,
+   "ws": "slot_ws_B7"
+  },
+  {
+   "node": "slot_ws_B8",
+   "kind": "workstation",
+   "index": 8,
+   "room": "C",
+   "pos": [
+    8.57,
+    0.74,
+    5.4
+   ],
+   "yaw": 1.570796,
+   "ws": "notebook_dock"
+  },
+  {
+   "node": "slot_phone_B8",
+   "kind": "phone",
+   "index": 8,
+   "room": "C",
+   "pos": [
+    8.57,
+    0.74,
+    4.85
+   ],
+   "yaw": 1.570796,
+   "ws": "slot_ws_B8"
+  },
+  {
+   "node": "slot_ws_B9",
+   "kind": "workstation",
+   "index": 9,
+   "room": "C",
+   "pos": [
+    8.57,
+    0.74,
+    7.2
+   ],
+   "yaw": 1.570796,
+   "ws": "notebook"
+  },
+  {
+   "node": "slot_phone_B9",
+   "kind": "phone",
+   "index": 9,
+   "room": "C",
+   "pos": [
+    8.57,
+    0.74,
+    6.65
+   ],
+   "yaw": 1.570796,
+   "ws": "slot_ws_B9"
+  },
+  {
+   "node": "slot_ws_B10",
+   "kind": "workstation",
+   "index": 10,
+   "room": "C",
+   "pos": [
+    13.03,
+    0.74,
+    7.2
+   ],
+   "yaw": -1.570796,
+   "ws": "desktop"
+  },
+  {
+   "node": "slot_phone_B10",
+   "kind": "phone",
+   "index": 10,
+   "room": "C",
+   "pos": [
+    13.03,
+    0.74,
+    6.65
+   ],
+   "yaw": -1.570796,
+   "ws": "slot_ws_B10"
+  },
+  {
+   "node": "slot_ws_B11",
+   "kind": "workstation",
+   "index": 11,
+   "room": "C",
+   "pos": [
+    13.03,
+    0.74,
+    5.4
+   ],
+   "yaw": -1.570796,
+   "ws": "notebook_dock"
+  },
+  {
+   "node": "slot_phone_B11",
+   "kind": "phone",
+   "index": 11,
+   "room": "C",
+   "pos": [
+    13.03,
+    0.74,
+    4.85
+   ],
+   "yaw": -1.570796,
+   "ws": "slot_ws_B11"
+  },
+  {
+   "node": "slot_ws_B12",
+   "kind": "workstation",
+   "index": 12,
+   "room": "C",
+   "pos": [
+    13.03,
+    0.74,
+    3.6
+   ],
+   "yaw": -1.570796,
+   "ws": "desktop"
+  },
+  {
+   "node": "slot_phone_B12",
+   "kind": "phone",
+   "index": 12,
+   "room": "C",
+   "pos": [
+    13.03,
+    0.74,
+    3.05
+   ],
+   "yaw": -1.570796,
+   "ws": "slot_ws_B12"
+  },
+  {
+   "node": "slot_ws_L1",
+   "kind": "workstation",
+   "index": 1,
+   "room": "L",
+   "pos": [
+    16.23,
+    0.74,
+    -2.0
+   ],
+   "yaw": -1.570796,
+   "ws": "desktop"
+  },
+  {
+   "node": "slot_phone_L1",
+   "kind": "phone",
+   "index": 1,
+   "room": "L",
+   "pos": [
+    16.23,
+    0.74,
+    -2.55
+   ],
+   "yaw": -1.570796,
+   "ws": "slot_ws_L1"
+  },
+  {
+   "node": "slot_ws_E1",
+   "kind": "workstation",
+   "index": 1,
+   "room": "E",
+   "pos": [
+    15.0,
+    0.73,
+    4.62
+   ],
+   "yaw": 0.0,
+   "ws": "notebook"
+  },
+  {
+   "node": "slot_phone_E1",
+   "kind": "phone",
+   "index": 1,
+   "room": "E",
+   "pos": [
+    15.6,
+    0.73,
+    4.62
+   ],
+   "yaw": 0.0,
+   "ws": "slot_ws_E1"
+  },
+  {
+   "node": "slot_printer_D",
+   "kind": "printer",
+   "index": 2,
+   "room": "D",
+   "pos": [
+    11.8,
+    0.745,
+    -2.3
+   ],
+   "yaw": 3.141593
+  },
+  {
+   "node": "slot_wallrack_V",
+   "kind": "wallrack",
+   "index": 1,
+   "room": "V",
+   "pos": [
+    8.22,
+    0.9,
+    -1.3
+   ],
+   "yaw": -1.570796
+  },
+  {
+   "node": "slot_ap_B",
+   "kind": "ap",
+   "index": 1,
+   "room": "B",
+   "pos": [
+    2.6,
+    2.68,
+    6.0
+   ],
+   "yaw": 0.0
+  },
+  {
+   "node": "slot_ap_S",
+   "kind": "ap",
+   "index": 1,
+   "room": "S",
+   "pos": [
+    6.4,
+    2.68,
+    6.0
+   ],
+   "yaw": 0.0
+  },
+  {
+   "node": "slot_ap_K",
+   "kind": "ap",
+   "index": 1,
+   "room": "K",
+   "pos": [
+    -2.3,
+    2.68,
+    2.4
+   ],
+   "yaw": 0.0
+  },
+  {
+   "node": "slot_ap_GW",
+   "kind": "ap",
+   "index": 1,
+   "room": "gang",
+   "pos": [
+    4.0,
+    2.68,
+    1.2
+   ],
+   "yaw": 0.0
+  },
+  {
+   "node": "slot_ap_G",
+   "kind": "ap",
+   "index": 1,
+   "room": "G",
+   "pos": [
+    9.6,
+    2.68,
+    1.2
+   ],
+   "yaw": 0.0
+  },
+  {
+   "node": "slot_ap_G2",
+   "kind": "ap",
+   "index": 1,
+   "room": "G",
+   "pos": [
+    13.6,
+    2.68,
+    1.2
+   ],
+   "yaw": 0.0
+  },
+  {
+   "node": "slot_ap_V",
+   "kind": "ap",
+   "index": 1,
+   "room": "V",
+   "pos": [
+    9.3,
+    2.68,
+    -1.3
+   ],
+   "yaw": 0.0
+  },
+  {
+   "node": "slot_ap_D",
+   "kind": "ap",
+   "index": 1,
+   "room": "D",
+   "pos": [
+    11.8,
+    2.68,
+    -1.3
+   ],
+   "yaw": 0.0
+  },
+  {
+   "node": "slot_ap_L",
+   "kind": "ap",
+   "index": 1,
+   "room": "L",
+   "pos": [
+    14.2,
+    2.68,
+    -1.6
+   ],
+   "yaw": 0.0
+  },
+  {
+   "node": "slot_ap_C",
+   "kind": "ap",
+   "index": 1,
+   "room": "C",
+   "pos": [
+    10.8,
+    2.68,
+    6.0
+   ],
+   "yaw": 0.0
+  },
+  {
+   "node": "slot_ap_E",
+   "kind": "ap",
+   "index": 1,
+   "room": "E",
+   "pos": [
+    15.1,
+    2.68,
+    5.3
+   ],
+   "yaw": 0.0
+  }
+ ]
+}

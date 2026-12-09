@@ -22,6 +22,8 @@ import { LocalKern } from './kern.js';
 import { OVERHEAT_TICKS, PDU_KW, RECOVER_T, T_CRIT, computeThermal, elecOf } from './thermal.js';
 import { UEBERGABE, partnerGoal, verbundTopology } from './verbund.js';
 import { nextHint, puzzleFixed, rollPuzzle } from './fehlersuche.js';
+import { PREISE, apTarget, isAp, isSteig, messung, offerte, panelPos, rollFault, routeLength, steigZiel } from './hausplan.js';
+import { WLAN, signalAt } from './wlan.js';
 
 const SIM_BOOT_MS = 10_000; // wie leyoNET tasks.ts: Netz hochfahren (STP, DHCP, OSPF/BGP), dann die Aktion
 const SIM_ACTION_MS = 15_000;
@@ -47,7 +49,7 @@ const val = (r) => {
 };
 
 /** Geraete mit Netzteil, die erst mit Stromkabel laufen (Anschluesse im Kern sonst shutdown) */
-const NET_POWER = /^(sw|cs|rt|fw|srv|isp)/;
+const NET_POWER = /^(sw|cs|rt|fw|srv|isp|wc)/; // Plan v14 C6: WLAN-Controller mit Netzteil
 /** Plan v10 N1: Provider-Netz hinter dem Uebergabepunkt (ONT). Kundenanschluss LAN1 = 203.0.113.0/30 (Provider .1, Kunde .2),
  *  LAN2 = 203.0.113.4/30; dahinter (unsichtbar) das «Internet» 198.51.100.0/24 mit einer Webseite. Kein Weg zurueck in
  *  private Netze - ohne NAT am Kunden-Router kommt keine Antwort an.
@@ -77,7 +79,10 @@ function inNet(ip, cidr) {
 
 /** Plan v13 B4: Mitarbeitende an den Bueroplaetzen (Tickets nennen Name und Platz; scenario.personen ueberschreibt) */
 export const PERSONEN = { B1: 'Lea Brunner', B2: 'Jonas Keller', B3: 'Mia Huber', B4: 'Noah Frei', B5: 'Sara Graf', B6: 'Luca Steiner',
-  S1: 'Elif Kaya', S2: 'Timo Baumann', S3: 'Nina Roth', K1: 'Besprechungsraum' };
+  S1: 'Elif Kaya', S2: 'Timo Baumann', S3: 'Nina Roth', K1: 'Besprechungsraum',
+  // Plan v14 C3: Ostfluegel
+  B7: 'Anna Meier', B8: 'David Weber', B9: 'Lara Schmid', B10: 'Elias Fischer', B11: 'Sofia Moser', B12: 'Nico Wyss',
+  L1: 'Claudia Bachmann (Leitung)', E1: 'Empfang' };
 
 export const FAULTS = {
   cable: { name: 'Kabel defekt', bonus: 150 },
@@ -102,7 +107,29 @@ export const FAULTS = {
   zug: { name: 'Stecker herausgerutscht', bonus: 80 },
   // Zutritt: ein Badge wurde nachts an einem Rack benutzt (scenario.zutritt.vorfall) - geloest, wenn der Badge gesperrt ist
   zutritt: { name: 'Unbekannter Zutritt', bonus: 200 },
+  // Plan v14 C6: Stoerungen in Telefonie und WLAN (nur, wenn es Telefone, QoS, Access Points bzw. ein Gaeste-WLAN gibt)
+  poe_phone: { name: 'Telefon dunkel', bonus: 150 },
+  voice_qos: { name: 'Gespräch abgehackt', bonus: 200 },
+  ap_down: { name: 'WLAN weg', bonus: 180 },
+  guest_vlan: { name: 'Gäste sehen das Büro-Netz', bonus: 250 },
 };
+
+/** Plan v14 C6: Raeume im Buero (Tickets «WLAN im … weg») */
+export const RAEUME = { B: 'Grossraumbüro', S: 'Servicedesk', K: 'Sitzungszimmer', gang: 'Gang', G: 'Gang Ost', V: 'Etagenverteiler',
+  D: 'Druck/Kopie', L: 'Büro der Leitung', C: 'Grossraumbüro 2', E: 'Empfang' };
+const GAST = /g(ä|ae|a)st|guest/i;
+
+// Plan v14 C1: Ticketsystem - Prioritaet (P1 sofort ... P4 geplant) und Kategorie je Art
+export const TICKET_PRIO = { fire: 1, blackout: 1, pdu_fail: 2, cooling_fail: 2, overload: 2, disk: 2, badusb: 2, zutritt: 2,
+  cable: 3, power: 3, shutdown: 3, vlan: 3, webOff: 3, zug: 3, change: 4, poe_phone: 3, voice_qos: 3, ap_down: 2, guest_vlan: 2 };
+export const TICKET_CAT = { cable: 'netz', shutdown: 'netz', vlan: 'netz', webOff: 'dienste', power: 'strom', pdu_fail: 'strom',
+  blackout: 'strom', overload: 'strom', zug: 'strom', cooling_fail: 'kuehlung', fire: 'sicherheit', badusb: 'sicherheit',
+  zutritt: 'sicherheit', disk: 'hardware', change: 'change', poe_phone: 'strom', voice_qos: 'dienste', ap_down: 'netz',
+  guest_vlan: 'sicherheit' };
+export const TICKET_NOTE_MAX = 500;
+export const TICKET_NOTES = 20;
+/** Abzug je Rueckfrage an die meldende Person (CHF, von der Praemie) */
+export const ASK_COST = 30;
 /** Zutritt: Uhrzeit eines Protokolleintrags (Betriebstakt -> Tageszeit, Takt 0 = 07:00, 1 Takt = 15 min) */
 const accessTime = (n, night = false) => (night ? '02:14' : `${String(7 + Math.floor(n / 4)).padStart(2, '0')}:${String((n % 4) * 15).padStart(2, '0')}`);
 const ZUG_TICKS = 3;
@@ -248,9 +275,16 @@ export class EmbeddedKern extends LocalKern {
     this.nextSession = 1;
     this.trunks = []; // { id, a: 'pp1', b: 'pp3', item } - Patchpanel <-> Patchpanel ueber die Gitterrinnen; Tischdose (Plan v4 D):
     // { id, a: 'td1', b: 'pp1', first: 9, ports: 8, desk: true } - Dose 1..8 <-> Patchpanel-Port 9..16
+    this.calls = new Map(); // Plan v14 C4: letzter Anruf je Telefon (Anzeige)
+    this.wifi = new Map(); // Plan v14 C6: Notebook -> { ssid, password } (WLAN-Profil des Geraets)
+    // Plan v14 C3b: Hausinstallationsplan - Leitungen Dose/AP-Punkt -> Patchpanel, gezogen vom Elektriker
+    // (nur in Buero-Levels mit scenario.elektriker; sonst ist die Gebaeudeverkabelung vorgegeben und nur lesbar)
+    const el = scenario?.elektriker;
+    this.haus = { erlaubt: !!(el && scenario?.buero), fehler: !(el && el.fehler === false), entwurf: [], auftraege: [], ap: {}, n: 0 };
     this.stash = new Map(); // Plan v4 D: Geraetetyp -> [leyoNET-Geraet ...] ausgebaute Geraete behalten ihre Konfiguration
     this._x = 0;
     for (const d of this.manifest.json.devices) this._coreAdd(d);
+    this._handyAdd(); // Plan v14 C6b: Smartphone, das man im Buero dabei hat
     const noPower = new Set(scenario?.ohne_strom ?? []);
     for (const id of this.coreId.keys()) {
       if (!NET_POWER.test(id)) continue;
@@ -290,6 +324,20 @@ export class EmbeddedKern extends LocalKern {
     let r = null;
     if (d.id.startsWith('sw')) {
       r = val(core.addDevice(this.t, 'switch', d.id, pos(), { ports: SWITCH_PORTS, sfpSlots: SWITCH_SFP }));
+      // Plan v14 C4: PoE+-Switch (IEEE 802.3at) mit Budget aus dem Katalog
+      if (String(d.type).startsWith('poeswitch')) r = { ...r, topology: val(core.setPoe(r.topology, r.id, { standard: 'at', budget: d.poe ?? 370 })) };
+    } else if (d.id.startsWith('ph')) {
+      // Plan v14 C4: IP-Telefon (leyoNET 'ipphone'): Strom nur per PoE ueber Port 01; Konferenztelefon Klasse 3
+      r = val(core.addDevice(this.t, 'ipphone', d.id, pos()));
+      if (/^conf_/.test(d.node)) r = { ...r, topology: val(core.setPoeClass(r.topology, r.id, 3)) };
+    } else if (d.id.startsWith('ap')) {
+      // Plan v14 C6: Access Point, vom WLAN-Controller verwaltet (CAPWAP), Strom nur per PoE (Klasse 4)
+      r = val(core.addDevice(this.t, 'accesspoint', d.id, pos()));
+      let t = val(core.setApMode(r.topology, r.id, { mode: 'managed' }));
+      t = val(core.setPowerSource(t, r.id, 'poe'));
+      r = { ...r, topology: t };
+    } else if (d.id.startsWith('wc')) {
+      r = val(core.addDevice(this.t, 'wlc', d.id, pos(), { ports: 4 })); // Plan v14 C6: WLAN-Controller (MGMT = eth0)
     } else if (d.id.startsWith('cs')) {
       // Core-Switch = leyoNET 'l3switch': VLAN-Routing (ip routing, interface vlan N) und SSH
       r = val(core.addDevice(this.t, 'l3switch', d.id, pos(), { ports: SWITCH_PORTS, sfpSlots: SWITCH_SFP }));
@@ -364,7 +412,9 @@ export class EmbeddedKern extends LocalKern {
       if (!NET_POWER.test(d.id) || !this.coreId.has(d.id)) continue;
       if (powered) { this.hardwired.add(d.id); this.powered.add(d.id); } else this._setPower(d.id, false, true);
     }
-    if (rows.some((d) => d.id.startsWith('nb') && this._dockOf(d.id))) this._relink(); // Plan v13 B3: Notebook ins Dock gestellt
+    for (const d of rows) if (d.id.startsWith('ap')) this._apTrunk(d.id); // Plan v14 C6: Kabel aus der Decke
+    if (rows.some((d) => (d.id.startsWith('nb') && this._dockOf(d.id)) || d.id.startsWith('ap'))) this._relink(); // Plan v13 B3: Notebook ins Dock gestellt
+    if (rows.some((d) => /^(nb|ap)/.test(d.id))) this._wifiSync();
   }
 
   /** Plan v13 B3: Datenkabel ohne Kern-Verbindung neu pruefen (Notebook ins Dock gestellt bzw. herausgenommen) */
@@ -394,7 +444,131 @@ export class EmbeddedKern extends LocalKern {
       this.savedShut.delete(d.id);
       for (const [sid, dev] of this.sessionDev) if (dev === d.id) { this.sessions.delete(sid); this.sessionDev.delete(sid); }
     }
-    if (rows.some((d) => d.id.startsWith('nb'))) this._relink(); // Kabel zum entfernten Notebook sind im Kern weg
+    for (const d of rows) if (d.id.startsWith('ap')) this.trunks = this.trunks.filter((t) => t.a !== d.id); // Plan v14 C6
+    for (const d of rows) this.wifi.delete(d.id);
+    if (rows.some((d) => /^(nb|ap)/.test(d.id))) this._relink(); // Kabel zum entfernten Notebook sind im Kern weg
+    if (rows.some((d) => d.id.startsWith('ap'))) this._wifiSync();
+  }
+
+  // ---------- Plan v14 C6: WLAN ----------
+  /** Vorgegebene AP-Montagepunkte eines Levels (scenario.gebaeude.ap: { B: 23 } = AP-B an Port 23 des Gebaeude-Panels) */
+  _apMounts() {
+    const g = this.scenario?.gebaeude;
+    if (!g?.ap || !this.scenario?.buero) return;
+    for (const [k, port] of Object.entries(g.ap)) this.haus.ap[k] = { panel: g.panel, port, line: null };
+  }
+
+  /** Feste Leitung Access Point -> Patchpanel-Port des Montagepunkts (wie eine Datendose, nur ohne Dose dazwischen) */
+  _apTrunk(id) {
+    const e = this.placed.find((p) => p.ids.includes(id));
+    const k = e?.slot?.replace(/^slot_ap_/, '');
+    const m = k && this.haus.ap[k];
+    if (!m || this.trunks.some((t) => t.a === id)) return;
+    this.trunks.push({ id: `T${this.nextId++}`, a: id, b: m.panel, first: m.port, ports: 1, building: true, ap: k, item: null, ...(m.line ? { haus: m.line } : {}) });
+  }
+
+  /** PoE-Strom eines gespeisten Geraets (Kern-ID); Bericht je Kern-Stand zwischengespeichert */
+  _poeOn(cid) {
+    if (this._poeT !== this.t) { this._poeT = this.t; this._poeRep = core.poeReport(this.t).devices; }
+    return !!this._poeRep.get(cid)?.powered;
+  }
+
+  /** Plan v14 C6b: Handy (Kern: WLAN-Client wie ein Notebook, DHCP), kein Geraet im Raum - es ist dort, wo man steht */
+  _handyAdd() {
+    this.handy = null;
+    if (!this.scenario?.buero) return;
+    const r = val(core.addDevice(this.t, 'notebook', 'hd1', { x: 0, y: 0 }));
+    this.t = val(core.configureHost(r.topology, r.id, { ip: '', mask: '', gateway: '', dns: '', dhcp: true }));
+    this.coreId.set('hd1', r.id);
+    this.powered.add('hd1');
+    this.hardwired.add('hd1');
+    this.handy = { pos: [4, 1.3, 1.2], room: 'gang', roam: [], n: 0 };
+  }
+
+  /** Ort (Position glTF, Raum) eines eingebauten Geraets */
+  _where(id) {
+    if (id === 'hd1') return this.handy ? { pos: this.handy.pos, room: this.handy.room } : null;
+    const e = this.placed.find((p) => p.ids.includes(id));
+    const sl = e?.slot && this.slots.get(e.slot);
+    return sl?.pos ? { pos: sl.pos, room: sl.room ?? null } : null;
+  }
+
+  /** WLAN-Abdeckung der Buero-Raeume g.raeume (leer = alle): Rasterpunkte (1 m, 1.2 m hoch) mit Signal >= g.min_signal
+   *  eines AP, der g.ssid (bzw. irgendein Netz) ausstrahlt -> { n, good, share } */
+  _abdeckung(g) {
+    const rooms = this.manifest.json.office?.rooms ?? {};
+    const keys = Array.isArray(g.raeume) && g.raeume.length ? g.raeume : Object.keys(rooms);
+    let n = 0;
+    let good = 0;
+    for (const k of keys) {
+      const r = rooms[k];
+      if (!r) continue;
+      for (let x = r.x0 + 0.5; x < r.x1; x += 1) for (let z = r.z0 + 0.5; z < r.z1; z += 1) {
+        n++;
+        const ap = this._apsAt({ pos: [x, 1.2, z], room: k }).find((a) => (g.ssid ? a.ssids.includes(g.ssid) : a.ssids.length > 0));
+        if (ap && ap.signal >= (g.min_signal ?? 40)) good++;
+      }
+    }
+    return { n, good, share: n ? good / n : 0 };
+  }
+
+  /** Access Points mit Strom (PoE) und ihr Signal an einem Ort: [{ id, cid, signal, ssids }] staerkstes zuerst */
+  _apsAt(where) {
+    const poe = core.poeReport(this.t).devices;
+    const out = [];
+    for (const d of this.manifest.json.devices) {
+      if (!d.id.startsWith('ap')) continue;
+      const cid = this.coreId.get(d.id);
+      const w = this._where(d.id);
+      if (!cid || !w || !poe.get(cid)?.powered) continue;
+      const ap = core.getDevice(this.t, cid);
+      out.push({ id: d.id, cid, signal: signalAt(w.pos, w.room, where.pos, where.room), ssids: core.servedWlans(this.t, ap).map((x) => x.ssid) });
+    }
+    return out.sort((a, b) => b.signal - a.signal || a.id.localeCompare(b.id));
+  }
+
+  /** Funkverbindungen der Notebooks neu bestimmen: staerkster AP, der die SSID ausstrahlt (Kabel hat Vorrang) */
+  _wifiSync() {
+    for (const [nb, cfg] of this.wifi) {
+      const id = this.coreId.get(nb);
+      if (!id) continue;
+      const mine = this.t.cables.filter((c) => c.a.device === id || c.b.device === id);
+      const radio = mine.find((c) => c.medium === 'wireless');
+      const wired = mine.some((c) => c.medium !== 'wireless');
+      const where = this._where(nb);
+      const cands = cfg.ssid && !wired && where ? this._apsAt(where).filter((a) => a.signal >= WLAN.min && a.ssids.includes(cfg.ssid)) : [];
+      const peer = radio && (radio.a.device === id ? radio.b.device : radio.a.device);
+      // Plan v14 C6b: Roaming mit Hysterese - der Client bleibt beim AP, bis ein anderer deutlich besser ist (wie echte Clients)
+      const cur = peer && cands.find((a) => a.cid === peer);
+      const best = cur && cur.signal >= WLAN.roam && !(cands[0].signal >= cur.signal + WLAN.hyst) ? cur : cands[0] ?? null;
+      if (radio && peer === best?.cid) continue;
+      if (nb === 'hd1' && this.handy && best && radio) {
+        const from = [...this.coreId].find(([, c]) => c === peer)?.[0] ?? '?';
+        this.handy.roam = [...this.handy.roam, { n: ++this.handy.n, from, to: best.id, signal: best.signal, room: this.handy.room }].slice(-8);
+      }
+      if (radio) this.t = val(core.removeCable(this.t, radio.id));
+      if (!best) continue;
+      let t = this.t;
+      for (const [dev, w] of [[id, where], [best.cid, this._where(best.id)]]) t = val(core.moveDevice(t, dev, { x: w.pos[0] * WLAN.corePx, y: w.pos[2] * WLAN.corePx }));
+      const r = core.connect(t, id, best.cid, 'wireless');
+      if (r.ok) this.t = r.value.topology;
+    }
+  }
+
+  /** Anzeige: WLAN eines Notebooks (Profil, verbundener AP, Signal, Netze in Reichweite) */
+  _wifiInfo(nb) {
+    const id = this.coreId.get(nb);
+    const cfg = this.wifi.get(nb) ?? null;
+    const where = this._where(nb);
+    const aps = where ? this._apsAt(where).filter((a) => a.signal >= WLAN.min) : [];
+    const radio = id && this.t.cables.find((c) => c.medium === 'wireless' && (c.a.device === id || c.b.device === id));
+    const peer = radio && (radio.a.device === id ? radio.b.device : radio.a.device);
+    const up = !!radio && core.linkUpAt(this.t, { device: id, iface: 0 }); // falscher Schluessel: Funkstrecke, aber kein Link
+    const ap = peer && up ? aps.find((a) => a.cid === peer) : null;
+    const nets = [...new Set(aps.flatMap((a) => a.ssids))].map((ssid) => ({ ssid, signal: Math.max(...aps.filter((a) => a.ssids.includes(ssid)).map((a) => a.signal)) }));
+    const cur = peer && aps.find((a) => a.cid === peer); // Signal am aktuellen Ort (Handy unterwegs)
+    return { ssid: cfg?.ssid ?? '', saved: !!cfg?.password, ap: ap ? { id: ap.id, signal: cur?.signal ?? ap.signal } : null, nets, wrongKey: !!radio && !up && !!peer,
+      ...(nb === 'hd1' && this.handy ? { roam: this.handy.roam.map((x) => ({ ...x })), room: this.handy.room } : {}) };
   }
 
   /** Vorkonfigurieren (Plan v4 D): Konfiguration + SFP-Module bleiben im ausgebauten Geraet, das zuletzt ausgebaute
@@ -487,7 +661,7 @@ export class EmbeddedKern extends LocalKern {
         if (!/^pdu\d/.test(pdu) || kw <= lim + 1e-9 || this.outages.some((o) => o.kind === 'overload' && o.target === pdu)) continue;
         this.outages.push({ kind: 'overload', target: pdu, until: Infinity });
         if (!this.tickets.some((t) => t.kind === 'overload' && t.target === pdu && t.solved === null)) {
-          this.tickets.push({ id: `T${this.tickets.length + 1}`, kind: 'overload', name: FAULTS.overload.name, target: pdu, opened: this.betrieb?.ticks ?? 0, solved: null, bonus: 0,
+          this._addTicket({ id: `T${this.tickets.length + 1}`, kind: 'overload', name: FAULTS.overload.name, target: pdu, opened: this.betrieb?.ticks ?? 0, solved: null, bonus: 0,
             text: `Sicherung von ${pdu.toUpperCase()} ausgelöst: ${kw.toFixed(2)} kW angeschlossen, erlaubt sind ${lim} kW (16 A). Last auf die andere PDU verteilen oder Geräte abhängen – dann geht sie wieder ein.` });
         }
         changed = true;
@@ -575,6 +749,10 @@ export class EmbeddedKern extends LocalKern {
       if (id) return { device: id, iface: 0, via: ref };
       // Trunk: Port k dieses Patchpanels ist mit Port k des Partners durchgeschaltet -> Geraet am anderen Ende
       const far = this._trunkFar(ref);
+      if (far && /^ap\d/.test(far)) { // Plan v14 C6: Access Point direkt an der festen Leitung
+        const ap = this.coreId.get(far.split('/')[0]);
+        return ap ? { device: ap, iface: 0 } : { passive: true };
+      }
       if (far) {
         const l = this.linkAt(far);
         const other = l && (l.a === far ? l.b : l.a);
@@ -653,6 +831,11 @@ export class EmbeddedKern extends LocalKern {
         return { code: 'rule', reason: `zuerst ein SFP-Modul in ${ref} einsetzen (E auf den leeren Einschub)` };
       }
     }
+    // Plan v14 C6: Kabel hat Vorrang vor WLAN (Notebook hat einen Netzwerkanschluss im Kern)
+    for (const e of [a, b]) {
+      const w = this.t.cables.find((c) => c.medium === 'wireless' && [c.a, c.b].some((x) => x.device === e.device && x.iface === e.iface));
+      if (w) this.t = val(core.removeCable(this.t, w.id));
+    }
     const r = core.connect(this.t, a.device, b.device, medium, { a: a.iface, b: b.iface });
     if (!r.ok) return { code: 'rule', reason: `leyoNET: ${r.error.code}` };
     this.t = r.value.topology;
@@ -678,6 +861,7 @@ export class EmbeddedKern extends LocalKern {
     if (!link.coreCable) return;
     const r = core.removeCable(this.t, link.coreCable);
     if (r.ok) this.t = r.value;
+    if (this.wifi.size) this._wifiSync(); // Plan v14 C6: Kabel gezogen -> wieder ins WLAN
   }
 
   _leds() {
@@ -696,7 +880,14 @@ export class EmbeddedKern extends LocalKern {
         for (const led of d.leds) leds[`${d.id}/led_${led}`] = led === 'pwr' ? 'on' : id && core.linkUpAt(this.t, { device: id, iface: 0 }) ? 'on' : 'off';
         continue;
       }
-      if (!/^(sw|cs|rt|fw|nb|kvm|srv|pc)/.test(d.id)) continue;
+      if (d.id.startsWith('ap')) { // Plan v14 C6: LED-Ring - blau = Controller bekannt, blinkt = sucht, aus = kein PoE
+        const id = this.coreId.get(d.id);
+        const powered = !!(id && this._poeOn(id));
+        const known = powered && !!core.controllerOf(this.t, core.getDevice(this.t, id));
+        for (const led of d.leds) if (led === 'pwr') leds[`${d.id}/led_${led}`] = known ? 'on' : powered ? 'act' : 'off';
+        continue;
+      }
+      if (!/^(sw|cs|rt|fw|nb|kvm|srv|pc|wc)/.test(d.id)) continue;
       for (const led of d.leds) if (!/^p\d\d$/.test(led)) leds[`${d.id}/led_${led}`] = this.powered.has(d.id) ? 'on' : 'off';
       // Plan v5 H: Server-Einschuebe 1 + 2 = RAID 1 (gruen ok, gelb defekt), die uebrigen leer
       if (d.id.startsWith('srv') && this.powered.has(d.id)) {
@@ -960,6 +1151,27 @@ export class EmbeddedKern extends LocalKern {
         const done = !!d && (d.svis ?? []).some((v) => v.vlan === (g.vlan ?? 1) && v.ip === g.ip && v.mask === g.mask);
         return { id: g.id, text: g.text, done };
       }
+      // Plan v14 C6: Hausinstallation abgenommen (Ziele, optional an ein bestimmtes Panel), AP beim Controller, Notebook im WLAN
+      if (g.typ === 'haus') {
+        const ok = new Set(this.haus.auftraege.filter((x) => x.typ === 'neu' && x.status === 'abgenommen')
+          .flatMap((x) => x.lines).filter((l) => !g.panel || l.panel === g.panel).map((l) => l.ziel));
+        const n = g.ziele.filter((z) => ok.has(z)).length;
+        return { id: g.id, text: g.text, done: n === g.ziele.length, progress: `${n}/${g.ziele.length}` };
+      }
+      if (g.typ === 'ap') {
+        const ap = this.placed.find((x) => x.slot === `slot_ap_${g.mount}`)?.ids[0];
+        const cid = ap && this.coreId.get(ap);
+        const c = cid && this._poeOn(cid) ? this._liveSim().getDeviceState(cid)?.capwap : null;
+        return { id: g.id, text: g.text, done: c?.phase === 'run' && !!c.connected };
+      }
+      if (g.typ === 'abdeckung') { // Level-Editor: WLAN-Abdeckung - Anteil der Flaeche (1-m-Raster) mit Signal >= min_signal
+        const c = this._abdeckung(g);
+        return { id: g.id, text: g.text, done: c.n > 0 && c.share >= (g.anteil ?? 0.9), progress: `${Math.round(c.share * 100)} %` };
+      }
+      if (g.typ === 'wlan') {
+        const w = this._wifiInfo(g.device);
+        return { id: g.id, text: g.text, done: !!w.ap && w.ssid === g.ssid };
+      }
       if (g.typ === 'tickets') { // optional nur eine Art (kind) und wie geloest (how, z.B. 'gemeldet')
         const n = this.tickets.filter((t) => t.solved !== null && (!g.kind || t.kind === g.kind) && (!g.how || t.how === g.how)).length;
         return { id: g.id, text: g.text, done: n >= g.min, progress: `${Math.min(n, g.min)}/${g.min}` };
@@ -1003,7 +1215,9 @@ export class EmbeddedKern extends LocalKern {
       d?.interfaces.forEach((i, k) => { if (i.sfpSlot && i.sfp) sfp[`${id}/${String(k + 1).padStart(2, '0')}`] = i.sfp; });
     }
     return { sfp, power, docked, thermal: this.thermal(), pduLoad: this.pduLoad(), racksec: structuredClone(this.racksec), zutritt: this.zutritt ? structuredClone(this.zutritt) : null, trunks: this.trunks.map((t) => ({ ...t })), trips: { links: [...this.trips], fines: this.tripFines, watch: this.tripState.on }, plan: this._plan(), attack: this.attack ?? null,
-      tickets: this.tickets.map(({ snapshot, ...t }) => t), // Plan v10 B4: Konfig-Vergleich bleibt im Kern
+      haus: this.scenario?.buero ? this._hausState() : null, // Plan v14 C3b
+      lastLoad: this.scenario?.last ? `${this.scenario.last.from.toUpperCase()} → ${this.scenario.last.to}, ${(this.scenario.last.kbps ?? 3000) / 1000} Mbit/s` : null, // Plan v14 C4
+      tickets: this.tickets.map(({ snapshot, ...t }) => ({ ...t, notes: (t.notes ?? []).map((x) => ({ ...x })) })), // Plan v10 B4: Konfig-Vergleich bleibt im Kern
       puzzle: this.puzzle ? { count: this.puzzle.faults.length, open: this.puzzle.faults.filter((f) => !puzzleFixed(this, f)).length, hints: [...this.puzzle.hints] } : null,
       incidents: { usb: this.usb ? { ...this.usb } : null, fires: [...this.fires], broken: [...this.broken], disks: Object.fromEntries(this.disks),
         compromised: [...this.compromised] }, betrieb: this.betrieb ? { ...this.betrieb, takt_s: this.scenario.betrieb.takt_s,
@@ -1112,6 +1326,26 @@ export class EmbeddedKern extends LocalKern {
       if (/^(sw|cs|rt|fw|srv)/.test(id) && !this.fires.has(id) && !this.broken.has(id)) out.push({ kind: 'fire', target: id, about: [id] });
       if (id.startsWith('srv') && this.coreId.has(id) && this._disks(id).includes('ok')) out.push({ kind: 'disk', target: id, about: [id] });
     }
+    // Plan v14 C6: Telefon/AP ohne PoE (Port am Switch abgeschaltet), QoS-Vertrauen weg, Gaeste-WLAN im Buero-VLAN
+    const cidOf = new Map([...this.coreId].map(([id, c]) => [c, id]));
+    const poe = core.poeReport(this.t).devices;
+    for (const [cid, st] of poe) {
+      const id = cidOf.get(cid);
+      if (!id || !st.powered || !st.source || !cidOf.has(st.source.device)) continue;
+      if (/^ph\d/.test(id)) out.push({ kind: 'poe_phone', target: id, about: [id, cidOf.get(st.source.device)] });
+      if (/^ap\d/.test(id)) out.push({ kind: 'ap_down', target: id, about: [id, cidOf.get(st.source.device)] });
+    }
+    if (this.t.devices.some((d) => d.type === 'ipphone')) {
+      for (const d of this.t.devices) if (d.qos && d.qos.trust !== false && cidOf.has(d.id)) out.push({ kind: 'voice_qos', target: cidOf.get(d.id), about: [cidOf.get(d.id)] });
+    }
+    for (const d of this.t.devices) {
+      const id = cidOf.get(d.id);
+      if (d.type !== 'wlc' || !id || !this.powered.has(id)) continue;
+      const ps = d.wlc?.profiles ?? [];
+      if (ps.some((p) => GAST.test(`${p.ssid} ${p.name}`)) && ps.some((p) => !GAST.test(`${p.ssid} ${p.name}`) && p.vlan !== ps.find((g) => GAST.test(`${g.ssid} ${g.name}`)).vlan)) {
+        out.push({ kind: 'guest_vlan', target: id, about: [id] });
+      }
+    }
     const seen = new Set();
     // Disk: auch ein schon degradierter Server kann die zweite verlieren (dasselbe Ticket wird ernster)
     return out.filter((c) => { const k = `${c.kind}:${c.target}`; if ((open.has(k) && c.kind !== 'disk') || seen.has(k)) return false; seen.add(k); return true; });
@@ -1121,7 +1355,7 @@ export class EmbeddedKern extends LocalKern {
   _workplace(dev) {
     const e = this.placed.find((p) => p.ids.includes(dev));
     const slot = e?.slot?.endsWith('_dock') ? this.slots.get(e.slot)?.ws : e?.slot;
-    const m = /^slot_ws_([A-Z]\d+)$/.exec(slot ?? '');
+    const m = /^slot_(?:ws|phone)_([A-Z]\d+)$/.exec(slot ?? '') ?? (slot === 'slot_conf_K' ? [slot, 'K1'] : null); // Plan v14 C6: auch Telefone
     if (!m) return null;
     return { place: m[1], person: this.scenario?.personen?.[m[1]] ?? PERSONEN[m[1]] ?? `Platz ${m[1]}` };
   }
@@ -1163,11 +1397,19 @@ export class EmbeddedKern extends LocalKern {
     if (kind === 'cooling_fail') return `Alarm vom Klimagerät ${up(target)}: Kompressor ausgefallen, der Techniker kommt in ca. ${OUTAGE_TICKS.cooling_fail} Takten. Reicht die übrige Kühlung, bleibt alles kühl – sonst wird es in den Racks heiss.`;
     if (kind === 'badusb') return 'Auf dem Tisch liegt ein USB-Stick mit der Aufschrift «Lohnliste 2026 – vertraulich». Niemand weiss, wem er gehört.';
     if (kind === 'fire') return `Rauchmelder im Rack: Rauch an ${up(target)}! Sofort mit CO₂ löschen (kein Wasser, kein Pulver), sonst ist das Gerät verloren.`;
+    if (kind === 'poe_phone') return `Das Telefon ${up(target)} ist dunkel: kein Display, kein Freizeichen. Das Kabel steckt.`;
+    if (kind === 'voice_qos') return 'Telefonie: «Bei Gesprächen fehlen immer wieder Silben, besonders wenn jemand gerade etwas Grosses herunterlädt. Letzte Woche ging es noch.»';
+    if (kind === 'ap_down') {
+      const w = this._where(target);
+      return `${w?.room && RAEUME[w.room] ? `Im ${RAEUME[w.room]}` : 'In einem Raum'} ist das WLAN weg – Notebooks und Handys finden kein Netz mehr, in den anderen Räumen geht es.`;
+    }
+    if (kind === 'guest_vlan') return 'Empfang: «Ein Besucher im Gäste-WLAN hat mir gezeigt, dass er unseren Drucker und den Intranet-Server sieht. Das sollte doch nicht gehen?»';
     if (kind === 'disk') return `${up(target)} meldet: RAID 1 degradiert, eine Festplatte ist ausgefallen. Der Server läuft noch – fällt die zweite aus, sind die Daten weg.`;
     return `Die Webseite auf ${up(target)} antwortet nicht mehr, der Server selbst läuft.`;
   }
 
-  _officeTicket(kind, target) {
+  /** Plan v14 C1: Arbeitsplatz der meldenden Person (nur Netz-Stoerungen an einem Buero-Geraet) -> { place, person, host } */
+  _officeWho(kind, target) {
     let host = null;
     if (kind === 'cable') {
       const l = this.links.find((x) => x.id === target);
@@ -1175,11 +1417,19 @@ export class EmbeddedKern extends LocalKern {
     } else if (kind === 'shutdown' || kind === 'vlan') {
       const l = this.linkAt(target);
       host = l && this._officeHost(l.a === target ? l.b : l.a);
-    }
+    } else if (kind === 'poe_phone') host = target; // Plan v14 C6
+
     const w = host && this._workplace(host);
+    return w ? { ...w, host } : null;
+  }
+
+  _officeTicket(kind, target) {
+    const w = this._officeWho(kind, target);
     if (!w) return null;
+    const host = w.host;
     const what = /^nb/.test(host) ? 'mein Notebook' : 'mein PC';
     if (kind === 'cable') return `${w.person} (Platz ${w.place}): «Seit heute Morgen hat ${what} kein Netz mehr. Gestern hat es noch funktioniert.»`;
+    if (kind === 'poe_phone') return `${w.person} (Platz ${w.place}): «Mein Telefon ist ganz dunkel, kein Display, kein Ton. Das Kabel steckt.»`;
     if (kind === 'shutdown') return `${w.person} (Platz ${w.place}): «${what[0].toUpperCase()}${what.slice(1)} findet kein Netz, das Kabel steckt aber. Die Lampe am Anschluss ist aus.»`;
     return `${w.person} (Platz ${w.place}): «Ich komme nicht mehr auf den Server, aber das Netzwerkkabel ist eingesteckt und die Lampe leuchtet. Gestern hat jemand im Serverraum umgebaut.»`;
   }
@@ -1216,6 +1466,26 @@ export class EmbeddedKern extends LocalKern {
       const vlan = core.getDevice(this.t, e.device)?.interfaces[e.iface]?.vlan ?? 1;
       this.t = val(core.setPortVlan(this.t, e.device, e.iface, vlan === 99 ? 98 : 99));
       return { vlan };
+    }
+    if (kind === 'poe_phone' || kind === 'ap_down') { // Plan v14 C6: jemand hat am Switch-Port PoE abgeschaltet (power inline never)
+      const src = core.poeReport(this.t).devices.get(this.coreId.get(target))?.source;
+      this.t = val(core.setPortPoe(this.t, src.device, src.iface, false));
+      this._wifiSync?.();
+      return { port: `${[...this.coreId].find(([, c]) => c === src.device)?.[0]}/${String(src.iface + 1).padStart(2, '0')}` };
+    }
+    if (kind === 'voice_qos') { // «no mls qos trust»: DSCP wird auf 0 gesetzt, Sprache hat keinen Vorrang mehr
+      this.t = val(core.setQos(this.t, this.coreId.get(target), { trust: false }));
+      return {};
+    }
+    if (kind === 'guest_vlan') { // Gaeste-SSID im VLAN des Bueros
+      const d = core.getDevice(this.t, this.coreId.get(target));
+      const cfg = structuredClone(d.wlc);
+      const g = cfg.profiles.find((p) => GAST.test(`${p.ssid} ${p.name}`));
+      const vlan = g.vlan;
+      g.vlan = cfg.profiles.find((p) => !GAST.test(`${p.ssid} ${p.name}`) && p.vlan !== vlan).vlan;
+      this.t = val(core.setWlcConfig(this.t, d.id, cfg));
+      this._wifiSync?.();
+      return { profile: g.id, vlan };
     }
     if (kind === 'badusb') { this.usb = { state: 'liegt' }; return {}; }
     if (kind === 'cooling_fail') { this.outages.push({ kind, target, until: (this.betrieb?.ticks ?? 0) + OUTAGE_TICKS[kind] }); return {}; }
@@ -1265,6 +1535,12 @@ export class EmbeddedKern extends LocalKern {
       const d = e.device && core.getDevice(this.t, e.device);
       return !!d && (d.interfaces[e.iface]?.vlan ?? 1) === t.vlan;
     }
+    if (t.kind === 'poe_phone' || t.kind === 'ap_down') return this.coreId.has(t.target) && this._poeOn(this.coreId.get(t.target)); // Plan v14 C6
+    if (t.kind === 'voice_qos') { const q = core.getDevice(this.t, this.coreId.get(t.target))?.qos; return !!q && q.trust !== false; }
+    if (t.kind === 'guest_vlan') {
+      const p = core.getDevice(this.t, this.coreId.get(t.target))?.wlc?.profiles?.find((x) => x.id === t.profile);
+      return !p || p.vlan === t.vlan;
+    }
     if (t.kind === 'change') return t.phase === 'zurück' && this._configRestored(t); // Plan v10 B4
     if (t.kind === 'zutritt') return !!this.zutritt?.badges.some((b) => b.id === t.target && !b.active);
     if (t.kind === 'zug') return t.ports.every((p) => this.linkAt(p) && !this.linkAt(p).zug);
@@ -1275,6 +1551,212 @@ export class EmbeddedKern extends LocalKern {
     if (t.kind === 'disk') return !this.disks.has(t.target) || this._disks(t.target).every((x) => x === 'ok');
     const cid = this.coreId.get(t.target);
     return !!cid && !!core.getDevice(this.t, cid)?.webServer;
+  }
+
+  /** Plan v14 C1: neues Ticket mit Prioritaet, Kategorie, meldender Person (Buero) und leerem Verlauf */
+  /**
+   * Plan v14 C4: QoS in der Konsole (der leyoNET-Kern hat die Funktion, aber keinen Befehl dafuer): «mls qos» (global) schaltet
+   * Prioritaets-Warteschlangen ein, «mls qos trust dscp» uebernimmt die DSCP-Markierung (Standard), «no mls qos trust» setzt sie
+   * auf 0, «no mls qos» schaltet aus; «show mls qos». Rueckgabe { lines, t } oder null (kein QoS-Befehl).
+   */
+  _consoleQos(session, cid, line) {
+    const show = /^\s*(do\s+)?sh(o|ow)?\s+mls\s+qos\s*$/i.test(line);
+    const m = /^\s*(no\s+)?mls\s+qos(\s+trust(\s+(dscp|cos))?)?\s*$/i.exec(line);
+    if (!show && !m) return null;
+    const d = cid && this.t.devices.find((x) => x.id === cid);
+    if (!d || !['switch', 'l3switch', 'router', 'firewall'].includes(d.type)) return { lines: ['% Invalid input detected'] };
+    if (show) {
+      return { lines: d.qos ? ['QoS is enabled', `QoS trust: ${d.qos.trust === false ? 'none (DSCP reset to 0)' : 'dscp'}`, 'Queues: 4, strict priority (EF first)']
+        : ['QoS is disabled', 'All traffic uses one queue (first in, first out)'] };
+    }
+    if (!['config', 'if'].includes(session.mode)) return { lines: ['% Invalid input detected (configure terminal)'] };
+    const no = !!m[1];
+    const trust = !!m[2];
+    let cfg;
+    if (!trust) cfg = no ? null : (d.qos ?? {});
+    else if (!d.qos) return { lines: ['% QoS is disabled - first: mls qos'] };
+    else cfg = no ? { trust: false } : {};
+    const r = core.setQos(this.t, cid, cfg);
+    return r.ok ? { lines: [], t: r.value } : { lines: [`% ${r.error.code}`] };
+  }
+
+  // ---------- Plan v14 C3b: Hausinstallationsplan ----------
+  /** Ziele (Datendosen, AP-Montagepunkte) mit Position: Map ziel -> { ziel, room, pos, wd } */
+  _hausZiele() {
+    const out = new Map();
+    for (const sl of this.slots.values()) {
+      if (sl.dose) {
+        const wd = this.placed.find((p) => p.slot === sl.node)?.ids[0];
+        if (wd) out.set(sl.dose, { ziel: sl.dose, room: sl.room, pos: sl.pos, wd });
+      } else if (sl.kind === 'ap' && this.scenario?.buero) out.set(apTarget(sl.node), { ziel: apTarget(sl.node), room: sl.room, pos: sl.pos, wd: null });
+    }
+    return out;
+  }
+
+  /** Patchpanels im Rack (nicht am Pult): [{ id, ports, pos }] */
+  _hausPanels() {
+    const out = [];
+    for (const d of this.manifest.json.devices) {
+      if (!d.id.startsWith('pp')) continue;
+      const e = this.placed.find((p) => p.ids.includes(d.id));
+      const rack = e?.rack && this.placed.find((p) => p.node === e.rack && (p.vorlage === 'kit_rack' || p.vorlage === 'kit_wallrack'));
+      const rp = rack && this.slots.get(rack.slot)?.pos;
+      if (!rp) continue;
+      // Plan v14 C6: Wandschrank im Etagenverteiler - Hoehe aus dem Bausatz (HE 1 ueber dem Ursprung des Schranks)
+      const wm = rack.vorlage === 'kit_wallrack' && this.kit.get('kit_wallrack');
+      const pos = wm ? [rp[0], rp[1] + (wm.z_u1 ?? 0) + (e.u + e.he / 2 - 1) * (wm.u ?? 0.04445), rp[2]] : panelPos(rp, e.u, e.he);
+      out.push({ id: d.id, ports: Object.keys(d.ports).filter((x) => /^\d\d$/.test(x)).length, pos, rack: rack.node,
+        lwl: e.vorlage === 'kit_lwlpanel' }); // Hausplan: LWL-Panel (Glasfaser) nur fuer Steigleitungen
+    }
+    return out;
+  }
+
+  /** Belegte Panel-Ports: 'pp1/05' -> ziel (feste Leitungen, beauftragte Leitungen, AP-Punkte) */
+  _hausBelegt() {
+    const pad = (n) => String(n).padStart(2, '0');
+    const m = new Map();
+    const steig = (a, b, n, ziel) => { for (let k = 1; k <= n; k++) { m.set(`${a}/${pad(k)}`, ziel); m.set(`${b}/${pad(k)}`, ziel); } };
+    for (const t of this.trunks) {
+      if (t.steig) steig(t.a, t.b, t.ports, t.steig);
+      else if (t.building) m.set(`${t.b}/${pad(t.first)}`, t.dose);
+    }
+    for (const a of this.haus.auftraege) for (const l of a.lines ?? []) {
+      if (isSteig(l.ziel)) steig(l.panel, l.panel2, l.fasern, l.ziel);
+      else m.set(`${l.panel}/${pad(l.port)}`, l.ziel);
+    }
+    return m;
+  }
+
+  /** Status eines Ziels: frei | verkabelt | bestellt | fehler (+ Panel/Port) */
+  _hausStatus(ziel) {
+    for (const a of this.haus.auftraege) {
+      const l = a.lines?.find((x) => x.ziel === ziel);
+      if (l) return { status: a.status === 'offen' ? 'bestellt' : l.fehler === 'durchgang' ? 'fehler' : 'verkabelt' /* vertauschte Etiketten sieht man im Plan nicht */, panel: l.panel, port: l.port, line: l.id };
+    }
+    const t = this.trunks.find((x) => x.building && (x.dose === ziel || x.steig === ziel));
+    return t ? { status: 'verkabelt', panel: t.steig ? t.a : t.b, port: t.first } : { status: 'frei' };
+  }
+
+  /** Leitungen pruefen und mit Laenge versehen (Entwurf) - Fehlertext oder { lines } */
+  _hausCheck(raw) {
+    if (!Array.isArray(raw) || raw.length > 64) return 'höchstens 64 Leitungen je Plan';
+    const ziele = this._hausZiele();
+    const panels = new Map(this._hausPanels().map((p) => [p.id, p]));
+    const belegt = this._hausBelegt();
+    const seenZ = new Set();
+    const seenP = new Set();
+    const lines = [];
+    for (const r of raw) {
+      if (r?.typ === 'steig' || isSteig(r?.ziel)) { // Glasfaser-Steigleitung: LWL-Panel <-> LWL-Panel an einem anderen Standort
+        const a = panels.get(String(r.panel ?? ''));
+        const b = panels.get(String(r.panel2 ?? ''));
+        if (!a || !b || a === b) return 'Steigleitung: zwei verschiedene LWL-Panels wählen';
+        if (!a.lwl || !b.lwl) return 'Steigleitung nur zwischen LWL-Panels (Glasfaser, LC-Duplex)';
+        if (a.rack === b.rack) return 'Steigleitung verbindet zwei Standorte – das zweite LWL-Panel muss in einem anderen Rack oder Wandschrank sitzen';
+        const n = Number(r.fasern ?? Math.min(a.ports, b.ports));
+        if (!(Number.isInteger(n) && n >= 1 && n <= Math.min(a.ports, b.ports))) return `Steigleitung: 1–${Math.min(a.ports, b.ports)} Fasern (Duplex-Paare)`;
+        const ziel = steigZiel(a.id, b.id);
+        if (this._hausStatus(ziel).status !== 'frei' || seenZ.has(ziel)) return `${ziel} ist schon verkabelt, bestellt oder doppelt im Plan`;
+        for (let k = 1; k <= n; k++) for (const pp of [a, b]) {
+          const ref = `${pp.id}/${String(k).padStart(2, '0')}`;
+          if (belegt.has(ref) || seenP.has(ref)) return `${pp.id.toUpperCase()} Port ${k} ist schon belegt`;
+          seenP.add(ref);
+        }
+        seenZ.add(ziel);
+        lines.push({ ziel, panel: a.id, port: 1, panel2: b.id, fasern: n, m: routeLength(a.pos, b.pos) });
+        continue;
+      }
+      const z = ziele.get(String(r?.ziel ?? ''));
+      if (!z) return `unbekannte Dose oder Montagepunkt: ${r?.ziel}`;
+      if (this._hausStatus(z.ziel).status !== 'frei') return `${z.ziel} ist schon verkabelt oder bestellt`;
+      const pp = panels.get(String(r.panel ?? ''));
+      if (!pp) return 'Patchpanel im Rack wählen';
+      if (pp.lwl) return `${pp.id.toUpperCase()} ist ein LWL-Panel (Glasfaser) – Dosen und AP-Punkte gehören auf ein Kupfer-Patchpanel`;
+      const port = Number(r.port);
+      if (!(Number.isInteger(port) && port >= 1 && port <= pp.ports)) return `${pp.id.toUpperCase()} hat die Ports 1–${pp.ports}`;
+      const ref = `${pp.id}/${String(port).padStart(2, '0')}`;
+      if (belegt.has(ref) || seenP.has(ref)) return `${pp.id.toUpperCase()} Port ${port} ist schon belegt`;
+      if (seenZ.has(z.ziel)) return `${z.ziel} steht doppelt im Plan`;
+      seenZ.add(z.ziel); seenP.add(ref);
+      lines.push({ ziel: z.ziel, panel: pp.id, port, m: routeLength(z.pos, pp.pos) });
+    }
+    return { lines };
+  }
+
+  /** Leitung im Kern herstellen (Dose: feste Leitung wie Plan v13 B3; AP-Punkt: Montagepunkt bereit fuer C6) */
+  _hausWire(l) {
+    if (l.fehler === 'durchgang') return;
+    if (isSteig(l.ziel)) { // Faser n am einen Panel = Faser n am anderen (wie ein Trunk zwischen zwei Racks)
+      this.trunks.push({ id: `T${this.nextId++}`, a: l.panel, b: l.panel2, first: 1, ports: l.fasern, building: true, steig: l.ziel, item: null, haus: l.id });
+      this._relink();
+      return;
+    }
+    const port = l.ist ?? l.port;
+    if (isAp(l.ziel)) {
+      const k = l.ziel.slice(3);
+      this.haus.ap[k] = { panel: l.panel, port, line: l.id };
+      const ap = this.placed.find((p) => p.slot === `slot_ap_${k}`)?.ids[0]; // Plan v14 C6: AP haengt schon
+      if (ap) { this._apTrunk(ap); this._relink(); this._wifiSync(); }
+      return;
+    }
+    const wd = this._hausZiele().get(l.ziel)?.wd;
+    if (wd) this.trunks.push({ id: `T${this.nextId++}`, a: wd, b: l.panel, first: port, ports: 1, building: true, dose: l.ziel, item: null, haus: l.id });
+  }
+
+  /** Kern-Verbindungen ueber die Ports einer Leitung loesen (vor dem Umpatchen durch den Elektriker) */
+  _hausUnwire(l) {
+    const pad = (n) => String(n).padStart(2, '0');
+    const refs = new Set([`${l.panel}/${pad(l.ist ?? l.port)}`]);
+    const t = this.trunks.find((x) => x.haus === l.id);
+    if (t?.steig) for (let k = 1; k <= t.ports; k++) { refs.add(`${t.a}/${pad(k)}`); refs.add(`${t.b}/${pad(k)}`); }
+    if (t) { refs.add(`${t.a}/01`); this.trunks.splice(this.trunks.indexOf(t), 1); }
+    if (isAp(l.ziel)) delete this.haus.ap[l.ziel.slice(3)];
+    const hit = this.links.filter((x) => refs.has(x.a) || refs.has(x.b));
+    for (const x of this.links) if (hit.some((h) => x === h || x.viaTrunk === h.id || h.viaTrunk === x.id) && x.coreCable) {
+      const r = core.removeCable(this.t, x.coreCable);
+      if (r.ok) this.t = r.value;
+      x.coreCable = null; x.viaTrunk = null;
+    }
+  }
+
+  _hausState() {
+    const ziele = [...this._hausZiele().values()].map((z) => ({ ziel: z.ziel, room: z.room, pos: z.pos, ...this._hausStatus(z.ziel) }));
+    const belegt = this._hausBelegt();
+    const panels = this._hausPanels().map((p) => ({ id: p.id, ports: p.ports, pos: p.pos, lwl: p.lwl, rack: p.rack,
+      belegt: Object.fromEntries([...belegt].filter(([r]) => r.startsWith(`${p.id}/`)).map(([r, z]) => [Number(r.split('/')[1]), z])) }));
+    return { erlaubt: this.haus.erlaubt, preise: PREISE, entwurf: this.haus.entwurf.map((x) => ({ ...x })), offerte: offerte(this.haus.entwurf),
+      auftraege: this.haus.auftraege.map((a) => ({ ...a, lines: a.lines?.map(({ ist, ...l }) => ({ ...l })),
+        protokoll: a.status !== 'offen' && a.typ === 'neu' ? a.lines.map(messung) : null })), ap: { ...this.haus.ap }, ziele, panels,
+      // Glasfaser-Steigleitungen (gezogen oder beauftragt): [{ ziel, a, b, fasern, status }]
+      steig: this.haus.auftraege.flatMap((x) => (x.lines ?? []).filter((l) => isSteig(l.ziel)).map((l) => ({ ziel: l.ziel, a: l.panel, b: l.panel2, fasern: l.fasern, ...this._hausStatus(l.ziel) }))) };
+  }
+
+  _addTicket(t) {
+    const w = this.scenario?.buero ? this._officeWho(t.kind, t.target) : null;
+    this.tickets.push({ prio: TICKET_PRIO[t.kind] ?? 3, category: w ? 'buero' : (TICKET_CAT[t.kind] ?? 'netz'),
+      reporter: w ? `${w.person} (Platz ${w.place})` : null, taken: false, asks: 0, notes: [], ...t });
+  }
+
+  /** Plan v14 C1: Antwort der meldenden Person bzw. des Monitorings auf eine Rueckfrage (ein Hinweis, wo man suchen soll) */
+  _ticketAnswer(t) {
+    const up = (x) => String(x ?? '').split('/')[0].toUpperCase();
+    const ends = (l) => (l ? `${l.a.toUpperCase()} ↔ ${l.b.toUpperCase()}` : '');
+    switch (t.kind) {
+      case 'cable': { const l = this.links.find((x) => x.id === t.target) ?? null; return `«Ich habe das Kabel am Platz schon neu eingesteckt, hilft nicht.» – Die Verbindung ${ends(l)} prüfen: leuchten an beiden Enden die Link-LEDs?`; }
+      case 'shutdown': return `«Die Lampe am Switch-Port ist aus, obwohl das Kabel steckt.» – Am Switch ${up(t.target)} die Konfiguration von Port ${t.target.split('/')[1]} ansehen (show interfaces status).`;
+      case 'vlan': return `«Andere am gleichen Switch kommen auf den Server, ich nicht.» – Am Switch ${up(t.target)} das VLAN von Port ${t.target.split('/')[1]} mit den Nachbarports vergleichen (show vlan brief).`;
+      case 'power': return `«Am Gerät leuchtet gar nichts.» – Stromkabel von ${up(t.target)} bis zur PDU verfolgen.`;
+      case 'webOff': return `«Ping geht, die Webseite nicht.» – Auf ${up(t.target)} läuft der Webdienst nicht mehr (Einstellungen des Servers).`;
+      case 'disk': return `Monitoring: Einschub mit roter LED an ${up(t.target)} – Ersatz-Disk aus dem Shop einsetzen.`;
+      case 'badusb': return '«Ich habe ihn nicht eingesteckt.» – Nie an einem Gerät ausprobieren: melden (Sicherheitsvorfall).';
+      case 'fire': return 'Sofort: CO₂-Löscher nehmen und am brennenden Gerät löschen.';
+      case 'poe_phone': return `«Ich habe es schon aus- und eingesteckt.» – Das Telefon bekommt den Strom über das Kabel: am Switch mit «show power inline» Port ${String(t.port ?? '').split('/')[1] ?? ''} ansehen.`;
+      case 'voice_qos': return `Monitoring: Bei Last geht Sprache unter. Auf ${up(t.target)} «show mls qos» prüfen – werden die DSCP-Markierungen der Telefone noch übernommen?`;
+      case 'ap_down': return `«Der Access Point an der Decke leuchtet nicht mehr.» – Strom kommt per PoE vom Switch ${up(t.port)}: «show power inline».`;
+      case 'guest_vlan': return `Monitoring: Im WLAN-Controller ${up(t.target)} das VLAN des Gäste-WLANs mit dem Büro-WLAN vergleichen.`;
+      case 'zug': return `Monitoring: Das Kabel an ${up(t.target)} war zu straff gespannt und ist herausgerutscht – mit längerem Kabel neu stecken.`;
+      default: return 'Keine weiteren Angaben – Monitoring und Geräte-LEDs prüfen.';
+    }
   }
 
   /** Nach jeder Aenderung: geloeste Tickets abschliessen, Praemie gutschreiben (im Betrieb schneller = mehr) */
@@ -1290,6 +1772,7 @@ export class EmbeddedKern extends LocalKern {
       if (t.kind === 'pdu_fail' || t.kind === 'blackout') { t.how = t.hit ? 'Dienste ausgefallen' : 'überbrückt'; t.bonus = t.hit ? 0 : base; }
       if (t.kind === 'cooling_fail') { t.how = t.hit ? 'überhitzt' : 'überbrückt'; t.bonus = t.hit ? 0 : base; }
       if (t.kind === 'change') { const late = now - t.end > CHANGE_GRACE; t.how = late ? 'verspätet' : 'planmässig'; t.bonus = late ? Math.round(base / 3) : base; t.phase = 'erledigt'; }
+      if (t.asks) t.bonus = Math.max(0, t.bonus - ASK_COST * t.asks); // Plan v14 C1: Rueckfragen kosten Praemie
       if (!this.unlimited) this.budget = +(this.budget + t.bonus).toFixed(2);
       if (this.betrieb) this.betrieb.bonus += t.bonus;
       if (t.kind === 'badusb') this.usb = null; // erledigt: der naechste Stick kann kommen
@@ -1338,7 +1821,7 @@ export class EmbeddedKern extends LocalKern {
       const host = [l.a, l.b].map((p) => p.split('/')[0]).find((d) => /^(srv|nb)/.test(d)) ?? l.b.split('/')[0];
       if (l.item) this.inventory[l.item] = (this.inventory[l.item] ?? 0) + 1;
       this._remove(l, 'Stecker herausgerutscht (Kabel unter Zug)', 'fault');
-      this.tickets.push({ id: `T${this.tickets.length + 1}`, kind: 'zug', name: FAULTS.zug.name, target: l.a, ports: [l.a, l.b], opened: n, solved: null, bonus: 0,
+      this._addTicket({ id: `T${this.tickets.length + 1}`, kind: 'zug', name: FAULTS.zug.name, target: l.a, ports: [l.a, l.b], opened: n, solved: null, bonus: 0,
         text: `${host.toUpperCase()} ist plötzlich offline. Am Rack hängt ein Stecker lose heraus – das Kabel war zu straff gespannt. Wieder einstecken, diesmal mit einem längeren Kabel (Durchhang).` });
     }
   }
@@ -1373,7 +1856,7 @@ export class EmbeddedKern extends LocalKern {
     const b = this.zutritt.badges.find((x) => x.id === v.badge);
     const ok = !!b?.active && (b.zones ?? []).includes(v.zone);
     this._accessLog(v.badge, v.zone, ok, n, true);
-    this.tickets.push({ id: `T${this.tickets.length + 1}`, kind: 'zutritt', name: FAULTS.zutritt.name, target: v.badge, opened: n, solved: null, bonus: 0,
+    this._addTicket({ id: `T${this.tickets.length + 1}`, kind: 'zutritt', name: FAULTS.zutritt.name, target: v.badge, opened: n, solved: null, bonus: 0,
       text: `Der Sicherheitsdienst meldet: Heute Nacht um 02:14 hat jemand ${v.zone === 'raum' ? 'den Serverraum' : v.zone.replace('rack_', 'Rack ')} geöffnet${ok ? '' : ' (versucht)'}. Im Zutrittsprotokoll (Badge-Leser an der Tür) nachsehen, wessen Badge das war, und ihn sperren, wenn die Person keinen Zutritt mehr braucht.` });
   }
 
@@ -1387,7 +1870,7 @@ export class EmbeddedKern extends LocalKern {
       const end = c.start + (c.dauer ?? 3);
       let t = this.tickets.find((x) => x.kind === 'change' && x.change === c.id);
       if (n === (c.ankuendigung ?? 1) && !t) {
-        this.tickets.push({ id: `T${this.tickets.length + 1}`, kind: 'change', change: c.id, name: `${FAULTS.change.name} ${c.id}`, target: c.target,
+        this._addTicket({ id: `T${this.tickets.length + 1}`, kind: 'change', change: c.id, name: `${FAULTS.change.name} ${c.id}`, target: c.target,
           opened: n, solved: null, bonus: 0, phase: 'angekündigt', start: c.start, end, backup: false, text: '' });
         t = this.tickets.at(-1);
       }
@@ -1570,6 +2053,97 @@ export class EmbeddedKern extends LocalKern {
       this._delta(before, [], []);
       return { type: 'ack', seq, rev: this.rev, hint: text };
     }
+    // Plan v14 C1: Ticketsystem - uebernehmen, Notiz (Loesungsweg), Rueckfrage. Geloest wird nur durch den Kern (Ursache behoben).
+    if (intent.action === 'ticket_take' || intent.action === 'ticket_note' || intent.action === 'ticket_ask') {
+      const t = this.tickets.find((x) => x.id === intent.ticket);
+      if (!t) return reject('rule', 'Ticket nicht gefunden');
+      const before = this._leds();
+      const tick = this.betrieb?.ticks ?? 0;
+      let answer;
+      if (intent.action === 'ticket_take') {
+        if (t.solved !== null) return reject('rule', 'Ticket ist schon gelöst');
+        if (t.taken) return reject('rule', 'Ticket ist schon übernommen');
+        t.taken = true;
+        t.notes.push({ at: tick, kind: 'take', text: 'Übernommen' });
+      } else if (intent.action === 'ticket_note') {
+        const text = String(intent.text ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, TICKET_NOTE_MAX);
+        if (!text) return reject('rule', 'Notiz ist leer');
+        if (t.notes.filter((x) => x.kind === 'note').length >= TICKET_NOTES) return reject('rule', `höchstens ${TICKET_NOTES} Notizen je Ticket`);
+        t.notes.push({ at: tick, kind: 'note', text });
+      } else {
+        if (t.solved !== null) return reject('rule', 'Ticket ist schon gelöst');
+        if (t.asks >= 1) return reject('rule', 'Die Rückfrage ist schon beantwortet (siehe Verlauf)');
+        t.asks++;
+        answer = this._ticketAnswer(t);
+        t.notes.push({ at: tick, kind: 'answer', text: answer });
+      }
+      this._delta(before, [], []);
+      return { type: 'ack', seq, rev: this.rev, ticket: t.id, ...(answer ? { answer } : {}) };
+    }
+    if (/^install_(plan|order|done|claim|accept)$/.test(intent.action ?? '')) { // Plan v14 C3b: Hausinstallationsplan
+      const h = this.haus;
+      if (!h.erlaubt) return reject('rule', 'In diesem Level ist die Gebäudeverkabelung vorgegeben – kein Elektriker');
+      const before = this._leds();
+      const tick = this.betrieb?.ticks ?? 0;
+      let extra = {};
+      if (intent.action === 'install_plan') {
+        const r = this._hausCheck(intent.lines);
+        if (typeof r === 'string') return reject('rule', r);
+        h.entwurf = r.lines;
+      } else if (intent.action === 'install_order') {
+        if (!h.entwurf.length) return reject('rule', 'der Plan ist leer – zuerst Dosen oder Montagepunkte wählen');
+        const r = this._hausCheck(h.entwurf);
+        if (typeof r === 'string') return reject('rule', r);
+        const { total } = offerte(r.lines);
+        if (!this.unlimited && this.budget < total) return reject('budget', `Offerte CHF ${total.toFixed(2)} – Budget reicht nicht`);
+        if (!this.unlimited) this.budget = +(this.budget - total).toFixed(2);
+        const id = `A${++h.n}`;
+        h.auftraege.push({ id, typ: 'neu', status: 'offen', at: tick, chf: total, lines: r.lines.map((l, i) => ({ id: `${id}-${i + 1}`, ...l, fehler: null })) });
+        h.entwurf = [];
+        extra = { order: id, chf: total };
+      } else if (intent.action === 'install_done') {
+        const a = h.auftraege.find((x) => x.id === intent.order);
+        if (!a || a.status !== 'offen') return reject('rule', 'kein offener Auftrag');
+        if (a.typ === 'neu') {
+          const f = h.fehler ? rollFault(`${this.scenario?.id ?? ''}:${a.id}`, a.lines) : null;
+          if (f?.kind === 'durchgang') a.lines.find((l) => l.id === f.lines[0]).fehler = 'durchgang';
+          if (f?.kind === 'etikett') {
+            const [x, y] = f.lines.map((id) => a.lines.find((l) => l.id === id));
+            x.fehler = y.fehler = 'etikett';
+            x.ist = y.port; y.ist = x.port;
+          }
+          for (const l of a.lines) this._hausWire(l);
+          a.status = 'ausgefuehrt';
+        } else { // Reklamation
+          const src = h.auftraege.find((x) => x.id === a.von);
+          const l = src.lines.find((x) => x.id === a.line);
+          const group = l.fehler === 'etikett' ? src.lines.filter((x) => x.fehler === 'etikett') : l.fehler ? [l] : [];
+          for (const x of group) { this._hausUnwire(x); x.fehler = null; delete x.ist; this._hausWire(x); }
+          a.befund = group.length ? `behoben: ${group.map((x) => x.ziel).join(', ')}` : 'Leitung in Ordnung – Anfahrt verrechnet';
+          if (!group.length && !this.unlimited) { a.chf = PREISE.anfahrt; this.budget = +(this.budget - PREISE.anfahrt).toFixed(2); }
+          a.status = 'erledigt';
+        }
+        this._relink();
+        a.done = tick;
+      } else if (intent.action === 'install_claim') {
+        const src = h.auftraege.find((x) => x.typ === 'neu' && x.lines.some((l) => l.id === intent.line));
+        if (!src || src.status !== 'ausgefuehrt') return reject('rule', 'nur Leitungen aus einem ausgeführten, noch nicht abgenommenen Auftrag');
+        if (h.auftraege.some((x) => x.typ === 'reklamation' && x.status === 'offen' && x.von === src.id)) return reject('rule', 'zu diesem Auftrag läuft schon eine Reklamation');
+        const l = src.lines.find((x) => x.id === intent.line);
+        const id = `A${++h.n}`;
+        h.auftraege.push({ id, typ: 'reklamation', status: 'offen', at: tick, chf: 0, von: src.id, line: l.id, ziel: l.ziel, text: String(intent.text ?? '').slice(0, 200) });
+        extra = { order: id };
+      } else {
+        const a = h.auftraege.find((x) => x.id === intent.order);
+        if (!a || a.typ !== 'neu' || a.status !== 'ausgefuehrt') return reject('rule', 'nur ein ausgeführter Auftrag lässt sich abnehmen');
+        if (h.auftraege.some((x) => x.typ === 'reklamation' && x.status === 'offen' && x.von === a.id)) return reject('rule', 'zuerst die offene Reklamation abwarten');
+        if (a.lines.some((l) => !messung(l).ok)) return reject('rule', 'das Messprotokoll zeigt Mängel – zuerst reklamieren');
+        a.status = 'abgenommen';
+        a.accepted = tick;
+      }
+      this._delta(before, [], []);
+      return { type: 'ack', seq, rev: this.rev, ...extra };
+    }
     if (intent.action === 'fault') {
       // Plan v5 I: Stoerung (vom Spiel im Betrieb oder von der Lehrperson ausgeloest) -> Ticket. Nur, was im Aufbau moeglich ist.
       const c = this.faultCandidates().find((x) => x.kind === intent.kind && x.target === intent.target);
@@ -1584,7 +2158,7 @@ export class EmbeddedKern extends LocalKern {
       }
       const text = this._ticketText(c.kind, c.target);
       const extra = this._applyFault(c.kind, c.target);
-      this.tickets.push({ id: `T${this.tickets.length + 1}`, kind: c.kind, name: FAULTS[c.kind].name, target: c.target, text,
+      this._addTicket({ id: `T${this.tickets.length + 1}`, kind: c.kind, name: FAULTS[c.kind].name, target: c.target, text,
         opened: this.betrieb?.ticks ?? 0, solved: null, bonus: 0, ...extra });
       this._delta(before, [], []);
       return { type: 'ack', seq, rev: this.rev, ticket: this.tickets.at(-1).id };
@@ -1787,12 +2361,132 @@ export class EmbeddedKern extends LocalKern {
       this._delta(this._leds(), [], []);
       return { type: 'ack', seq, rev: this.rev };
     }
+    if (intent.action === 'wifi') {
+      // Plan v14 C6: WLAN-Profil am Notebook (SSID, WPA2-Schluessel); leere SSID = WLAN aus
+      const d = this._dev(intent.device);
+      if (!d || d.type !== 'notebook') return reject('rule', 'WLAN gibt es hier nur am Notebook und am Handy');
+      const ssid = String(intent.ssid ?? '').trim();
+      const password = String(intent.password ?? '');
+      if (ssid.length > 32 || password.length > 63) return reject('rule', 'SSID höchstens 32, Schlüssel höchstens 63 Zeichen');
+      const before = this._leds();
+      const r = core.setWifiClient(this.t, d.id, ssid ? { ssid, ...(password ? { password } : {}) } : null);
+      if (!r.ok) return reject('rule', `ungültige Eingabe (${r.error.code})`);
+      this.t = r.value;
+      if (ssid) this.wifi.set(intent.device, { ssid, password }); else this.wifi.delete(intent.device);
+      if (!ssid) { const w = this.t.cables.find((c) => c.medium === 'wireless' && (c.a.device === d.id || c.b.device === d.id)); if (w) this.t = val(core.removeCable(this.t, w.id)); }
+      this._wifiSync();
+      this._delta(before, [], []);
+      return { type: 'ack', seq, rev: this.rev, wifi: this._wifiInfo(intent.device) };
+    }
+    if (intent.action === 'wifi_aps') { // Plan v14 C6: Access Points fuer die Abdeckungs-Heatmap (nur lesen)
+      const aps = this.manifest.json.devices.filter((d) => d.id.startsWith('ap')).map((d) => {
+        const w = this._where(d.id), cid = this.coreId.get(d.id);
+        return w && { id: d.id, pos: [...w.pos], room: w.room, on: !!(cid && this._poeOn(cid)) };
+      }).filter(Boolean);
+      // Plan v14 C6b: Clients im WLAN (Notebooks, Handy) mit Ort und AP - fuer den Grundriss im WLAN-Controller
+      const clients = [];
+      for (const nb of this.wifi.keys()) {
+        const id = this.coreId.get(nb), w = this._where(nb);
+        const c = id && this.t.cables.find((x) => x.medium === 'wireless' && (x.a.device === id || x.b.device === id));
+        if (!c || !w || !core.linkUpAt(this.t, { device: id, iface: 0 })) continue;
+        const peer = c.a.device === id ? c.b.device : c.a.device;
+        clients.push({ id: nb, pos: [...w.pos], ap: [...this.coreId].find(([, x]) => x === peer)?.[0] ?? null });
+      }
+      return { type: 'ack', seq, rev: this.rev, aps, clients };
+    }
+    if (intent.action === 'handy_move') { // Plan v14 C6b: Standort des Handys (Spieler) - Roaming zwischen den Access Points
+      if (!this.handy) return reject('rule', 'kein Handy in diesem Level');
+      const p = intent.pos;
+      if (!Array.isArray(p) || p.length !== 3 || !p.every((x) => Number.isFinite(x) && Math.abs(x) < 500)) return reject('rule', 'ungültiger Ort');
+      const room = typeof intent.room === 'string' && intent.room.length <= 8 ? intent.room : 'aussen';
+      const before = this._leds();
+      const was = this._wifiInfo('hd1').ap?.id ?? null;
+      this.handy.pos = [p[0], p[1], p[2]];
+      this.handy.room = room;
+      if (this.wifi.has('hd1')) this._wifiSync();
+      const wifi = this._wifiInfo('hd1');
+      if ((wifi.ap?.id ?? null) !== was) this._delta(before, [], []);
+      return { type: 'ack', seq, rev: this.rev, wifi, roamed: (wifi.ap?.id ?? null) !== was };
+    }
+    if (intent.action === 'wlc_config') {
+      // Plan v14 C6: WLAN-Controller - Profile (SSID, Schluessel, VLAN, Band), AP-Gruppen, Zuordnungen
+      const d = this._dev(intent.device);
+      if (!d || d.type !== 'wlc') return reject('rule', 'nur am WLAN-Controller');
+      if (!this.powered.has(intent.device)) return reject('rule', `${intent.device.toUpperCase()} hat keinen Strom`);
+      const cfg = { profiles: Array.isArray(intent.profiles) ? intent.profiles.slice(0, 16).map((p) => ({ id: Number(p.id), name: String(p.name ?? ''), ssid: String(p.ssid ?? ''),
+        ...(p.password ? { password: String(p.password) } : {}), vlan: Number(p.vlan ?? 1), band: ['2.4', '5', 'both'].includes(p.band) ? p.band : 'both', ...(p.hidden ? { hidden: true } : {}) })) : [],
+      ...(Array.isArray(intent.groups) && intent.groups.length ? { groups: intent.groups.slice(0, 16).map((g) => ({ name: String(g.name ?? ''), profiles: (g.profiles ?? []).map(Number) })) } : {}),
+      ...(Array.isArray(intent.aps) && intent.aps.length ? { aps: intent.aps.slice(0, 200).map((a) => ({ ap: String(a.ap ?? ''), group: String(a.group ?? 'default') })) } : {}) };
+      const issue = core.checkWlcConfig(cfg);
+      if (issue) return reject('rule', `WLAN-Controller: ${issue.code}${issue.params ? ` ${JSON.stringify(issue.params)}` : ''}`);
+      const before = this._leds();
+      const r = core.setWlcConfig(this.t, d.id, cfg.profiles.length || cfg.groups ? cfg : null);
+      if (!r.ok) return reject('rule', `ungültige Eingabe (${r.error.code}${r.error.field ? `: ${r.error.field}` : ''})`);
+      this.t = r.value;
+      this._wifiSync();
+      this._delta(before, [], []);
+      return { type: 'ack', seq, rev: this.rev };
+    }
+    if (/^(phone_voip|phone_call|server_sip|qos|port_rate)$/.test(intent.action ?? '')) { // Plan v14 C4: Telefonie, QoS
+      const d = this._dev(intent.device);
+      if (!d) return reject('unknown_port', 'unbekanntes Gerät');
+      const before = this._leds();
+      let r = null;
+      let extra = {};
+      if (intent.action === 'phone_voip') {
+        if (d.type !== 'ipphone') return reject('rule', 'nur für Telefone');
+        const number = String(intent.number ?? '').trim();
+        const server = String(intent.server ?? '').trim();
+        r = core.setVoip(this.t, d.id, number ? { number, ...(server ? { server } : {}), ...(intent.marking === false ? { marking: false } : {}) } : null);
+      } else if (intent.action === 'server_sip') {
+        if (d.type !== 'server') return reject('rule', 'die Telefonanlage läuft auf einem Server');
+        if (!this.powered.has(intent.device)) return reject('rule', `${intent.device.toUpperCase()} hat keinen Strom`);
+        r = core.setSipServer(this.t, d.id, !!intent.enabled);
+      } else if (intent.action === 'qos') {
+        // an: Prioritaets-Warteschlangen, DSCP wird uebernommen (trust); trust false: DSCP auf 0 setzen; aus: eine Warteschlange
+        if (!['switch', 'l3switch', 'router', 'firewall'].includes(d.type)) return reject('rule', 'QoS gibt es auf Switches, Routern und Firewalls');
+        r = core.setQos(this.t, d.id, intent.enabled ? (intent.trust === false ? { trust: false } : {}) : null);
+      } else if (intent.action === 'port_rate') {
+        // Engpass (z. B. WAN-Leitung 1 Mbit/s) - nur im Szenario-Aufbau (konfig)
+        if (!this._inSetup) return reject('rule', 'die Bandbreite legt das Level fest');
+        r = core.setPortRate(this.t, d.id, Number(intent.port) - 1, intent.kbps ? Number(intent.kbps) : null);
+      } else { // phone_call: Anruf in einer frischen Simulation (gleich wie die Ziel-Pruefung, also auch beim Nachspielen gleich)
+        if (d.type !== 'ipphone') return reject('rule', 'anrufen kann nur ein Telefon');
+        const target = String(intent.target ?? '').trim();
+        if (!/^[0-9.]{2,15}$/.test(target)) return reject('rule', 'Rufnummer oder IP-Adresse eingeben');
+        const sim = new core.Simulation(this._simT());
+        sim.runUntil(SIM_BOOT_MS);
+        // mit Last: erst waehlen, nach dem Verbindungsaufbau (1.5 s) startet der Download - so zeigt die Statistik das
+        // abgehackte Gespraech statt eines verlorenen Anrufs
+        const last = intent.last && this.scenario?.last;
+        sim.call(d.id, target, 5);
+        if (last) {
+          sim.runUntil(sim.now + 1500);
+          const src = this.coreId.get(last.from);
+          if (src) sim.iperf(src, last.to, last.kbps ?? 3000, 10);
+        }
+        const end = sim.now + 9000;
+        while (sim.now < end && sim.runUntil(end) > 0);
+        const c = sim.getDeviceState(d.id).voip?.call ?? null;
+        const call = { target, last: !!last, phase: c?.phase ?? 'failed', reason: c?.reason ?? (c ? null : 'noPower'),
+          stats: c?.stats ? { ...c.stats } : null };
+        this.calls.set(intent.device, call);
+        this._delta(before, [], []);
+        return { type: 'ack', seq, rev: this.rev, call };
+      }
+      if (!r.ok) return reject('rule', `ungültige Eingabe (${r.error.code}${r.error.field ? `: ${r.error.field}` : ''})`);
+      this.t = r.value;
+      this._delta(before, [], []);
+      return { type: 'ack', seq, rev: this.rev, ...extra };
+    }
     if (intent.action === 'device_info') {
       const d = this._dev(intent.device);
       if (!d) return reject('unknown_port', 'unbekanntes Geraet');
       const i = d.interfaces[0] ?? {};
       const srv = d.type === 'server' ? { web: d.webServer ? { files: d.webServer.files.map((f) => ({ ...f })) } : null, lb: d.loadBalancer ?? null } : {};
-      const on = !['notebook', 'server'].includes(d.type) || this.powered.has(intent.device);
+      const pd = d.type === 'ipphone' || d.type === 'accesspoint'; // Plan v14 C4/C6: Strom per PoE
+      const poeSt = pd ? core.poeReport(this.t).devices.get(d.id) ?? { powered: false, reason: 'noCable' } : null;
+      const on = pd ? !!poeSt.powered : !['notebook', 'server'].includes(d.type) || this.powered.has(intent.device);
       // Plan v5 F: Schutz (ARP-Waechter, SYN-Cookies, Syslog-Server), Warnungen und empfangene Syslog-Meldungen
       const sec = ['notebook', 'server'].includes(d.type) ? this._security(d, on) : {};
       if (d.type === 'server') sec.disks = [...this._disks(intent.device)];
@@ -1814,6 +2508,32 @@ export class EmbeddedKern extends LocalKern {
       const v6 = on && d.ipv6Auto ? this._liveSim().getDeviceState(d.id)?.ipv6 ?? null : null;
       if (this.t.ipMode === 'dual' || this.t.ipMode === 'ipv6') sec.ipv6 = { auto: !!d.ipv6Auto, address: i.ipv6 ?? '', gateway: d.gateway6 ?? '', dns: d.dns6 ?? '',
         learned: (v6?.addresses ?? []).filter((a) => a.origin === 'slaac' || a.origin === 'dhcpv6').map((a) => `${a.address}/${a.prefix}`), router: v6?.gateway ?? '', state: v6?.config ?? '' };
+      if (d.type === 'ipphone') { // Plan v14 C4: PoE-Strom, Rufnummer, Anmeldung an der Telefonanlage, letzter Anruf
+        const v = on ? this._liveSim().getDeviceState(d.id)?.voip ?? null : null;
+        const src = poeSt.source ? [...this.coreId].find(([, c]) => c === poeSt.source.device)?.[0] : null;
+        sec.phone = { poe: { powered: !!poeSt.powered, reason: poeSt.reason ?? null, watts: poeSt.watts ?? 0, source: src ? `${src}/${String(poeSt.source.iface + 1).padStart(2, '0')}` : null },
+          poeClass: core.poeClassOf(d), voip: d.voip ? { ...d.voip } : null, registered: !!v?.registered, call: this.calls.get(intent.device) ?? null };
+      }
+      if (d.type === 'accesspoint') { // Plan v14 C6: PoE, Beitritt beim Controller (CAPWAP), ausgestrahlte Netze
+        const c = on ? this._liveSim().getDeviceState(d.id)?.capwap ?? null : null;
+        const src = poeSt.source ? [...this.coreId].find(([, x]) => x === poeSt.source.device)?.[0] : null;
+        const wc = core.controllerOf(this.t, d);
+        sec.ap = { poe: { powered: !!poeSt.powered, reason: poeSt.reason ?? null, watts: poeSt.watts ?? 0, source: src ? `${src}/${String(poeSt.source.iface + 1).padStart(2, '0')}` : null },
+          phase: c?.phase ?? (on ? 'discovery' : 'idle'), joined: c?.phase === 'run' && !!c?.connected, ip: c?.ip ?? '', controller: wc ? [...this.coreId].find(([, x]) => x === wc.id)?.[0] ?? null : null,
+          ssids: core.servedWlans(this.t, d).map((x) => x.ssid), mount: this.placed.find((p) => p.ids.includes(intent.device))?.slot?.replace(/^slot_ap_/, 'AP-') ?? null };
+      }
+      if (d.type === 'wlc') { // Plan v14 C6: Profile, Gruppen, verwaltete APs und Clients (leyoNET wlcReport)
+        const rep = this.powered.has(intent.device) ? core.wlcReport(this.t, this._liveSim(), d.id) : null;
+        const name = (cid) => [...this.coreId].find(([, x]) => x === cid)?.[0] ?? null;
+        sec.wlc = { config: d.wlc ? structuredClone(d.wlc) : { profiles: [] },
+          aps: (rep?.aps ?? []).map((a) => ({ ...a, ssids: [...a.ssids], dc: a.id ? name(a.id) : null })),
+          clients: (rep?.clients ?? []).map((c) => ({ ...c, dc: c.id ? name(c.id) : null, apDc: c.apId ? name(c.apId) : null })) };
+      }
+      if (d.type === 'notebook' && this.scenario?.buero) sec.wifi = this._wifiInfo(intent.device); // Plan v14 C6 (auch Handy hd1)
+      if (d.type === 'server') { // Plan v14 C4: Telefonanlage (SIP-Registrar)
+        sec.sipServer = !!d.sipServer;
+        sec.sipRegistrations = d.sipServer && on ? (this._liveSim().getDeviceState(d.id)?.sipRegistrations ?? []).map((x) => ({ ...x })) : [];
+      }
       if (d.type === 'server') sec.dnsServer = d.dnsServer ? { records: d.dnsServer.records.map((x) => ({ ...x })), forwarder: d.dnsServer.forwarder ?? '' } : null; // Plan v10 N2
       return { type: 'ack', seq, rev: this.rev, ip: i.ip ?? '', mask: i.mask ?? '', gateway: d.gateway ?? '', dns: d.dns ?? '',
         ...(d.dhcp ? { dhcp: true, lease: lease?.ip ? { ip: lease.ip, mask: lease.mask ?? '', gateway: lease.gateway ?? '' } : null } : {}),
@@ -1939,13 +2659,14 @@ export class EmbeddedKern extends LocalKern {
     }
     if (intent.action === 'set_ip') {
       const d = this._dev(intent.device);
-      if (!d || !['notebook', 'server', 'pc'].includes(d.type)) return reject('rule', 'nur fuer Notebooks, PCs und Server');
+      if (!d || !['notebook', 'server', 'pc', 'ipphone', 'wlc'].includes(d.type)) return reject('rule', 'nur fuer Notebooks, PCs, Telefone, Server und den WLAN-Controller');
+      if (d.type === 'wlc' && !this.powered.has(intent.device)) return reject('rule', `${intent.device.toUpperCase()} hat keinen Strom`);
       if (d.type === 'server' && !this.powered.has(intent.device)) return reject('rule', `${intent.device.toUpperCase()} hat keinen Strom`);
       const before = this._leds();
       // leyoNET configureHost: IP, Maske, Gateway in einem Schritt (atomar, eigene Pruefung);
       // leeres Gateway = keins. (setDefaultGateway ist die Default-Route fuer Router, nicht fuer Hosts.)
       // Plan v5 F: Notebooks auch per DHCP (Adresse, Maske, Gateway vom DHCP-Server, z.B. Pool auf dem Router)
-      const dhcp = !!intent.dhcp && (d.type === 'notebook' || d.type === 'pc');
+      const dhcp = !!intent.dhcp && (d.type === 'notebook' || d.type === 'pc' || d.type === 'ipphone');
       const r = core.configureHost(this.t, d.id, dhcp ? { ip: '', mask: '', gateway: '', dns: '', dhcp: true }
         : { ip: intent.ip ?? '', mask: intent.mask ?? '', gateway: intent.gateway ?? '', dns: intent.dns ?? d.dns ?? '' }); // Plan v10 N2: DNS-Server
       if (!r.ok) return reject('rule', `ungueltige Eingabe (${r.error.code}${r.error.field ? `: ${r.error.field}` : ''})`);
@@ -2037,7 +2758,7 @@ export class EmbeddedKern extends LocalKern {
     }
     if (intent.action === 'console_open') {
       // KVM / Konsolserver im Rack (kvm<n>): Zugriff auf Switches, Router, Firewalls ohne Konsolkabel
-      const viaKvm = intent.from?.startsWith('kvm') && /^(sw|cs|rt|fw)/.test(intent.device);
+      const viaKvm = intent.from?.startsWith('kvm') && /^(sw|cs|rt|fw|wc)/.test(intent.device); // Plan v14 C6: auch der WLAN-Controller
       if (viaKvm && !this.powered.has(intent.from)) return reject('rule', `${intent.from.toUpperCase()} hat keinen Strom – Stromkabel von der PDU an das Netzteil (PSU) der KVM stecken`);
       if (intent.from && !viaKvm && this.consoleOf(intent.from) !== intent.device) {
         return reject('rule', 'kein Konsolkabel zwischen diesem Laptop und dem Geraet');
@@ -2063,6 +2784,11 @@ export class EmbeddedKern extends LocalKern {
       const before = this._leds();
       // show-Befehle sehen den laufenden Zustand (gelernte Routen, Nachbarn, DHCP); beim Nachspielen (quiet) ohne Simulation
       const cid = this.coreId.get(this.sessionDev.get(intent.session));
+      const qos = this._consoleQos(session, cid, String(intent.line ?? ''));
+      if (qos) {
+        if (qos.t) { this.t = qos.t; this._delta(before, [], []); }
+        return { type: 'ack', seq, rev: this.rev, lines: qos.lines, prompt: core.prompt(this.t, session), close: false };
+      }
       const live = !this.quiet && cid && /^\s*(do\s+)?sh(o|ow)?\s/i.test(String(intent.line ?? '')) ? this._liveSim() : null;
       const out = core.execute(session, intent.line, { topology: this.t, ...(live ? { state: live.getDeviceState(cid), now: live.now } : {}) });
       let lines = out.action?.kind === 'ping' && cid && !this.quiet ? [...out.lines, ...this._consolePing(cid, out.action)] : out.lines;

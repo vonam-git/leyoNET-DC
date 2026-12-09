@@ -3,10 +3,15 @@
 // uebernommen (User-Entscheid 2026-11-20). Angaben vom User (2026-11-24) -
 // hier werden KEINE Adressdaten erfunden. Der DC-Abschnitt beschreibt nur, was dieses Spiel wirklich speichert.
 
-export const VERSION = '2.0.0';
+export const VERSION = '2.1.0';
 
 /** Versionsliste (neueste zuerst) */
 export const CHANGES = [
+  { v: '2.1.0', date: '2026-12-09', items: ['Ticketsystem (Taste U) mit Priorität, Kategorie, meldender Person, Notizen und Rückfragen; Funktionsprofile Stufe 1–5 für Lehrpersonen',
+    'Ostflügel: Gang Ost, Etagenverteiler, Druck/Kopie, Büro der Leitung, Grossraumbüro 2 und Empfang; Hausinstallationsplan (Taste P) mit Elektriker, Offerte und Messprotokoll',
+    'Telefonie: IP-Telefone mit Strom über das Kabel (PoE), Telefonanlage, QoS für Sprache; WLAN mit Decken-Access-Points, WLAN-Controller, Funkabdeckung (Taste V) und Handy mit Roaming (Taste O)',
+    'Fünf neue Levels 31–35 und neue Störungen: Telefon dunkel, Gespräch abgehackt, WLAN weg, Gäste im Büro-Netz',
+    'Desktop-App für Windows und Linux: läuft ohne Internet, Server für Klasse und Team in den Einstellungen'] },
   { v: '2.0.0', date: '2026-12-08', items: ['Bürotrakt hinter dem Gang: Grossraumbüro, Servicedesk und Besprechungsraum sind begehbar, mit Arbeitsplätzen und Namensschildern',
     'Netz bis an den Arbeitsplatz: Datendosen im Brüstungskanal, fest verbunden mit dem Gebäude-Panel im Serverraum; Desktop-PC, Notebook und Dockingstation',
     'Drei neue Levels 28–30: Arbeitsplätze anschliessen, Servicedesk mit Meldungen von Mitarbeitenden, Gäste-Netz im Besprechungsraum',

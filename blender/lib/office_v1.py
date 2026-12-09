@@ -256,7 +256,7 @@ def _empty(name, loc, yaw, **props_):
 
 
 def build_furniture():
-    """Tische, Stuehle, Theke, Regal, Sideboard (Drucker), Besprechungstisch, Bildschirme.
+    """Tische, Stuehle, Regal, Sideboard (Drucker), Besprechungstisch, Bildschirme.
     Returns (objs_roots[list], slots[list], screens[list])."""
     roots, slots, screens = [], [], []
     for key, n, x, y, face, kind in DESKS:
@@ -273,17 +273,8 @@ def build_furniture():
         sx = x + (-0.12 if face == "-x" else 0.12)
         slots.append(_empty(f"slot_ws_{key}{n}", (sx, y, top), _yaw_to(face),
                             leyonet_slot="workstation", leyonet_slot_index=n, leyonet_room=key, leyonet_ws=kind))
-    # Servicedesk: Theke beim Eingang (Kunden-Seite zum Gang), Regal, Ticket-Bildschirm
-    mb = MeshBuilder("service_counter")
-    mb.box(5.50, 6.10, -4.90, -3.10, 0.0, 1.02, "painted_steel")
-    mb.box(5.46, 6.16, -4.94, -3.06, 1.02, 1.05, "desk_hpl")
-    mb.box(6.10, 6.50, -4.90, -3.10, 0.70, 0.73, "desk_hpl")                              # Arbeitsflaeche innen (niedriger)
-    counter = mb.finish("furniture")
-    uvtools.box_project(counter, 1.0)
-    counter["leyonet_desk_top"] = 0.73
-    roots.append(counter)
-    slots.append(_empty("slot_ws_S3", (6.30, -4.0, 0.73), _yaw_to("-x"), leyonet_slot="workstation", leyonet_slot_index=3,
-                        leyonet_room="S", leyonet_ws="notebook"))
+    # Servicedesk: Regal, Ticket-Bildschirm. Plan v14 C0 (User 2026-12-09): Theke bei der Tuer entfernt (im Weg),
+    # damit auch Platz S3 auf der Theke; Support-Plaetze S1/S2 an der Ostwand bleiben
     rb = MeshBuilder("service_shelf")
     for z in (0.02, 0.45, 0.90, 1.35, 1.80):
         rb.box(5.47, 5.87, -7.95, -6.45, z, z + 0.022, "painted_steel")

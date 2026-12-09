@@ -2,7 +2,7 @@
 // fester Reihenfolge (server/app.cjs, /api/team/*). Jedes Spiel schickt seine Absichten dorthin und wendet ALLE Absichten in der
 // Reihenfolge des Servers auf seinen eigenen Kern an - gleicher Kern + gleiche Reihenfolge = gleiches Rechenzentrum. Wer zuerst
 // einen Port belegt, hat ihn; die zweite Absicht bekommt vom Kern die uebliche Ablehnung. Nur lesende Absichten bleiben lokal.
-const READ_ONLY = new Set(['device_info', 'console_complete']);
+const READ_ONLY = new Set(['device_info', 'console_complete', 'wifi_aps', 'handy_move']); // Plan v14 C6b: Handy-Standort je Spieler lokal
 const POLL_MS = 300;
 const KEY = 'leyonet-dc.team';
 

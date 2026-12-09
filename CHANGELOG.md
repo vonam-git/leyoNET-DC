@@ -2,6 +2,29 @@
 
 Alle Versionen von leyoNET DC. Copyright © 2026 Mark v. A., AGPL-3.0-or-later.
 
+## 2.1.0 – 2026-12-09
+
+Das Büro wächst: ein Ticketsystem, der Ostflügel mit Hausinstallation, Telefone mit Strom über das Kabel und WLAN mit Controller.
+
+### Neu
+
+- Ticketsystem als eigenes Fenster (Taste U, Ticket-Bildschirm im Servicedesk, Reiter am PC/Notebook): Ansichten Eingang/Meine/Erledigt/Alle, Priorität P1–P4, Kategorie, meldende Person mit Platz, Notizen, eine Rückfrage je Ticket (kostet Prämie)
+- Funktionsprofile wie in leyoNET: 29 Funktionen in sechs Gruppen, Stufen 1–5 oder eigene Auswahl; gesperrte Levels und Störungen kommen nicht. Die Lehrperson kann das Profil für die Klasse festlegen
+- Ostflügel: Gang Ost, Etagenverteiler, Druck/Kopie, Büro der Leitung, Grossraumbüro 2 (Plätze B7–B12) und Empfang, 20 neue Datendosen
+- Hausinstallationsplan (Taste P): Dosen und AP-Montagepunkte planen, Offerte, Auftrag an den Elektriker, Messprotokoll, Reklamation und Abnahme. Neue Sandbox «SBB – Büro und Hausinstallation»
+- Glasfaser-Steigleitung: LWL-Panel (12 × LC-Duplex) im Server-Rack und im Wandschrank, der Elektriker zieht und misst die Fasern; danach Uplink per SFP über die Steigleitung
+- Telefonie: PoE-Switch (65 W oder 370 W), Tisch- und Konferenztelefon, Telefonanlage auf dem Server, Telefon-Fenster mit Wählen und Gesprächsqualität, QoS an der Konsole («mls qos»), Wandschrank im Etagenverteiler
+- WLAN: Decken-Access-Point (Strom per PoE), WLAN-Controller im Rack (SSIDs, VLAN, APs, Clients), Funkabdeckung als Heatmap (Taste V), Reiter «WLAN» am Notebook
+- Handy (Taste O): WLAN mit Roaming zwischen den Access Points, Funkabdeckung, Tickets und Browser
+- Level 31 Telefone mit Strom über das Kabel, Level 32 Sprache vor Daten: QoS, Level 33 Etagenverteiler, Level 34 WLAN für das Büro, Level 35 Gäste-WLAN (Zugriffsliste am Router)
+- Neue Störungen: Telefon dunkel, Gespräch abgehackt, WLAN weg, Gäste sehen das Büro-Netz (auch im Admin-Board wählbar)
+- Desktop-App für Windows (Installer .exe/.msi) und Linux (.deb/.AppImage): läuft ohne Internet; für Klasse, Team und Verbund trägt man unter Einstellungen → Server die Adresse ein. Noch nicht signiert
+
+### Geändert
+
+- Die Servicedesk-Theke bei der Serverraum-Tür ist weg
+- leyoNET-Kern auf v1.16.0 mit WLAN-Controller und Zugriffslisten am Router
+
 ## 2.0.0 – 2026-12-08
 
 Der Serverraum bekommt ein Gebäude: Hinter den Gang-Türen liegt der Bürotrakt, das Netz reicht vom Rack bis an den Arbeitsplatz.

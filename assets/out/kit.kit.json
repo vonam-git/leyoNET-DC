@@ -277,6 +277,27 @@
    "depth": 0.11
   },
   {
+   "node": "kit_lwlpanel",
+   "type": "lwl_panel_12",
+   "he": 1,
+   "ports": {
+    "01": "lc",
+    "02": "lc",
+    "03": "lc",
+    "04": "lc",
+    "05": "lc",
+    "06": "lc",
+    "07": "lc",
+    "08": "lc",
+    "09": "lc",
+    "10": "lc",
+    "11": "lc",
+    "12": "lc"
+   },
+   "leds": [],
+   "depth": 0.2
+  },
+  {
    "node": "kit_server",
    "type": "server_1u_d700",
    "he": 1,
@@ -440,6 +461,102 @@
    "depth": 0.22
   },
   {
+   "node": "kit_poeswitch",
+   "type": "poeswitch_24_d300",
+   "he": 1,
+   "ports": {
+    "01": "rj45",
+    "02": "rj45",
+    "03": "rj45",
+    "04": "rj45",
+    "05": "rj45",
+    "06": "rj45",
+    "07": "rj45",
+    "08": "rj45",
+    "09": "rj45",
+    "10": "rj45",
+    "11": "rj45",
+    "12": "rj45",
+    "13": "rj45",
+    "14": "rj45",
+    "15": "rj45",
+    "16": "rj45",
+    "17": "rj45",
+    "18": "rj45",
+    "19": "rj45",
+    "20": "rj45",
+    "21": "rj45",
+    "22": "rj45",
+    "23": "rj45",
+    "24": "rj45",
+    "25": "sfp",
+    "26": "sfp",
+    "27": "sfp",
+    "28": "sfp",
+    "con": "console",
+    "mgmt": "rj45",
+    "psu": "power"
+   },
+   "leds": [
+    "fan",
+    "mgmt",
+    "p01",
+    "p02",
+    "p03",
+    "p04",
+    "p05",
+    "p06",
+    "p07",
+    "p08",
+    "p09",
+    "p10",
+    "p11",
+    "p12",
+    "p13",
+    "p14",
+    "p15",
+    "p16",
+    "p17",
+    "p18",
+    "p19",
+    "p20",
+    "p21",
+    "p22",
+    "p23",
+    "p24",
+    "p25",
+    "p26",
+    "p27",
+    "p28",
+    "poe",
+    "pwr",
+    "sys"
+   ],
+   "depth": 0.3
+  },
+  {
+   "node": "kit_wlc",
+   "type": "wlc_1u",
+   "he": 1,
+   "ports": {
+    "01": "rj45",
+    "02": "rj45",
+    "03": "rj45",
+    "04": "rj45",
+    "con": "console",
+    "psu": "power"
+   },
+   "leds": [
+    "p01",
+    "p02",
+    "p03",
+    "p04",
+    "pwr",
+    "sys"
+   ],
+   "depth": 0.3
+  },
+  {
    "node": "kit_notebook",
    "type": "notebook",
    "he": 0,
@@ -598,6 +715,103 @@
     0.09,
     0.21
    ]
+  },
+  {
+   "node": "kit_ipphone",
+   "type": "ipphone",
+   "he": 0,
+   "ports": {
+    "01": "rj45"
+   },
+   "leds": [
+    "p01",
+    "pwr"
+   ],
+   "footprint": [
+    0.2,
+    0.19
+   ]
+  },
+  {
+   "node": "kit_confphone",
+   "type": "ipphone",
+   "he": 0,
+   "ports": {
+    "01": "rj45"
+   },
+   "leds": [
+    "mic1",
+    "mic2",
+    "pwr"
+   ],
+   "footprint": [
+    0.28,
+    0.28
+   ]
+  },
+  {
+   "node": "kit_ap",
+   "type": "accesspoint",
+   "he": 0,
+   "ports": {
+    "01": "rj45"
+   },
+   "leds": [
+    "p01",
+    "pwr"
+   ],
+   "footprint": [
+    0.21,
+    0.21
+   ],
+   "ceiling": true
+  },
+  {
+   "node": "kit_wallrack",
+   "type": "rack",
+   "he": 12,
+   "ports": {},
+   "leds": [],
+   "z_u1": 0.049999999999999996,
+   "y_front_rail": 0.06,
+   "y_rear_rail": 0.36,
+   "u": 0.04445,
+   "slots": 12,
+   "width": 0.6,
+   "height": 0.6334000000000002,
+   "depth": 0.45,
+   "mount_gltf": [
+    0.0,
+    0.049999999999999996,
+    -0.06
+   ]
+  },
+  {
+   "node": "kit_papierkorb",
+   "type": "prop",
+   "he": 0,
+   "ports": {},
+   "leds": [],
+   "r0": 0.12,
+   "r1": 0.15,
+   "height": 0.32
+  },
+  {
+   "node": "kit_papierkugel",
+   "type": "prop",
+   "he": 0,
+   "ports": {},
+   "leds": [],
+   "r": 0.034
+  },
+  {
+   "node": "kit_baustelle",
+   "type": "prop",
+   "he": 0,
+   "ports": {},
+   "leds": [],
+   "ceiling": 2.7,
+   "height": 1.75
   }
  ]
 }

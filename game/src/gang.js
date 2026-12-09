@@ -55,7 +55,7 @@ export class Gang {
       { x0: d.x1 - 0.05, x1: x1 + WALL, z0: 0, z1: z0 },
       ...cutDoors({ x0: x0 - WALL, x1: x1 + WALL, z0: z1, z1: z1 + WALL }, this.c.doors.map((o) => o.box)), // Rueckwand des Gangs
       ...cutDoors({ x0: x0 - WALL, x1: x0, z0, z1 }, this.c.doors.map((o) => o.box)),
-      { x0: x1, x1: x1 + WALL, z0, z1 },
+      ...cutDoors({ x0: x1, x1: x1 + WALL, z0, z1 }, this.c.doors.map((o) => o.box)), // Plan v14 C3: Tuer zum Ostfluegel
     ];
   }
 

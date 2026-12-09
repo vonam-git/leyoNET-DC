@@ -6,6 +6,8 @@ import { LINKS, VERSION } from './info.js';
 import { logoEl } from './logo.js';
 import { saveDate } from './saves.js';
 import { formatTime } from './timer.js';
+import { DESKTOP, cleanServer, serverAddress, setServerAddress } from './desktop.js';
+import { FEATURES, GROUPS, PROFILE_LEVELS, PROFILE_NAMES, fromFile, toFile } from './features.js';
 
 const btn = (label, sub, fn, primary = false) => el('button', { class: `menu-btn ${primary ? 'primary' : ''}`, onclick: fn }, el('b', {}, label), el('span', {}, sub));
 
@@ -56,7 +58,7 @@ const keyTable = (settings) => el('table', {}, el('tbody', {}, ...ACTIONS.map((a
 
 // ---------- Einstellungen ----------
 /** stats(): { fps, ms, width, height, calls } ; aaNow: Kantenglaettung dieser Sitzung */
-export function openSettings(ui, settings, { onBack = null, stats, aaNow, timer = null, tripForce = null, tab = 'Tasten' } = {}) {
+export function openSettings(ui, settings, { onBack = null, stats, aaNow, timer = null, tripForce = null, tab = 'Tasten', features = null } = {}) {
   let capture = null; // laufende Tastenwahl
   const stop = () => { if (capture) { removeEventListener('keydown', capture, true); capture = null; } };
   const keysTab = () => {
@@ -145,7 +147,79 @@ export function openSettings(ui, settings, { onBack = null, stats, aaNow, timer 
       ...(timer && timer.force === null ? [toggle('Speedrun-Timer', ['Stoppt die Zeit bis zum letzten Ziel. Taste im Spiel: ', el('kbd', {}, settings.key('timer'))], timer.enabled, (v) => timer.toggle(v))] : []),
       el('p', { class: 'muted' }, 'Einstellungen bleiben in diesem Browser gespeichert, nicht auf dem Server.'));
   };
-  const w = ui._win('Einstellungen', { Tasten: keysTab, Grafik: gfxTab, Anzeige: viewTab }, { icon: '⚙', sub: 'Tastenbelegung, Grafik, Anzeige', onBack });
+  // Plan v14 C2: Funktionsprofile wie in leyoNET (Stufe 1-5 oder eigene Auswahl); die Lehrperson kann es festlegen
+  const featTab = () => {
+    stop();
+    const box = el('div', { class: 'ui-doc feat' });
+    const msg = el('div', { class: 'ui-msg', role: 'status' });
+    const render = () => {
+      const eff = features.get();
+      const cls = features.classSet();
+      const cur = settings.features ?? (cls && !eff.fixed ? cls : { profile: 5 });
+      const fixed = eff.fixed;
+      const setProfile = (p) => { settings.set('features', p); render(); };
+      const sel = el('select', { 'aria-label': 'Profil', ...(fixed ? { disabled: '' } : {}) },
+        ...[...PROFILE_LEVELS, 'eigene'].map((v) => el('option', { value: String(v), ...(String(cur.profile) === String(v) ? { selected: '' } : {}) }, v === 'eigene' ? PROFILE_NAMES[v] : `Stufe ${v} – ${PROFILE_NAMES[v]}`)));
+      sel.addEventListener('change', () => setProfile(sel.value === 'eigene'
+        ? { profile: 'eigene', custom: Object.fromEntries(FEATURES.map((x) => [x.id, eff.on.has(x.id)])) } : { profile: Number(sel.value) }));
+      const row = (x) => {
+        const i = el('input', { type: 'checkbox', ...(fixed ? { disabled: '' } : {}) });
+        i.checked = eff.on.has(x.id);
+        i.addEventListener('change', () => setProfile({ profile: 'eigene', custom: { ...Object.fromEntries(FEATURES.map((y) => [y.id, eff.on.has(y.id)])), [x.id]: i.checked } }));
+        return el('label', { class: 'opt' }, i, el('span', {}, el('b', {}, x.name, el('small', { class: 'lvl' }, ` ab Stufe ${x.level}`)), el('small', {}, x.hint)));
+      };
+      const file = el('input', { type: 'file', accept: '.json,application/json', hidden: '' });
+      file.addEventListener('change', async () => {
+        const fl = file.files?.[0];
+        if (!fl) return;
+        try { setProfile(fromFile(await fl.text())); say('Funktionsdatei geladen.'); } catch (e) { say(e.message.startsWith('invalid') ? 'Die Datei ist keine gültige Funktionsdatei.' : e.message, true); }
+      });
+      const save = () => {
+        const a = el('a', { href: URL.createObjectURL(new Blob([toFile(fixed ? (cls ?? cur) : cur)], { type: 'application/json' })), download: 'leyonet-dc-funktionen.json' });
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      };
+      const off = FEATURES.filter((x) => !eff.on.has(x.id)).length;
+      box.replaceChildren(
+        el('p', {}, 'Hier schaltest du Funktionen des Spiels ein und aus – wie die Profile in leyoNET. Stufe 1 zeigt nur das Nötigste für den Einstieg, Stufe 5 alles. '
+          + 'Levels, die eine ausgeschaltete Funktion brauchen, sind in der Level-Liste gesperrt; ausgeschaltete Störungen kommen nicht.'),
+        fixed ? el('p', { class: 'ui-msg' }, 'Deine Lehrperson hat das Profil für die Klasse festgelegt – du kannst es hier nur ansehen.') : '',
+        el('label', { class: 'opt' }, el('span', {}, el('b', {}, 'Profil'), el('small', {}, `${FEATURES.length - off} von ${FEATURES.length} Funktionen eingeschaltet`)), sel),
+        msg,
+        ...Object.entries(GROUPS).flatMap(([g, name]) => [el('h3', {}, name), ...FEATURES.filter((x) => x.group === g).map(row)]),
+        el('div', { class: 'row' }, el('button', { class: 'btn secondary', onclick: save }, 'Als Datei speichern'),
+          ...(fixed ? [] : [el('button', { class: 'btn secondary', onclick: () => file.click() }, 'Datei laden'),
+            el('button', { class: 'btn secondary', onclick: () => { settings.set('features', null); say('Standard: alles eingeschaltet.'); render(); } }, 'Standard (alles an)')]), file),
+        el('p', { class: 'muted' }, 'Die Datei kann man weitergeben (z. B. Lehrperson an die Klasse). Gespeichert wird nur in diesem Browser.'));
+    };
+    const say = (t, err = false) => { msg.className = `ui-msg ${err ? 'err' : 'ok'}`; msg.textContent = t; };
+    render();
+    return box;
+  };
+  // Plan v14 C8: Desktop-App - Server fuer Klasse, Team und Verbund (z. B. dc.leyonet.ch oder ein Schulserver)
+  const serverTab = () => {
+    stop();
+    const msg = el('div', { class: 'ui-msg', role: 'status' });
+    const inp = el('input', { type: 'text', 'aria-label': 'Server-Adresse', placeholder: 'dc.leyonet.ch', spellcheck: 'false', autocomplete: 'off' });
+    inp.value = serverAddress().replace(/^https:\/\//, '');
+    const apply = (v) => {
+      const c = cleanServer(v);
+      if (c === null) { msg.className = 'ui-msg err'; msg.textContent = 'Ungültige Adresse – z. B. dc.leyonet.ch (ohne TLS nur im Schulnetz, z. B. http://192.168.1.10:8787).'; return; }
+      setServerAddress(c);
+      msg.className = 'ui-msg ok';
+      msg.textContent = c ? `Gespeichert: ${c} – die App startet neu.` : 'Ohne Server – die App startet neu.';
+      setTimeout(() => location.reload(), 900);
+    };
+    return el('div', { class: 'ui-doc' },
+      el('p', {}, 'Die Desktop-App läuft ohne Internet: alle Einzel-Levels, Sandbox und Level-Editor. Für Klasse, Team und Verbund braucht es einen Server – '
+        + 'trage hier seine Adresse ein (z. B. dc.leyonet.ch oder den Server deiner Schule). Ohne Adresse bleiben diese Menüs grau.'),
+      el('label', { class: 'opt' }, el('span', {}, el('b', {}, 'Server'), el('small', {}, serverAddress() || 'kein Server eingetragen')), inp),
+      msg,
+      el('div', { class: 'row' }, el('button', { class: 'btn', onclick: () => apply(inp.value) }, 'Speichern und neu starten'),
+        el('button', { class: 'btn secondary', onclick: () => apply('') }, 'Ohne Server')));
+  };
+  const tabs = { Tasten: keysTab, Grafik: gfxTab, Anzeige: viewTab, ...(features ? { Funktionen: featTab } : {}), ...(DESKTOP ? { Server: serverTab } : {}) };
+  const w = ui._win('Einstellungen', tabs, { icon: '⚙', sub: 'Tastenbelegung, Grafik, Anzeige, Funktionen', onBack });
   ui._show(w.win);
   ui.onceClosed = stop;
   w.select(tab);

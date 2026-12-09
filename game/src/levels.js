@@ -14,6 +14,7 @@ const HARDWARE_KATALOG = [
   { item: 'switch-24', name: 'Switch 24 Port + 4 SFP', kurz: 'Switch', typ: 'geraet', vorlage: 'kit_switch', he: 1, farbe: '#3d7bd9', preis: 700 },
   { item: 'coreswitch-24', name: 'Core-Switch Layer 3 (24 + 4 SFP)', kurz: 'Core-Switch', typ: 'geraet', vorlage: 'kit_coreswitch', he: 1, farbe: '#b4530a', preis: 2260 },
   { item: 'patchpanel-24', name: 'Patchpanel 24 Port (Cat 6)', kurz: 'Patchpanel', typ: 'geraet', vorlage: 'kit_patchpanel', he: 1, farbe: '#c9ced6', preis: 80 },
+  { item: 'lwl-panel-12', name: 'LWL-Panel 12 × LC-Duplex (Glasfaser, für Steigleitungen)', kurz: 'LWL-Panel', typ: 'geraet', vorlage: 'kit_lwlpanel', he: 1, farbe: '#2fc7c9', preis: 140 },
   { item: 'router-4', name: 'Router 4 × Ethernet', kurz: 'Router', typ: 'geraet', vorlage: 'kit_router', he: 1, farbe: '#d98a3d', preis: 540 },
   { item: 'firewall-4', name: 'Firewall WAN/LAN/DMZ/OPT', kurz: 'Firewall', typ: 'geraet', vorlage: 'kit_firewall', he: 1, farbe: '#d9443d', preis: 810 },
   { item: 'kvm-1u', name: 'KVM-Konsole 1 HE (Konsolserver)', kurz: 'KVM', typ: 'geraet', vorlage: 'kit_kvm', he: 1, farbe: '#8a6fd9', preis: 650 },
@@ -34,6 +35,14 @@ const HARDWARE_KATALOG = [
   { item: 'notebook', name: 'Notebook (Admin/Client)', kurz: 'Notebook', typ: 'notebook', vorlage: 'kit_notebook', farbe: '#4a4f58', preis: 950 },
   // Plan v13 B3: Arbeitsplatz im Buero (Mini-Tower mit Monitor 24 Zoll)
   { item: 'desktop-pc', name: 'Desktop-PC mit Monitor 24″', kurz: 'Desktop-PC', typ: 'pc', vorlage: 'kit_desktop_pc', farbe: '#3a3f48', preis: 1100 },
+  // Plan v14 C4: Telefonie und PoE (Strom fuer Telefone ueber das Netzwerkkabel, IEEE 802.3at)
+  { item: 'poe-switch-24', name: 'PoE+-Switch 24 Port + 4 SFP (Budget 370 W)', kurz: 'PoE-Switch', typ: 'geraet', vorlage: 'kit_poeswitch', he: 1, farbe: '#d9b43d', preis: 1250, poe_w: 370 },
+  { item: 'poe-switch-24-65', name: 'PoE+-Switch 24 Port + 4 SFP (Budget 65 W)', kurz: 'PoE-Switch 65 W', typ: 'geraet', vorlage: 'kit_poeswitch', he: 1, farbe: '#e0c870', preis: 820, poe_w: 65 },
+  { item: 'ip-telefon', name: 'IP-Telefon (SIP, PoE Klasse 2)', kurz: 'Telefon', typ: 'telefon', vorlage: 'kit_ipphone', farbe: '#30343a', preis: 160 },
+  { item: 'konferenztelefon', name: 'Konferenztelefon (SIP, PoE Klasse 3)', kurz: 'Konferenztelefon', typ: 'telefon', vorlage: 'kit_confphone', farbe: '#30343a', preis: 590 },
+  // Plan v14 C6: WLAN mit Controller
+  { item: 'access-point', name: 'WLAN-Access-Point Decke (Wi-Fi 6, PoE Klasse 4, vom Controller verwaltet)', kurz: 'Access Point', typ: 'ap', vorlage: 'kit_ap', farbe: '#e8e8e4', preis: 340 },
+  { item: 'wlan-controller', name: 'WLAN-Controller 1 HE (bis 50 Access Points, CAPWAP)', kurz: 'WLAN-Controller', typ: 'geraet', vorlage: 'kit_wlc', he: 1, farbe: '#3a6ea5', preis: 1900 },
 ];
 
 // Katalog (CHF; Patchkabel: leyoNET-Richtpreis tp = 8, Konsolkabel nicht im leyoNET-Katalog -> 15)
@@ -377,7 +386,7 @@ export const LEVELS = [
     text: 'Du übernimmst ein laufendes Rechenzentrum: SRV1 verteilt die Webseite der Shop AG (192.168.1.80) auf SRV2 und SRV3, '
       + 'SRV3 hostet zusätzlich die Seite der Praxis Meier (192.168.1.82). Jeder Dienst, der läuft, bringt alle 15 Sekunden Geld; '
       + 'fällt er länger aus, kostet es eine SLA-Strafe. Immer wieder geht etwas kaputt – das kommt als Ticket ins Helpdesk '
-      + '(Notebook NB1, Reiter Helpdesk). Ursache finden, beheben: Das Ticket schliesst sich selbst, schneller gibt mehr Prämie. '
+      + '(Ticketsystem: Notebook NB1, Reiter Tickets, oder Taste U). Ursache finden, beheben: Das Ticket schliesst sich selbst, schneller gibt mehr Prämie. '
       + 'Ersatzkabel kaufst du im Shop (B), die Switch-Konsole erreichst du über die KVM. Der Reiter Monitoring zeigt, welche Dienste laufen.',
     scenario: {
       id: 'L12-betrieb', modus: 'katalog', budget: 300, hardware_katalog: KATALOG, inventar: {},
@@ -564,7 +573,7 @@ export const LEVELS = [
     // Plan v10 B4: Change-Management - Core-Switch im angekuendigten Wartungsfenster tauschen, Konfiguration per TFTP sichern
     id: 'L20', tags: ['Change', 'TFTP', 'Konsole', 'Betrieb'], title: 'Level 20 - Wartungsfenster: Core-Switch tauschen',
     text: 'Der Core-Switch CS1 trennt die Server (VLAN 10, 192.168.10.0/24) vom Büronetz mit dem Notebook (VLAN 20, 192.168.20.0/24) und routet '
-      + 'dazwischen. Er wird bald getauscht (Ticket «Change» im Reiter Helpdesk) – das neue Gerät kommt mit Werkseinstellungen. '
+      + 'dazwischen. Er wird bald getauscht (Ticket «Change» im Ticketsystem) – das neue Gerät kommt mit Werkseinstellungen. '
       + 'Vorher sichern: Am Server SRV1 im Reiter «Dienste» den TFTP-Server einschalten, dann an der Konsole von CS1 (Konsolkabel vom Laptop): '
       + 'enable, copy running-config tftp://192.168.10.80/cs1-confg. Nach dem Tausch: interface vlan 10 / ip address 192.168.10.1 255.255.255.0 '
       + 'und interface port1 / switchport access vlan 10 (damit CS1 den Server erreicht), dann copy tftp://192.168.10.80/cs1-confg running-config. '
@@ -801,7 +810,7 @@ export const LEVELS = [
   {
     // Plan v13 B4: Servicedesk - Meldungen der Mitarbeitenden vom Platz bis ins Rack zurueckverfolgen
     id: 'L29', tags: ['Büro', 'Servicedesk', 'Tickets', 'VLAN', 'Fehlersuche'], title: 'Level 29 - Servicedesk: erste Hilfe',
-    text: 'Das Büro läuft, du sitzt am Servicedesk (Platz S1). Über den Tag kommen Meldungen der Mitarbeitenden – im Reiter «Helpdesk» am PC '
+    text: 'Das Büro läuft, du sitzt am Servicedesk (Platz S1). Über den Tag kommen Meldungen der Mitarbeitenden – im Ticketsystem (Bildschirm an der Wand, PC S1 oder Taste U) '
       + 'und oben links. Verfolge jede Meldung vom Platz zurück: Steckt das Kabel? Welche Dose, welcher Port am Gebäude-Panel PP1, welcher Port am Switch? '
       + 'An der Rack-Konsole helfen show interfaces status und show vlan. Noah Frei (B4) ist neu und hat noch gar kein Netz – sein PC hängt an Dose B-10.',
     scenario: {
@@ -851,12 +860,189 @@ export const LEVELS = [
       ],
     },
   },
+  // ---------- Plan v14 C4: Telefonie und PoE ----------
+  {
+    id: 'L31', tags: ['Büro', 'Telefonie', 'PoE', 'SIP'], title: 'Level 31 - Telefone mit Strom über das Kabel',
+    text: 'Die Shop AG stellt auf IP-Telefonie um. Auf den Tischen B1–B6, S1, S2 und im Besprechungsraum stehen die neuen Telefone schon, '
+      + 'eingesteckt in die zweite Buchse jeder Datendose (B-02, B-04 … B-12, S-02, S-04, K-02 → Gebäude-Panel PP1, gleiche Portnummer). '
+      + 'Ein IP-Telefon hat kein Netzteil: Es bekommt den Strom über das Netzwerkkabel (PoE, IEEE 802.3at). Kaufe einen PoE-Switch (Shop, Taste B), '
+      + 'baue ihn ins Rack 8 ein, schliesse den Strom an und patche die Telefon-Ports von PP1 (0.5-m-Kabel) sowie den Server SRV1 (2-m-Kabel) auf ihn. '
+      + 'Das Budget reicht nur für den PoE-Switch mit 65 W: Tischtelefone brauchen je 7 W (Klasse 2), das Konferenztelefon 15.4 W (Klasse 3). '
+      + 'Platz B6 ist zurzeit leer – an der Rack-Konsole zeigt «show power inline» Budget und Ports, «power inline never» schaltet PoE an einem Port ab. '
+      + 'Zum Schluss auf SRV1 die Telefonanlage einschalten (Server-Fenster, Reiter «Telefonanlage»): Die Telefone sind schon auf 192.168.10.80 eingestellt.',
+    scenario: {
+      id: 'L31-poe', modus: 'katalog', budget: 1000, hardware_katalog: KATALOG, buero: true, gebaeude: { panel: 'pp1' },
+      inventar: { 'patch-cat6-0.5-blau': 10, 'patch-cat6-2.0-gruen': 1, 'strom-c13-2.0': 1 },
+      aufbau: [{ vorlage: 'kit_rack', slot: 'slot_rack_8' }, { vorlage: 'kit_patchpanel', rack: 'rack_8', u: 42, etikett: 'PP1 Gebäude' },
+        { vorlage: 'kit_server', rack: 'rack_8', u: 37, strom: false }, { vorlage: 'kit_kvm', rack: 'rack_8', u: 35, strom: false },
+        ...['B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'S1', 'S2'].map((w) => ({ vorlage: 'kit_ipphone', slot: `slot_phone_${w}` })),
+        { vorlage: 'kit_confphone', slot: 'slot_conf_K' }],
+      kabel: [{ from: 'srv1/psu', to: 'pdu2/01', item: 'strom-c13-2.0' }, { from: 'kvm1/psu', to: 'pdu2/02', item: 'strom-c13-2.0' },
+        ...[2, 4, 6, 8, 10, 12, 16, 18, 24].map((n, k) => ({ from: `ph${k + 1}/01`, to: `wd${n}/01`, item: 'patch-cat6-3.0-grau' }))],
+      konfig: [
+        { action: 'set_ip', device: 'srv1', ip: '192.168.10.80', mask: '255.255.255.0', gateway: '' },
+        ...[1, 2, 3, 4, 5, 6, 7, 8, 9].flatMap((k) => [
+          { action: 'set_ip', device: `ph${k}`, ip: `192.168.10.${k === 9 ? 30 : 20 + k}`, mask: '255.255.255.0', gateway: '' },
+          { action: 'phone_voip', device: `ph${k}`, number: k === 9 ? '300' : `20${k}`, server: '192.168.10.80' }]),
+      ],
+      ziele: [
+        { id: 'g1', typ: 'core', text: 'PoE-Switch eingebaut: Telefon von Lea Brunner (B1, PH1) hat Strom', check: { type: 'poePowered', device: 'ph1' } },
+        { id: 'g2', typ: 'core', text: 'Servicedesk S1 (PH7) hat Strom', requires: 'g1', check: { type: 'poePowered', device: 'ph7' } },
+        { id: 'g3', typ: 'core', text: 'Servicedesk S2 (PH8) hat Strom', requires: 'g1', check: { type: 'poePowered', device: 'ph8' } },
+        { id: 'g4', typ: 'core', text: 'Das Konferenztelefon (PH9) hat Strom – das Budget reicht nur, wenn der leere Platz B6 kein PoE bekommt', requires: 'g1', check: { type: 'poePowered', device: 'ph9' } },
+        { id: 'g5', typ: 'core', text: 'Telefonanlage auf SRV1: Lea (201) ruft den Servicedesk (207) an', requires: 'g2', check: { type: 'call', from: 'ph1', to: 'ph7' } },
+      ],
+    },
+  },
+  {
+    id: 'L32', tags: ['Büro', 'Telefonie', 'QoS', 'Router'], title: 'Level 32 - Sprache vor Daten: QoS',
+    text: 'Büro (192.168.10.0/24, PoE-Switch SW1) und Servicedesk mit Server (192.168.20.0/24, PoE-Switch SW2) sind über den Router RT1 verbunden. '
+      + 'Die Leitung von RT1 ins Büro (ETH1) schafft nur 1 Mbit/s – wie eine schwache WAN-Leitung. Lea Brunner (B1, Telefon 201) ruft den Servicedesk (202) an: '
+      + 'ohne Last klar. Läuft aber gleichzeitig ihr Backup-Download vom Server (3 Mbit/s), ist das Gespräch abgehackt: Die Warteschlange am Engpass läuft voll, '
+      + 'auch Sprachpakete gehen verloren. Die Telefone markieren die Sprache mit DSCP EF (46). Schalte am Router QoS ein – Rack-Konsole, '
+      + 'configure terminal, mls qos – dann geht EF zuerst durch. Prüfen: Telefon-Fenster «Anrufen» mit «Download läuft», am Router «show mls qos».',
+    scenario: {
+      id: 'L32-qos', modus: 'katalog', budget: 0, hardware_katalog: KATALOG, buero: true, gebaeude: { panel: 'pp1' }, inventar: {},
+      last: { from: 'srv1', to: '192.168.10.10', kbps: 3000 },
+      aufbau: [{ vorlage: 'kit_rack', slot: 'slot_rack_8' }, { vorlage: 'kit_patchpanel', rack: 'rack_8', u: 42, etikett: 'PP1 Gebäude' },
+        { vorlage: 'kit_poeswitch', rack: 'rack_8', u: 41, strom: false, item: 'poe-switch-24', etikett: 'SW1 Büro' },
+        { vorlage: 'kit_router', rack: 'rack_8', u: 39, strom: false },
+        { vorlage: 'kit_poeswitch', rack: 'rack_8', u: 38, strom: false, item: 'poe-switch-24', etikett: 'SW2 Servicedesk' },
+        { vorlage: 'kit_server', rack: 'rack_8', u: 36, strom: false }, { vorlage: 'kit_kvm', rack: 'rack_8', u: 34, strom: false },
+        { vorlage: 'kit_desktop_pc', slot: 'slot_ws_B1' }, { vorlage: 'kit_ipphone', slot: 'slot_phone_B1' }, { vorlage: 'kit_ipphone', slot: 'slot_phone_S1' }],
+      kabel: [...['sw1', 'rt1', 'sw2', 'srv1', 'kvm1'].map((d, k) => ({ from: `${d}/psu`, to: `pdu2/0${k + 1}`, item: 'strom-c13-2.0' })),
+        { from: 'pc1/01', to: 'wd1/01', item: 'patch-cat6-3.0-grau' }, { from: 'ph1/01', to: 'wd2/01', item: 'patch-cat6-3.0-grau' },
+        { from: 'ph2/01', to: 'wd16/01', item: 'patch-cat6-3.0-grau' },
+        { from: 'pp1/01', to: 'sw1/01', item: 'patch-cat6-0.5-blau' }, { from: 'pp1/02', to: 'sw1/02', item: 'patch-cat6-0.5-blau' },
+        { from: 'pp1/16', to: 'sw2/02', item: 'patch-cat6-0.5-blau' }, { from: 'srv1/01', to: 'sw2/01', item: 'patch-cat6-2.0-gruen' },
+        { from: 'sw1/24', to: 'rt1/02', item: 'patch-cat6-1.0-gelb' }, { from: 'sw2/24', to: 'rt1/03', item: 'patch-cat6-1.0-gelb' }],
+      konfig: [
+        { action: 'cli', device: 'rt1', lines: ['enable', 'configure terminal', 'hostname RT1', 'interface eth1', 'ip address 192.168.10.1 255.255.255.0', 'no shutdown',
+          'interface eth2', 'ip address 192.168.20.1 255.255.255.0', 'no shutdown', 'end'] },
+        { action: 'port_rate', device: 'rt1', port: 2, kbps: 1000 },
+        { action: 'set_ip', device: 'pc1', ip: '192.168.10.10', mask: '255.255.255.0', gateway: '192.168.10.1' },
+        { action: 'set_ip', device: 'srv1', ip: '192.168.20.80', mask: '255.255.255.0', gateway: '192.168.20.1' },
+        { action: 'set_ip', device: 'ph1', ip: '192.168.10.21', mask: '255.255.255.0', gateway: '192.168.10.1' },
+        { action: 'set_ip', device: 'ph2', ip: '192.168.20.22', mask: '255.255.255.0', gateway: '192.168.20.1' },
+        { action: 'server_sip', device: 'srv1', enabled: true },
+        { action: 'phone_voip', device: 'ph1', number: '201', server: '192.168.20.80' },
+        { action: 'phone_voip', device: 'ph2', number: '202', server: '192.168.20.80' },
+      ],
+      ziele: [
+        { id: 'g1', typ: 'core', text: 'Lea (201) erreicht den Servicedesk (202) – ohne Last klar', check: { type: 'call', from: 'ph1', to: 'ph2' } },
+        { id: 'g2', typ: 'core', text: 'Auch während des Backups (3 Mbit/s über 1 Mbit/s) ist das Gespräch gut: höchstens 1 % Verlust', requires: 'g1',
+          check: { type: 'call', from: 'ph1', to: 'ph2', loadFrom: 'srv1', loadTo: 'pc1', loadKbps: 3000, maxLoss: 1 } },
+      ],
+    },
+  },
+  // ---------- Plan v14 C6: Etagenverteiler und WLAN ----------
+  {
+    id: 'L33', tags: ['Büro', 'Hausinstallation', 'Elektriker', 'PoE', 'WLAN'], title: 'Level 33 - Etagenverteiler',
+    text: 'Im Ostflügel zieht die Leitung ins «Büro Leitung». Im Etagenverteiler hängt ein Wandschrank mit dem Patchpanel PP2. '
+      + 'Öffne den Hausinstallationsplan (Taste P): Dosen L-01 und L-02 und den Montagepunkt AP-L an der Decke auf freie Ports von PP2 planen, '
+      + 'Offerte prüfen, Elektriker beauftragen. Nach der Ausführung das Messprotokoll lesen – meldet eine Leitung keinen Durchgang, reklamieren; '
+      + 'erst ohne Mängel abnehmen. Dann im Shop (Taste B) eine Stromleiste 1 HE, einen PoE-Switch und einen Access Point kaufen: Stromleiste und Switch '
+      + 'in den Wandschrank, Strom anschliessen, die Ports von PP2 auf den Switch patchen und den Access Point am Montagepunkt AP-L montieren. '
+      + 'Er bekommt den Strom über das Kabel (PoE Klasse 4 = 30 W).',
+    scenario: {
+      id: 'L33-etagenverteiler', modus: 'katalog', budget: 1900, hardware_katalog: KATALOG, buero: true, elektriker: true, gebaeude: { panel: 'pp1' },
+      inventar: { 'patch-cat6-0.5-blau': 3, 'strom-c13-2.0': 1 },
+      aufbau: [...BUERO_RACK, { vorlage: 'kit_patchpanel', rack: 'wallrack_1', u: 12, etikett: 'PP2 Ost' }],
+      kabel: [...BUERO_KABEL],
+      konfig: [...BUERO_KONFIG],
+      ziele: [
+        { id: 'g1', typ: 'haus', ziele: ['L-01', 'L-02', 'AP-L'], panel: 'pp2', text: 'Elektriker hat L-01, L-02 und AP-L auf PP2 im Wandschrank verkabelt – abgenommen ohne Mängel' },
+        { id: 'g2', typ: 'core', text: 'Der Access Point im Büro Leitung hat Strom vom PoE-Switch im Wandschrank', requires: 'g1', check: { type: 'poePowered', device: 'ap1' } },
+      ],
+    },
+  },
+  {
+    id: 'L34', tags: ['Büro', 'WLAN', 'WLC', 'CAPWAP', 'DHCP'], title: 'Level 34 - WLAN für das Büro',
+    text: 'Das Büro bekommt WLAN mit zentraler Verwaltung. Die Montagepunkte AP-B (Büros) und AP-K (Besprechung) sind verkabelt (PP1 Port 21 und 22, '
+      + 'gepatcht auf den PoE-Switch SW1). Kaufe zwei Access Points und montiere sie an der Decke. Der WLAN-Controller WC1 im Rack 8 braucht eine '
+      + 'Verwaltungsadresse: 192.168.10.5/24, Gateway 192.168.10.1 (E auf den Controller, Reiter «Netzwerk»). Die Access Points holen ihre Adresse per DHCP '
+      + 'vom Router RT1 – dort im Pool BUERO «option 43 ip 192.168.10.5» ergänzen, damit sie den Controller finden. Am Controller ein WLAN anlegen: '
+      + 'SSID «leyoNET-Büro», WPA2-Schlüssel «Sommer2026!», VLAN 1. Dann die Notebooks B3 (NB1) und K1 (NB2) im Reiter «WLAN» verbinden. '
+      + 'Taste V zeigt die Funkabdeckung.',
+    scenario: {
+      id: 'L34-wlan', modus: 'katalog', budget: 700, hardware_katalog: KATALOG, buero: true, gebaeude: { panel: 'pp1', ap: { B: 21, K: 22 } },
+      inventar: {},
+      aufbau: [{ vorlage: 'kit_rack', slot: 'slot_rack_8' }, { vorlage: 'kit_patchpanel', rack: 'rack_8', u: 42, etikett: 'PP1 Gebäude' },
+        { vorlage: 'kit_poeswitch', rack: 'rack_8', u: 41, strom: false, item: 'poe-switch-24', etikett: 'SW1' }, { vorlage: 'kit_router', rack: 'rack_8', u: 39, strom: false },
+        { vorlage: 'kit_server', rack: 'rack_8', u: 37, strom: false }, { vorlage: 'kit_kvm', rack: 'rack_8', u: 35, strom: false },
+        { vorlage: 'kit_wlc', rack: 'rack_8', u: 33, strom: false },
+        { vorlage: 'kit_notebook', slot: 'slot_ws_B3' }, { vorlage: 'kit_notebook', slot: 'slot_ws_K1' }],
+      kabel: [...BUERO_KABEL, { from: 'wc1/psu', to: 'pdu2/05', item: 'strom-c13-2.0' }, { from: 'wc1/01', to: 'sw1/19', item: 'patch-cat6-2.0-gruen' },
+        { from: 'pp1/21', to: 'sw1/21', item: 'patch-cat6-0.5-blau' }, { from: 'pp1/22', to: 'sw1/22', item: 'patch-cat6-0.5-blau' }],
+      konfig: [...BUERO_KONFIG, ...BUERO_START('nb1', 'nb2'),
+        { action: 'cli', device: 'rt1', lines: ['enable', 'configure terminal', ...DHCP_BUERO, 'end'] },
+        ...['nb1', 'nb2'].map((device) => ({ action: 'set_ip', device, dhcp: true }))],
+      ziele: [
+        { id: 'g1', typ: 'ap', mount: 'B', text: 'Access Point AP-B (Büros) ist beim Controller angemeldet' },
+        { id: 'g2', typ: 'ap', mount: 'K', text: 'Access Point AP-K (Besprechung) ist beim Controller angemeldet', requires: 'g1' },
+        { id: 'g3', typ: 'wlan', device: 'nb1', ssid: 'leyoNET-Büro', text: 'NB1 (Platz B3) ist im WLAN «leyoNET-Büro»', requires: 'g1' },
+        { id: 'g4', typ: 'core', text: '… und öffnet das Intranet (192.168.10.80)', requires: 'g3', check: { type: 'http', from: 'nb1', url: 'http://192.168.10.80/' } },
+        { id: 'g5', typ: 'wlan', device: 'nb2', ssid: 'leyoNET-Büro', text: 'NB2 (Besprechung K1) ist im WLAN', requires: 'g2' },
+        { id: 'g6', typ: 'core', text: '… und öffnet das Intranet', requires: 'g5', check: { type: 'http', from: 'nb2', url: 'http://192.168.10.80/' } },
+      ],
+    },
+  },
+  {
+    id: 'L35', tags: ['Büro', 'WLAN', 'WLC', 'VLAN', 'Gäste', 'Trunk'], title: 'Level 35 - Gäste-WLAN',
+    text: 'Das Büro-WLAN läuft. Jetzt sollen Gäste im Besprechungsraum ins Internet, aber nicht ins Büro. Das Gästenetz gibt es schon: VLAN 30 '
+      + '(192.168.30.0/24, Router ETH2 192.168.30.1, DHCP-Pool GAESTE, Zugriffsliste GAESTE am Router auf ETH2 eingehend). Lege am Controller ein zweites WLAN an: '
+      + 'SSID «leyoNET-Gäste», Schlüssel «Willkommen26» (steht am Empfang), VLAN 30. Der Access Point schaltet den Verkehr seiner Clients selbst ins VLAN '
+      + 'und schickt ihn getaggt zum Switch: Die Switch-Ports der Access Points (SW1 Port 21 und 22) müssen deshalb Trunks sein '
+      + '(interface port21 / switchport mode trunk – Verwaltung und Büro-WLAN bleiben ungetaggt in VLAN 1). Dann das Gast-Notebook NB2 (K1) mit dem Gäste-WLAN verbinden.',
+    scenario: {
+      id: 'L35-gaeste-wlan', modus: 'katalog', budget: 0, hardware_katalog: KATALOG, buero: true, gebaeude: { panel: 'pp1', ap: { B: 21, K: 22 } },
+      inventar: {},
+      aufbau: [{ vorlage: 'kit_rack', slot: 'slot_rack_8' }, { vorlage: 'kit_patchpanel', rack: 'rack_8', u: 42, etikett: 'PP1 Gebäude' },
+        { vorlage: 'kit_poeswitch', rack: 'rack_8', u: 41, strom: false, item: 'poe-switch-24', etikett: 'SW1' }, { vorlage: 'kit_router', rack: 'rack_8', u: 39, strom: false },
+        { vorlage: 'kit_server', rack: 'rack_8', u: 37, strom: false }, { vorlage: 'kit_kvm', rack: 'rack_8', u: 35, strom: false },
+        { vorlage: 'kit_wlc', rack: 'rack_8', u: 33, strom: false }, { vorlage: 'kit_isp', rack: 'rack_8', u: 30 },
+        { vorlage: 'kit_ap', slot: 'slot_ap_B' }, { vorlage: 'kit_ap', slot: 'slot_ap_K' },
+        { vorlage: 'kit_notebook', slot: 'slot_ws_B3' }, { vorlage: 'kit_notebook', slot: 'slot_ws_K1' }],
+      kabel: [...BUERO_KABEL, { from: 'wc1/psu', to: 'pdu2/05', item: 'strom-c13-2.0' }, { from: 'wc1/01', to: 'sw1/19', item: 'patch-cat6-2.0-gruen' },
+        { from: 'pp1/21', to: 'sw1/21', item: 'patch-cat6-0.5-blau' }, { from: 'pp1/22', to: 'sw1/22', item: 'patch-cat6-0.5-blau' },
+        { from: 'rt1/01', to: 'isp1/01', item: 'patch-cat6-2.0-gruen' }, { from: 'rt1/03', to: 'sw1/23', item: 'patch-cat6-1.0-gelb' }],
+      konfig: [...BUERO_KONFIG, ...BUERO_START('nb1', 'nb2'),
+        { action: 'cli', device: 'sw1', lines: ['enable', 'configure terminal', 'vlan 30', 'name GAESTE', 'exit', 'interface port23', 'switchport access vlan 30', 'end'] },
+        { action: 'cli', device: 'rt1', lines: ['enable', 'configure terminal', 'interface eth0', 'ip address 203.0.113.2 255.255.255.252', 'ip nat outside', 'no shutdown', 'exit',
+          'interface eth1', 'ip nat inside', 'exit', 'interface eth2', 'ip address 192.168.30.1 255.255.255.0', 'ip nat inside', 'no shutdown', 'exit',
+          'ip route 0.0.0.0 0.0.0.0 203.0.113.1', ...DHCP_BUERO, 'ip dhcp pool BUERO', 'option 43 ip 192.168.10.5', 'exit',
+          'ip dhcp excluded-address 192.168.30.1 192.168.30.99', 'ip dhcp pool GAESTE', 'network 192.168.30.0 255.255.255.0', 'default-router 192.168.30.1', 'exit',
+          'ip access-list extended GAESTE', 'deny ip 192.168.30.0 0.0.0.255 192.168.10.0 0.0.0.255', 'permit ip any any', 'exit',
+          'interface eth2', 'ip access-group GAESTE in', 'end'] },
+        { action: 'set_ip', device: 'wc1', ip: '192.168.10.5', mask: '255.255.255.0', gateway: '192.168.10.1' },
+        { action: 'wlc_config', device: 'wc1', profiles: [{ id: 1, name: 'BUERO', ssid: 'leyoNET-Büro', password: 'Sommer2026!', vlan: 1, band: 'both' }] },
+        ...['nb1', 'nb2'].map((device) => ({ action: 'set_ip', device, dhcp: true })),
+        { action: 'wifi', device: 'nb1', ssid: 'leyoNET-Büro', password: 'Sommer2026!' }],
+      ziele: [
+        { id: 'g1', typ: 'wlan', device: 'nb2', ssid: 'leyoNET-Gäste', text: 'Das Gast-Notebook NB2 (K1) ist im WLAN «leyoNET-Gäste»' },
+        { id: 'g2', typ: 'core', text: '… mit einer Adresse aus dem Gästenetz 192.168.30.0/24', requires: 'g1', check: { type: 'inNetwork', device: 'nb2', network: '192.168.30.0/24' } },
+        { id: 'g3', typ: 'core', text: 'Gäste kommen ins Internet (198.51.100.10)', requires: 'g2', check: { type: 'http', from: 'nb2', url: 'http://198.51.100.10/' } },
+        { id: 'g4', typ: 'core', text: 'Gäste erreichen das Intranet NICHT (kein Ping an 192.168.10.80)', requires: 'g3', check: { type: 'noPing', from: 'nb2', to: '192.168.10.80' } },
+        { id: 'g5', typ: 'core', text: 'Das Büro-WLAN läuft weiter (NB1 öffnet das Intranet)', requires: 'g4', check: { type: 'http', from: 'nb1', url: 'http://192.168.10.80/' } },
+      ],
+    },
+  },
   {
     id: 'SB', tags: ['Sandbox', 'Budget ∞'], title: 'Sandbox - einfach drauflos bauen',
     text: 'Unbeschränktes Budget, leerer Raum: kaufe Racks, Switches, Router, Firewalls, Patchpanels, KVM und Notebooks '
       + 'und baue dein eigenes Netz. Keine Ziele - alles, was der leyoNET-Kern kann, funktioniert. ' + BAU,
     sandbox: true,
     scenario: { id: 'SB-sandbox', modus: 'katalog', budget: null, hardware_katalog: KATALOG, inventar: {}, dosen: DOSEN, ziele: [] },
+  },
+  {
+    // Plan v14 C3b: Buerotrakt leer verkabelt - Rack und Patchpanel kaufen, Dosen und AP-Punkte im Hausinstallationsplan
+    // planen und vom Elektriker ziehen lassen
+    id: 'SBB', tags: ['Sandbox', 'Büro', 'Budget ∞'], title: 'Sandbox - Büro und Hausinstallation',
+    text: 'Wie die Sandbox, dazu der ganze Bürotrakt mit Ostflügel - aber noch keine Datendose ist angeschlossen. '
+      + 'Rack und Patchpanel kaufen und einbauen, dann im Hausinstallationsplan (Taste P) Dosen und Access-Point-Montagepunkte '
+      + 'auf Panel-Ports legen und den Elektriker beauftragen. Messprotokoll prüfen, Fehler reklamieren, abnehmen. ' + BAU,
+    sandbox: true,
+    scenario: { id: 'SB-buero', modus: 'katalog', budget: null, hardware_katalog: KATALOG, inventar: {}, buero: true, elektriker: true, ziele: [] },
   },
   {
     id: 'DEMO', tags: ['Demo', 'Rechenzentrum'], title: 'Demo - Rechenzentrum',

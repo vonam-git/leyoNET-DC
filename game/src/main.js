@@ -10,6 +10,7 @@ const CHARACTER = false;
 import roomUrl from '../../assets/out/room_v3.glb?url';
 import kitUrl from '../../assets/out/kit.glb?url';
 import officeUrl from '../../assets/out/office_v1.glb?url';
+import officeExtUrl from '../../assets/out/office_ext.glb?url'; // Plan v14 C3: Ostfluegel
 import kitJson from '../../assets/out/kit.kit.json';
 import { CharacterAnimator } from './character.js';
 import { prepareRoom, resolveCollisions } from './room.js';
@@ -22,7 +23,11 @@ import { HARDWARE, KIT_ENV, Placement } from './placement.js';
 import { addPortLabels, cableFlags, deviceLabels, disposeDeviceLabels } from './labels.js';
 import * as leyonet from '@leyonet/core'; // Simulationskern (vendor/leyonet, AGPL-3.0-or-later)
 import { RoomManifest, defaultCableLabel, defaultLabel, reduceState } from './kern.js';
-import { ATTACKS, EmbeddedKern, FAULTS } from './embedded-kern.js'; // leyoNET-Simulationskern (vendor/leyonet)
+import { ATTACKS, EmbeddedKern, FAULTS } from './embedded-kern.js';
+import { DESKTOP, apiBase, apiFetch, hasWebGL2 } from './desktop.js'; // Plan v14 C8
+import { Papierkorb } from './papierkorb.js'; // Easteregg
+import { Baustelle } from './baustelle.js'; // Hausplan: Leiter + offene Deckenplatte beim Elektriker
+import { FAULT_FEATURE, FEATURE_BY_ID, effective, levelMissing } from './features.js'; // Plan v14 C2 // leyoNET-Simulationskern (vendor/leyonet)
 import { verbundLevel } from './verbund.js';
 import { LEVELS, levelById, readyScenario, setCustomLevels } from './levels.js';
 import { awardsFor } from './awards.js';
@@ -51,12 +56,13 @@ import { ZutrittView } from './zutritt.js';
 import { Boden, LIFT_REACH } from './boden.js';
 import { Gang, DOOR_REACH } from './gang.js';
 import { Office, areaAt, officeWalls } from './office.js';
-import { doseOfNode, siteManifest } from './site.js';
+import { doseOfNode, siteManifest, officeManifest } from './site.js';
+import { Coverage } from './coverage.js'; // Plan v14 C6
 import { Aussen } from './aussen.js';
 import './style.css'; // Designsystem
 // Raum-Manifest (E1): liegt beim Kern; LocalKern laedt es hier stellvertretend
 import roomManifest from '../../assets/out/room_v3.manifest.json';
-import officeManifest from '../../assets/out/office_v1.manifest.json';
+// Plan v14 C3: Buero-Manifest = office_v1 + Ostfluegel (site.js)
 const SITE = siteManifest(roomManifest, officeManifest); // Plan v13 B3: Serverraum + Buerotrakt (Plaetze fuer den Kern)
 
 // Level / Szenarien: game/src/levels.js (spaeter YAML im Kern - docs/SCENARIO_API.md Kap. 5)
@@ -85,6 +91,13 @@ for (const ev of ['pointerdown', 'keydown', 'touchstart']) window.addEventListen
 const unlock = new Unlock();
 
 // ---------- Renderer / Szene ----------
+// Plan v14 C8: ohne WebGL2 (alte Grafiktreiber, v. a. in der WebView der Desktop-App) laeuft die 3D-Ansicht nicht
+if (!hasWebGL2()) {
+  document.body.replaceChildren(Object.assign(document.createElement('div'), { className: 'nogl', role: 'alert',
+    innerHTML: '<h1>3D-Grafik nicht verfügbar</h1><p>Dieses Gerät bietet kein WebGL2. Bitte den Grafiktreiber aktualisieren'
+      + (DESKTOP ? ' (Windows Update bzw. Hersteller der Grafikkarte) oder leyoNET DC im Browser öffnen: <b>dc.leyonet.ch</b>.' : ' oder einen aktuellen Browser verwenden.') + '</p>' }));
+  throw new Error('kein WebGL2');
+}
 const aaNow = QUALITY[settings.quality].aa; // nur beim Erzeugen waehlbar
 const renderer = new THREE.WebGLRenderer({ antialias: aaNow, powerPreference: 'high-performance' });
 renderer.setPixelRatio(pixelRatio(settings.quality, window.devicePixelRatio));
@@ -188,6 +201,10 @@ const WINDOW_ACTIONS = {
   inventory: needLevel(() => ui.openShop('Inventar')),
   levels: () => openUi(() => ui.openLevels()),
   plan: needLevel(() => ui.openPlan()),
+  tickets: needLevel(() => ui.openTickets()), // Plan v14 C1
+  hausplan: needLevel(() => (featureOn('infra.hausplan') ? ui.openHausplan() : flash('Hausinstallation ist im Funktionsprofil aus.', 2200))), // Plan v14 C3b
+  wlan: needLevel(() => toggleCoverage()), // Plan v14 C6
+  handy: needLevel(() => (currentLevel?.scenario?.buero ? openUi(() => ui.openHandy()) : flash('Das Handy gibt es im Bürotrakt (Levels mit Büro).', 2200))), // Plan v14 C6b
   verbund: () => openVerbund(),
   map: () => nextMap(),
   timer: () => { timer.toggle(); flash(timer.enabled ? 'Speedrun-Timer ein' : 'Speedrun-Timer aus', 1400); },
@@ -382,13 +399,14 @@ function physicsWanted() {
   const want = new URLSearchParams(location.search).get('physik');
   if (want === '1' || want === '0') return want === '1';
   // Klasse gibt Stolperfallen vor -> Physik an (ohne Physik liegt kein Kabel am Boden, die Busse waere umgehbar)
+  if (!featureOn('game.physik')) return false; // Plan v14 C2
   return classTrip() === 'ein' || settings.physics;
 }
 navigator.keyboard?.getLayoutMap?.().then((m) => { settings.layout = m; applySettings(); }, () => {});
 const showWelcome = () => openUi(() => openWelcome(ui, { settings, levels: () => ui.openLevels(), open: () => showSaves(showWelcome), openSettings: () => showSettings(showWelcome), openHelp: () => openHelp(ui, settings, { onBack: showWelcome }) }));
 function showSettings(onBack) {
   const st = classTrip();
-  openSettings(ui, settings, { onBack, aaNow, timer, tripForce: st === 'ein' ? true : st === 'aus' ? false : null, stats: () => ({ fps: live.fps, ms: live.ms, width: renderer.domElement.width, height: renderer.domElement.height, calls: renderer.info.render.calls }) });
+  openSettings(ui, settings, { onBack, aaNow, timer, features: { get: features, classSet: () => (classroom.joined ? classroom.info.settings?.features ?? null : null) }, tripForce: st === 'ein' ? true : st === 'aus' ? false : null, stats: () => ({ fps: live.fps, ms: live.ms, width: renderer.domElement.width, height: renderer.domElement.height, calls: renderer.info.render.calls }) });
 }
 function askCode(level, onOk, onBack) { openUnlock(ui, { unlock, title: level.title, onOk, onBack }); }
 
@@ -482,6 +500,7 @@ const timer = new SpeedTimer(document.getElementById('timer'));
 // ---------- Klasse (Plan v4 F) ----------
 const lockEl = document.getElementById('classlock');
 const classroom = new Classroom({
+  base: apiBase(), fetchFn: apiFetch, // Plan v14 C8: in der Desktop-App die eingetragene Server-Adresse
   getState: () => ({ level: currentLevel?.id ?? null, goals: room?.kernState?.goals ?? [], kern: room?.kernState,
     attack: liveAttack ? { kind: liveAttack.kind, effect: attackStatus?.effect ?? 'noTarget', auto: liveAttack.auto } : null }),
   onChange: () => {
@@ -508,6 +527,7 @@ const classroom = new Classroom({
 const avatars = new Avatars(scene);
 let teamDetach = null;
 const team = new Team({
+  base: apiBase(), fetchFn: apiFetch,
   token: () => classroom.me?.token ?? null,
   onChange: () => { avatars.update(team.members); if (room?.kernState && currentLevel) renderGoals(room.kernState); },
   onPose: () => (player ? { x: +player.position.x.toFixed(3), y: +hop.y.toFixed(3), z: +player.position.z.toFixed(3), yaw: +yaw.toFixed(3), pitch: +pitch.toFixed(3), crouch: crouched } : null),
@@ -619,6 +639,11 @@ function updatePlan(st) {
   }
   drawMap();
 }
+/** Plan v14 C1: Ticket-Bildschirm an der Servicedesk-Wand */
+function ticketScreenHover() {
+  const h = room?.interact?.lastHit;
+  return !!(h && h.distance <= 3.5 && /^ticket_display/.test(h.name ?? ''));
+}
 function wallHover() {
   const h = room?.interact?.lastHit;
   return !!(h && h.distance <= 3.5 && /^wall_display/.test(h.name ?? ''));
@@ -679,8 +704,9 @@ async function loadRoom() {
   if (room.gang) room.baseColliders = [...room.baseColliders.filter((_, i) => i !== 3), ...room.gang.walls]; // 3 = Vorderwand (room.js)
   // Plan v13 B2: Buerokomplex - Waende sofort (Manifest), das GLB laedt nach dem Levelstart bzw. beim Oeffnen einer Tuer
   if (room.gang && officeManifest.office) {
-    room.office = new Office({ scene, manifest: officeManifest, url: officeUrl, loader });
+    room.office = new Office({ scene, manifest: officeManifest, url: [officeUrl, officeExtUrl], loader });
     room.baseColliders.push(...officeWalls(officeManifest.office, roomManifest.corridor));
+    room.coverage = new Coverage(scene, officeManifest.office.rooms); // Plan v14 C6
   }
   // Plan v11: Aussenwelt (Tageslauf) und Doppelboden (Saugheber, lose Platte) vor dem Buendeln herausloesen
   room.aussen = new Aussen({ scene, root: gltf.scene, uf: roomManifest.underfloor });
@@ -702,10 +728,13 @@ async function loadRoom() {
   room.incidents = new Incidents({ scene, placement: room.placement, nodeOf: (id) => room.cables?.manifest?.byId.get(id)?.node,
     tableSlot: (roomManifest.slots ?? []).find((x) => x.node === 'slot_nb_1') ?? { pos: [5.5, 0.74, -4.67] },
     send: (i) => room.kern.send(i), flash });
+  // Easteregg: Papierkorb und Papierkugeln im Grossraumbuero (nur lokal)
+  room.papier = room.office ? new Papierkorb({ scene, placement: room.placement, rooms: officeManifest.office.rooms, flash }) : null;
+  room.baustelle = room.office ? new Baustelle({ scene, placement: room.placement, rooms: officeManifest.office.rooms }) : null;
   room.cables = new CableManager({ scene, batch: room.static, getHand, hulls: [], supports: room.supports,
     physics, fixed: room.cableFixed });
   ui = new GameUI({
-    kern: () => room.kern, state: () => room.kernState, level: () => currentLevel, levels: LEVELS,
+    kern: () => room.kern, state: () => room.kernState, level: () => currentLevel, levels: LEVELS, flash: (t, ms, k) => flash(t, ms, k),
     // jedes Fenster gibt die Maus frei (Pointer-Lock leitet sonst Klicks an die 3D-Flaeche) und stoppt Bewegung
     onOpen: () => { keys.clear(); touch.reset(); if (document.pointerLockElement) document.exitPointerLock(); },
     onClose: () => { if (!touch.active) renderer.domElement.requestPointerLock?.(); },
@@ -713,6 +742,8 @@ async function loadRoom() {
     selected: () => room.cables?.selected ?? null,
     onSelectItem: (item) => selectItem(item),
     levelOpen: (id) => classroom.levelOpen(id),
+    featureBlock: (level) => featureBlock(level),
+    featureOn: (id) => featureOn(id), // Plan v14 C3b
     codeOpen: (level) => unlock.open(level),
     onHome: () => showWelcome(),
     onLocked: (level) => askCode(level, () => ui.chooseStart(level), () => ui.openLevels()),
@@ -828,6 +859,7 @@ const goalsEl = document.getElementById('goals');
 
 /** Plan v9: Fehlersuche - Hinweis anfordern (Taste G) */
 function askClue() {
+  if (!featureOn('game.hinweise')) { flash('Hinweise sind im Funktionsprofil ausgeschaltet.', 2200); return; }
   if (!room?.kernState?.puzzle) { flash('Hinweise gibt es nur in der Fehlersuche (Level 16).', 2200); return; }
   room.kern.send({ action: 'hint' }).then((r) => flash(r.type === 'ack' ? `Hinweis: ${r.hint}` : r.reason, r.type === 'ack' ? 9000 : 3000, r.type === 'ack' ? '' : 'ok'));
 }
@@ -877,7 +909,7 @@ function renderGoals(st) {
       const after = profileOf(classroom.info.results ?? {});
       return { before: classBefore, after, xp: after.xp - classBefore.xp };
     } } : r)) : null; // Server spielt das Protokoll nach
-    const awards = classroom.joined ? null : { badges, fresh: rec.fresh, xp: rec.xp, before: profileOf(local), after: profileOf(rec.results) };
+    const awards = classroom.joined || !featureOn('game.abzeichen') ? null : { badges, fresh: rec.fresh, xp: rec.xp, before: profileOf(local), after: profileOf(rec.results) };
     const k = LEVELS.indexOf(currentLevel);
     const bonus = autoAttack(run); // Plan v5 G: schnell fertig -> das Rechenzentrum wird angegriffen
     const grade = typeof kern?.rejects === 'number' ? cableGrade(kern) : null; // Plan v10 B3
@@ -940,6 +972,7 @@ function teacherAttack() {
 /** Schnell fertig (unter 10 Minuten) und Klasse erlaubt es: ein Angriff, der in diesem Netz wirkt -> { kind, name } */
 function autoAttack(run) {
   const mode = classroom.joined ? classroom.info.settings?.angriffe ?? 'auto' : 'auto';
+  if (!featureOn('sec.angriffe')) return null; // Plan v14 C2
   if (mode !== 'auto' || liveAttack || currentLevel.sandbox || !run || run.ms > FAST_MS) return null;
   const kind = room.kern.effectiveAttack?.();
   if (!kind) return null;
@@ -957,7 +990,7 @@ let opsTimer = null;
 function noteTickets(st) {
   for (const t of st.tickets ?? []) {
     const was = seenTickets.get(t.id);
-    if (was === undefined && t.solved === null) flash(`Neues Ticket ${t.id}: ${t.text} (Helpdesk am ${currentLevel?.scenario?.buero ? 'PC oder Notebook' : 'Notebook'})`, 7000, 'err');
+    if (was === undefined && t.solved === null) flash(`Neues Ticket ${t.id}: ${t.text} (Ticketsystem am ${currentLevel?.scenario?.buero ? 'Servicedesk, PC oder Notebook' : 'Notebook'})`, 7000, 'err');
     if (was === false && t.solved !== null) flash(`Ticket ${t.id} gelöst – Prämie CHF ${t.bonus}`, 4000, 'ok');
     seenTickets.set(t.id, t.solved !== null);
   }
@@ -976,6 +1009,7 @@ async function raiseFault(kind = 'any', { auto = false, target = null } = {}) {
   let all = room.kern?.faultCandidates?.() ?? [];
   const cfg = currentLevel?.scenario?.betrieb;
   if (auto && cfg?.arten) all = all.filter((c) => cfg.arten.includes(c.kind));
+  if (auto && !target) all = all.filter((c) => featureOn(FAULT_FEATURE[c.kind] ?? 'ops.tickets')); // Plan v14 C2: Zufallsstoerungen nur, was im Profil an ist
   if (target) { // Plan v13 B4: Ziel = Port/Link-ID oder ein betroffenes Geraet (z. B. 'pc1': Kabel am Arbeitsplatz)
     const t = all.filter((c) => c.kind === kind && c.target === target);
     const near = all.filter((c) => c.kind === kind && c.about.includes(target));
@@ -1110,6 +1144,7 @@ async function startSession(levelId, ready = false, verbund = null, load = null,
     const next = reduceState(room.kernState, msg);
     if (next === room.kernState) return;
     room.kernState = next;
+    room.baustelle?.update(next.haus);
     // Plan v3: Ein-/Ausbau -> voller Zustand mit neuer Geraeteliste: Manifest + Geraete-Gruppe neu
     if (msg.type === 'state' && msg.placed) {
       const key = JSON.stringify(msg.placed.map((p) => [p.node, p.vorlage]));
@@ -1134,6 +1169,7 @@ async function startSession(levelId, ready = false, verbund = null, load = null,
     if (liveAttack) refreshAttack();
     renderGoals(next);
     renderHotbar(next);
+    electrician(next);
     ui.refresh();
     // Klang: Stecker rastet ein / wird abgezogen
     if (msg.type === 'delta') {
@@ -1176,7 +1212,41 @@ async function startSession(levelId, ready = false, verbund = null, load = null,
 
 // ---------- Plan v7: Stolperfalle (Kabel im Gehbereich auf dem Boden) ----------
 /** eingeschaltet? Klasse gibt vor (ein/aus), sonst die eigene Einstellung */
-function classTrip() { return classroom.joined ? classroom.info.settings?.stolperfalle ?? 'frei' : 'frei'; }
+function classTrip() {
+  if (!featureOn('game.stolperfalle')) return 'aus'; // Plan v14 C2: im Profil ausgeschaltet
+  return classroom.joined ? classroom.info.settings?.stolperfalle ?? 'frei' : 'frei';
+}
+/** Plan v14 C2: Funktionsprofil - die Lehrperson (Klasse, «fest») geht vor der eigenen Wahl */
+function features() { return effective(settings.features, classroom.joined ? classroom.info.settings?.features ?? null : null); }
+function featureOn(id) { return features().on.has(id); }
+
+/**
+ * Plan v14 C3b: Der Elektriker arbeitet in Echtzeit - ein offener Auftrag ist nach ELECTRICIAN_MS erledigt
+ * (install_done geht wie jede Aktion ins Protokoll; beim Fortsetzen ist ein alter Auftrag gleich fertig).
+ */
+const ELECTRICIAN_MS = 12_000;
+const electricianJobs = new Map(); // Kern-Instanz -> Set(Auftrag)
+function electrician(st) {
+  const k = room?.kern;
+  if (!k || !st?.haus?.erlaubt) return;
+  if (!electricianJobs.has(k)) electricianJobs.set(k, new Set());
+  const jobs = electricianJobs.get(k);
+  for (const a of st.haus.auftraege) {
+    if (a.status !== 'offen' || jobs.has(a.id)) continue;
+    jobs.add(a.id);
+    flash(a.typ === 'neu' ? `Elektriker unterwegs: Auftrag ${a.id} (${a.lines.length} Leitungen)` : `Elektriker prüft die Reklamation ${a.ziel}`, 2600);
+    setTimeout(async () => {
+      if (room?.kern !== k) return;
+      const r = await k.send({ action: 'install_done', order: a.id });
+      if (r?.type === 'ack') flash(a.typ === 'neu' ? `Auftrag ${a.id} ausgeführt – Messprotokoll im Hausinstallationsplan (P) prüfen.` : `Reklamation ${a.ziel} erledigt.`, 3600, 'ok');
+    }, ELECTRICIAN_MS);
+  }
+}
+/** Grund, warum ein Level im Profil gesperrt ist (null = spielbar) */
+function featureBlock(level) {
+  const miss = levelMissing(level, features().on);
+  return miss.length ? `Im Funktionsprofil ausgeschaltet: ${miss.map((id) => FEATURE_BY_ID.get(id).name).join(', ')}` : null;
+}
 function tripOn() {
   const t = classTrip();
   return t === 'ein' ? true : t === 'aus' ? false : settings.trip;
@@ -1233,6 +1303,7 @@ function usePort() {
 /** E: Port (Kabel) hat Vorrang, sonst Notebook-Display -> Notebook-Fenster. */
 function useTarget() {
   if (!room?.interact) return;
+  if (room.papier?.held) { room.papier.throw(camera); return; } // Easteregg: Papierkugel werfen
   // Plan v3: Hardware in der Hand -> einbauen (Rack-Platz, HE im Rack, Tisch-Platz)
   const inHand = room.cables.catalog.find((c) => c.item === room.cables.selected);
   if (room.place && HARDWARE.has(inHand?.typ)) {
@@ -1256,6 +1327,8 @@ function useTarget() {
     return;
   }
   if (stickHover()) { openUi(() => ui.openUsb()); return; }
+  const ball = papierHover();
+  if (ball) { room.papier.pickUp(ball); return; }
   if (readerHover()) { openAccess(); return; }
   if (gardenHover()) { toggleGarden(); return; }
   if (lifterHover()) { useLifter(); return; }
@@ -1270,15 +1343,19 @@ function useTarget() {
   if (outletHover()) { openUi(() => ui.openDeskOutlet(outletHover())); return; }
   if (!seated && chairHover()) { sitDown(); return; }
   if (switchHover()) { setLights(!lightsOn); return; }
+  if (ticketScreenHover()) { openUi(() => ui.openTickets()); return; }
   if (wallHover()) { if (room.wall) room.wall.mesh.visible = true; openUi(() => ui.openPlan()); return; }
   const srv = serverHover();
-  if (srv) { openUi(() => ui.openServer(srv)); return; }
+  if (srv) { openUi(() => (srv.startsWith('wc') ? ui.openWlc(srv) : ui.openServer(srv))); return; }
+  const ap = apHover();
+  if (ap) { openUi(() => ui.openAp(ap)); return; } // Plan v14 C6
   const node = room.interact.screenHover;
   const id = node && room.cables.manifest?.byNode.get(node)?.id;
   if (id?.startsWith('kvm')) {
-    const net = room.cables.manifest.json.devices.filter((d) => /^(cs|sw|rt|fw)/.test(d.id));
+    const net = room.cables.manifest.json.devices.filter((d) => /^(cs|sw|rt|fw|wc)/.test(d.id)); // Plan v14 C6: WLAN-Controller
     openUi(() => ui.openKvm(id, net));
-  } else if (id) openUi(() => ui.openNotebook(id, id.toUpperCase()));
+  } else if (id?.startsWith('ph')) openUi(() => ui.openPhone(id)); // Plan v14 C4
+  else if (id) openUi(() => ui.openNotebook(id, id.toUpperCase()));
   else if (seated) standUp(); // im Sitzen: E ohne Ziel = aufstehen
 }
 
@@ -1332,8 +1409,9 @@ function useTrunk(hand) {
 /** Eingebautes Objekt vor dem Fadenkreuz (<= 2.2 m), sonst null */
 function uninstallTarget() {
   const h = room?.interact?.lastHit;
-  if (!h || h.distance > 2.2) return null;
+  if (!h) return null;
   const e = room.placement.entryOf(h.name);
+  if (h.distance > (e?.vorlage === 'kit_ap' ? 3.2 : 2.2)) return null; // Plan v14 C6: AP an der Decke
   return e?.fixed ? null : e;
 }
 
@@ -1388,6 +1466,13 @@ function syncDeviceLabels(st) {
   room.deviceLabels = deviceLabels(room.placement.labelSpots(), st.labels);
   scene.add(room.deviceLabels);
 }
+/** Easteregg: anvisierte Papierkugel (liegend, keine Hardware in der Hand) */
+function papierHover() {
+  if (!room?.papier?.on || room.cables?.selected && HARDWARE.has(room.cables.catalog.find((c) => c.item === room.cables.selected)?.typ)) return null;
+  ray.setFromCamera(new THREE.Vector2(0, 0), camera);
+  return room.papier.hit(ray);
+}
+
 function stickHover() {
   if (!room?.incidents?.stick) return false;
   ray.setFromCamera(new THREE.Vector2(0, 0), camera);
@@ -1400,7 +1485,16 @@ function serverHover() {
   if (!h || h.distance > 2.2 || room.interact.hover) return null;
   const e = room.placement.entryOf(h.name);
   const id = e && room.cables.manifest?.byNode.get(e.node)?.id;
-  return id?.startsWith('srv') && room.kern?.coreId?.has(id) ? id : null;
+  return /^(srv|wc)\d/.test(id ?? '') && room.kern?.coreId?.has(id) ? id : null;
+}
+
+/** Plan v14 C6: Access Point an der Decke vor dem Fadenkreuz (von unten, etwas weiter weg als ein Rack) */
+function apHover() {
+  const h = room?.interact?.lastHit;
+  if (!h || h.distance > 3.2 || room.interact.hover) return null;
+  const e = room.placement.entryOf(h.name);
+  const id = e && room.cables.manifest?.byNode.get(e.node)?.id;
+  return id?.startsWith('ap') ? id : null;
 }
 
 /** Tischdose vor dem Fadenkreuz (Gehaeuse oder Port) -> Kern-ID, sonst null */
@@ -1631,6 +1725,7 @@ function updateHop(dt) {
 }
 
 function cancelCable() {
+  if (room?.papier?.held) { room.papier.drop(); return; } // Easteregg
   if (room?.trunkFrom) { room.trunkFrom = null; flash('Trunk abgebrochen'); return; }
   if (!room?.cables?.pending || room.cables.awaiting) return; // laufende Anfrage nicht abbrechen
   room.cables.cancel();
@@ -1644,15 +1739,18 @@ const KIND = { switch: 'Switch', coreswitch: 'Core-Switch', patchpanel: 'Patchpa
 function niceDevice(node) {
   const id = room?.cables?.manifest?.byNode.get(node)?.id;
   if (node === 'bench_1') return 'Pult-Gestell';
+  if (/^ap_/.test(node ?? '')) return `Access Point${id ? ` ${id.toUpperCase()}` : ''} (Montagepunkt AP-${node.slice(3)})`; // Plan v14 C6
   if (node === 't1_outlet_1') return 'Tischdose';
   if (node === 't1_strip_1') return 'Steckdosenleiste am Pult';
   // Plan v13 B3: Buerotrakt - Datendose, Dock, Arbeitsplatz-Geraete (ws_B2_notebook, ws_B1_pc)
   const dose = doseOfNode(node);
   if (dose) return `Datendose ${dose}`;
-  const ws = /^ws_([A-Z])(\d+)_(pc|notebook|dock)$/.exec(node ?? '');
+  if (/^conf_[A-Z]_phone$/.test(node ?? '')) return `Konferenztelefon${id ? ` ${id.toUpperCase()}` : ''} (Besprechung)`; // Plan v14 C4
+  const ws = /^ws_([A-Z])(\d+)_(pc|notebook|dock|phone)$/.exec(node ?? '');
   if (ws) {
-    const what = { pc: 'Desktop-PC', notebook: 'Notebook', dock: 'Dockingstation' }[ws[3]];
-    return `${what}${id && ws[3] !== 'dock' ? ` ${id.toUpperCase()}` : ''} (${officeManifest.office.rooms[ws[1]]?.name ?? ws[1]}, Platz ${ws[2]})`;
+    const what = { pc: 'Desktop-PC', notebook: 'Notebook', dock: 'Dockingstation', phone: 'Telefon' }[ws[3]];
+    const rk0 = officeManifest.slots?.find((x) => x.node === `slot_ws_${ws[1]}${ws[2]}`)?.room ?? ws[1]; // Plan v14 C3: B7-B12 liegen im Grossraumbuero 2
+    return `${what}${id && ws[3] !== 'dock' ? ` ${id.toUpperCase()}` : ''} (${officeManifest.office.rooms[rk0]?.name ?? rk0}, Platz ${ws[1]}${ws[2]})`;
   }
   const rk = /^rack_(\d+)$/.exec(node ?? '');
   if (rk) return `Rack ${rk[1]}`;
@@ -1695,6 +1793,7 @@ function updatePrompt() {
     return;
   }
   room.placement.hide();
+  if (room.papier?.held) { setPrompt(`Papierkugel in der Hand — ${settings.key('use')}/Klick: werfen (Papierkorb anvisieren) · ${settings.key('cancel')}: fallen lassen`); return; }
   if (hand?.typ === 'trunk' && !seated) {
     it?.update();
     const pp = trunkTarget();
@@ -1721,7 +1820,7 @@ function updatePrompt() {
     const node = it?.screenHover;
     const id = node && room.cables.manifest?.byNode.get(node)?.id;
     setPrompt(a ? `${head}Ziel-Port anvisieren · Q: abbrechen`
-      : id?.startsWith('kvm') ? `Rack-Konsole ${id.toUpperCase()} — E: öffnen` : id ? `${niceDevice(node)} — E: ${id.startsWith('pc') ? 'PC' : 'Notebook'} benutzen · R: wegräumen`
+      : id?.startsWith('kvm') ? `Rack-Konsole ${id.toUpperCase()} — E: öffnen` : id ? `${niceDevice(node)} — E: ${id.startsWith('pc') ? 'PC' : id.startsWith('ph') ? 'Telefon' : 'Notebook'} benutzen · R: wegräumen`
       : seated ? 'Am Tisch — Bildschirm anvisieren: {use} benutzen · {left}{right} rollen · {forward}{back} oder E: aufstehen'
       : gardenHover() ? `Schalter «Garten» — E: Beleuchtung der Statue ${room.aussen?.lightsOn ? 'aus' : 'ein'}`
       : gangDoorHover() ? `Tür ${room.gang.open ? '' : 'zum Gang '}— E: ${room.gang.open ? 'schliessen' : 'öffnen'}`
@@ -1729,6 +1828,7 @@ function updatePrompt() {
       : lifterHover() ? (room.boden.held ? 'Halterung — E: Saugheber zurückhängen' : 'Saugheber für Bodenplatten — E: nehmen')
       : floorTileHover() ? floorTilePrompt(floorTileHover())
       : switchHover() ? `Lichtschalter — E: Licht ${lightsOn ? 'aus' : 'an'}`
+      : ticketScreenHover() ? 'Ticket-Bildschirm — E: Ticketsystem öffnen'
       : wallHover() ? `Wandbildschirm — E: Netzplan öffnen · R: Bildschirm ${room.wall?.mesh.visible === false ? 'ein' : 'aus'}`
       : outletHover() ? 'Tischdose — E: auf ein Patchpanel auflegen'
       : chairHover() ? 'Bürostuhl — E: hinsetzen'
@@ -1737,7 +1837,10 @@ function updatePrompt() {
         return s.locked ? `${name} (abgeschlossen) — R: aufschliessen` : `${name} — E: ${s[d.side] ? 'schliessen' : 'öffnen'}${!s.front && !s.rear ? ' · R: abschliessen' : ''}`; })()
       : fireHover() ? `Brand an ${fireHover().toUpperCase()} — E: mit dem CO₂-Löscher löschen`
       : stickHover() ? 'USB-Stick, gefunden — E: untersuchen'
+      : papierHover() ? 'Papierkugel — E: aufheben'
+      : serverHover()?.startsWith('wc') ? `WLAN-Controller ${serverHover().toUpperCase()} — E: verwalten (WLANs, Access Points, Clients) · R: ausbauen`
       : serverHover() ? `Server ${serverHover().toUpperCase()} — E: verwalten (IP, Webserver, Load Balancer, Speicher) · R: ausbauen`
+      : apHover() ? `Access Point ${apHover().toUpperCase()} — E: Status (Strom, Controller, Funknetze) · R: abmontieren`
       : uninstallTarget() ? `${niceDevice(uninstallTarget().node)} — R: ausbauen` : '');
     return;
   }
@@ -2093,6 +2196,7 @@ renderer.setAnimationLoop(() => {
   coolingView.tick(dt, player?.position);
   gamepad.poll(dt);
   room?.incidents?.tick(dt);
+  room?.papier?.tick(dt, camera);
   avatars.tick(dt);
   updatePlayer(dt);
   updateHop(dt);
@@ -2101,6 +2205,7 @@ renderer.setAnimationLoop(() => {
   room?.aussen?.update(dt);
   if (room?.gang?.update(dt)) updateColliders();
   updateOfficeVisibility();
+  trackHandy(); // Plan v14 C6b
   if (stumble.t > 0) stumble.t = Math.max(0, stumble.t - dt);
   updateSound(dt);
   updateCamera(dt);
@@ -2165,3 +2270,34 @@ if (import.meta.env.DEV) {
     get office() { return room?.office; },
   };
 }
+
+// ---------- Plan v14 C6: WLAN-Abdeckung (Heatmap am Boden) ----------
+let coverageTimer = null;
+async function drawCoverage() {
+  const r = await room.kern?.send({ action: 'wifi_aps' });
+  if (r?.type === 'ack' && room.coverage) room.coverage.draw(r.aps);
+}
+function toggleCoverage() {
+  if (!featureOn('infra.wlan')) { flash('WLAN ist im Funktionsprofil aus.', 2200); return; }
+  if (!room.coverage || !currentLevel?.scenario?.buero) { flash('WLAN-Abdeckung gibt es im Bürotrakt (Levels mit Büro).', 2200); return; }
+  room.coverage.visible = !room.coverage.visible;
+  clearInterval(coverageTimer);
+  if (room.coverage.visible) { drawCoverage(); coverageTimer = setInterval(drawCoverage, 1500); }
+  flash(room.coverage.visible ? 'WLAN-Abdeckung: grün gut · gelb mittel · orange schwach · rot keins (V: aus)' : 'WLAN-Abdeckung aus', 2600);
+}
+
+// ---------- Plan v14 C6b: Handy unterwegs (Roaming) ----------
+let handyAt = null, handyBusy = false;
+function trackHandy() {
+  if (!player || !room?.kern || handyBusy || !currentLevel?.scenario?.buero) return;
+  const p = player.position;
+  const a = areaOf(p);
+  const rk = a === 'raum' ? 'R' : a ?? 'aussen';
+  if (handyAt && handyAt.room === rk && Math.hypot(p.x - handyAt.x, p.z - handyAt.z) < 0.75) return;
+  handyAt = { x: p.x, z: p.z, room: rk };
+  handyBusy = true;
+  room.kern.send({ action: 'handy_move', pos: [+p.x.toFixed(2), 1.3, +p.z.toFixed(2)], room: rk })
+    .then((r) => { if (r?.roamed && r.wifi?.ap) flash(`Handy: Roaming zu ${r.wifi.ap.id.toUpperCase()} (${r.wifi.ap.signal} %)`, 1800); })
+    .finally(() => { handyBusy = false; });
+}
+
