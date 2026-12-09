@@ -338,10 +338,18 @@ Workflow `desktop.yml`), das gleiche Werkzeug: **Tauri 2** (kleiner als Electron
   aendert keine Ziele). Roaming mit Hysterese (`WLAN.roam` 35 %, `WLAN.hyst` 12 Punkte), Hinweis beim Wechsel.
 - WLAN-Controller: Reiter «Abdeckung» = Grundriss mit Heatmap, APs und Clients samt Zuordnung (`coveragePlan` in coverage.js).
 
+## Stand C6 Rest (2026-12-09)
+
+- Vier neue Stoerungen im Kern (embedded-kern.js, Ticket, Rueckfrage, Admin-Menue, Funktionsschalter):
+  `poe_phone` «Telefon dunkel» (PoE am Switch-Port aus, Meldung von der Person am Platz; geloest mit «power inline auto»),
+  `voice_qos` «Gespräch abgehackt» (DSCP-Vertrauen weg; «mls qos trust dscp»), `ap_down` «WLAN weg» (AP ohne PoE, Text nennt
+  den Raum, z. B. Sitzungszimmer), `guest_vlan` «Gäste sehen das Büro-Netz» (Gaeste-SSID im Buero-VLAN; VLAN am WLC zurueck).
+  Kommen nur, wenn es Telefone, QoS, APs bzw. ein Gaeste-WLAN gibt. Test `check-stoerungen-c6.ts`.
+- Release-Entscheid (User 2026-12-09): naechstes Release ist **2.1.0** (statt 2.1/2.2/3.0 einzeln), danach C8 und die kleinen Punkte.
+
 ## Offene Punkte (Stand 2026-12-09)
 
 - Router-ACL: erledigt (Kern auf leyoNET develop cd86687, L35 mit «ip access-group GAESTE in» am Router ETH2). Offen: Submodul auf das Tag v1.17.0 heben, sobald es erscheint.
-- Tickets «Telefon dunkel», «Gespräch abgehackt», «WLAN im Sitzungszimmer weg», «Gäste sehen das Büro-Netz».
 - Hausplan: Glasfaser-Steigleitung, Baustellen-Darstellung, Level-Editor-Schalter, freie Dosen-Platzierung.
 - **Easteregg (User 2026-12-09):** Mini-Spiel im Büro – Papierkorb, zerknüllte Papierkugeln aufnehmen und in den Papierkorb werfen
   (Wurf mit Bogen, Treffer zählen). Asset Papierkorb + Papierkugel per Blender-Task (Realismus-Regeln, Polycount).

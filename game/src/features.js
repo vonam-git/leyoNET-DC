@@ -50,7 +50,8 @@ const BY_TAG = new Map(FEATURES.flatMap((x) => x.tags.map((t) => [t, x.id])));
 
 /** Stoerungsarten -> Funktion (ausgeschaltet = diese Stoerung kommt nicht automatisch) */
 export const FAULT_FEATURE = { fire: 'ops.vorfaelle', badusb: 'ops.vorfaelle', disk: 'ops.vorfaelle', pdu_fail: 'infra.strom',
-  blackout: 'infra.strom', cooling_fail: 'infra.kuehlung', vlan: 'net.vlan', webOff: 'svc.web' };
+  blackout: 'infra.strom', cooling_fail: 'infra.kuehlung', vlan: 'net.vlan', webOff: 'svc.web',
+  poe_phone: 'svc.telefonie', voice_qos: 'svc.telefonie', ap_down: 'infra.wlan', guest_vlan: 'infra.wlan' };
 
 /** Eingeschaltete Funktionen eines Profils: { profile: 1..5 | 'eigene', custom: { id: bool } } -> Set */
 export function enabledSet(p = {}) {

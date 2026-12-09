@@ -107,14 +107,25 @@ export const FAULTS = {
   zug: { name: 'Stecker herausgerutscht', bonus: 80 },
   // Zutritt: ein Badge wurde nachts an einem Rack benutzt (scenario.zutritt.vorfall) - geloest, wenn der Badge gesperrt ist
   zutritt: { name: 'Unbekannter Zutritt', bonus: 200 },
+  // Plan v14 C6: Stoerungen in Telefonie und WLAN (nur, wenn es Telefone, QoS, Access Points bzw. ein Gaeste-WLAN gibt)
+  poe_phone: { name: 'Telefon dunkel', bonus: 150 },
+  voice_qos: { name: 'Gespräch abgehackt', bonus: 200 },
+  ap_down: { name: 'WLAN weg', bonus: 180 },
+  guest_vlan: { name: 'Gäste sehen das Büro-Netz', bonus: 250 },
 };
+
+/** Plan v14 C6: Raeume im Buero (Tickets «WLAN im … weg») */
+export const RAEUME = { B: 'Grossraumbüro', S: 'Servicedesk', K: 'Sitzungszimmer', gang: 'Gang', G: 'Gang Ost', V: 'Etagenverteiler',
+  D: 'Druck/Kopie', L: 'Büro der Leitung', C: 'Grossraumbüro 2', E: 'Empfang' };
+const GAST = /g(ä|ae|a)st|guest/i;
 
 // Plan v14 C1: Ticketsystem - Prioritaet (P1 sofort ... P4 geplant) und Kategorie je Art
 export const TICKET_PRIO = { fire: 1, blackout: 1, pdu_fail: 2, cooling_fail: 2, overload: 2, disk: 2, badusb: 2, zutritt: 2,
-  cable: 3, power: 3, shutdown: 3, vlan: 3, webOff: 3, zug: 3, change: 4 };
+  cable: 3, power: 3, shutdown: 3, vlan: 3, webOff: 3, zug: 3, change: 4, poe_phone: 3, voice_qos: 3, ap_down: 2, guest_vlan: 2 };
 export const TICKET_CAT = { cable: 'netz', shutdown: 'netz', vlan: 'netz', webOff: 'dienste', power: 'strom', pdu_fail: 'strom',
   blackout: 'strom', overload: 'strom', zug: 'strom', cooling_fail: 'kuehlung', fire: 'sicherheit', badusb: 'sicherheit',
-  zutritt: 'sicherheit', disk: 'hardware', change: 'change' };
+  zutritt: 'sicherheit', disk: 'hardware', change: 'change', poe_phone: 'strom', voice_qos: 'dienste', ap_down: 'netz',
+  guest_vlan: 'sicherheit' };
 export const TICKET_NOTE_MAX = 500;
 export const TICKET_NOTES = 20;
 /** Abzug je Rueckfrage an die meldende Person (CHF, von der Praemie) */
@@ -1292,6 +1303,26 @@ export class EmbeddedKern extends LocalKern {
       if (/^(sw|cs|rt|fw|srv)/.test(id) && !this.fires.has(id) && !this.broken.has(id)) out.push({ kind: 'fire', target: id, about: [id] });
       if (id.startsWith('srv') && this.coreId.has(id) && this._disks(id).includes('ok')) out.push({ kind: 'disk', target: id, about: [id] });
     }
+    // Plan v14 C6: Telefon/AP ohne PoE (Port am Switch abgeschaltet), QoS-Vertrauen weg, Gaeste-WLAN im Buero-VLAN
+    const cidOf = new Map([...this.coreId].map(([id, c]) => [c, id]));
+    const poe = core.poeReport(this.t).devices;
+    for (const [cid, st] of poe) {
+      const id = cidOf.get(cid);
+      if (!id || !st.powered || !st.source || !cidOf.has(st.source.device)) continue;
+      if (/^ph\d/.test(id)) out.push({ kind: 'poe_phone', target: id, about: [id, cidOf.get(st.source.device)] });
+      if (/^ap\d/.test(id)) out.push({ kind: 'ap_down', target: id, about: [id, cidOf.get(st.source.device)] });
+    }
+    if (this.t.devices.some((d) => d.type === 'ipphone')) {
+      for (const d of this.t.devices) if (d.qos && d.qos.trust !== false && cidOf.has(d.id)) out.push({ kind: 'voice_qos', target: cidOf.get(d.id), about: [cidOf.get(d.id)] });
+    }
+    for (const d of this.t.devices) {
+      const id = cidOf.get(d.id);
+      if (d.type !== 'wlc' || !id || !this.powered.has(id)) continue;
+      const ps = d.wlc?.profiles ?? [];
+      if (ps.some((p) => GAST.test(`${p.ssid} ${p.name}`)) && ps.some((p) => !GAST.test(`${p.ssid} ${p.name}`) && p.vlan !== ps.find((g) => GAST.test(`${g.ssid} ${g.name}`)).vlan)) {
+        out.push({ kind: 'guest_vlan', target: id, about: [id] });
+      }
+    }
     const seen = new Set();
     // Disk: auch ein schon degradierter Server kann die zweite verlieren (dasselbe Ticket wird ernster)
     return out.filter((c) => { const k = `${c.kind}:${c.target}`; if ((open.has(k) && c.kind !== 'disk') || seen.has(k)) return false; seen.add(k); return true; });
@@ -1301,7 +1332,7 @@ export class EmbeddedKern extends LocalKern {
   _workplace(dev) {
     const e = this.placed.find((p) => p.ids.includes(dev));
     const slot = e?.slot?.endsWith('_dock') ? this.slots.get(e.slot)?.ws : e?.slot;
-    const m = /^slot_ws_([A-Z]\d+)$/.exec(slot ?? '');
+    const m = /^slot_(?:ws|phone)_([A-Z]\d+)$/.exec(slot ?? '') ?? (slot === 'slot_conf_K' ? [slot, 'K1'] : null); // Plan v14 C6: auch Telefone
     if (!m) return null;
     return { place: m[1], person: this.scenario?.personen?.[m[1]] ?? PERSONEN[m[1]] ?? `Platz ${m[1]}` };
   }
@@ -1343,6 +1374,13 @@ export class EmbeddedKern extends LocalKern {
     if (kind === 'cooling_fail') return `Alarm vom Klimagerät ${up(target)}: Kompressor ausgefallen, der Techniker kommt in ca. ${OUTAGE_TICKS.cooling_fail} Takten. Reicht die übrige Kühlung, bleibt alles kühl – sonst wird es in den Racks heiss.`;
     if (kind === 'badusb') return 'Auf dem Tisch liegt ein USB-Stick mit der Aufschrift «Lohnliste 2026 – vertraulich». Niemand weiss, wem er gehört.';
     if (kind === 'fire') return `Rauchmelder im Rack: Rauch an ${up(target)}! Sofort mit CO₂ löschen (kein Wasser, kein Pulver), sonst ist das Gerät verloren.`;
+    if (kind === 'poe_phone') return `Das Telefon ${up(target)} ist dunkel: kein Display, kein Freizeichen. Das Kabel steckt.`;
+    if (kind === 'voice_qos') return 'Telefonie: «Bei Gesprächen fehlen immer wieder Silben, besonders wenn jemand gerade etwas Grosses herunterlädt. Letzte Woche ging es noch.»';
+    if (kind === 'ap_down') {
+      const w = this._where(target);
+      return `${w?.room && RAEUME[w.room] ? `Im ${RAEUME[w.room]}` : 'In einem Raum'} ist das WLAN weg – Notebooks und Handys finden kein Netz mehr, in den anderen Räumen geht es.`;
+    }
+    if (kind === 'guest_vlan') return 'Empfang: «Ein Besucher im Gäste-WLAN hat mir gezeigt, dass er unseren Drucker und den Intranet-Server sieht. Das sollte doch nicht gehen?»';
     if (kind === 'disk') return `${up(target)} meldet: RAID 1 degradiert, eine Festplatte ist ausgefallen. Der Server läuft noch – fällt die zweite aus, sind die Daten weg.`;
     return `Die Webseite auf ${up(target)} antwortet nicht mehr, der Server selbst läuft.`;
   }
@@ -1356,7 +1394,8 @@ export class EmbeddedKern extends LocalKern {
     } else if (kind === 'shutdown' || kind === 'vlan') {
       const l = this.linkAt(target);
       host = l && this._officeHost(l.a === target ? l.b : l.a);
-    }
+    } else if (kind === 'poe_phone') host = target; // Plan v14 C6
+
     const w = host && this._workplace(host);
     return w ? { ...w, host } : null;
   }
@@ -1367,6 +1406,7 @@ export class EmbeddedKern extends LocalKern {
     const host = w.host;
     const what = /^nb/.test(host) ? 'mein Notebook' : 'mein PC';
     if (kind === 'cable') return `${w.person} (Platz ${w.place}): «Seit heute Morgen hat ${what} kein Netz mehr. Gestern hat es noch funktioniert.»`;
+    if (kind === 'poe_phone') return `${w.person} (Platz ${w.place}): «Mein Telefon ist ganz dunkel, kein Display, kein Ton. Das Kabel steckt.»`;
     if (kind === 'shutdown') return `${w.person} (Platz ${w.place}): «${what[0].toUpperCase()}${what.slice(1)} findet kein Netz, das Kabel steckt aber. Die Lampe am Anschluss ist aus.»`;
     return `${w.person} (Platz ${w.place}): «Ich komme nicht mehr auf den Server, aber das Netzwerkkabel ist eingesteckt und die Lampe leuchtet. Gestern hat jemand im Serverraum umgebaut.»`;
   }
@@ -1403,6 +1443,26 @@ export class EmbeddedKern extends LocalKern {
       const vlan = core.getDevice(this.t, e.device)?.interfaces[e.iface]?.vlan ?? 1;
       this.t = val(core.setPortVlan(this.t, e.device, e.iface, vlan === 99 ? 98 : 99));
       return { vlan };
+    }
+    if (kind === 'poe_phone' || kind === 'ap_down') { // Plan v14 C6: jemand hat am Switch-Port PoE abgeschaltet (power inline never)
+      const src = core.poeReport(this.t).devices.get(this.coreId.get(target))?.source;
+      this.t = val(core.setPortPoe(this.t, src.device, src.iface, false));
+      this._wifiSync?.();
+      return { port: `${[...this.coreId].find(([, c]) => c === src.device)?.[0]}/${String(src.iface + 1).padStart(2, '0')}` };
+    }
+    if (kind === 'voice_qos') { // «no mls qos trust»: DSCP wird auf 0 gesetzt, Sprache hat keinen Vorrang mehr
+      this.t = val(core.setQos(this.t, this.coreId.get(target), { trust: false }));
+      return {};
+    }
+    if (kind === 'guest_vlan') { // Gaeste-SSID im VLAN des Bueros
+      const d = core.getDevice(this.t, this.coreId.get(target));
+      const cfg = structuredClone(d.wlc);
+      const g = cfg.profiles.find((p) => GAST.test(`${p.ssid} ${p.name}`));
+      const vlan = g.vlan;
+      g.vlan = cfg.profiles.find((p) => !GAST.test(`${p.ssid} ${p.name}`) && p.vlan !== vlan).vlan;
+      this.t = val(core.setWlcConfig(this.t, d.id, cfg));
+      this._wifiSync?.();
+      return { profile: g.id, vlan };
     }
     if (kind === 'badusb') { this.usb = { state: 'liegt' }; return {}; }
     if (kind === 'cooling_fail') { this.outages.push({ kind, target, until: (this.betrieb?.ticks ?? 0) + OUTAGE_TICKS[kind] }); return {}; }
@@ -1451,6 +1511,12 @@ export class EmbeddedKern extends LocalKern {
       const e = this._endpoint(t.target);
       const d = e.device && core.getDevice(this.t, e.device);
       return !!d && (d.interfaces[e.iface]?.vlan ?? 1) === t.vlan;
+    }
+    if (t.kind === 'poe_phone' || t.kind === 'ap_down') return this.coreId.has(t.target) && this._poeOn(this.coreId.get(t.target)); // Plan v14 C6
+    if (t.kind === 'voice_qos') { const q = core.getDevice(this.t, this.coreId.get(t.target))?.qos; return !!q && q.trust !== false; }
+    if (t.kind === 'guest_vlan') {
+      const p = core.getDevice(this.t, this.coreId.get(t.target))?.wlc?.profiles?.find((x) => x.id === t.profile);
+      return !p || p.vlan === t.vlan;
     }
     if (t.kind === 'change') return t.phase === 'zurück' && this._configRestored(t); // Plan v10 B4
     if (t.kind === 'zutritt') return !!this.zutritt?.badges.some((b) => b.id === t.target && !b.active);
@@ -1625,6 +1691,10 @@ export class EmbeddedKern extends LocalKern {
       case 'disk': return `Monitoring: Einschub mit roter LED an ${up(t.target)} – Ersatz-Disk aus dem Shop einsetzen.`;
       case 'badusb': return '«Ich habe ihn nicht eingesteckt.» – Nie an einem Gerät ausprobieren: melden (Sicherheitsvorfall).';
       case 'fire': return 'Sofort: CO₂-Löscher nehmen und am brennenden Gerät löschen.';
+      case 'poe_phone': return `«Ich habe es schon aus- und eingesteckt.» – Das Telefon bekommt den Strom über das Kabel: am Switch mit «show power inline» Port ${String(t.port ?? '').split('/')[1] ?? ''} ansehen.`;
+      case 'voice_qos': return `Monitoring: Bei Last geht Sprache unter. Auf ${up(t.target)} «show mls qos» prüfen – werden die DSCP-Markierungen der Telefone noch übernommen?`;
+      case 'ap_down': return `«Der Access Point an der Decke leuchtet nicht mehr.» – Strom kommt per PoE vom Switch ${up(t.port)}: «show power inline».`;
+      case 'guest_vlan': return `Monitoring: Im WLAN-Controller ${up(t.target)} das VLAN des Gäste-WLANs mit dem Büro-WLAN vergleichen.`;
       case 'zug': return `Monitoring: Das Kabel an ${up(t.target)} war zu straff gespannt und ist herausgerutscht – mit längerem Kabel neu stecken.`;
       default: return 'Keine weiteren Angaben – Monitoring und Geräte-LEDs prüfen.';
     }
