@@ -37,6 +37,7 @@ units = [
     devices.build_ups_2u("kit_ups"),                    # Plan v9: USV 2 HE
     devices.build_isp_ont_1u("kit_isp"),                # Plan v10 N1: Provider-Uebergabepunkt (ONT)
     devices.build_switch_24("kit_poeswitch", seed=53, poe=True),   # Plan v14 C4: PoE+-Switch (802.3at)
+    devices.build_wlc_1u("kit_wlc"),                    # Plan v14 C6: WLAN-Controller 1 HE
 ]
 bench = furniture.build_bench("kit_bench")             # Plan v4 D: Pult - Gestell, Steckdosenleiste, Tischdose
 desk_units = [devices.build_desk_strip("kit_desk_strip"), devices.build_table_outlet("kit_table_outlet")]
@@ -50,7 +51,8 @@ badge = devices.build_badge_reader("kit_badge")        # 2026-12-08: Zutritt - B
 # Plan v13 B3: Buerokomplex - Datendose (Keystone je Buchse), Arbeitsplatz-PC (Tower + Monitor), Dockingstation
 office_units = [workplace.build_wall_jack("kit_wall_outlet"), workplace.build_workstation_pc("kit_desktop_pc"),
                 workplace.build_dock("kit_dock"),
-                workplace.build_ip_phone("kit_ipphone"), workplace.build_conference_phone("kit_confphone")]   # Plan v14 C4
+                workplace.build_ip_phone("kit_ipphone"), workplace.build_conference_phone("kit_confphone"),   # Plan v14 C4
+                workplace.build_access_point("kit_ap")]                                                       # Plan v14 C6
 wallrack = devices.build_wallrack_12he("kit_wallrack")  # Plan v14 C4: Wandschrank 12 HE im Etagenverteiler
 
 # Aufstellung nur fuer die Renders (das Spiel setzt die Transformation jeder Kopie selbst)
@@ -89,6 +91,7 @@ meta["kit_wallrack"] = {"z_u1": wallrack["z_u1"], "y_front_rail": wallrack["y_fr
                         "depth": float(wallrack["depth"]), "mount_gltf": [0.0, wallrack["z_u1"], -wallrack["y_front_rail"]]}
 meta["kit_ipphone"] = {"footprint": [workplace.PHONE_W, workplace.PHONE_D]}
 meta["kit_confphone"] = {"footprint": [2 * workplace.CONF_R, 2 * workplace.CONF_R]}
+meta["kit_ap"] = {"footprint": [2 * workplace.AP_R, 2 * workplace.AP_R], "ceiling": True}
 meta["kit_notebook"] = {"footprint": [furniture.NB_W, furniture.NB_D]}
 meta["kit_desktop_pc"] = {"footprint": [workplace.PC_W, workplace.PC_D]}
 meta["kit_dock"] = {"footprint": [workplace.DOCK_W, workplace.DOCK_D]}

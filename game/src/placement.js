@@ -14,6 +14,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 const REACH_RACK = 3.5; // m, Kopf -> Bodenpunkt eines Rack-Platzes
 const REACH_DEVICE = 2.0; // m, Kopf -> Einbauhoehe im Rack
 const REACH_DESK = 1.6;
+const REACH_CEILING = 3.2; // Plan v14 C6: Montagepunkte an der Decke (von unten, mit Leiter)
 const GHOST_OK = 0x22c55e;
 const GHOST_BAD = 0xff5a5a;
 
@@ -346,6 +347,27 @@ export class Placement {
       const label = `Platz ${best.row}${((best.index - 1) % 4) + 1}`;
       return taken ? { ok: false, text: `${label} ist belegt` }
         : { ok: true, text: `${name} → ${label} — E: aufstellen`, intent: { action: 'install', item: c.item, slot: best.node } };
+    }
+    if (c.typ === 'ap') {
+      // Plan v14 C6: Access Point an einen Montagepunkt an der Decke (Ebene der Decke anvisieren)
+      const aps = [...this.slots.values()].filter((s) => s.kind === 'ap' && this.buero);
+      let best = null;
+      for (const y of new Set(aps.map((s) => s.pos[1]))) {
+        this._p.set(new THREE.Vector3(0, 1, 0), -y);
+        const hit = r.intersectPlane(this._p, this._v);
+        if (!hit || hit.distanceTo(head) > REACH_CEILING) continue;
+        for (const s of aps) {
+          const d = s.pos[1] === y ? Math.hypot(s.pos[0] - hit.x, s.pos[2] - hit.z) : Infinity;
+          if (d <= 0.8 && (!best || d < best.d)) best = { s, d };
+        }
+      }
+      if (!best) return null;
+      const taken = this.placed.some((p) => p.slot === best.s.node);
+      const size = new THREE.Vector3(0.21, 0.036, 0.21);
+      this._showGhost(this._slotMatrix(best.s), size, new THREE.Vector3(0, -size.y / 2, 0), !taken);
+      const where = `Montagepunkt AP-${best.s.node.replace('slot_ap_', '')}`;
+      return taken ? { ok: false, text: `${where}: da hängt schon ein Access Point` }
+        : { ok: true, text: `${name} → ${where} — E: an die Decke montieren`, intent: { action: 'install', item: c.item, slot: best.s.node } };
     }
     if (c.typ === 'telefon') {
       // Plan v14 C4: Tischtelefon neben dem Arbeitsplatz, Konferenztelefon auf dem Besprechungstisch

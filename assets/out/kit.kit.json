@@ -514,6 +514,28 @@
    "depth": 0.3
   },
   {
+   "node": "kit_wlc",
+   "type": "wlc_1u",
+   "he": 1,
+   "ports": {
+    "01": "rj45",
+    "02": "rj45",
+    "03": "rj45",
+    "04": "rj45",
+    "con": "console",
+    "psu": "power"
+   },
+   "leds": [
+    "p01",
+    "p02",
+    "p03",
+    "p04",
+    "pwr",
+    "sys"
+   ],
+   "depth": 0.3
+  },
+  {
    "node": "kit_notebook",
    "type": "notebook",
    "he": 0,
@@ -705,6 +727,23 @@
     0.28,
     0.28
    ]
+  },
+  {
+   "node": "kit_ap",
+   "type": "accesspoint",
+   "he": 0,
+   "ports": {
+    "01": "rj45"
+   },
+   "leds": [
+    "p01",
+    "pwr"
+   ],
+   "footprint": [
+    0.21,
+    0.21
+   ],
+   "ceiling": true
   },
   {
    "node": "kit_wallrack",

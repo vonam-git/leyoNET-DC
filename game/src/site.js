@@ -53,6 +53,10 @@ export function officeSlots(om = officeManifest) {
         pos: [s.pos[0] + WALLRACK_D, s.pos[1], s.pos[2]], yaw: Math.PI / 2 });
       continue;
     }
+    if (s.kind === 'ap') { // Plan v14 C6: Montagepunkt 2 cm unter der Decke -> AP-Ursprung (Montageplatte) an die Deckenflaeche
+      out.push({ ...s, buero: true, pos: [s.pos[0], s.pos[1] + 0.02, s.pos[2]] });
+      continue;
+    }
     out.push({ ...s, buero: true, ...(s.ws === 'desktop' ? { pos: shift(s, PC_OFFSET) } : {}) });
     if (s.kind === 'workstation' && s.room !== 'K' && !phones.has(s.node)) { // Bestand: Telefonplatz neben dem Arbeitsplatz
       out.push({ node: s.node.replace('slot_ws_', 'slot_phone_'), kind: 'phone', index: s.index, room: s.room, buero: true, ws: s.node,

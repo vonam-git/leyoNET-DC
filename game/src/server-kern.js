@@ -15,7 +15,7 @@ import { goalDevices, levelFrom, validateLevel } from './levelcheck.js';
 import { roleOf } from './kern.js';
 
 /** Absichten, die am Zustand nichts aendern, gehoeren nicht ins Protokoll (auch im Spiel: classroom.js). */
-export const READ_ONLY = new Set(['device_info', 'console_complete']);
+export const READ_ONLY = new Set(['device_info', 'console_complete', 'wifi_aps']); // Plan v14 C6: wifi_aps (Heatmap)
 export const LEVEL_LIST = LEVELS.map((l) => ({ id: l.id, title: l.title, goals: l.scenario.ziele?.length ?? 0, plan: !!l.bauplan, features: levelMissing(l, new Set()) })); // Plan v14 C2: gebrauchte Funktionen
 export { FEATURES, cleanProfile, enabledSet } from './features.js';
 

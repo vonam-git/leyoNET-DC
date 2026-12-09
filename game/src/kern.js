@@ -23,12 +23,13 @@ export const PORT_CLASS = { rj45: 'copper', keystone: 'copper', sfp: 'sfp', cons
 
 // Plan v3: Kern-Rolle je Geraetetyp (wie blender/lib/bake.py ROLE) und Node-Name je Bausatz-Vorlage
 export const ROLE = [['inrow_cooler', 'ac'], ['isp_ont', 'isp'], ['coreswitch', 'cs'], ['poeswitch', 'sw'], ['switch', 'sw'], ['ipphone', 'ph'], // Plan v14 C4
+  ['wlc', 'wc'], ['accesspoint', 'ap'], // Plan v14 C6
   ['patchpanel', 'pp'], ['server', 'srv'], ['pdu', 'pdu'],
   ['notebook', 'nb'], ['router', 'rt'], ['firewall', 'fw'], ['kvm', 'kvm'], ['desk_strip', 'sl'], ['table_outlet', 'td'], ['ups', 'ups'],
   ['desktop_pc', 'pc'], ['dock', 'dk'], ['wall_outlet', 'wd']]; // Plan v13 B3: Buerotrakt
 export const roleOf = (type) => ROLE.find(([k]) => String(type).startsWith(k))?.[1] ?? null;
 const NODE_KIND = { kit_switch: 'switch', kit_poeswitch: 'switch', kit_coreswitch: 'coreswitch', kit_patchpanel: 'patchpanel', kit_server: 'server',
-  kit_router: 'router', kit_firewall: 'firewall', kit_kvm: 'kvm', kit_blank_1u: 'blank', kit_blank_2u: 'blank', kit_pdu_1u: 'pdu', kit_ups: 'ups', kit_isp: 'isp' };
+  kit_router: 'router', kit_firewall: 'firewall', kit_kvm: 'kvm', kit_blank_1u: 'blank', kit_blank_2u: 'blank', kit_pdu_1u: 'pdu', kit_ups: 'ups', kit_isp: 'isp', kit_wlc: 'wlc' };
 // Plan v4 D: feste Einrichtung des Pults (Raum-Manifest slots kind 'fixed'): Node-Name je Vorlage
 const FIXED_NODE = { kit_bench: 'bench_1', kit_desk_strip: 't1_strip_1', kit_table_outlet: 't1_outlet_1' };
 // Plan v13 B3: feste Einrichtung im Buero (Node je Platz: slot.device, z. B. dose_B03, ws_B2_dock)
@@ -279,6 +280,16 @@ export class LocalKern {
       entry = { node, vorlage: tpl.node, item: spec.item ?? null, slot: sl.node, rack: null, u: 0, he: 0 };
       const r = row(tpl, entry.node, '');
       if (r) rows.push(r);
+    } else if (tpl.type === 'accesspoint') {
+      // Plan v14 C6: Access Point nur an einem Montagepunkt an der Decke (slot_ap_*), den der Elektriker verkabelt hat
+      const sl = this.slots.get(spec.slot);
+      if (!this.scenario?.buero || sl?.kind !== 'ap') return err('rule', 'Der Access Point gehört an einen Montagepunkt an der Decke');
+      if (this.placed.some((p) => p.slot === sl.node)) return err('occupied', 'Hier hängt schon ein Access Point');
+      const k = sl.node.replace(/^slot_ap_/, '');
+      if (this.haus && !this.haus.ap?.[k]) return err('rule', `Montagepunkt AP-${k} hat noch kein Kabel – beim Elektriker bestellen (Hausplan, Taste P)`);
+      entry = { node: `ap_${k}`, vorlage: tpl.node, item: spec.item ?? null, slot: sl.node, rack: null, u: 0, he: 0 };
+      const r = row(tpl, entry.node, '');
+      if (r) rows.push(r);
     } else if (tpl.type === 'notebook' || tpl.type === 'desktop_pc') {
       const sl = this.slots.get(spec.slot);
       // Plan v13 B3: Arbeitsplatz im Buero - Notebook auf «notebook»/«notebook_dock», Desktop-PC auf «desktop»
@@ -351,6 +362,7 @@ export class LocalKern {
     for (const sl of this.slots.values()) {
       if (sl.kind === 'fixed' && this.kit.has(sl.vorlage) && (!sl.buero || this.scenario?.buero)) this._install({ vorlage: sl.vorlage, slot: sl.node, fixed: true });
     }
+    this._apMounts?.(); // Plan v14 C6: vorgegebene AP-Montagepunkte (scenario.gebaeude.ap) vor dem Aufbau
     for (const a of this.scenario?.aufbau ?? []) {
       const r = this._install(a, { powered: a.strom !== false });
       if (r.error) console.warn('[kern] Aufbau', a, r.error.reason);
@@ -387,7 +399,9 @@ export class LocalKern {
     const byDose = new Map(this.manifest.json.devices.filter((d) => d.dose).map((d) => [d.dose, d.id]));
     const order = [...byDose.keys()].sort((a, b) => DOSE_ORDER(a) - DOSE_ORDER(b));
     const map = g.dosen ?? Object.fromEntries(order.slice(0, count).map((id, i) => [id, i + 1]));
+    const apPorts = new Set(Object.values(this.haus?.ap ?? {}).filter((m) => m.panel === panel.id).map((m) => m.port)); // Plan v14 C6
     for (const [dose, port] of Object.entries(map)) {
+      if (apPorts.has(port)) continue;
       const wd = byDose.get(dose);
       if (!wd || !(port >= 1 && port <= count)) { console.warn('[kern] Dose', dose, 'Port', port, 'uebersprungen'); continue; }
       this.trunks.push({ id: `T${this.nextId++}`, a: wd, b: panel.id, first: port, ports: 1, building: true, dose, item: null });

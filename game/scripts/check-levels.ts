@@ -1223,6 +1223,72 @@ const DHCP = ['enable', 'configure terminal', 'ip dhcp excluded-address 192.168.
   r = await send({ action: 'phone_call', device: 'ph1', target: '202', last: true });
   check('L32: mit QoS gut', r.call.stats.quality === 'good', JSON.stringify(r.call.stats));
 }
+// Plan v14 C6: L33 Etagenverteiler (Elektriker), L34 WLAN mit Controller, L35 Gaeste-WLAN
+{
+  const { k, send } = await play('L33', false);
+  const g = () => Object.fromEntries(k.goals().map((x: any) => [x.id, x.done]));
+  check('L33: Start - nichts erfuellt', !Object.values(g()).some(Boolean), JSON.stringify(g()));
+  let r = await send({ action: 'install_plan', lines: [{ ziel: 'L-01', panel: 'pp2', port: 1 }, { ziel: 'L-02', panel: 'pp2', port: 2 }, { ziel: 'AP-L', panel: 'pp2', port: 3 }] });
+  check('L33: Plan auf PP2 (Wandschrank)', r.type === 'ack', r.reason);
+  r = await send({ action: 'install_order' });
+  check('L33: Elektriker beauftragt', r.type === 'ack', r.reason);
+  await send({ action: 'install_done', order: 'A1' });
+  let h = (await send({ action: 'hello' })).state?.haus ?? k.state().haus;
+  const bad = h.auftraege[0].protokoll.filter((p: any) => !p.ok);
+  for (const p of bad) { r = await send({ action: 'install_claim', line: p.id }); await send({ action: 'install_done', order: r.order }); }
+  r = await send({ action: 'install_accept', order: 'A1' });
+  check('L33: Abnahme (nach Reklamation ohne Maengel)', r.type === 'ack' && g().g1, `${bad.length} Reklamation(en) ${r.reason ?? ''} ${JSON.stringify(g())}`);
+  for (const it of ['pdu-1u', 'poe-switch-24-65', 'access-point']) { r = await send({ action: 'buy', item: it, qty: 1 }); if (r.type !== 'ack') check(`L33: kaufen ${it}`, false, r.reason); }
+  r = await send({ action: 'install', item: 'pdu-1u', rack: 'wallrack_1', u: 1 });
+  check('L33: Stromleiste in den Wandschrank', r.type === 'ack', r.reason);
+  r = await send({ action: 'install', item: 'poe-switch-24-65', rack: 'wallrack_1', u: 10 });
+  check('L33: PoE-Switch in den Wandschrank', r.type === 'ack', r.reason);
+  const pdu = k.state().devices.find((d: any) => d.id.startsWith('pdu') && d.rack === 'wallrack_1')?.id;
+  r = await send({ action: 'link', from: 'sw2/psu', to: `${pdu}/01`, cable: cable('strom-c13-2.0') });
+  check('L33: Switch am Strom', r.type === 'ack', `${pdu} ${r.reason ?? ''}`);
+  r = await send({ action: 'install', item: 'access-point', slot: 'slot_ap_L' });
+  check('L33: AP an AP-L montiert', r.type === 'ack', r.reason);
+  check('L33: ohne Patch kein Strom am AP', !g().g2);
+  r = await send({ action: 'link', from: 'pp2/03', to: 'sw2/03', cable: cable('patch-cat6-0.5-blau') });
+  check('L33: PP2 Port 3 auf den PoE-Switch -> AP hat Strom', r.type === 'ack' && Object.values(g()).every(Boolean), `${r.reason ?? ''} ${JSON.stringify(g())}`);
+}
+{
+  const { k, send } = await play('L34', false);
+  const g = () => Object.fromEntries(k.goals().map((x: any) => [x.id, x.done]));
+  check('L34: Start - nichts erfuellt', !Object.values(g()).some(Boolean), JSON.stringify(g()));
+  for (const slot of ['slot_ap_B', 'slot_ap_K']) {
+    await send({ action: 'buy', item: 'access-point', qty: 1 });
+    const r = await send({ action: 'install', item: 'access-point', slot });
+    if (r.type !== 'ack') check(`L34: AP ${slot}`, false, r.reason);
+  }
+  check('L34: APs ohne Controller-Adresse nicht angemeldet', !g().g1, JSON.stringify(g()));
+  let r = await send({ action: 'set_ip', device: 'wc1', ip: '192.168.10.5', mask: '255.255.255.0', gateway: '192.168.10.1' });
+  check('L34: Controller-Adresse', r.type === 'ack', r.reason);
+  check('L34: Option 43 am Router', (await kvm(send, 'rt1', ['enable', 'configure terminal', 'ip dhcp pool BUERO', 'option 43 ip 192.168.10.5', 'end'])) === '' && g().g1 && g().g2, JSON.stringify(g()));
+  r = await send({ action: 'wlc_config', device: 'wc1', profiles: [{ id: 1, name: 'BUERO', ssid: 'leyoNET-Büro', password: 'Sommer2026!', vlan: 1, band: 'both' }] });
+  check('L34: WLAN am Controller', r.type === 'ack', r.reason);
+  r = await send({ action: 'wifi', device: 'nb1', ssid: 'leyoNET-Büro', password: 'Sommer2026!' });
+  await send({ action: 'host_http', device: 'nb1', url: 'http://192.168.10.80/' });
+  check('L34: NB1 im WLAN -> Intranet', g().g3 && g().g4, `${JSON.stringify(r.wifi)} ${JSON.stringify(g())}`);
+  r = await send({ action: 'wifi', device: 'nb2', ssid: 'leyoNET-Büro', password: 'Sommer2026!' });
+  await send({ action: 'host_http', device: 'nb2', url: 'http://192.168.10.80/' });
+  check('L34: NB2 (Besprechung) ueber AP-K -> alle Ziele', r.wifi.ap?.id === 'ap2' && Object.values(g()).every(Boolean), `${JSON.stringify(r.wifi)} ${JSON.stringify(g())}`);
+}
+{
+  const { k, send } = await play('L35', false);
+  const g = () => Object.fromEntries(k.goals().map((x: any) => [x.id, x.done]));
+  check('L35: Start - Buero-WLAN laeuft, Gaeste nicht', !g().g1 && k.goals().find((x: any) => x.id === 'g5'), JSON.stringify(g()));
+  let r = await send({ action: 'wlc_config', device: 'wc1', profiles: [{ id: 1, name: 'BUERO', ssid: 'leyoNET-Büro', password: 'Sommer2026!', vlan: 1, band: 'both' },
+    { id: 2, name: 'GAESTE', ssid: 'leyoNET-Gäste', password: 'Willkommen26', vlan: 30, band: 'both' }] });
+  check('L35: Gaeste-WLAN am Controller', r.type === 'ack', r.reason);
+  r = await send({ action: 'wifi', device: 'nb2', ssid: 'leyoNET-Gäste', password: 'Willkommen26' });
+  check('L35: Gast verbunden, aber ohne Trunk keine Gaeste-Adresse', g().g1 && !g().g2, JSON.stringify(g()));
+  check('L35: AP-Ports als Trunk', (await kvm(send, 'sw1', ['enable', 'configure terminal', 'interface port21', 'switchport mode trunk', 'exit', 'interface port22', 'switchport mode trunk', 'end'])) === '');
+  await send({ action: 'host_http', device: 'nb2', url: 'http://198.51.100.10/' });
+  await send({ action: 'host_ping', device: 'nb2', target: '192.168.10.80' });
+  await send({ action: 'host_http', device: 'nb1', url: 'http://192.168.10.80/' });
+  check('L35: alle Ziele', Object.values(g()).every(Boolean), JSON.stringify(k.goals().map((x: any) => [x.id, x.done, x.reason ?? x.hint ?? ''])));
+}
 // --- Geraete-Etiketten (Plan v9) ----------------------------------------------------------------
 {
   const { k, send, st } = await play('L2', false);

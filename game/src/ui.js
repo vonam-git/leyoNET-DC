@@ -136,6 +136,7 @@ export class GameUI {
       Konsole: () => this._consoleTab(nb),
       Sicherheit: () => this._secTab(nb, info),
     };
+    if (info.wifi) tabs.WLAN = () => this._wifiTab(nb, info); // Plan v14 C6
     // Plan v5 I/J: Helpdesk (Tickets), sobald es Tickets gibt oder das Level Betrieb hat; Monitoring nur im Betrieb
     const st = this.state();
     if (st?.betrieb || st?.tickets?.length) tabs.Tickets = () => this._opsTab('helpdesk'); // Plan v14 C1: Ticketsystem
@@ -185,6 +186,129 @@ export class GameUI {
     const w = this._win(label, tabs, { icon: 'SRV', sub: `Server · NIC1 ${info.ip || 'noch keine IP'}` });
     this._show(w.win);
     w.select('Netzwerk');
+  }
+
+  // ---------- Plan v14 C6: WLAN ----------
+  /** Notebook: WLAN-Profil (SSID aus den Netzen in Reichweite, WPA2-Schluessel), Verbindung, Signal */
+  _wifiTab(nb, info) {
+    const w = info.wifi;
+    const ssid = el('input', { value: w.ssid, placeholder: 'SSID', spellcheck: 'false', list: `nets-${nb}` });
+    const pw = el('input', { type: 'password', placeholder: w.saved ? '(gespeichert – leer lassen = unverändert)' : 'WPA2-Schlüssel (8–63 Zeichen, leer = offen)' });
+    for (const i of [ssid, pw]) i.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); });
+    const msg = el('div', { class: 'ui-msg' });
+    const status = el('div', { class: 'lead' });
+    const show = (x) => {
+      status.textContent = x.ap ? `Verbunden mit «${x.ssid}» über ${x.ap.id.toUpperCase()} – Signal ${x.ap.signal} %` : x.wrongKey ? `«${x.ssid}»: Anmeldung abgelehnt – der WPA2-Schlüssel stimmt nicht.` : x.ssid ? `«${x.ssid}» nicht verbunden: kein Access Point in Reichweite strahlt es aus, falscher Schlüssel, oder ein Kabel steckt (Kabel hat Vorrang).` : 'WLAN aus.';
+    };
+    show(w);
+    const go = async (on) => {
+      const r = await this.kern().send({ action: 'wifi', device: nb, ssid: on ? ssid.value.trim() : '', password: pw.value || (on && w.saved && ssid.value.trim() === w.ssid ? undefined : '') });
+      msg.className = `ui-msg ${r.type === 'ack' ? 'ok' : 'err'}`;
+      msg.textContent = r.type === 'ack' ? 'Gespeichert.' : r.reason;
+      if (r.wifi) show(r.wifi);
+    };
+    const field = (lab, input) => el('label', { class: 'field' }, el('span', {}, lab), input);
+    return el('div', { class: 'ui-form ops' }, status,
+      el('h4', {}, 'Netze in Reichweite'),
+      w.nets.length ? el('table', { class: 'mon' }, el('tbody', {}, ...w.nets.map((n) => el('tr', { style: 'cursor:pointer', onclick: () => { ssid.value = n.ssid; } },
+        el('td', { class: 'mono' }, n.ssid), el('td', {}, `${n.signal} %`)))))
+        : el('div', { class: 'lead' }, 'Keine – hier strahlt kein Access Point (Strom per PoE? beim Controller? WLAN-Profil angelegt?).'),
+      el('datalist', { id: `nets-${nb}` }, ...w.nets.map((n) => el('option', { value: n.ssid }))),
+      field('SSID', ssid), field('Schlüssel', pw),
+      el('div', {}, el('button', { class: 'btn', onclick: () => go(true) }, 'Verbinden'), ' ', el('button', { class: 'btn', onclick: () => go(false) }, 'WLAN aus')), msg);
+  }
+
+  /** Access Point an der Decke: Strom (PoE), Beitritt beim Controller (CAPWAP), Netze */
+  async openAp(ap) {
+    const info = await this.kern().send({ action: 'device_info', device: ap });
+    if (info.type === 'reject') return;
+    const a = info.ap;
+    const phase = { run: 'in Betrieb (Run)', join: 'Beitritt (Join)', configure: 'erhält Konfiguration', discovery: 'sucht den Controller (Discovery)', idle: 'ohne Adresse', down: 'Controller weg – arbeitet mit der letzten Konfiguration weiter' }[a.phase] ?? a.phase;
+    const why = !a.poe.powered ? ({ noCable: 'Kein Kabel: Der Montagepunkt ist am Patchpanel nicht auf einen Switch gepatcht.', noSource: 'Das Kabel endet nicht an einem PoE-Switch.',
+      portOff: 'Am Switch-Port ist PoE aus (power inline never) oder der Port ist shutdown.', classTooHigh: 'Der Switch liefert für Klasse 4 (30 W) zu wenig.', budget: 'Das PoE-Budget des Switches ist aufgebraucht.' }[a.poe.reason] ?? '') : '';
+    const row = (k, v) => el('tr', {}, el('td', {}, k), el('td', {}, v));
+    const tab = () => el('div', { class: 'ui-form ops' },
+      el('div', { class: 'lead' }, 'Ein verwalteter Access Point holt seine Funknetze vom WLAN-Controller (CAPWAP, RFC 5415). Die Adresse des Controllers kennt er per DHCP-Option 43 (am DHCP-Pool: option 43 ip …) oder er findet ihn per Broadcast im selben Netz.'),
+      el('table', { class: 'mon' }, el('tbody', {},
+        row('Montagepunkt', a.mount ?? '–'),
+        row('Strom (PoE Klasse 4)', a.poe.powered ? `${a.poe.watts} W von ${a.poe.source?.toUpperCase()}` : `kein Strom. ${why}`),
+        row('Verwaltungsadresse', a.ip || '– (DHCP)'),
+        row('Controller', a.controller ? a.controller.toUpperCase() : 'unbekannt'),
+        row('Zustand', a.poe.powered ? phase : 'aus'),
+        row('Funknetze (SSID)', a.ssids.length ? a.ssids.join(', ') : 'keine'))));
+    const w = this._win(ap.toUpperCase(), { 'Access Point': tab }, { icon: 'AP', sub: `Access Point · ${a.joined ? 'beim Controller' : a.poe.powered ? 'ohne Controller' : 'ohne Strom'}` });
+    this._show(w.win);
+    w.select('Access Point');
+  }
+
+  /** WLAN-Controller im Rack: Verwaltungsadresse, WLANs (Profile), Access Points, Clients */
+  async openWlc(wc) {
+    const info = await this.kern().send({ action: 'device_info', device: wc });
+    if (info.type === 'reject') return;
+    const label = wc.toUpperCase();
+    if (info.power === 'off') {
+      const w = this._win(label, { Controller: () => el('div', { class: 'boot' }, el('div', {}, el('div', { class: 't' }, `${label} hat keinen Strom`),
+        el('div', { class: 's' }, 'Stromkabel von einer PDU-Steckdose an das Netzteil PSU stecken.'))) }, { icon: 'WLC', sub: 'WLAN-Controller · aus' });
+      this._show(w.win);
+      w.select('Controller');
+      return;
+    }
+    const tabs = { Netzwerk: () => this._netTab(wc, info), WLANs: () => this._wlcProfiles(wc, info), 'Access Points': () => this._wlcAps(info), Clients: () => this._wlcClients(info) };
+    const w = this._win(label, tabs, { icon: 'WLC', sub: `WLAN-Controller · MGMT ${info.ip || 'noch keine IP'} · ${info.wlc.aps.filter((a) => a.phase === 'run').length} APs` });
+    this._show(w.win);
+    w.select(info.ip ? 'WLANs' : 'Netzwerk');
+  }
+
+  _wlcProfiles(wc, info) {
+    const rows = (info.wlc.config.profiles ?? []).map((p) => ({ ...p }));
+    const msg = el('div', { class: 'ui-msg' });
+    const body = el('tbody');
+    const inp = (p, k, attrs = {}) => {
+      const i = el('input', { value: p[k] ?? '', spellcheck: 'false', ...attrs, oninput: (e) => { p[k] = attrs.type === 'number' ? Number(e.target.value) : e.target.value; } });
+      i.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); });
+      return i;
+    };
+    const draw = () => body.replaceChildren(...rows.map((p, k) => {
+      const band = el('select', { onchange: (e) => { p.band = e.target.value; } }, ...['both', '5', '2.4'].map((b) => el('option', { value: b, ...(p.band === b ? { selected: '' } : {}) }, b === 'both' ? '2.4 + 5 GHz' : `${b} GHz`)));
+      return el('tr', {}, el('td', {}, String(p.id)), el('td', {}, inp(p, 'name', { size: 8 })), el('td', {}, inp(p, 'ssid', { size: 14 })),
+        el('td', {}, inp(p, 'password', { type: 'password', size: 10, placeholder: 'offen' })), el('td', {}, inp(p, 'vlan', { type: 'number', min: 1, max: 4094, style: 'width:4.5em' })),
+        el('td', {}, band), el('td', {}, el('button', { class: 'btn', onclick: () => { rows.splice(k, 1); draw(); } }, '✕')));
+    }));
+    draw();
+    const add = el('button', { class: 'btn', onclick: () => {
+      const id = [...Array(16).keys()].map((x) => x + 1).find((x) => !rows.some((p) => p.id === x));
+      if (!id) return;
+      rows.push({ id, name: `WLAN${id}`, ssid: '', password: '', vlan: 1, band: 'both' });
+      draw();
+    } }, '+ WLAN');
+    const save = el('button', { class: 'btn', onclick: async () => {
+      const r = await this.kern().send({ action: 'wlc_config', device: wc, profiles: rows.map((p) => ({ ...p, password: p.password || undefined })), groups: info.wlc.config.groups ?? [], aps: info.wlc.config.aps ?? [] });
+      msg.className = `ui-msg ${r.type === 'ack' ? 'ok' : 'err'}`;
+      msg.textContent = r.type === 'ack' ? 'Übernommen – die Access Points strahlen die WLANs aus.' : r.reason;
+    } }, 'Übernehmen');
+    return el('div', { class: 'ui-form ops' },
+      el('div', { class: 'lead' }, 'Jedes WLAN (Profil) hat eine SSID, optional einen WPA2-Schlüssel (8–63 Zeichen) und ein VLAN: In dieses VLAN schaltet der Access Point den Verkehr seiner Clients (der Switch-Port zum AP muss es als Trunk führen, VLAN 1 geht ungetaggt).'),
+      el('table', { class: 'mon' }, el('thead', {}, el('tr', {}, ...['ID', 'Profil', 'SSID', 'Schlüssel', 'VLAN', 'Band', ''].map((h) => el('th', {}, h)))), body),
+      el('div', {}, add, ' ', save), msg);
+  }
+
+  _wlcAps(info) {
+    const aps = info.wlc.aps;
+    const ph = { run: 'Run', join: 'Join', configure: 'Configure', discovery: 'Discovery', idle: '–', down: 'weg' };
+    return el('div', { class: 'ui-form ops' },
+      aps.length ? el('table', { class: 'mon' }, el('thead', {}, el('tr', {}, ...['AP', 'Adresse', 'Zustand', 'Gruppe', 'WLANs', 'Clients'].map((h) => el('th', {}, h)))),
+        el('tbody', {}, ...aps.map((a) => el('tr', {}, el('td', { class: 'mono' }, (a.dc ?? a.name).toUpperCase()), el('td', { class: 'mono' }, a.ip ?? '–'),
+          el('td', {}, el('span', { class: `pill ${a.phase === 'run' ? 'up' : 'down'}` }, ph[a.phase] ?? a.phase)), el('td', {}, a.group), el('td', {}, a.ssids.join(', ') || '–'), el('td', {}, String(a.clients))))))
+        : el('div', { class: 'lead' }, 'Noch kein Access Point beigetreten. Der AP braucht Strom (PoE), eine Adresse (DHCP) und die Adresse des Controllers (DHCP-Option 43 oder gleiches Netz).'));
+  }
+
+  _wlcClients(info) {
+    const cl = info.wlc.clients;
+    return el('div', { class: 'ui-form ops' },
+      cl.length ? el('table', { class: 'mon' }, el('thead', {}, el('tr', {}, ...['Gerät', 'MAC', 'Adresse', 'AP', 'SSID', 'VLAN'].map((h) => el('th', {}, h)))),
+        el('tbody', {}, ...cl.map((c) => el('tr', {}, el('td', { class: 'mono' }, (c.dc ?? c.name ?? '?').toUpperCase()), el('td', { class: 'mono' }, c.mac), el('td', { class: 'mono' }, c.ip ?? '–'),
+          el('td', { class: 'mono' }, (c.apDc ?? c.ap).toUpperCase()), el('td', {}, c.ssid), el('td', {}, String(c.vlan))))))
+        : el('div', { class: 'lead' }, 'Keine Clients im WLAN.'));
   }
 
   /** Plan v14 C4: Telefonanlage (SIP-Registrar und -Proxy) auf dem Server */
@@ -942,7 +1066,7 @@ export class GameUI {
   openKvm(kvm, devices) {
     const tabs = {};
     for (const d of devices) {
-      const label = { sw: 'Switch', cs: 'Core-Switch', rt: 'Router', fw: 'Firewall' }[d.id.slice(0, 2)] ?? d.id;
+      const label = { sw: 'Switch', cs: 'Core-Switch', rt: 'Router', fw: 'Firewall', wc: 'WLAN-Controller' }[d.id.slice(0, 2)] ?? d.id;
       tabs[`${label} ${d.id}`] = () => this._kvmTab(kvm, d.id);
     }
     const w = this._win('Rack-Konsole', tabs, { icon: 'KVM', sub: `${kvm.toUpperCase()} · Konsolserver für alle Netzgeräte im Rack` });

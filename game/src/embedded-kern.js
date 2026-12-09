@@ -23,6 +23,7 @@ import { OVERHEAT_TICKS, PDU_KW, RECOVER_T, T_CRIT, computeThermal, elecOf } fro
 import { UEBERGABE, partnerGoal, verbundTopology } from './verbund.js';
 import { nextHint, puzzleFixed, rollPuzzle } from './fehlersuche.js';
 import { PREISE, apTarget, isAp, messung, offerte, panelPos, rollFault, routeLength } from './hausplan.js';
+import { WLAN, signalAt } from './wlan.js';
 
 const SIM_BOOT_MS = 10_000; // wie leyoNET tasks.ts: Netz hochfahren (STP, DHCP, OSPF/BGP), dann die Aktion
 const SIM_ACTION_MS = 15_000;
@@ -48,7 +49,7 @@ const val = (r) => {
 };
 
 /** Geraete mit Netzteil, die erst mit Stromkabel laufen (Anschluesse im Kern sonst shutdown) */
-const NET_POWER = /^(sw|cs|rt|fw|srv|isp)/;
+const NET_POWER = /^(sw|cs|rt|fw|srv|isp|wc)/; // Plan v14 C6: WLAN-Controller mit Netzteil
 /** Plan v10 N1: Provider-Netz hinter dem Uebergabepunkt (ONT). Kundenanschluss LAN1 = 203.0.113.0/30 (Provider .1, Kunde .2),
  *  LAN2 = 203.0.113.4/30; dahinter (unsichtbar) das «Internet» 198.51.100.0/24 mit einer Webseite. Kein Weg zurueck in
  *  private Netze - ohne NAT am Kunden-Router kommt keine Antwort an.
@@ -264,6 +265,7 @@ export class EmbeddedKern extends LocalKern {
     this.trunks = []; // { id, a: 'pp1', b: 'pp3', item } - Patchpanel <-> Patchpanel ueber die Gitterrinnen; Tischdose (Plan v4 D):
     // { id, a: 'td1', b: 'pp1', first: 9, ports: 8, desk: true } - Dose 1..8 <-> Patchpanel-Port 9..16
     this.calls = new Map(); // Plan v14 C4: letzter Anruf je Telefon (Anzeige)
+    this.wifi = new Map(); // Plan v14 C6: Notebook -> { ssid, password } (WLAN-Profil des Geraets)
     // Plan v14 C3b: Hausinstallationsplan - Leitungen Dose/AP-Punkt -> Patchpanel, gezogen vom Elektriker
     // (nur in Buero-Levels mit scenario.elektriker; sonst ist die Gebaeudeverkabelung vorgegeben und nur lesbar)
     const el = scenario?.elektriker;
@@ -316,6 +318,14 @@ export class EmbeddedKern extends LocalKern {
       // Plan v14 C4: IP-Telefon (leyoNET 'ipphone'): Strom nur per PoE ueber Port 01; Konferenztelefon Klasse 3
       r = val(core.addDevice(this.t, 'ipphone', d.id, pos()));
       if (/^conf_/.test(d.node)) r = { ...r, topology: val(core.setPoeClass(r.topology, r.id, 3)) };
+    } else if (d.id.startsWith('ap')) {
+      // Plan v14 C6: Access Point, vom WLAN-Controller verwaltet (CAPWAP), Strom nur per PoE (Klasse 4)
+      r = val(core.addDevice(this.t, 'accesspoint', d.id, pos()));
+      let t = val(core.setApMode(r.topology, r.id, { mode: 'managed' }));
+      t = val(core.setPowerSource(t, r.id, 'poe'));
+      r = { ...r, topology: t };
+    } else if (d.id.startsWith('wc')) {
+      r = val(core.addDevice(this.t, 'wlc', d.id, pos(), { ports: 4 })); // Plan v14 C6: WLAN-Controller (MGMT = eth0)
     } else if (d.id.startsWith('cs')) {
       // Core-Switch = leyoNET 'l3switch': VLAN-Routing (ip routing, interface vlan N) und SSH
       r = val(core.addDevice(this.t, 'l3switch', d.id, pos(), { ports: SWITCH_PORTS, sfpSlots: SWITCH_SFP }));
@@ -390,7 +400,9 @@ export class EmbeddedKern extends LocalKern {
       if (!NET_POWER.test(d.id) || !this.coreId.has(d.id)) continue;
       if (powered) { this.hardwired.add(d.id); this.powered.add(d.id); } else this._setPower(d.id, false, true);
     }
-    if (rows.some((d) => d.id.startsWith('nb') && this._dockOf(d.id))) this._relink(); // Plan v13 B3: Notebook ins Dock gestellt
+    for (const d of rows) if (d.id.startsWith('ap')) this._apTrunk(d.id); // Plan v14 C6: Kabel aus der Decke
+    if (rows.some((d) => (d.id.startsWith('nb') && this._dockOf(d.id)) || d.id.startsWith('ap'))) this._relink(); // Plan v13 B3: Notebook ins Dock gestellt
+    if (rows.some((d) => /^(nb|ap)/.test(d.id))) this._wifiSync();
   }
 
   /** Plan v13 B3: Datenkabel ohne Kern-Verbindung neu pruefen (Notebook ins Dock gestellt bzw. herausgenommen) */
@@ -420,7 +432,90 @@ export class EmbeddedKern extends LocalKern {
       this.savedShut.delete(d.id);
       for (const [sid, dev] of this.sessionDev) if (dev === d.id) { this.sessions.delete(sid); this.sessionDev.delete(sid); }
     }
-    if (rows.some((d) => d.id.startsWith('nb'))) this._relink(); // Kabel zum entfernten Notebook sind im Kern weg
+    for (const d of rows) if (d.id.startsWith('ap')) this.trunks = this.trunks.filter((t) => t.a !== d.id); // Plan v14 C6
+    for (const d of rows) this.wifi.delete(d.id);
+    if (rows.some((d) => /^(nb|ap)/.test(d.id))) this._relink(); // Kabel zum entfernten Notebook sind im Kern weg
+    if (rows.some((d) => d.id.startsWith('ap'))) this._wifiSync();
+  }
+
+  // ---------- Plan v14 C6: WLAN ----------
+  /** Vorgegebene AP-Montagepunkte eines Levels (scenario.gebaeude.ap: { B: 23 } = AP-B an Port 23 des Gebaeude-Panels) */
+  _apMounts() {
+    const g = this.scenario?.gebaeude;
+    if (!g?.ap || !this.scenario?.buero) return;
+    for (const [k, port] of Object.entries(g.ap)) this.haus.ap[k] = { panel: g.panel, port, line: null };
+  }
+
+  /** Feste Leitung Access Point -> Patchpanel-Port des Montagepunkts (wie eine Datendose, nur ohne Dose dazwischen) */
+  _apTrunk(id) {
+    const e = this.placed.find((p) => p.ids.includes(id));
+    const k = e?.slot?.replace(/^slot_ap_/, '');
+    const m = k && this.haus.ap[k];
+    if (!m || this.trunks.some((t) => t.a === id)) return;
+    this.trunks.push({ id: `T${this.nextId++}`, a: id, b: m.panel, first: m.port, ports: 1, building: true, ap: k, item: null, ...(m.line ? { haus: m.line } : {}) });
+  }
+
+  /** PoE-Strom eines gespeisten Geraets (Kern-ID); Bericht je Kern-Stand zwischengespeichert */
+  _poeOn(cid) {
+    if (this._poeT !== this.t) { this._poeT = this.t; this._poeRep = core.poeReport(this.t).devices; }
+    return !!this._poeRep.get(cid)?.powered;
+  }
+
+  /** Ort (Position glTF, Raum) eines eingebauten Geraets */
+  _where(id) {
+    const e = this.placed.find((p) => p.ids.includes(id));
+    const sl = e?.slot && this.slots.get(e.slot);
+    return sl?.pos ? { pos: sl.pos, room: sl.room ?? null } : null;
+  }
+
+  /** Access Points mit Strom (PoE) und ihr Signal an einem Ort: [{ id, cid, signal, ssids }] staerkstes zuerst */
+  _apsAt(where) {
+    const poe = core.poeReport(this.t).devices;
+    const out = [];
+    for (const d of this.manifest.json.devices) {
+      if (!d.id.startsWith('ap')) continue;
+      const cid = this.coreId.get(d.id);
+      const w = this._where(d.id);
+      if (!cid || !w || !poe.get(cid)?.powered) continue;
+      const ap = core.getDevice(this.t, cid);
+      out.push({ id: d.id, cid, signal: signalAt(w.pos, w.room, where.pos, where.room), ssids: core.servedWlans(this.t, ap).map((x) => x.ssid) });
+    }
+    return out.sort((a, b) => b.signal - a.signal || a.id.localeCompare(b.id));
+  }
+
+  /** Funkverbindungen der Notebooks neu bestimmen: staerkster AP, der die SSID ausstrahlt (Kabel hat Vorrang) */
+  _wifiSync() {
+    for (const [nb, cfg] of this.wifi) {
+      const id = this.coreId.get(nb);
+      if (!id) continue;
+      const mine = this.t.cables.filter((c) => c.a.device === id || c.b.device === id);
+      const radio = mine.find((c) => c.medium === 'wireless');
+      const wired = mine.some((c) => c.medium !== 'wireless');
+      const where = this._where(nb);
+      const best = cfg.ssid && !wired && where ? this._apsAt(where).find((a) => a.signal >= WLAN.min && a.ssids.includes(cfg.ssid)) : null;
+      const peer = radio && (radio.a.device === id ? radio.b.device : radio.a.device);
+      if (radio && peer === best?.cid) continue;
+      if (radio) this.t = val(core.removeCable(this.t, radio.id));
+      if (!best) continue;
+      let t = this.t;
+      for (const [dev, w] of [[id, where], [best.cid, this._where(best.id)]]) t = val(core.moveDevice(t, dev, { x: w.pos[0] * WLAN.corePx, y: w.pos[2] * WLAN.corePx }));
+      const r = core.connect(t, id, best.cid, 'wireless');
+      if (r.ok) this.t = r.value.topology;
+    }
+  }
+
+  /** Anzeige: WLAN eines Notebooks (Profil, verbundener AP, Signal, Netze in Reichweite) */
+  _wifiInfo(nb) {
+    const id = this.coreId.get(nb);
+    const cfg = this.wifi.get(nb) ?? null;
+    const where = this._where(nb);
+    const aps = where ? this._apsAt(where).filter((a) => a.signal >= WLAN.min) : [];
+    const radio = id && this.t.cables.find((c) => c.medium === 'wireless' && (c.a.device === id || c.b.device === id));
+    const peer = radio && (radio.a.device === id ? radio.b.device : radio.a.device);
+    const up = !!radio && core.linkUpAt(this.t, { device: id, iface: 0 }); // falscher Schluessel: Funkstrecke, aber kein Link
+    const ap = peer && up ? aps.find((a) => a.cid === peer) : null;
+    const nets = [...new Set(aps.flatMap((a) => a.ssids))].map((ssid) => ({ ssid, signal: Math.max(...aps.filter((a) => a.ssids.includes(ssid)).map((a) => a.signal)) }));
+    return { ssid: cfg?.ssid ?? '', saved: !!cfg?.password, ap: ap ? { id: ap.id, signal: ap.signal } : null, nets, wrongKey: !!radio && !up && !!peer };
   }
 
   /** Vorkonfigurieren (Plan v4 D): Konfiguration + SFP-Module bleiben im ausgebauten Geraet, das zuletzt ausgebaute
@@ -601,6 +696,10 @@ export class EmbeddedKern extends LocalKern {
       if (id) return { device: id, iface: 0, via: ref };
       // Trunk: Port k dieses Patchpanels ist mit Port k des Partners durchgeschaltet -> Geraet am anderen Ende
       const far = this._trunkFar(ref);
+      if (far && /^ap\d/.test(far)) { // Plan v14 C6: Access Point direkt an der festen Leitung
+        const ap = this.coreId.get(far.split('/')[0]);
+        return ap ? { device: ap, iface: 0 } : { passive: true };
+      }
       if (far) {
         const l = this.linkAt(far);
         const other = l && (l.a === far ? l.b : l.a);
@@ -679,6 +778,11 @@ export class EmbeddedKern extends LocalKern {
         return { code: 'rule', reason: `zuerst ein SFP-Modul in ${ref} einsetzen (E auf den leeren Einschub)` };
       }
     }
+    // Plan v14 C6: Kabel hat Vorrang vor WLAN (Notebook hat einen Netzwerkanschluss im Kern)
+    for (const e of [a, b]) {
+      const w = this.t.cables.find((c) => c.medium === 'wireless' && [c.a, c.b].some((x) => x.device === e.device && x.iface === e.iface));
+      if (w) this.t = val(core.removeCable(this.t, w.id));
+    }
     const r = core.connect(this.t, a.device, b.device, medium, { a: a.iface, b: b.iface });
     if (!r.ok) return { code: 'rule', reason: `leyoNET: ${r.error.code}` };
     this.t = r.value.topology;
@@ -704,6 +808,7 @@ export class EmbeddedKern extends LocalKern {
     if (!link.coreCable) return;
     const r = core.removeCable(this.t, link.coreCable);
     if (r.ok) this.t = r.value;
+    if (this.wifi.size) this._wifiSync(); // Plan v14 C6: Kabel gezogen -> wieder ins WLAN
   }
 
   _leds() {
@@ -722,7 +827,14 @@ export class EmbeddedKern extends LocalKern {
         for (const led of d.leds) leds[`${d.id}/led_${led}`] = led === 'pwr' ? 'on' : id && core.linkUpAt(this.t, { device: id, iface: 0 }) ? 'on' : 'off';
         continue;
       }
-      if (!/^(sw|cs|rt|fw|nb|kvm|srv|pc)/.test(d.id)) continue;
+      if (d.id.startsWith('ap')) { // Plan v14 C6: LED-Ring - blau = Controller bekannt, blinkt = sucht, aus = kein PoE
+        const id = this.coreId.get(d.id);
+        const powered = !!(id && this._poeOn(id));
+        const known = powered && !!core.controllerOf(this.t, core.getDevice(this.t, id));
+        for (const led of d.leds) if (led === 'pwr') leds[`${d.id}/led_${led}`] = known ? 'on' : powered ? 'act' : 'off';
+        continue;
+      }
+      if (!/^(sw|cs|rt|fw|nb|kvm|srv|pc|wc)/.test(d.id)) continue;
       for (const led of d.leds) if (!/^p\d\d$/.test(led)) leds[`${d.id}/led_${led}`] = this.powered.has(d.id) ? 'on' : 'off';
       // Plan v5 H: Server-Einschuebe 1 + 2 = RAID 1 (gruen ok, gelb defekt), die uebrigen leer
       if (d.id.startsWith('srv') && this.powered.has(d.id)) {
@@ -985,6 +1097,23 @@ export class EmbeddedKern extends LocalKern {
         const d = this._dev(g.device);
         const done = !!d && (d.svis ?? []).some((v) => v.vlan === (g.vlan ?? 1) && v.ip === g.ip && v.mask === g.mask);
         return { id: g.id, text: g.text, done };
+      }
+      // Plan v14 C6: Hausinstallation abgenommen (Ziele, optional an ein bestimmtes Panel), AP beim Controller, Notebook im WLAN
+      if (g.typ === 'haus') {
+        const ok = new Set(this.haus.auftraege.filter((x) => x.typ === 'neu' && x.status === 'abgenommen')
+          .flatMap((x) => x.lines).filter((l) => !g.panel || l.panel === g.panel).map((l) => l.ziel));
+        const n = g.ziele.filter((z) => ok.has(z)).length;
+        return { id: g.id, text: g.text, done: n === g.ziele.length, progress: `${n}/${g.ziele.length}` };
+      }
+      if (g.typ === 'ap') {
+        const ap = this.placed.find((x) => x.slot === `slot_ap_${g.mount}`)?.ids[0];
+        const cid = ap && this.coreId.get(ap);
+        const c = cid && this._poeOn(cid) ? this._liveSim().getDeviceState(cid)?.capwap : null;
+        return { id: g.id, text: g.text, done: c?.phase === 'run' && !!c.connected };
+      }
+      if (g.typ === 'wlan') {
+        const w = this._wifiInfo(g.device);
+        return { id: g.id, text: g.text, done: !!w.ap && w.ssid === g.ssid };
       }
       if (g.typ === 'tickets') { // optional nur eine Art (kind) und wie geloest (how, z.B. 'gemeldet')
         const n = this.tickets.filter((t) => t.solved !== null && (!g.kind || t.kind === g.kind) && (!g.how || t.how === g.how)).length;
@@ -1358,10 +1487,13 @@ export class EmbeddedKern extends LocalKern {
     for (const d of this.manifest.json.devices) {
       if (!d.id.startsWith('pp')) continue;
       const e = this.placed.find((p) => p.ids.includes(d.id));
-      const rack = e?.rack && this.placed.find((p) => p.node === e.rack && p.vorlage === 'kit_rack');
+      const rack = e?.rack && this.placed.find((p) => p.node === e.rack && (p.vorlage === 'kit_rack' || p.vorlage === 'kit_wallrack'));
       const rp = rack && this.slots.get(rack.slot)?.pos;
       if (!rp) continue;
-      out.push({ id: d.id, ports: Object.keys(d.ports).filter((x) => /^\d\d$/.test(x)).length, pos: panelPos(rp, e.u, e.he) });
+      // Plan v14 C6: Wandschrank im Etagenverteiler - Hoehe aus dem Bausatz (HE 1 ueber dem Ursprung des Schranks)
+      const wm = rack.vorlage === 'kit_wallrack' && this.kit.get('kit_wallrack');
+      const pos = wm ? [rp[0], rp[1] + (wm.z_u1 ?? 0) + (e.u + e.he / 2 - 1) * (wm.u ?? 0.04445), rp[2]] : panelPos(rp, e.u, e.he);
+      out.push({ id: d.id, ports: Object.keys(d.ports).filter((x) => /^\d\d$/.test(x)).length, pos });
     }
     return out;
   }
@@ -1415,7 +1547,13 @@ export class EmbeddedKern extends LocalKern {
   _hausWire(l) {
     if (l.fehler === 'durchgang') return;
     const port = l.ist ?? l.port;
-    if (isAp(l.ziel)) { this.haus.ap[l.ziel.slice(3)] = { panel: l.panel, port, line: l.id }; return; }
+    if (isAp(l.ziel)) {
+      const k = l.ziel.slice(3);
+      this.haus.ap[k] = { panel: l.panel, port, line: l.id };
+      const ap = this.placed.find((p) => p.slot === `slot_ap_${k}`)?.ids[0]; // Plan v14 C6: AP haengt schon
+      if (ap) { this._apTrunk(ap); this._relink(); this._wifiSync(); }
+      return;
+    }
     const wd = this._hausZiele().get(l.ziel)?.wd;
     if (wd) this.trunks.push({ id: `T${this.nextId++}`, a: wd, b: l.panel, first: port, ports: 1, building: true, dose: l.ziel, item: null, haus: l.id });
   }
@@ -2071,6 +2209,49 @@ export class EmbeddedKern extends LocalKern {
       this._delta(this._leds(), [], []);
       return { type: 'ack', seq, rev: this.rev };
     }
+    if (intent.action === 'wifi') {
+      // Plan v14 C6: WLAN-Profil am Notebook (SSID, WPA2-Schluessel); leere SSID = WLAN aus
+      const d = this._dev(intent.device);
+      if (!d || d.type !== 'notebook') return reject('rule', 'WLAN gibt es hier nur am Notebook');
+      const ssid = String(intent.ssid ?? '').trim();
+      const password = String(intent.password ?? '');
+      if (ssid.length > 32 || password.length > 63) return reject('rule', 'SSID höchstens 32, Schlüssel höchstens 63 Zeichen');
+      const before = this._leds();
+      const r = core.setWifiClient(this.t, d.id, ssid ? { ssid, ...(password ? { password } : {}) } : null);
+      if (!r.ok) return reject('rule', `ungültige Eingabe (${r.error.code})`);
+      this.t = r.value;
+      if (ssid) this.wifi.set(intent.device, { ssid, password }); else this.wifi.delete(intent.device);
+      if (!ssid) { const w = this.t.cables.find((c) => c.medium === 'wireless' && (c.a.device === d.id || c.b.device === d.id)); if (w) this.t = val(core.removeCable(this.t, w.id)); }
+      this._wifiSync();
+      this._delta(before, [], []);
+      return { type: 'ack', seq, rev: this.rev, wifi: this._wifiInfo(intent.device) };
+    }
+    if (intent.action === 'wifi_aps') { // Plan v14 C6: Access Points fuer die Abdeckungs-Heatmap (nur lesen)
+      const aps = this.manifest.json.devices.filter((d) => d.id.startsWith('ap')).map((d) => {
+        const w = this._where(d.id), cid = this.coreId.get(d.id);
+        return w && { id: d.id, pos: [...w.pos], room: w.room, on: !!(cid && this._poeOn(cid)) };
+      }).filter(Boolean);
+      return { type: 'ack', seq, rev: this.rev, aps };
+    }
+    if (intent.action === 'wlc_config') {
+      // Plan v14 C6: WLAN-Controller - Profile (SSID, Schluessel, VLAN, Band), AP-Gruppen, Zuordnungen
+      const d = this._dev(intent.device);
+      if (!d || d.type !== 'wlc') return reject('rule', 'nur am WLAN-Controller');
+      if (!this.powered.has(intent.device)) return reject('rule', `${intent.device.toUpperCase()} hat keinen Strom`);
+      const cfg = { profiles: Array.isArray(intent.profiles) ? intent.profiles.slice(0, 16).map((p) => ({ id: Number(p.id), name: String(p.name ?? ''), ssid: String(p.ssid ?? ''),
+        ...(p.password ? { password: String(p.password) } : {}), vlan: Number(p.vlan ?? 1), band: ['2.4', '5', 'both'].includes(p.band) ? p.band : 'both', ...(p.hidden ? { hidden: true } : {}) })) : [],
+      ...(Array.isArray(intent.groups) && intent.groups.length ? { groups: intent.groups.slice(0, 16).map((g) => ({ name: String(g.name ?? ''), profiles: (g.profiles ?? []).map(Number) })) } : {}),
+      ...(Array.isArray(intent.aps) && intent.aps.length ? { aps: intent.aps.slice(0, 200).map((a) => ({ ap: String(a.ap ?? ''), group: String(a.group ?? 'default') })) } : {}) };
+      const issue = core.checkWlcConfig(cfg);
+      if (issue) return reject('rule', `WLAN-Controller: ${issue.code}${issue.params ? ` ${JSON.stringify(issue.params)}` : ''}`);
+      const before = this._leds();
+      const r = core.setWlcConfig(this.t, d.id, cfg.profiles.length || cfg.groups ? cfg : null);
+      if (!r.ok) return reject('rule', `ungültige Eingabe (${r.error.code}${r.error.field ? `: ${r.error.field}` : ''})`);
+      this.t = r.value;
+      this._wifiSync();
+      this._delta(before, [], []);
+      return { type: 'ack', seq, rev: this.rev };
+    }
     if (/^(phone_voip|phone_call|server_sip|qos|port_rate)$/.test(intent.action ?? '')) { // Plan v14 C4: Telefonie, QoS
       const d = this._dev(intent.device);
       if (!d) return reject('unknown_port', 'unbekanntes Gerät');
@@ -2128,8 +2309,9 @@ export class EmbeddedKern extends LocalKern {
       if (!d) return reject('unknown_port', 'unbekanntes Geraet');
       const i = d.interfaces[0] ?? {};
       const srv = d.type === 'server' ? { web: d.webServer ? { files: d.webServer.files.map((f) => ({ ...f })) } : null, lb: d.loadBalancer ?? null } : {};
-      const poeSt = d.type === 'ipphone' ? core.poeReport(this.t).devices.get(d.id) ?? { powered: false, reason: 'noCable' } : null; // Plan v14 C4
-      const on = d.type === 'ipphone' ? !!poeSt.powered : !['notebook', 'server'].includes(d.type) || this.powered.has(intent.device);
+      const pd = d.type === 'ipphone' || d.type === 'accesspoint'; // Plan v14 C4/C6: Strom per PoE
+      const poeSt = pd ? core.poeReport(this.t).devices.get(d.id) ?? { powered: false, reason: 'noCable' } : null;
+      const on = pd ? !!poeSt.powered : !['notebook', 'server'].includes(d.type) || this.powered.has(intent.device);
       // Plan v5 F: Schutz (ARP-Waechter, SYN-Cookies, Syslog-Server), Warnungen und empfangene Syslog-Meldungen
       const sec = ['notebook', 'server'].includes(d.type) ? this._security(d, on) : {};
       if (d.type === 'server') sec.disks = [...this._disks(intent.device)];
@@ -2157,6 +2339,22 @@ export class EmbeddedKern extends LocalKern {
         sec.phone = { poe: { powered: !!poeSt.powered, reason: poeSt.reason ?? null, watts: poeSt.watts ?? 0, source: src ? `${src}/${String(poeSt.source.iface + 1).padStart(2, '0')}` : null },
           poeClass: core.poeClassOf(d), voip: d.voip ? { ...d.voip } : null, registered: !!v?.registered, call: this.calls.get(intent.device) ?? null };
       }
+      if (d.type === 'accesspoint') { // Plan v14 C6: PoE, Beitritt beim Controller (CAPWAP), ausgestrahlte Netze
+        const c = on ? this._liveSim().getDeviceState(d.id)?.capwap ?? null : null;
+        const src = poeSt.source ? [...this.coreId].find(([, x]) => x === poeSt.source.device)?.[0] : null;
+        const wc = core.controllerOf(this.t, d);
+        sec.ap = { poe: { powered: !!poeSt.powered, reason: poeSt.reason ?? null, watts: poeSt.watts ?? 0, source: src ? `${src}/${String(poeSt.source.iface + 1).padStart(2, '0')}` : null },
+          phase: c?.phase ?? (on ? 'discovery' : 'idle'), joined: c?.phase === 'run' && !!c?.connected, ip: c?.ip ?? '', controller: wc ? [...this.coreId].find(([, x]) => x === wc.id)?.[0] ?? null : null,
+          ssids: core.servedWlans(this.t, d).map((x) => x.ssid), mount: this.placed.find((p) => p.ids.includes(intent.device))?.slot?.replace(/^slot_ap_/, 'AP-') ?? null };
+      }
+      if (d.type === 'wlc') { // Plan v14 C6: Profile, Gruppen, verwaltete APs und Clients (leyoNET wlcReport)
+        const rep = this.powered.has(intent.device) ? core.wlcReport(this.t, this._liveSim(), d.id) : null;
+        const name = (cid) => [...this.coreId].find(([, x]) => x === cid)?.[0] ?? null;
+        sec.wlc = { config: d.wlc ? structuredClone(d.wlc) : { profiles: [] },
+          aps: (rep?.aps ?? []).map((a) => ({ ...a, ssids: [...a.ssids], dc: a.id ? name(a.id) : null })),
+          clients: (rep?.clients ?? []).map((c) => ({ ...c, dc: c.id ? name(c.id) : null, apDc: c.apId ? name(c.apId) : null })) };
+      }
+      if (d.type === 'notebook' && this.scenario?.buero) sec.wifi = this._wifiInfo(intent.device); // Plan v14 C6
       if (d.type === 'server') { // Plan v14 C4: Telefonanlage (SIP-Registrar)
         sec.sipServer = !!d.sipServer;
         sec.sipRegistrations = d.sipServer && on ? (this._liveSim().getDeviceState(d.id)?.sipRegistrations ?? []).map((x) => ({ ...x })) : [];
@@ -2286,7 +2484,8 @@ export class EmbeddedKern extends LocalKern {
     }
     if (intent.action === 'set_ip') {
       const d = this._dev(intent.device);
-      if (!d || !['notebook', 'server', 'pc', 'ipphone'].includes(d.type)) return reject('rule', 'nur fuer Notebooks, PCs, Telefone und Server');
+      if (!d || !['notebook', 'server', 'pc', 'ipphone', 'wlc'].includes(d.type)) return reject('rule', 'nur fuer Notebooks, PCs, Telefone, Server und den WLAN-Controller');
+      if (d.type === 'wlc' && !this.powered.has(intent.device)) return reject('rule', `${intent.device.toUpperCase()} hat keinen Strom`);
       if (d.type === 'server' && !this.powered.has(intent.device)) return reject('rule', `${intent.device.toUpperCase()} hat keinen Strom`);
       const before = this._leds();
       // leyoNET configureHost: IP, Maske, Gateway in einem Schritt (atomar, eigene Pruefung);
@@ -2384,7 +2583,7 @@ export class EmbeddedKern extends LocalKern {
     }
     if (intent.action === 'console_open') {
       // KVM / Konsolserver im Rack (kvm<n>): Zugriff auf Switches, Router, Firewalls ohne Konsolkabel
-      const viaKvm = intent.from?.startsWith('kvm') && /^(sw|cs|rt|fw)/.test(intent.device);
+      const viaKvm = intent.from?.startsWith('kvm') && /^(sw|cs|rt|fw|wc)/.test(intent.device); // Plan v14 C6: auch der WLAN-Controller
       if (viaKvm && !this.powered.has(intent.from)) return reject('rule', `${intent.from.toUpperCase()} hat keinen Strom – Stromkabel von der PDU an das Netzteil (PSU) der KVM stecken`);
       if (intent.from && !viaKvm && this.consoleOf(intent.from) !== intent.device) {
         return reject('rule', 'kein Konsolkabel zwischen diesem Laptop und dem Geraet');

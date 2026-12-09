@@ -475,6 +475,12 @@ def build_firewall_1u(name="firewall_1u", collection=None):
     return _appliance_1u(name, "firewall_1u", ("WAN", "LAN", "DMZ", "OPT1"), "extinguisher_red", collection=collection)
 
 
+def build_wlc_1u(name="wlc_1u", collection=None):
+    """Plan v14 C6: WLAN-Controller 1U (leyoNET 'wlc'): MGMT = eth0 (Verwaltungsadresse, CAPWAP), P2-P4 ohne
+    Funktion in der Simulation (Redundanz), Konsole."""
+    return _appliance_1u(name, "wlc_1u", ("MGMT", "P2", "P3", "P4"), "cable_blue", collection=collection)
+
+
 def build_isp_ont_1u(name="isp_ont_1u", depth=0.22, collection=None):
     """Plan v10 N1: Provider-Uebergabepunkt (ONT, 1U, gehoert dem Provider): links Glasfaser-Eingang (SC/APC gruen,
     fest gesteckt, mit Faser-Stummel nach hinten), Status-LEDs PWR/PON/LOS/INET, Typenschild, 2x RJ45 LAN1/LAN2 zum

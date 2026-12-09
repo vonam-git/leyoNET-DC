@@ -312,3 +312,66 @@ def build_conference_phone(name="confphone_1", collection=None):
     _back_quad(f"{name}_port_01", cp, -0.0080, 0.0080, yb + 0.0010, 0.0060, 0.0195, "port_black",
                {"leyonet_overlay": "port", "leyonet_port": "01", "leyonet_port_kind": "rj45"})
     return cp
+
+
+AP_R, AP_H = 0.105, 0.036
+
+
+def _ring(name, parent, r0, r1, z, mat, props, seg=32):
+    """Kreisring in der XY-Ebene bei z, Normale -Z (von unten sichtbar), UV radial abgewickelt."""
+    import math
+    me = bpy.data.meshes.new(name)
+    bm = bmesh.new()
+    uvl = bm.loops.layers.uv.new("UVMap")
+    inner = [bm.verts.new((r0 * math.cos(2 * math.pi * k / seg), r0 * math.sin(2 * math.pi * k / seg), z)) for k in range(seg)]
+    outer = [bm.verts.new((r1 * math.cos(2 * math.pi * k / seg), r1 * math.sin(2 * math.pi * k / seg), z)) for k in range(seg)]
+    for k in range(seg):
+        n = (k + 1) % seg
+        f = bm.faces.new((inner[k], outer[k], outer[n], inner[n]))
+        f.normal_update()
+        if f.normal.z > 0:
+            f.normal_flip()
+        for loop in f.loops:
+            loop[uvl].uv = (k / seg, 1.0 if loop.vert in outer else 0.0)
+    bm.to_mesh(me)
+    bm.free()
+    me.materials.append(materials.get(mat))
+    o = bpy.data.objects.new(name, me)
+    parent.users_collection[0].objects.link(o)
+    o.parent = parent
+    for k, v in props.items():
+        o[k] = v
+    return o
+
+
+def build_access_point(name="ap_1", collection=None):
+    """Plan v14 C6: WLAN-Access-Point fuer die Decke (leyoNET 'accesspoint', vom WLAN-Controller verwaltet,
+    Strom per PoE Klasse 4). Ursprung = Deckenflaeche (z = 0), Geraet haengt nach unten: Montageplatte, flacher
+    runder Koerper mit Fase, Status-LED-Ring <name>_led_pwr unten (blau = beim Controller angemeldet), seitlich
+    RJ45 <name>_port_01 (+x, Kabel kommt aus der Decke), Kensington-Oese, Lueftungsschlitze."""
+    import math
+    mb = MeshBuilder(name)
+    _prism(mb, _circle(0, 0, 0.060, 24), -0.006, 0.0, "painted_steel")                        # Montageplatte
+    _prism(mb, _circle(0, 0, AP_R, 48), -AP_H + 0.006, -0.006, "switch_white")                 # Koerper
+    _prism(mb, _circle(0, 0, AP_R - 0.008, 48), -AP_H, -AP_H + 0.006, "switch_white")          # Unterseite (Fase)
+    _prism(mb, _circle(0, 0, 0.014, 20), -AP_H - 0.0008, -AP_H, "plastic_grey")                # Logo-Mitte
+    for k in range(8):                                                                         # Lueftungsschlitze seitlich
+        a = math.pi * (0.25 + 0.0625 * k) + math.pi
+        cx, cy = (AP_R - 0.0004) * math.cos(a), (AP_R - 0.0004) * math.sin(a)
+        mb.box(cx - 0.003, cx + 0.003, cy - 0.003, cy + 0.003, -0.024, -0.012, "hole_black")
+    # RJ45 seitlich (+x), Buchse in einer Aussparung, Oeffnung nach +x
+    px = AP_R - 0.004
+    mb.box(px, px + 0.0045, -0.009, 0.009, -0.026, -0.010, "plastic_black")
+    mb.box(px + 0.0045, px + 0.0050, -0.0065, 0.0065, -0.024, -0.012, "port_black")
+    mb.box(-AP_R - 0.003, -AP_R + 0.004, -0.006, 0.006, -0.020, -0.014, "device_silver")        # Kensington
+    ap = mb.finish("device", collection=collection)
+    ap["leyonet_type"] = "accesspoint"
+    _bevel(ap, 0.0005, 2)
+    _ring(f"{name}_led_pwr", ap, 0.040, 0.046, -AP_H - 0.0006, "led_blue", {"leyonet_overlay": "led", "leyonet_led_state": "off"})
+    x = px + 0.0052
+    _quad_pts(f"{name}_port_01", ap, [(x, -0.0065, -0.024), (x, 0.0065, -0.024), (x, 0.0065, -0.012), (x, -0.0065, -0.012)],
+              "port_black", {"leyonet_overlay": "port", "leyonet_port": "01", "leyonet_port_kind": "rj45"}, (1, 0, 0))
+    _quad_pts(f"{name}_led_p01", ap, [(x, 0.0075, -0.0105), (x, 0.0090, -0.0105), (x, 0.0090, -0.0090), (x, 0.0075, -0.0090)],
+              "led_green", {"leyonet_overlay": "led", "leyonet_led_state": "off"}, (1, 0, 0))
+    return ap
+

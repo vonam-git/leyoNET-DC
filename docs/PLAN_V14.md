@@ -314,3 +314,29 @@ Workflow `desktop.yml`), das gleiche Werkzeug: **Tauri 2** (kleiner als Electron
 - Abweichungen vom Plan (Kern-Grenzen, leyoNET 1.15): kein Voice-VLAN (`switchport voice vlan`) und kein PC-Durchschleifen
   am Telefon (eine Schnittstelle) - das Telefon bekommt deshalb eine eigene Dosen-Buchse; keine PoE-LEDs je Port am
   Switch-Modell. Offen: Tickets «Telefon dunkel» / «Gespräch abgehackt» (folgen mit C6).
+
+## Stand C6 (2026-12-09)
+
+- leyoNET-Kern auf v1.16.0 (WLAN-Controller, C5 erledigt); alle Tests gruen, Kern-Code unveraendert.
+- Bausatz: `kit_ap` (Decken-Access-Point, 2.9k Tris, LED-Ring `_led_pwr`, RJ45 seitlich), `kit_wlc` (WLAN-Controller 1 HE,
+  MGMT + P2-P4); kit.glb 10.5 MB. Lib-Test `blender/tasks/test_c6_kit.py`.
+- Kern (embedded-kern.js): `ap<n>` = leyoNET `accesspoint` (managed, PoE), `wc<n>` = `wlc`. AP nur an Montagepunkten mit Kabel
+  (`haus.ap` vom Elektriker oder `scenario.gebaeude.ap: { B: 21 }`), feste Leitung AP -> Panel-Port. Funkmodell `game/src/wlan.js`
+  (Entfernung + Waende); das DC waehlt den staerksten AP und legt die Funkverbindung im Kern an, Kabel hat Vorrang.
+  Intents `wifi`, `wlc_config`, `wifi_aps` (lesen); Zieltypen `haus`, `ap`, `wlan`; Konsole des Controllers ueber die KVM.
+- Oberflaeche: Fenster WLAN-Controller (Netzwerk, WLANs, Access Points, Clients), Access-Point-Status (E von unten),
+  Reiter «WLAN» am Notebook, Heatmap «WLAN-Abdeckung» (Taste V, `coverage.js`), Hausplan auch mit dem Panel im Wandschrank.
+- Levels L33 «Etagenverteiler» (Elektriker, Wandschrank, PoE), L34 «WLAN für das Büro» (APs, WLC, Option 43, SSID),
+  L35 «Gäste-WLAN» (VLAN 30, Trunk zum AP). Funktionsschalter `infra.wlan` (Stufe 3), Hilfe, Test `check-wlan.ts`.
+- Abweichungen: Steigleitung (Glasfaser) im Hausplan noch nicht; Voucher am Empfang = fester WPA2-Schluessel;
+  die Zugriffsliste fuer Gaeste liegt am Switch (der Router-Kern hat keine ACL).
+
+## Offene Punkte (Stand 2026-12-09)
+
+- Tickets «Telefon dunkel», «Gespräch abgehackt», «WLAN im Sitzungszimmer weg», «Gäste sehen das Büro-Netz».
+- Hausplan: Glasfaser-Steigleitung, Baustellen-Darstellung, Level-Editor-Schalter, freie Dosen-Platzierung.
+- **Easteregg (User 2026-12-09):** Mini-Spiel im Büro – Papierkorb, zerknüllte Papierkugeln aufnehmen und in den Papierkorb werfen
+  (Wurf mit Bogen, Treffer zählen). Asset Papierkorb + Papierkugel per Blender-Task (Realismus-Regeln, Polycount).
+- **Werbevideo (User 2026-12-09):** neues Werbevideo für die Website leyonet.ch (Büro, Telefonie, WLAN, Hausplan zeigen).
+- C8 Desktop-App (Windows/Linux, unsigniert), C7 Releases (2.2.0 / 3.0.0).
+

@@ -39,6 +39,9 @@ const HARDWARE_KATALOG = [
   { item: 'poe-switch-24-65', name: 'PoE+-Switch 24 Port + 4 SFP (Budget 65 W)', kurz: 'PoE-Switch 65 W', typ: 'geraet', vorlage: 'kit_poeswitch', he: 1, farbe: '#e0c870', preis: 820, poe_w: 65 },
   { item: 'ip-telefon', name: 'IP-Telefon (SIP, PoE Klasse 2)', kurz: 'Telefon', typ: 'telefon', vorlage: 'kit_ipphone', farbe: '#30343a', preis: 160 },
   { item: 'konferenztelefon', name: 'Konferenztelefon (SIP, PoE Klasse 3)', kurz: 'Konferenztelefon', typ: 'telefon', vorlage: 'kit_confphone', farbe: '#30343a', preis: 590 },
+  // Plan v14 C6: WLAN mit Controller
+  { item: 'access-point', name: 'WLAN-Access-Point Decke (Wi-Fi 6, PoE Klasse 4, vom Controller verwaltet)', kurz: 'Access Point', typ: 'ap', vorlage: 'kit_ap', farbe: '#e8e8e4', preis: 340 },
+  { item: 'wlan-controller', name: 'WLAN-Controller 1 HE (bis 50 Access Points, CAPWAP)', kurz: 'WLAN-Controller', typ: 'geraet', vorlage: 'kit_wlc', he: 1, farbe: '#3a6ea5', preis: 1900 },
 ];
 
 // Katalog (CHF; Patchkabel: leyoNET-Richtpreis tp = 8, Konsolkabel nicht im leyoNET-Katalog -> 15)
@@ -928,6 +931,99 @@ export const LEVELS = [
         { id: 'g1', typ: 'core', text: 'Lea (201) erreicht den Servicedesk (202) – ohne Last klar', check: { type: 'call', from: 'ph1', to: 'ph2' } },
         { id: 'g2', typ: 'core', text: 'Auch während des Backups (3 Mbit/s über 1 Mbit/s) ist das Gespräch gut: höchstens 1 % Verlust', requires: 'g1',
           check: { type: 'call', from: 'ph1', to: 'ph2', loadFrom: 'srv1', loadTo: 'pc1', loadKbps: 3000, maxLoss: 1 } },
+      ],
+    },
+  },
+  // ---------- Plan v14 C6: Etagenverteiler und WLAN ----------
+  {
+    id: 'L33', tags: ['Büro', 'Hausinstallation', 'Elektriker', 'PoE', 'WLAN'], title: 'Level 33 - Etagenverteiler',
+    text: 'Im Ostflügel zieht die Leitung ins «Büro Leitung». Im Etagenverteiler hängt ein Wandschrank mit dem Patchpanel PP2. '
+      + 'Öffne den Hausinstallationsplan (Taste P): Dosen L-01 und L-02 und den Montagepunkt AP-L an der Decke auf freie Ports von PP2 planen, '
+      + 'Offerte prüfen, Elektriker beauftragen. Nach der Ausführung das Messprotokoll lesen – meldet eine Leitung keinen Durchgang, reklamieren; '
+      + 'erst ohne Mängel abnehmen. Dann im Shop (Taste B) eine Stromleiste 1 HE, einen PoE-Switch und einen Access Point kaufen: Stromleiste und Switch '
+      + 'in den Wandschrank, Strom anschliessen, die Ports von PP2 auf den Switch patchen und den Access Point am Montagepunkt AP-L montieren. '
+      + 'Er bekommt den Strom über das Kabel (PoE Klasse 4 = 30 W).',
+    scenario: {
+      id: 'L33-etagenverteiler', modus: 'katalog', budget: 1900, hardware_katalog: KATALOG, buero: true, elektriker: true, gebaeude: { panel: 'pp1' },
+      inventar: { 'patch-cat6-0.5-blau': 3, 'strom-c13-2.0': 1 },
+      aufbau: [...BUERO_RACK, { vorlage: 'kit_patchpanel', rack: 'wallrack_1', u: 12, etikett: 'PP2 Ost' }],
+      kabel: [...BUERO_KABEL],
+      konfig: [...BUERO_KONFIG],
+      ziele: [
+        { id: 'g1', typ: 'haus', ziele: ['L-01', 'L-02', 'AP-L'], panel: 'pp2', text: 'Elektriker hat L-01, L-02 und AP-L auf PP2 im Wandschrank verkabelt – abgenommen ohne Mängel' },
+        { id: 'g2', typ: 'core', text: 'Der Access Point im Büro Leitung hat Strom vom PoE-Switch im Wandschrank', requires: 'g1', check: { type: 'poePowered', device: 'ap1' } },
+      ],
+    },
+  },
+  {
+    id: 'L34', tags: ['Büro', 'WLAN', 'WLC', 'CAPWAP', 'DHCP'], title: 'Level 34 - WLAN für das Büro',
+    text: 'Das Büro bekommt WLAN mit zentraler Verwaltung. Die Montagepunkte AP-B (Büros) und AP-K (Besprechung) sind verkabelt (PP1 Port 21 und 22, '
+      + 'gepatcht auf den PoE-Switch SW1). Kaufe zwei Access Points und montiere sie an der Decke. Der WLAN-Controller WC1 im Rack 8 braucht eine '
+      + 'Verwaltungsadresse: 192.168.10.5/24, Gateway 192.168.10.1 (E auf den Controller, Reiter «Netzwerk»). Die Access Points holen ihre Adresse per DHCP '
+      + 'vom Router RT1 – dort im Pool BUERO «option 43 ip 192.168.10.5» ergänzen, damit sie den Controller finden. Am Controller ein WLAN anlegen: '
+      + 'SSID «leyoNET-Büro», WPA2-Schlüssel «Sommer2026!», VLAN 1. Dann die Notebooks B3 (NB1) und K1 (NB2) im Reiter «WLAN» verbinden. '
+      + 'Taste V zeigt die Funkabdeckung.',
+    scenario: {
+      id: 'L34-wlan', modus: 'katalog', budget: 700, hardware_katalog: KATALOG, buero: true, gebaeude: { panel: 'pp1', ap: { B: 21, K: 22 } },
+      inventar: {},
+      aufbau: [{ vorlage: 'kit_rack', slot: 'slot_rack_8' }, { vorlage: 'kit_patchpanel', rack: 'rack_8', u: 42, etikett: 'PP1 Gebäude' },
+        { vorlage: 'kit_poeswitch', rack: 'rack_8', u: 41, strom: false, item: 'poe-switch-24', etikett: 'SW1' }, { vorlage: 'kit_router', rack: 'rack_8', u: 39, strom: false },
+        { vorlage: 'kit_server', rack: 'rack_8', u: 37, strom: false }, { vorlage: 'kit_kvm', rack: 'rack_8', u: 35, strom: false },
+        { vorlage: 'kit_wlc', rack: 'rack_8', u: 33, strom: false },
+        { vorlage: 'kit_notebook', slot: 'slot_ws_B3' }, { vorlage: 'kit_notebook', slot: 'slot_ws_K1' }],
+      kabel: [...BUERO_KABEL, { from: 'wc1/psu', to: 'pdu2/05', item: 'strom-c13-2.0' }, { from: 'wc1/01', to: 'sw1/19', item: 'patch-cat6-2.0-gruen' },
+        { from: 'pp1/21', to: 'sw1/21', item: 'patch-cat6-0.5-blau' }, { from: 'pp1/22', to: 'sw1/22', item: 'patch-cat6-0.5-blau' }],
+      konfig: [...BUERO_KONFIG, ...BUERO_START('nb1', 'nb2'),
+        { action: 'cli', device: 'rt1', lines: ['enable', 'configure terminal', ...DHCP_BUERO, 'end'] },
+        ...['nb1', 'nb2'].map((device) => ({ action: 'set_ip', device, dhcp: true }))],
+      ziele: [
+        { id: 'g1', typ: 'ap', mount: 'B', text: 'Access Point AP-B (Büros) ist beim Controller angemeldet' },
+        { id: 'g2', typ: 'ap', mount: 'K', text: 'Access Point AP-K (Besprechung) ist beim Controller angemeldet', requires: 'g1' },
+        { id: 'g3', typ: 'wlan', device: 'nb1', ssid: 'leyoNET-Büro', text: 'NB1 (Platz B3) ist im WLAN «leyoNET-Büro»', requires: 'g1' },
+        { id: 'g4', typ: 'core', text: '… und öffnet das Intranet (192.168.10.80)', requires: 'g3', check: { type: 'http', from: 'nb1', url: 'http://192.168.10.80/' } },
+        { id: 'g5', typ: 'wlan', device: 'nb2', ssid: 'leyoNET-Büro', text: 'NB2 (Besprechung K1) ist im WLAN', requires: 'g2' },
+        { id: 'g6', typ: 'core', text: '… und öffnet das Intranet', requires: 'g5', check: { type: 'http', from: 'nb2', url: 'http://192.168.10.80/' } },
+      ],
+    },
+  },
+  {
+    id: 'L35', tags: ['Büro', 'WLAN', 'WLC', 'VLAN', 'Gäste', 'Trunk'], title: 'Level 35 - Gäste-WLAN',
+    text: 'Das Büro-WLAN läuft. Jetzt sollen Gäste im Besprechungsraum ins Internet, aber nicht ins Büro. Das Gästenetz gibt es schon: VLAN 30 '
+      + '(192.168.30.0/24, Router ETH2 192.168.30.1, DHCP-Pool GAESTE, Zugriffsliste GAESTE an den AP-Ports des Switches). Lege am Controller ein zweites WLAN an: '
+      + 'SSID «leyoNET-Gäste», Schlüssel «Willkommen26» (steht am Empfang), VLAN 30. Der Access Point schaltet den Verkehr seiner Clients selbst ins VLAN '
+      + 'und schickt ihn getaggt zum Switch: Die Switch-Ports der Access Points (SW1 Port 21 und 22) müssen deshalb Trunks sein '
+      + '(interface port21 / switchport mode trunk – Verwaltung und Büro-WLAN bleiben ungetaggt in VLAN 1). Dann das Gast-Notebook NB2 (K1) mit dem Gäste-WLAN verbinden.',
+    scenario: {
+      id: 'L35-gaeste-wlan', modus: 'katalog', budget: 0, hardware_katalog: KATALOG, buero: true, gebaeude: { panel: 'pp1', ap: { B: 21, K: 22 } },
+      inventar: {},
+      aufbau: [{ vorlage: 'kit_rack', slot: 'slot_rack_8' }, { vorlage: 'kit_patchpanel', rack: 'rack_8', u: 42, etikett: 'PP1 Gebäude' },
+        { vorlage: 'kit_poeswitch', rack: 'rack_8', u: 41, strom: false, item: 'poe-switch-24', etikett: 'SW1' }, { vorlage: 'kit_router', rack: 'rack_8', u: 39, strom: false },
+        { vorlage: 'kit_server', rack: 'rack_8', u: 37, strom: false }, { vorlage: 'kit_kvm', rack: 'rack_8', u: 35, strom: false },
+        { vorlage: 'kit_wlc', rack: 'rack_8', u: 33, strom: false }, { vorlage: 'kit_isp', rack: 'rack_8', u: 30 },
+        { vorlage: 'kit_ap', slot: 'slot_ap_B' }, { vorlage: 'kit_ap', slot: 'slot_ap_K' },
+        { vorlage: 'kit_notebook', slot: 'slot_ws_B3' }, { vorlage: 'kit_notebook', slot: 'slot_ws_K1' }],
+      kabel: [...BUERO_KABEL, { from: 'wc1/psu', to: 'pdu2/05', item: 'strom-c13-2.0' }, { from: 'wc1/01', to: 'sw1/19', item: 'patch-cat6-2.0-gruen' },
+        { from: 'pp1/21', to: 'sw1/21', item: 'patch-cat6-0.5-blau' }, { from: 'pp1/22', to: 'sw1/22', item: 'patch-cat6-0.5-blau' },
+        { from: 'rt1/01', to: 'isp1/01', item: 'patch-cat6-2.0-gruen' }, { from: 'rt1/03', to: 'sw1/23', item: 'patch-cat6-1.0-gelb' }],
+      konfig: [...BUERO_KONFIG, ...BUERO_START('nb1', 'nb2'),
+        { action: 'cli', device: 'sw1', lines: ['enable', 'configure terminal', 'vlan 30', 'name GAESTE', 'exit', 'interface port23', 'switchport access vlan 30', 'exit',
+          'ip access-list extended GAESTE', 'deny ip 192.168.30.0 0.0.0.255 192.168.10.0 0.0.0.255', 'permit ip any any', 'exit',
+          ...['port21', 'port22'].flatMap((p) => [`interface ${p}`, 'ip access-group GAESTE in', 'exit']), 'end'] },
+        { action: 'cli', device: 'rt1', lines: ['enable', 'configure terminal', 'interface eth0', 'ip address 203.0.113.2 255.255.255.252', 'ip nat outside', 'no shutdown', 'exit',
+          'interface eth1', 'ip nat inside', 'exit', 'interface eth2', 'ip address 192.168.30.1 255.255.255.0', 'ip nat inside', 'no shutdown', 'exit',
+          'ip route 0.0.0.0 0.0.0.0 203.0.113.1', ...DHCP_BUERO, 'ip dhcp pool BUERO', 'option 43 ip 192.168.10.5', 'exit',
+          'ip dhcp excluded-address 192.168.30.1 192.168.30.99', 'ip dhcp pool GAESTE', 'network 192.168.30.0 255.255.255.0', 'default-router 192.168.30.1', 'exit',
+          'end'] },
+        { action: 'set_ip', device: 'wc1', ip: '192.168.10.5', mask: '255.255.255.0', gateway: '192.168.10.1' },
+        { action: 'wlc_config', device: 'wc1', profiles: [{ id: 1, name: 'BUERO', ssid: 'leyoNET-Büro', password: 'Sommer2026!', vlan: 1, band: 'both' }] },
+        ...['nb1', 'nb2'].map((device) => ({ action: 'set_ip', device, dhcp: true })),
+        { action: 'wifi', device: 'nb1', ssid: 'leyoNET-Büro', password: 'Sommer2026!' }],
+      ziele: [
+        { id: 'g1', typ: 'wlan', device: 'nb2', ssid: 'leyoNET-Gäste', text: 'Das Gast-Notebook NB2 (K1) ist im WLAN «leyoNET-Gäste»' },
+        { id: 'g2', typ: 'core', text: '… mit einer Adresse aus dem Gästenetz 192.168.30.0/24', requires: 'g1', check: { type: 'inNetwork', device: 'nb2', network: '192.168.30.0/24' } },
+        { id: 'g3', typ: 'core', text: 'Gäste kommen ins Internet (198.51.100.10)', requires: 'g2', check: { type: 'http', from: 'nb2', url: 'http://198.51.100.10/' } },
+        { id: 'g4', typ: 'core', text: 'Gäste erreichen das Intranet NICHT (kein Ping an 192.168.10.80)', requires: 'g3', check: { type: 'noPing', from: 'nb2', to: '192.168.10.80' } },
+        { id: 'g5', typ: 'core', text: 'Das Büro-WLAN läuft weiter (NB1 öffnet das Intranet)', requires: 'g4', check: { type: 'http', from: 'nb1', url: 'http://192.168.10.80/' } },
       ],
     },
   },

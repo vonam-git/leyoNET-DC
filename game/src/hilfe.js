@@ -43,6 +43,13 @@ export const HILFE = {
       + 'Jede Dose ist fest mit einem Port des Gebäude-Panels im Serverraum verbunden – welcher, zeigt der Hinweis beim Anvisieren der Dose oder des Panel-Ports. '
       + 'Am Platz steckst du das Kabel vom PC, vom Notebook oder von der Dockingstation in die Dose, im Serverraum patchst du den Panel-Port auf den Switch. '
       + 'Steckt ein Notebook in der Dockingstation, hat es über das Dock Netz; sein eigener Netzwerkanschluss bleibt dann frei.'),
+    H('WLAN mit Controller'), P('Access Points (Shop) hängen an Montagepunkten an der Decke (AP-B, AP-K …). Ein Montagepunkt braucht ein Kabel zum Patchpanel – '
+      + 'das zieht der Elektriker (Hausplan, Taste P) oder das Level gibt es vor. Der AP bekommt den Strom per PoE (Klasse 4 = 30 W) vom Switch, an den du den Panel-Port patchst. '
+      + 'Er ist «verwaltet»: Seine Funknetze holt er vom WLAN-Controller im Rack (CAPWAP, RFC 5415). Dazu braucht er eine Adresse per DHCP und die Adresse des Controllers – '
+      + 'am DHCP-Pool «option 43 ip <Controller>», sonst findet er ihn nur im selben Netz. Am Controller (E darauf) legst du im Reiter «WLANs» die Netze an: SSID, WPA2-Schlüssel, VLAN. '
+      + 'Ein WLAN in einem anderen VLAN als 1 braucht am Switch-Port des APs einen Trunk (switchport mode trunk). Am Notebook verbindest du dich im Reiter «WLAN»; '
+      + 'ein Kabel hat Vorrang. Wände dämpfen das Signal. Taste V blendet die Funkabdeckung am Boden ein: grün gut, gelb mittel, orange schwach, rot keins. '
+      + 'An der Rack-Konsole: «show ap summary», «show wlan summary», «show client summary».'),
     H('Telefonie, PoE und QoS'), P('IP-Telefone (Shop: IP-Telefon, Konferenztelefon) stellst du neben einen Arbeitsplatz bzw. auf den Besprechungstisch und steckst sie in eine Datendose. '
       + 'Sie haben kein Netzteil: Den Strom liefert ein PoE-Switch über das Netzwerkkabel (IEEE 802.3at, Tischtelefon Klasse 2 = 7 W, Konferenztelefon Klasse 3 = 15.4 W). '
       + 'Jeder PoE-Switch hat ein Budget (65 W oder 370 W); verteilt wird nach Portnummer. An der Rack-Konsole: «show power inline» zeigt Ports, Klassen und Budget, '

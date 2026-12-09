@@ -54,6 +54,7 @@ import { Boden, LIFT_REACH } from './boden.js';
 import { Gang, DOOR_REACH } from './gang.js';
 import { Office, areaAt, officeWalls } from './office.js';
 import { doseOfNode, siteManifest, officeManifest } from './site.js';
+import { Coverage } from './coverage.js'; // Plan v14 C6
 import { Aussen } from './aussen.js';
 import './style.css'; // Designsystem
 // Raum-Manifest (E1): liegt beim Kern; LocalKern laedt es hier stellvertretend
@@ -192,6 +193,7 @@ const WINDOW_ACTIONS = {
   plan: needLevel(() => ui.openPlan()),
   tickets: needLevel(() => ui.openTickets()), // Plan v14 C1
   hausplan: needLevel(() => (featureOn('infra.hausplan') ? ui.openHausplan() : flash('Hausinstallation ist im Funktionsprofil aus.', 2200))), // Plan v14 C3b
+  wlan: needLevel(() => toggleCoverage()), // Plan v14 C6
   verbund: () => openVerbund(),
   map: () => nextMap(),
   timer: () => { timer.toggle(); flash(timer.enabled ? 'Speedrun-Timer ein' : 'Speedrun-Timer aus', 1400); },
@@ -691,6 +693,7 @@ async function loadRoom() {
   if (room.gang && officeManifest.office) {
     room.office = new Office({ scene, manifest: officeManifest, url: [officeUrl, officeExtUrl], loader });
     room.baseColliders.push(...officeWalls(officeManifest.office, roomManifest.corridor));
+    room.coverage = new Coverage(scene, officeManifest.office.rooms); // Plan v14 C6
   }
   // Plan v11: Aussenwelt (Tageslauf) und Doppelboden (Saugheber, lose Platte) vor dem Buendeln herausloesen
   room.aussen = new Aussen({ scene, root: gltf.scene, uf: roomManifest.underfloor });
@@ -1323,11 +1326,13 @@ function useTarget() {
   if (ticketScreenHover()) { openUi(() => ui.openTickets()); return; }
   if (wallHover()) { if (room.wall) room.wall.mesh.visible = true; openUi(() => ui.openPlan()); return; }
   const srv = serverHover();
-  if (srv) { openUi(() => ui.openServer(srv)); return; }
+  if (srv) { openUi(() => (srv.startsWith('wc') ? ui.openWlc(srv) : ui.openServer(srv))); return; }
+  const ap = apHover();
+  if (ap) { openUi(() => ui.openAp(ap)); return; } // Plan v14 C6
   const node = room.interact.screenHover;
   const id = node && room.cables.manifest?.byNode.get(node)?.id;
   if (id?.startsWith('kvm')) {
-    const net = room.cables.manifest.json.devices.filter((d) => /^(cs|sw|rt|fw)/.test(d.id));
+    const net = room.cables.manifest.json.devices.filter((d) => /^(cs|sw|rt|fw|wc)/.test(d.id)); // Plan v14 C6: WLAN-Controller
     openUi(() => ui.openKvm(id, net));
   } else if (id?.startsWith('ph')) openUi(() => ui.openPhone(id)); // Plan v14 C4
   else if (id) openUi(() => ui.openNotebook(id, id.toUpperCase()));
@@ -1384,8 +1389,9 @@ function useTrunk(hand) {
 /** Eingebautes Objekt vor dem Fadenkreuz (<= 2.2 m), sonst null */
 function uninstallTarget() {
   const h = room?.interact?.lastHit;
-  if (!h || h.distance > 2.2) return null;
+  if (!h) return null;
   const e = room.placement.entryOf(h.name);
+  if (h.distance > (e?.vorlage === 'kit_ap' ? 3.2 : 2.2)) return null; // Plan v14 C6: AP an der Decke
   return e?.fixed ? null : e;
 }
 
@@ -1452,7 +1458,16 @@ function serverHover() {
   if (!h || h.distance > 2.2 || room.interact.hover) return null;
   const e = room.placement.entryOf(h.name);
   const id = e && room.cables.manifest?.byNode.get(e.node)?.id;
-  return id?.startsWith('srv') && room.kern?.coreId?.has(id) ? id : null;
+  return /^(srv|wc)\d/.test(id ?? '') && room.kern?.coreId?.has(id) ? id : null;
+}
+
+/** Plan v14 C6: Access Point an der Decke vor dem Fadenkreuz (von unten, etwas weiter weg als ein Rack) */
+function apHover() {
+  const h = room?.interact?.lastHit;
+  if (!h || h.distance > 3.2 || room.interact.hover) return null;
+  const e = room.placement.entryOf(h.name);
+  const id = e && room.cables.manifest?.byNode.get(e.node)?.id;
+  return id?.startsWith('ap') ? id : null;
 }
 
 /** Tischdose vor dem Fadenkreuz (Gehaeuse oder Port) -> Kern-ID, sonst null */
@@ -1696,6 +1711,7 @@ const KIND = { switch: 'Switch', coreswitch: 'Core-Switch', patchpanel: 'Patchpa
 function niceDevice(node) {
   const id = room?.cables?.manifest?.byNode.get(node)?.id;
   if (node === 'bench_1') return 'Pult-Gestell';
+  if (/^ap_/.test(node ?? '')) return `Access Point${id ? ` ${id.toUpperCase()}` : ''} (Montagepunkt AP-${node.slice(3)})`; // Plan v14 C6
   if (node === 't1_outlet_1') return 'Tischdose';
   if (node === 't1_strip_1') return 'Steckdosenleiste am Pult';
   // Plan v13 B3: Buerotrakt - Datendose, Dock, Arbeitsplatz-Geraete (ws_B2_notebook, ws_B1_pc)
@@ -1792,7 +1808,9 @@ function updatePrompt() {
         return s.locked ? `${name} (abgeschlossen) — R: aufschliessen` : `${name} — E: ${s[d.side] ? 'schliessen' : 'öffnen'}${!s.front && !s.rear ? ' · R: abschliessen' : ''}`; })()
       : fireHover() ? `Brand an ${fireHover().toUpperCase()} — E: mit dem CO₂-Löscher löschen`
       : stickHover() ? 'USB-Stick, gefunden — E: untersuchen'
+      : serverHover()?.startsWith('wc') ? `WLAN-Controller ${serverHover().toUpperCase()} — E: verwalten (WLANs, Access Points, Clients) · R: ausbauen`
       : serverHover() ? `Server ${serverHover().toUpperCase()} — E: verwalten (IP, Webserver, Load Balancer, Speicher) · R: ausbauen`
+      : apHover() ? `Access Point ${apHover().toUpperCase()} — E: Status (Strom, Controller, Funknetze) · R: abmontieren`
       : uninstallTarget() ? `${niceDevice(uninstallTarget().node)} — R: ausbauen` : '');
     return;
   }
@@ -2220,3 +2238,19 @@ if (import.meta.env.DEV) {
     get office() { return room?.office; },
   };
 }
+
+// ---------- Plan v14 C6: WLAN-Abdeckung (Heatmap am Boden) ----------
+let coverageTimer = null;
+async function drawCoverage() {
+  const r = await room.kern?.send({ action: 'wifi_aps' });
+  if (r?.type === 'ack' && room.coverage) room.coverage.draw(r.aps);
+}
+function toggleCoverage() {
+  if (!featureOn('infra.wlan')) { flash('WLAN ist im Funktionsprofil aus.', 2200); return; }
+  if (!room.coverage || !currentLevel?.scenario?.buero) { flash('WLAN-Abdeckung gibt es im Bürotrakt (Levels mit Büro).', 2200); return; }
+  room.coverage.visible = !room.coverage.visible;
+  clearInterval(coverageTimer);
+  if (room.coverage.visible) { drawCoverage(); coverageTimer = setInterval(drawCoverage, 1500); }
+  flash(room.coverage.visible ? 'WLAN-Abdeckung: grün gut · gelb mittel · orange schwach · rot keins (V: aus)' : 'WLAN-Abdeckung aus', 2600);
+}
+
