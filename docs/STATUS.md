@@ -1,5 +1,10 @@
 # Status - Stand 2026-12-09 (Plan v14 in Arbeit)
 
+- 2026-12-09 Abend: PR #25 (Release 2.1.0) auf main gemergt (547347f), CI auf main laeuft (Deploy-Pull dc.leyonet.ch).
+  NAECHSTE SITZUNG ZUERST: Tag v2.1.0 auf main setzen und pushen (User) -> release.yml + desktop.yml legen den Entwurf an,
+  User veroeffentlicht von Hand. Danach offen: freie Dosen-Platzierung (grosser Umbau, nach Go), Werbevideo leyonet.ch,
+  kurzer Sichttest im Spiel (Papierkorb, LWL-Panel, Leiter), Reiter «Server» in der Desktop-App von Hand pruefen.
+
 - 2026-12-09: C8 Desktop-App (desktop/, Tauri 2): Linux-Build lokal gruen und gestartet, Windows ueber .github/workflows/desktop.yml. Server-Adresse in der App (Einstellungen → Server), CORS fuer die App am Server. Doku docs/DESKTOP.md.
 
 - 2026-12-09: Release 2.1.0 vorbereitet (Version, CHANGELOG, Herkunft: office_ext im Register). npm run check 981 OK, vite build, build:server, Server-Tests 21/21, Herkunft in Ordnung. Kern: leyoNET develop cd86687 (noch kein Tag v1.17.0). PR develop -> main wartet auf das Go des Users.
