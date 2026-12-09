@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { EmbeddedKern } from '../src/embedded-kern.js';
 import { KATALOG, LEVELS } from '../src/levels.js';
-import { MAX_M, PREISE, hash01, offerte, rollFault, routeLength } from '../src/hausplan.js';
+import { MAX_LWL, MAX_M, PREISE, hash01, messung, offerte, rollFault, routeLength, steigZiel } from '../src/hausplan.js';
 import { siteManifest } from '../src/site.js';
 
 let ok = true;
@@ -116,5 +116,47 @@ const pc1 = (k: any) => k.links.find((l: any) => l.a === 'pc1/01' || l.b === 'pc
 {
   const SB = LEVELS.find((l: any) => l.id === 'SBB');
   check('Sandbox Büro mit Elektriker vorhanden', !!SB?.scenario.elektriker && SB.scenario.buero && SB.scenario.budget === null);
+}
+// --- Glasfaser-Steigleitung: LWL-Panel im Server-Rack <-> LWL-Panel im Wandschrank, Uplink per SFP ueber die feste Leitung
+{
+  const of2 = offerte([{ ziel: 'LWL-PP2-PP3', panel: 'pp2', panel2: 'pp3', fasern: 4, m: 30 }]);
+  check('Offerte Steigleitung: Glasfaser, Spleisse beidseitig, OTDR', of2.total === PREISE.anfahrt + 30 * PREISE.lwlMeter + 8 * PREISE.spleiss + 4 * PREISE.otdr, of2.total);
+  check('Messung: Steigleitung bis 300 m', messung({ id: 'x', ziel: 'LWL-A-B', m: 120 }).ok && !messung({ id: 'x', ziel: 'C-01', m: 120 }).ok && MAX_LWL === 300);
+  const k: any = await make('steig', { budget: 5000, inventar: { 'sfp-1g-sx': 2 },
+    aufbau: [...RACK, { vorlage: 'kit_lwlpanel', rack: 'rack_8', u: 39 },
+      { vorlage: 'kit_lwlpanel', rack: 'wallrack_1', u: 12 }, { vorlage: 'kit_poeswitch', rack: 'wallrack_1', u: 10, item: 'poe-switch-24' }] });
+  const ids = k.placed.filter((p: any) => p.vorlage === 'kit_lwlpanel').map((p: any) => p.ids[0]);
+  check('zwei LWL-Panels als Patchpanels (pp)', ids.length === 2 && ids.every((x: string) => /^pp\d/.test(x)), ids.join(' '));
+  const [a, b] = ids;
+  const sw2 = k.placed.find((p: any) => p.vorlage === 'kit_poeswitch').ids[0];
+  let r = await k.send({ action: 'install_plan', lines: [{ ziel: 'C-01', panel: a, port: 1 }] });
+  check('Dose auf LWL-Panel abgelehnt', r.type === 'reject' && /LWL-Panel/.test(r.reason), r.reason);
+  r = await k.send({ action: 'install_plan', lines: [{ typ: 'steig', panel: a, panel2: 'pp1', fasern: 4 }] });
+  check('Steigleitung nur zwischen LWL-Panels', r.type === 'reject', r.reason);
+  r = await k.send({ action: 'install_plan', lines: [{ typ: 'steig', panel: a, panel2: b, fasern: 4 }] });
+  const h = k._hausState();
+  check('Steigleitung geplant mit Laenge und Offerte', r.type === 'ack' && h.entwurf[0].ziel === steigZiel(a, b) && h.entwurf[0].m > 5 && h.offerte.total > 300, JSON.stringify(h.entwurf[0]));
+  r = await k.send({ action: 'install_order' });
+  await k.send({ action: 'install_done', order: r.order });
+  const st = k._hausState();
+  const p = st.auftraege[0].protokoll?.[0];
+  check('Messprotokoll der Steigleitung', p?.panel2 === b && p.fasern === 4, JSON.stringify(p));
+  if (p?.durchgang) {
+    r = await k.send({ action: 'install_accept', order: st.auftraege[0].id });
+    check('abgenommen', r.type === 'ack', r.reason);
+  }
+  check('Ports 1-4 beider Panels belegt', [1, 2, 3, 4].every((n) => st.panels.find((x: any) => x.id === a).belegt[n] && st.panels.find((x: any) => x.id === b).belegt[n]));
+  // Uplink: SW1 SFP 25 -> LWL A/01 ... LWL B/01 -> SW2 SFP 25
+  await k.send({ action: 'sfp_insert', port: 'sw1/25', item: 'sfp-1g-sx' });
+  await k.send({ action: 'sfp_insert', port: `${sw2}/25`, item: 'sfp-1g-sx' });
+  const fib = { item: 'lwl-om3-1.0', length: 1, color: '#2fc7c9' };
+  const l1 = await k.send({ action: 'link', from: 'sw1/25', to: `${a}/01`, cable: fib });
+  const l2 = await k.send({ action: 'link', from: `${sw2}/25`, to: `${b}/01`, cable: fib });
+  check('Glasfaser-Patchkabel an den LWL-Panels', l1.type === 'ack' && l2.type === 'ack', `${l1.reason ?? ''} ${l2.reason ?? ''}`);
+  const cu = await k.send({ action: 'link', from: 'sw1/05', to: `${a}/02`, cable: { item: 'patch-cat6-1.0-gelb', length: 1, color: '#ff0' } });
+  check('Kupfer-Patchkabel passt nicht ans LWL-Panel', cu.type === 'reject', cu.reason);
+  const c = k.t.cables.find((x: any) => x.medium === 'fiber');
+  const durch = !!p?.durchgang;
+  check(durch ? 'Glasfaser-Link SW1 <-> Wandschrank-Switch ueber die Steigleitung' : 'Steigleitung ohne Durchgang: kein Link', durch ? !!c : !c, JSON.stringify(c ?? null));
 }
 process.exit(ok ? 0 : 1);

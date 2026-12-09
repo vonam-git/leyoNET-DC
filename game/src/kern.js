@@ -19,16 +19,16 @@ export const DOSE_ORDER = (id) => 'BSKCLED'.indexOf(id[0]) * 100 + Number(id.sli
 /** 0.5 -> «0.5 m», 1.37 -> «1.37 m» */
 const fmtM = (m) => `${+m.toFixed(2)} m`;
 
-export const PORT_CLASS = { rj45: 'copper', keystone: 'copper', sfp: 'sfp', console: 'console', power: 'power' };
+export const PORT_CLASS = { rj45: 'copper', keystone: 'copper', sfp: 'sfp', lc: 'sfp', console: 'console', power: 'power' }; // lc: LWL-Panel (Glasfaser)
 
 // Plan v3: Kern-Rolle je Geraetetyp (wie blender/lib/bake.py ROLE) und Node-Name je Bausatz-Vorlage
 export const ROLE = [['inrow_cooler', 'ac'], ['isp_ont', 'isp'], ['coreswitch', 'cs'], ['poeswitch', 'sw'], ['switch', 'sw'], ['ipphone', 'ph'], // Plan v14 C4
   ['wlc', 'wc'], ['accesspoint', 'ap'], // Plan v14 C6
-  ['patchpanel', 'pp'], ['server', 'srv'], ['pdu', 'pdu'],
+  ['patchpanel', 'pp'], ['lwl_panel', 'pp'], ['server', 'srv'], ['pdu', 'pdu'], // lwl_panel: Glasfaser-Steigleitung
   ['notebook', 'nb'], ['router', 'rt'], ['firewall', 'fw'], ['kvm', 'kvm'], ['desk_strip', 'sl'], ['table_outlet', 'td'], ['ups', 'ups'],
   ['desktop_pc', 'pc'], ['dock', 'dk'], ['wall_outlet', 'wd']]; // Plan v13 B3: Buerotrakt
 export const roleOf = (type) => ROLE.find(([k]) => String(type).startsWith(k))?.[1] ?? null;
-const NODE_KIND = { kit_switch: 'switch', kit_poeswitch: 'switch', kit_coreswitch: 'coreswitch', kit_patchpanel: 'patchpanel', kit_server: 'server',
+const NODE_KIND = { kit_switch: 'switch', kit_poeswitch: 'switch', kit_coreswitch: 'coreswitch', kit_patchpanel: 'patchpanel', kit_lwlpanel: 'patchpanel', kit_server: 'server',
   kit_router: 'router', kit_firewall: 'firewall', kit_kvm: 'kvm', kit_blank_1u: 'blank', kit_blank_2u: 'blank', kit_pdu_1u: 'pdu', kit_ups: 'ups', kit_isp: 'isp', kit_wlc: 'wlc' };
 // Plan v4 D: feste Einrichtung des Pults (Raum-Manifest slots kind 'fixed'): Node-Name je Vorlage
 const FIXED_NODE = { kit_bench: 'bench_1', kit_desk_strip: 't1_strip_1', kit_table_outlet: 't1_outlet_1' };

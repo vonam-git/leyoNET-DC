@@ -27,6 +27,7 @@ units = [
     devices.build_switch_24("kit_switch", seed=41),
     devices.build_switch_24("kit_coreswitch", seed=37, core=True),
     devices.build_patchpanel_24("kit_patchpanel"),
+    devices.build_lwl_panel_12("kit_lwlpanel"),          # Hausplan: Glasfaser-Steigleitung (LWL-Panel 12 LC-Duplex)
     devices.build_server_1u("kit_server", seed=101),
     devices.build_router_1u("kit_router"),
     devices.build_firewall_1u("kit_firewall"),

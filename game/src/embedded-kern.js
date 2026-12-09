@@ -22,7 +22,7 @@ import { LocalKern } from './kern.js';
 import { OVERHEAT_TICKS, PDU_KW, RECOVER_T, T_CRIT, computeThermal, elecOf } from './thermal.js';
 import { UEBERGABE, partnerGoal, verbundTopology } from './verbund.js';
 import { nextHint, puzzleFixed, rollPuzzle } from './fehlersuche.js';
-import { PREISE, apTarget, isAp, messung, offerte, panelPos, rollFault, routeLength } from './hausplan.js';
+import { PREISE, apTarget, isAp, isSteig, messung, offerte, panelPos, rollFault, routeLength, steigZiel } from './hausplan.js';
 import { WLAN, signalAt } from './wlan.js';
 
 const SIM_BOOT_MS = 10_000; // wie leyoNET tasks.ts: Netz hochfahren (STP, DHCP, OSPF/BGP), dann die Aktion
@@ -1582,7 +1582,8 @@ export class EmbeddedKern extends LocalKern {
       // Plan v14 C6: Wandschrank im Etagenverteiler - Hoehe aus dem Bausatz (HE 1 ueber dem Ursprung des Schranks)
       const wm = rack.vorlage === 'kit_wallrack' && this.kit.get('kit_wallrack');
       const pos = wm ? [rp[0], rp[1] + (wm.z_u1 ?? 0) + (e.u + e.he / 2 - 1) * (wm.u ?? 0.04445), rp[2]] : panelPos(rp, e.u, e.he);
-      out.push({ id: d.id, ports: Object.keys(d.ports).filter((x) => /^\d\d$/.test(x)).length, pos });
+      out.push({ id: d.id, ports: Object.keys(d.ports).filter((x) => /^\d\d$/.test(x)).length, pos, rack: rack.node,
+        lwl: e.vorlage === 'kit_lwlpanel' }); // Hausplan: LWL-Panel (Glasfaser) nur fuer Steigleitungen
     }
     return out;
   }
@@ -1591,8 +1592,15 @@ export class EmbeddedKern extends LocalKern {
   _hausBelegt() {
     const pad = (n) => String(n).padStart(2, '0');
     const m = new Map();
-    for (const t of this.trunks) if (t.building) m.set(`${t.b}/${pad(t.first)}`, t.dose);
-    for (const a of this.haus.auftraege) for (const l of a.lines ?? []) m.set(`${l.panel}/${pad(l.port)}`, l.ziel);
+    const steig = (a, b, n, ziel) => { for (let k = 1; k <= n; k++) { m.set(`${a}/${pad(k)}`, ziel); m.set(`${b}/${pad(k)}`, ziel); } };
+    for (const t of this.trunks) {
+      if (t.steig) steig(t.a, t.b, t.ports, t.steig);
+      else if (t.building) m.set(`${t.b}/${pad(t.first)}`, t.dose);
+    }
+    for (const a of this.haus.auftraege) for (const l of a.lines ?? []) {
+      if (isSteig(l.ziel)) steig(l.panel, l.panel2, l.fasern, l.ziel);
+      else m.set(`${l.panel}/${pad(l.port)}`, l.ziel);
+    }
     return m;
   }
 
@@ -1602,8 +1610,8 @@ export class EmbeddedKern extends LocalKern {
       const l = a.lines?.find((x) => x.ziel === ziel);
       if (l) return { status: a.status === 'offen' ? 'bestellt' : l.fehler === 'durchgang' ? 'fehler' : 'verkabelt' /* vertauschte Etiketten sieht man im Plan nicht */, panel: l.panel, port: l.port, line: l.id };
     }
-    const t = this.trunks.find((x) => x.building && x.dose === ziel);
-    return t ? { status: 'verkabelt', panel: t.b, port: t.first } : { status: 'frei' };
+    const t = this.trunks.find((x) => x.building && (x.dose === ziel || x.steig === ziel));
+    return t ? { status: 'verkabelt', panel: t.steig ? t.a : t.b, port: t.first } : { status: 'frei' };
   }
 
   /** Leitungen pruefen und mit Laenge versehen (Entwurf) - Fehlertext oder { lines } */
@@ -1616,11 +1624,31 @@ export class EmbeddedKern extends LocalKern {
     const seenP = new Set();
     const lines = [];
     for (const r of raw) {
+      if (r?.typ === 'steig' || isSteig(r?.ziel)) { // Glasfaser-Steigleitung: LWL-Panel <-> LWL-Panel an einem anderen Standort
+        const a = panels.get(String(r.panel ?? ''));
+        const b = panels.get(String(r.panel2 ?? ''));
+        if (!a || !b || a === b) return 'Steigleitung: zwei verschiedene LWL-Panels wählen';
+        if (!a.lwl || !b.lwl) return 'Steigleitung nur zwischen LWL-Panels (Glasfaser, LC-Duplex)';
+        if (a.rack === b.rack) return 'Steigleitung verbindet zwei Standorte – das zweite LWL-Panel muss in einem anderen Rack oder Wandschrank sitzen';
+        const n = Number(r.fasern ?? Math.min(a.ports, b.ports));
+        if (!(Number.isInteger(n) && n >= 1 && n <= Math.min(a.ports, b.ports))) return `Steigleitung: 1–${Math.min(a.ports, b.ports)} Fasern (Duplex-Paare)`;
+        const ziel = steigZiel(a.id, b.id);
+        if (this._hausStatus(ziel).status !== 'frei' || seenZ.has(ziel)) return `${ziel} ist schon verkabelt, bestellt oder doppelt im Plan`;
+        for (let k = 1; k <= n; k++) for (const pp of [a, b]) {
+          const ref = `${pp.id}/${String(k).padStart(2, '0')}`;
+          if (belegt.has(ref) || seenP.has(ref)) return `${pp.id.toUpperCase()} Port ${k} ist schon belegt`;
+          seenP.add(ref);
+        }
+        seenZ.add(ziel);
+        lines.push({ ziel, panel: a.id, port: 1, panel2: b.id, fasern: n, m: routeLength(a.pos, b.pos) });
+        continue;
+      }
       const z = ziele.get(String(r?.ziel ?? ''));
       if (!z) return `unbekannte Dose oder Montagepunkt: ${r?.ziel}`;
       if (this._hausStatus(z.ziel).status !== 'frei') return `${z.ziel} ist schon verkabelt oder bestellt`;
       const pp = panels.get(String(r.panel ?? ''));
       if (!pp) return 'Patchpanel im Rack wählen';
+      if (pp.lwl) return `${pp.id.toUpperCase()} ist ein LWL-Panel (Glasfaser) – Dosen und AP-Punkte gehören auf ein Kupfer-Patchpanel`;
       const port = Number(r.port);
       if (!(Number.isInteger(port) && port >= 1 && port <= pp.ports)) return `${pp.id.toUpperCase()} hat die Ports 1–${pp.ports}`;
       const ref = `${pp.id}/${String(port).padStart(2, '0')}`;
@@ -1635,6 +1663,11 @@ export class EmbeddedKern extends LocalKern {
   /** Leitung im Kern herstellen (Dose: feste Leitung wie Plan v13 B3; AP-Punkt: Montagepunkt bereit fuer C6) */
   _hausWire(l) {
     if (l.fehler === 'durchgang') return;
+    if (isSteig(l.ziel)) { // Faser n am einen Panel = Faser n am anderen (wie ein Trunk zwischen zwei Racks)
+      this.trunks.push({ id: `T${this.nextId++}`, a: l.panel, b: l.panel2, first: 1, ports: l.fasern, building: true, steig: l.ziel, item: null, haus: l.id });
+      this._relink();
+      return;
+    }
     const port = l.ist ?? l.port;
     if (isAp(l.ziel)) {
       const k = l.ziel.slice(3);
@@ -1652,6 +1685,7 @@ export class EmbeddedKern extends LocalKern {
     const pad = (n) => String(n).padStart(2, '0');
     const refs = new Set([`${l.panel}/${pad(l.ist ?? l.port)}`]);
     const t = this.trunks.find((x) => x.haus === l.id);
+    if (t?.steig) for (let k = 1; k <= t.ports; k++) { refs.add(`${t.a}/${pad(k)}`); refs.add(`${t.b}/${pad(k)}`); }
     if (t) { refs.add(`${t.a}/01`); this.trunks.splice(this.trunks.indexOf(t), 1); }
     if (isAp(l.ziel)) delete this.haus.ap[l.ziel.slice(3)];
     const hit = this.links.filter((x) => refs.has(x.a) || refs.has(x.b));
@@ -1665,11 +1699,13 @@ export class EmbeddedKern extends LocalKern {
   _hausState() {
     const ziele = [...this._hausZiele().values()].map((z) => ({ ziel: z.ziel, room: z.room, pos: z.pos, ...this._hausStatus(z.ziel) }));
     const belegt = this._hausBelegt();
-    const panels = this._hausPanels().map((p) => ({ id: p.id, ports: p.ports, pos: p.pos,
+    const panels = this._hausPanels().map((p) => ({ id: p.id, ports: p.ports, pos: p.pos, lwl: p.lwl, rack: p.rack,
       belegt: Object.fromEntries([...belegt].filter(([r]) => r.startsWith(`${p.id}/`)).map(([r, z]) => [Number(r.split('/')[1]), z])) }));
     return { erlaubt: this.haus.erlaubt, preise: PREISE, entwurf: this.haus.entwurf.map((x) => ({ ...x })), offerte: offerte(this.haus.entwurf),
       auftraege: this.haus.auftraege.map((a) => ({ ...a, lines: a.lines?.map(({ ist, ...l }) => ({ ...l })),
-        protokoll: a.status !== 'offen' && a.typ === 'neu' ? a.lines.map(messung) : null })), ap: { ...this.haus.ap }, ziele, panels };
+        protokoll: a.status !== 'offen' && a.typ === 'neu' ? a.lines.map(messung) : null })), ap: { ...this.haus.ap }, ziele, panels,
+      // Glasfaser-Steigleitungen (gezogen oder beauftragt): [{ ziel, a, b, fasern, status }]
+      steig: this.haus.auftraege.flatMap((x) => (x.lines ?? []).filter((l) => isSteig(l.ziel)).map((l) => ({ ziel: l.ziel, a: l.panel, b: l.panel2, fasern: l.fasern, ...this._hausStatus(l.ziel) }))) };
   }
 
   _addTicket(t) {

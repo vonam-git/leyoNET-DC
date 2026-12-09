@@ -135,6 +135,7 @@ SETS = {
     "boot_clear":          dict(asset="Plastic012A", tile=0.1, rough=0.30,
                                 color=(0.55, 0.57, 0.60)),           # RJ45 strain-relief boot
     "switch_white":        dict(asset="Plastic012A", tile=0.2, rough=0.45, color=(0.78, 0.78, 0.76)),   # Plan v4: Lichtschalter
+    "plastic_aqua":        dict(asset="Plastic012A", tile=0.2, rough=0.45, color=(0.06, 0.42, 0.45)),   # LWL-Kupplungen OM3 (aqua)
     "paper_white":         dict(asset="Plastic012A", tile=0.12, rough=0.90, noise=0.05, color=(0.80, 0.80, 0.77)),  # Easteregg: zerknuelltes Papier (Set schon im Bausatz)
     "sign_housing":        dict(asset="Plastic012A", tile=0.3, rough=0.40,
                                 color=(0.80, 0.80, 0.78)),

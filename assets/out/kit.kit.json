@@ -277,6 +277,27 @@
    "depth": 0.11
   },
   {
+   "node": "kit_lwlpanel",
+   "type": "lwl_panel_12",
+   "he": 1,
+   "ports": {
+    "01": "lc",
+    "02": "lc",
+    "03": "lc",
+    "04": "lc",
+    "05": "lc",
+    "06": "lc",
+    "07": "lc",
+    "08": "lc",
+    "09": "lc",
+    "10": "lc",
+    "11": "lc",
+    "12": "lc"
+   },
+   "leds": [],
+   "depth": 0.2
+  },
+  {
    "node": "kit_server",
    "type": "server_1u_d700",
    "he": 1,

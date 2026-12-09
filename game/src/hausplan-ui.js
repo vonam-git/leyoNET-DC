@@ -2,7 +2,7 @@
 // Datendosen und AP-Montagepunkte anklicken -> Leitung auf einen Panel-Port planen, Offerte, Elektriker beauftragen,
 // Messprotokoll, Reklamation, Abnahme, Drucken. Der Kern rechnet (install_* Intents); hier wird nur gezeichnet.
 import { el } from './dom.js';
-import { MAX_M, isAp } from './hausplan.js';
+import { MAX_LWL, MAX_M, isAp, isSteig, steigZiel } from './hausplan.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const svg = (tag, attrs = {}, ...kids) => {
@@ -47,15 +47,18 @@ export function hausplanView({ state, send, flash, geo }) {
     else if (okText) flash?.(typeof okText === 'function' ? okText(r) : okText, 2400, 'ok');
     return r;
   };
-  const setPlan = (lines) => post({ action: 'install_plan', lines: lines.map(({ ziel, panel, port }) => ({ ziel, panel, port })) });
+  const setPlan = (lines) => post({ action: 'install_plan', lines: lines.map(({ ziel, panel, port, panel2, fasern }) => (isSteig(ziel)
+    ? { typ: 'steig', ziel, panel, panel2, fasern } : { ziel, panel, port })) });
+  const kupfer = (h) => h.panels.filter((p) => !p.lwl);
+  const lwl = (h) => h.panels.filter((p) => p.lwl);
 
   const toggle = (h, z) => {
     if (!h.erlaubt) { flash?.('In diesem Level ist die Gebäudeverkabelung vorgegeben – der Plan ist nur zum Ansehen.', 3000); return; }
     const cur = h.entwurf;
     if (cur.some((l) => l.ziel === z.ziel)) { setPlan(cur.filter((l) => l.ziel !== z.ziel)); return; }
     if (z.status !== 'frei') { ui.sel = z.ziel; box.render(); return; }
-    const pp = h.panels.find((p) => p.id === ui.panel) ?? h.panels[0];
-    if (!pp) { flash?.('Zuerst ein Patchpanel in ein Rack einbauen – dort enden die Leitungen.', 3200, 'err'); return; }
+    const pp = kupfer(h).find((p) => p.id === ui.panel) ?? kupfer(h)[0];
+    if (!pp) { flash?.('Zuerst ein Patchpanel (Kupfer) in ein Rack einbauen – dort enden die Leitungen.', 3200, 'err'); return; }
     const port = nextPort(pp, cur);
     if (!port) { flash?.(`${pp.id.toUpperCase()} ist voll – anderes Patchpanel wählen.`, 3000, 'err'); return; }
     setPlan([...cur, { ziel: z.ziel, panel: pp.id, port }]);
@@ -71,9 +74,16 @@ export function hausplanView({ state, send, flash, geo }) {
       g.append(svg('rect', { x: r.x0, y: r.z0, width: r.x1 - r.x0, height: r.z1 - r.z0, class: `room ${r.key === 'raum' ? 'srv' : ''}` }));
       g.append(svg('text', { x: r.x0 + 0.15, y: r.z0 + 0.42, class: 'rl' }, r.name));
     }
+    // Glasfaser-Steigleitungen zwischen den LWL-Panels (geplant gestrichelt)
+    const pos = new Map(h.panels.map((p) => [p.id, p.pos]));
+    const steig = [...h.entwurf.filter((l) => isSteig(l.ziel)).map((l) => ({ a: l.panel, b: l.panel2, status: 'plan' })), ...(h.steig ?? []).map((x) => ({ ...x }))];
+    for (const x of steig) {
+      const [a, b] = [pos.get(x.a), pos.get(x.b)];
+      if (a && b) g.append(svg('polyline', { points: `${a[0]},${a[2]} ${a[0]},${b[2]} ${b[0]},${b[2]}`, class: `run lwl ${x.status}` }));
+    }
     for (const p of h.panels) {
-      g.append(svg('rect', { x: p.pos[0] - 0.3, y: p.pos[2] - 0.3, width: 0.6, height: 0.6, class: `pp ${p.id === (ui.panel ?? h.panels[0]?.id) ? 'on' : ''}` }));
-      g.append(svg('text', { x: p.pos[0], y: p.pos[2] + 0.75, class: 'pl' }, p.id.toUpperCase()));
+      g.append(svg('rect', { x: p.pos[0] - 0.3, y: p.pos[2] - 0.3, width: 0.6, height: 0.6, class: `pp ${p.lwl ? 'lwl' : ''} ${p.id === (ui.panel ?? kupfer(h)[0]?.id) ? 'on' : ''}` }));
+      g.append(svg('text', { x: p.pos[0], y: p.pos[2] + 0.75, class: 'pl' }, `${p.id.toUpperCase()}${p.lwl ? ' LWL' : ''}`));
     }
     // Leitungen (geplant und gezogen) als duenne Linien zum Panel
     for (const z of h.ziele) {
@@ -95,9 +105,14 @@ export function hausplanView({ state, send, flash, geo }) {
   const draft = (h) => {
     if (!h.erlaubt) return el('div', { class: 'lead' }, 'Die Gebäudeverkabelung ist in diesem Level vorgegeben. Selbst planen und den Elektriker beauftragen kannst du in der «Sandbox – Büro und Hausinstallation» und in Levels mit Elektriker.');
     const pp = el('select', { onchange: () => { ui.panel = pp.value; box.render(); } },
-      ...h.panels.map((p) => el('option', { value: p.id, ...(p.id === (ui.panel ?? h.panels[0]?.id) ? { selected: '' } : {}) },
+      ...kupfer(h).map((p) => el('option', { value: p.id, ...(p.id === (ui.panel ?? kupfer(h)[0]?.id) ? { selected: '' } : {}) },
         `${p.id.toUpperCase()} (${p.ports - Object.keys(p.belegt).length} frei)`)));
     const rows = h.entwurf.map((l) => {
+      if (isSteig(l.ziel)) {
+        return el('tr', {}, el('td', { class: 'mono' }, l.ziel), el('td', {}, `${l.panel.toUpperCase()} ↔ ${l.panel2.toUpperCase()}`), el('td', {}, `${l.fasern} Fasern`),
+          el('td', { class: l.m > MAX_LWL ? 'neg' : '' }, `${l.m} m`),
+          el('td', {}, el('button', { class: 'btn secondary small', onclick: () => setPlan(h.entwurf.filter((x) => x.ziel !== l.ziel)) }, '✕')));
+      }
       const port = el('input', { type: 'number', min: 1, max: 48, value: l.port, class: 'port',
         onchange: () => setPlan(h.entwurf.map((x) => (x.ziel === l.ziel ? { ...x, port: Number(port.value) } : x))) });
       return el('tr', {}, el('td', { class: 'mono' }, l.ziel), el('td', {}, l.panel.toUpperCase()), el('td', {}, port),
@@ -107,7 +122,8 @@ export function hausplanView({ state, send, flash, geo }) {
     const of = h.offerte;
     return el('div', { class: 'haus-draft' },
       el('div', { class: 'tix-bar' }, el('label', {}, 'Leitungen enden auf ', pp)),
-      h.panels.length ? '' : el('div', { class: 'lead neg' }, 'Noch kein Patchpanel im Rack – zuerst einbauen.'),
+      kupfer(h).length ? '' : el('div', { class: 'lead neg' }, 'Noch kein Patchpanel im Rack – zuerst einbauen.'),
+      riser(h),
       el('h4', {}, `Entwurf (${h.entwurf.length})`),
       h.entwurf.length ? el('table', { class: 'mon' }, el('thead', {}, el('tr', {}, ...['Ziel', 'Panel', 'Port', 'Länge', ''].map((x) => el('th', {}, x)))), el('tbody', {}, ...rows))
         : el('div', { class: 'lead' }, 'Im Grundriss eine freie Dose (Kreis) oder einen Montagepunkt (Quadrat) anklicken.'),
@@ -115,6 +131,23 @@ export function hausplanView({ state, send, flash, geo }) {
         el('table', { class: 'mon' }, el('tbody', {}, ...of.posten.map((p) => el('tr', {}, el('td', {}, p.text), el('td', { class: 'num' }, chf(p.chf)))),
           el('tr', { class: 'sum' }, el('td', {}, 'Total'), el('td', { class: 'num' }, chf(of.total))))),
         el('button', { class: 'btn', onclick: () => post({ action: 'install_order' }, (r) => `Auftrag ${r.order} erteilt – der Elektriker legt los.`) }, 'Elektriker beauftragen')) : '');
+  };
+
+  /** Glasfaser-Steigleitung zwischen zwei LWL-Panels an verschiedenen Standorten planen (Serverraum <-> Etagenverteiler) */
+  const riser = (h) => {
+    const ps = lwl(h);
+    if (ps.length < 2) return el('div', { class: 'lead' }, 'Steigleitung (Glasfaser): je ein LWL-Panel im Serverraum-Rack und im Wandschrank einbauen – dann hier planen.');
+    const opt = (sel) => ps.map((p) => el('option', { value: p.id, ...(p.id === sel ? { selected: '' } : {}) }, p.id.toUpperCase()));
+    const a = el('select', { 'aria-label': 'LWL-Panel A' }, ...opt(ps[0].id));
+    const b = el('select', { 'aria-label': 'LWL-Panel B' }, ...opt(ps.find((p) => p.rack !== ps[0].rack)?.id ?? ps[1].id));
+    const n = el('input', { type: 'number', min: 1, max: 12, value: 4, class: 'port', 'aria-label': 'Fasern' });
+    const add = () => {
+      const z = steigZiel(a.value, b.value);
+      if (h.entwurf.some((l) => l.ziel === z)) { flash?.(`${z} steht schon im Entwurf.`, 2400, 'err'); return; }
+      setPlan([...h.entwurf, { ziel: z, panel: a.value, panel2: b.value, fasern: Number(n.value) }]);
+    };
+    return el('div', { class: 'tix-bar' }, el('b', {}, 'Steigleitung'), a, el('span', {}, '↔'), b, n, el('span', {}, 'Fasern'),
+      el('button', { class: 'btn secondary small', onclick: add }, 'Planen'));
   };
 
   const orders = (h) => {
@@ -132,7 +165,7 @@ export function hausplanView({ state, send, flash, geo }) {
         kids.push(el('table', { class: 'mon' },
           el('thead', {}, el('tr', {}, ...['Leitung', 'Ziel', 'Panel/Port', 'Länge', 'Durchgang', ''].map((x) => el('th', {}, x)))),
           el('tbody', {}, ...a.protokoll.map((m) => el('tr', {},
-            el('td', { class: 'mono' }, m.id), el('td', { class: 'mono' }, m.ziel), el('td', {}, `${m.panel.toUpperCase()}/${String(m.port).padStart(2, '0')}`),
+            el('td', { class: 'mono' }, m.id), el('td', { class: 'mono' }, m.ziel), el('td', {}, m.panel2 ? `${m.panel.toUpperCase()} ↔ ${m.panel2.toUpperCase()} · ${m.fasern} Fasern` : `${m.panel.toUpperCase()}/${String(m.port).padStart(2, '0')}`),
             el('td', { class: m.laenge ? '' : 'neg' }, `${m.m} m`),
             el('td', {}, el('span', { class: `pill ${m.durchgang ? 'up' : 'down'}` }, m.durchgang ? 'ok' : 'kein Durchgang')),
             el('td', {}, a.status === 'ausgefuehrt' && !claimOpen ? el('button', { class: 'btn secondary small',
@@ -148,7 +181,7 @@ export function hausplanView({ state, send, flash, geo }) {
   };
 
   const legend = () => el('div', { class: 'haus-legend' }, ...['frei', 'geplant', 'bestellt', 'verkabelt', 'fehler'].map((k) =>
-    el('span', {}, el('i', { class: `dot ${k}` }), STATUS[k])), el('span', {}, el('i', { class: 'dot ap' }), 'AP-Montagepunkt'), el('span', {}, el('i', { class: 'dot pp' }), 'Patchpanel'));
+    el('span', {}, el('i', { class: `dot ${k}` }), STATUS[k])), el('span', {}, el('i', { class: 'dot ap' }), 'AP-Montagepunkt'), el('span', {}, el('i', { class: 'dot pp' }), 'Patchpanel'), el('span', {}, el('i', { class: 'dot lwl' }), 'LWL-Panel / Steigleitung'));
 
   /** Druckansicht: Grundriss + Leitungsliste in einem neuen Fenster */
   const print = (h) => {

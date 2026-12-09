@@ -14,6 +14,7 @@ const HARDWARE_KATALOG = [
   { item: 'switch-24', name: 'Switch 24 Port + 4 SFP', kurz: 'Switch', typ: 'geraet', vorlage: 'kit_switch', he: 1, farbe: '#3d7bd9', preis: 700 },
   { item: 'coreswitch-24', name: 'Core-Switch Layer 3 (24 + 4 SFP)', kurz: 'Core-Switch', typ: 'geraet', vorlage: 'kit_coreswitch', he: 1, farbe: '#b4530a', preis: 2260 },
   { item: 'patchpanel-24', name: 'Patchpanel 24 Port (Cat 6)', kurz: 'Patchpanel', typ: 'geraet', vorlage: 'kit_patchpanel', he: 1, farbe: '#c9ced6', preis: 80 },
+  { item: 'lwl-panel-12', name: 'LWL-Panel 12 × LC-Duplex (Glasfaser, für Steigleitungen)', kurz: 'LWL-Panel', typ: 'geraet', vorlage: 'kit_lwlpanel', he: 1, farbe: '#2fc7c9', preis: 140 },
   { item: 'router-4', name: 'Router 4 × Ethernet', kurz: 'Router', typ: 'geraet', vorlage: 'kit_router', he: 1, farbe: '#d98a3d', preis: 540 },
   { item: 'firewall-4', name: 'Firewall WAN/LAN/DMZ/OPT', kurz: 'Firewall', typ: 'geraet', vorlage: 'kit_firewall', he: 1, farbe: '#d9443d', preis: 810 },
   { item: 'kvm-1u', name: 'KVM-Konsole 1 HE (Konsolserver)', kurz: 'KVM', typ: 'geraet', vorlage: 'kit_kvm', he: 1, farbe: '#8a6fd9', preis: 650 },

@@ -360,7 +360,10 @@ Workflow `desktop.yml`), das gleiche Werkzeug: **Tauri 2** (kleiner als Electron
 ## Offene Punkte (Stand 2026-12-09)
 
 - Router-ACL: erledigt (Kern auf leyoNET develop cd86687, L35 mit «ip access-group GAESTE in» am Router ETH2). Offen: Submodul auf das Tag v1.17.0 heben, sobald es erscheint.
-- Hausplan: Glasfaser-Steigleitung, Baustellen-Darstellung, Level-Editor-Schalter, freie Dosen-Platzierung.
+- Hausplan: ~~Glasfaser-Steigleitung~~ erledigt (2026-12-09): `kit_lwlpanel` (1 HE, 12 LC-Duplex, Kern 'pp', Ports Klasse sfp),
+  Shop «LWL-Panel», Plan-Zeile «Steigleitung» LWL-Panel <-> LWL-Panel (anderer Standort, 1-12 Fasern, OM3 bis 300 m, Spleisse + OTDR),
+  Elektriker zieht sie als Gebaeude-Trunk (Faser n = Port n). Test in check-hausplan.ts. Offen: Baustellen-Darstellung,
+  Level-Editor-Schalter, freie Dosen-Platzierung.
 - ~~Easteregg Papierkorb~~ erledigt (2026-12-09): `kit_papierkorb` (1.5k Tris, Kunststoff schwarz, Rollrand) und `kit_papierkugel`
   (~350 Tris, verknittertes Ikosaeder) im Bausatz, Lib-Test `blender/tasks/test_papierkorb.py`. Spiel `game/src/papierkorb.js`:
   Korb an der Rueckwand des Grossraumbueros, 5 Kugeln verstreut; E aufheben, E/Klick werfen (Bogen), Q fallen lassen; Treffer,

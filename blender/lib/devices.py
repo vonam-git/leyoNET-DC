@@ -566,6 +566,39 @@ def build_patchpanel_24(name="patchpanel_24", collection=None):
     return retrofit.finish_device("patchpanel_24", mb, lb, "device", 1, depth, collection, rear_y=None)
 
 
+def build_lwl_panel_12(name="lwl_panel_12", collection=None):
+    """Hausplan (Glasfaser-Steigleitung): 1U-LWL-Spleissbox, 12 LC-Duplex-Kupplungen (OM3, aqua) in 2 Bloecken zu 6,
+    Beschriftungsstreifen, hinten geschlossenes Spleissgehaeuse. Ports _port_01..12 (Art 'lc', Glasfaser-Patchkabel)."""
+    mb = MeshBuilder("lwl_panel_12__high")
+    z0, z1 = panel_z(1)
+    yf = -0.0020
+    depth = 0.200
+    mb.box(-PANEL_W / 2, PANEL_W / 2, yf, 0.0, z0, z1, "rack_black")
+    for s in (-1, 1):
+        mb.cyl_y(s * HOLE_PITCH_X / 2, HOLE_OFFSETS[1], 0.0055, yf - 0.0018, 0.0018, "screw", seg=10)
+    pitch, gap = 0.0230, 0.0300
+    span = 2 * 6 * pitch + gap
+    x_start = -span / 2
+    n = 0
+    for blk in range(2):
+        bx0 = x_start + blk * (6 * pitch + gap)
+        mb.front(bx0, bx0 + 6 * pitch, 0.0330, 0.0395, yf, 0.0003, "label_white")
+        for c in range(6):
+            n += 1
+            cx = bx0 + c * pitch + pitch / 2
+            mb.front(cx - 0.0068, cx + 0.0068, 0.0110, 0.0250, yf, 0.0060, "plastic_aqua")      # LC-Duplex-Kupplung
+            yk = yf - 0.0060
+            for dx in (-0.0032, 0.0032):                                                      # zwei LC-Oeffnungen
+                mb.front(cx + dx - 0.0022, cx + dx + 0.0022, 0.0140, 0.0220, yk, 0.0002, "hole_black")
+            mb.port(f"{n:02d}", "lc", cx - 0.0056, cx + 0.0056, 0.0140, 0.0220, yk - 0.0002)
+            mb.front(cx - 0.0010, cx + 0.0010, 0.0345, 0.0375, yf - 0.0003, 0.0001, "port_black")
+    mb.box(-span / 2 - 0.010, span / 2 + 0.010, 0.0, depth, 0.0030, 0.0415, "rack_black", skip=("-y",))   # Spleissgehaeuse
+    lb = MeshBuilder(name)
+    lb.box(-PANEL_W / 2, PANEL_W / 2, yf, 0.0, z0, z1, "rack_black")
+    lb.box(-span / 2 - 0.010, span / 2 + 0.010, 0.0, depth, 0.0030, 0.0415, "rack_black", skip=("-y",))
+    return retrofit.finish_device("lwl_panel_12", mb, lb, "device", 1, depth, collection, rear_y=None)
+
+
 def build_pdu(name="pdu", style="1u", outlets=None, amps="3.2", collection=None):
     """Power distribution unit.
 
