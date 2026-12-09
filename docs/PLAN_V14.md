@@ -7,6 +7,7 @@ installiert werden, vielleicht was für leyoNET core, Ticketsystem soll als Ober
 Nachtrag (User 2026-12-09): «Es soll auch eine Art Elektrikerplan für die Hausverkabelung und Netzwerkdosen, auch
 gleich für Access-Points entstehen: Man kann Elektriker beauftragen, dort und da einen Access-Point zu montieren und
 dort und dort dieses Kabel zu ziehen – das kann man alles über einen Hausinstallationsplan tun.» → Etappe C3b.
+Nachtrag 2 (User 2026-12-09): «Dann eine Offline-Version mit Windows- und Linux-Installer, Mac noch warten.» → Etappe C8.
 
 **Status: Entscheidungen getroffen (User 2026-12-09), Umsetzung ab C0.**
 
@@ -174,9 +175,36 @@ i18n de/en, Hilfe, Wiki, Funktionsschalter, Normen in `docs/normen.json`, Sicher
 - Störungen/Tickets: «WLAN im Sitzungszimmer weg» (AP ohne Strom / nicht am Controller), «Gäste sehen das Büro-Netz»
   (falsches VLAN).
 
+### C8 – Offline-Version als Desktop-App (Windows + Linux; macOS später)
+
+Heute: Service Worker (Plan v10 P1) – Einzel-Levels laufen offline im Browser, wenn man die Seite einmal geladen hat.
+Neu: eine **installierbare App**, die ohne Internet startet. Vorbild ist leyoNET (`vendor/leyonet/src-tauri`,
+Workflow `desktop.yml`), das gleiche Werkzeug: **Tauri 2** (kleiner als Electron, nutzt die WebView des Systems).
+
+- `desktop/` (eigener Ordner, nicht im Spiel-Code): `tauri.conf.json`, Rust-Hülle minimal (Fenster, kein Netz nötig),
+  liefert `game/dist` inkl. `assets/out/*.glb` lokal aus (ca. 30 MB App-Inhalt + Laufzeit).
+- **Windows:** NSIS-Installer (`.exe`, Startmenü, Deinstallation) und MSI (für Schulen mit Softwareverteilung).
+  Die WebView2-Laufzeit ist bei Windows 10/11 vorhanden; der Installer bringt den Bootstrapper für Ausnahmen mit.
+- **Linux:** `.deb` (Ubuntu/Debian) und `.AppImage` (läuft überall ohne Installation); `.rpm` optional.
+- **macOS:** wartet (User-Entscheid). Braucht Apple-Signierung/Notarisierung.
+- **Build:** GitHub-Workflow `desktop.yml` (Matrix `windows-latest`, `ubuntu-22.04`), läuft beim Tag `v*` und hängt die
+  Installer an den Release-Entwurf. Lokal auf der VM nur der Linux-Build (Windows baut die CI).
+- **Funktionsumfang offline:** alle Einzel-Levels, Sandbox, Level-Editor, Speichern als Datei bzw. im App-Speicher.
+  Klasse/Team/Verbund brauchen weiterhin den Server; in der App kann man eine Server-Adresse eintragen (z. B.
+  dc.leyonet.ch oder ein Schulserver), sonst bleiben diese Menüs grau.
+- **Zugangscodes** (Sandbox/Demo-RZ) gelten in der App gleich wie im Web.
+- **WebGL-Prüfung:** Startbildschirm meldet, wenn die WebView kein WebGL2 hat (alte Windows-Grafiktreiber).
+- **Signierung Windows:** ohne Code-Signing-Zertifikat warnt SmartScreen («Unbekannter Herausgeber»). Offene Frage an den
+  User: Zertifikat beschaffen oder zuerst unsigniert verteilen.
+- **Updates:** zuerst manuell (neue Version installieren); automatische Updates (Tauri-Updater mit Signatur) später.
+- Lizenz/Herkunft: AGPL-Quellcode-Link im «Über»-Fenster der App, Rust-Abhängigkeiten in einer Lizenzliste
+  (wie leyoNET `THIRD_PARTY_RUST.md`).
+- Unabhängig von C3–C6, kann jederzeit nach C2 kommen.
+
 ### C7 – Release
 
 - Version: **2.1.0** nach C0–C2 (Ticketsystem, Profile, Theke) – sinnvoll früh, weil unabhängig von Kern-Arbeit;
+  Desktop-App (C8) als **2.1.x** oder mit dem nächsten Release, sobald die Installer in der CI laufen;
   **2.2.0** nach C3, C3b, C4 (Büro-Erweiterung, Hausinstallationsplan, Telefonie/PoE); **3.0.0** nach C5–C6 (WLAN mit Controller, neues Kern-Release).
 - Je Release: `npm run check`, `vite build`, `build:server`, Server-Tests, Herkunft-Prüfung, CHANGELOG, STATUS,
   PR develop → main nur mit Go des Users.
@@ -194,4 +222,5 @@ i18n de/en, Hilfe, Wiki, Funktionsschalter, Normen in `docs/normen.json`, Sicher
 2. C5: Soll der WLC in leyoNET zusätzlich als Cloud-Controller-Variante (ohne Rack-Gerät) kommen?
 3. C3b: Sollen Stromleitungen (Steckdosen, Sicherungen) auch in den Plan, oder nur Daten (Dosen, APs, Glasfaser)?
    Vorschlag: zuerst nur Daten; Strom im Büro ist heute nicht simuliert.
-4. C1: Soll die Lehrperson Tickets auch selbst schreiben können (freier Text an eine Person/Klasse)?
+4. C8: Windows-Code-Signing-Zertifikat beschaffen oder zuerst unsigniert (SmartScreen-Warnung)?
+5. C1: Soll die Lehrperson Tickets auch selbst schreiben können (freier Text an eine Person/Klasse)?
