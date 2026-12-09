@@ -217,6 +217,11 @@ function editor(h, def, saved) {
         if (wired.checked) s.gebaeude = { panel: 'pp1', dosen: Object.fromEntries(DOSEN.slice(0, 24).map((d, i) => [d, i + 1])) }; else delete s.gebaeude;
         changed(); drawBuero();
       } });
+      const elek = el('input', { type: 'checkbox', checked: !!s.elektriker, onchange: () => {
+        if (elek.checked) s.elektriker = true; else delete s.elektriker;
+        changed();
+      } });
+      kids.push(el('label', { class: 'adm-check' }, elek, 'Elektriker erlaubt: Lernende planen Dosen, AP-Punkte und Steigleitungen selbst (Hausinstallationsplan, Taste P)'));
       kids.push(el('label', { class: 'adm-check' }, wired, 'Gebäudeverkabelung: Dosen fest auf ein Patchpanel im Serverraum'));
       const g = s.gebaeude;
       if (g) {

@@ -99,5 +99,22 @@ const start = async (sc: any) => { const k: any = new EmbeddedKern({ manifest, k
   const a = await k.send({ action: 'device_info', device: 'ap1' });
   check('ohne Option 43: AP findet den Controller trotzdem per Broadcast im selben Netz', a.ap.joined || a.ap.phase === 'discovery', `${a.ap.phase}`);
 }
+{
+  // Level-Editor: Ziel WLAN-Abdeckung (Anteil der Flaeche mit Mindestsignal) und Schalter Elektriker
+  const ziele = [{ id: 'a1', typ: 'abdeckung', raeume: ['B'], min_signal: 40, anteil: 0.9, text: 'Büros abgedeckt' },
+    { id: 'a2', typ: 'abdeckung', raeume: ['K'], min_signal: 40, anteil: 0.9, text: 'Besprechung abgedeckt' }];
+  const k = await start(scenario({ ziele }));
+  let g = k.state().goals;
+  check('Abdeckung ohne SSID: 0 %', !g[0].done && g[0].progress === '0 %', JSON.stringify(g));
+  await k.send({ action: 'wlc_config', device: 'wc1', profiles: [{ id: 1, name: 'BUERO', ssid: 'leyoNET-Buero', password: 'geheim123', vlan: 1, band: 'both' }] });
+  g = k.state().goals;
+  check('AP im Buero: Buero abgedeckt, Besprechung (andere Seite, Waende) nicht', g[0].done && !g[1].done, `${g[0].progress} / ${g[1].progress}`);
+  const { validateLevel: checkLevel } = await import('../src/levelcheck.js');
+  const base = { id: 'XTEST1', title: 't', text: '', tags: [], custom: true, scenario: { id: 'x', modus: 'katalog', budget: 2000, hardware_katalog: KATALOG, inventar: {}, aufbau: [], ziele: [] } };
+  const bad = checkLevel({ ...base, scenario: { ...base.scenario, elektriker: true, ziele: [{ id: 'z', typ: 'abdeckung', anteil: 2, text: 'x' }] } });
+  check('Pruefung: Elektriker/Abdeckung nur mit Buerotrakt, Anteil 0-1', bad.errors.some((e: string) => /Elektriker/.test(e)) && bad.errors.some((e: string) => /Anteil/.test(e)), JSON.stringify(bad.errors));
+  const good = checkLevel({ ...base, scenario: { ...base.scenario, buero: true, elektriker: true, ziele: [{ id: 'z', typ: 'abdeckung', raeume: ['B'], min_signal: 40, anteil: 0.9, text: 'x' }] } });
+  check('Pruefung: gueltiges Buero-Level mit Elektriker und Abdeckung', !good.errors.length, JSON.stringify(good.errors));
+}
 console.log(ok ? 'ALLE OK' : 'FEHLER');
 process.exit(ok ? 0 : 1);

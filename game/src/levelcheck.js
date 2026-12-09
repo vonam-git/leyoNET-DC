@@ -41,6 +41,7 @@ export const GOAL_TYPES = {
   snmp: { label: 'Gerät per SNMP überwacht', vorlage: { typ: 'snmp', server: 'srv3', targets: ['192.168.1.2'] } },
   trap: { label: 'Gerät meldet per SNMP-Trap', vorlage: { typ: 'trap', server: 'srv3', devices: ['sw1'] } },
   etiketten: { label: 'Alle Geräte beschriftet', vorlage: { typ: 'etiketten' } },
+  abdeckung: { label: 'WLAN-Abdeckung im Büro (Anteil der Fläche)', vorlage: { typ: 'abdeckung', raeume: ['B', 'S', 'K'], min_signal: 40, anteil: 0.9 } },
 };
 /** Ziel-Arten der eingebauten Levels, die ein importiertes Level ebenfalls verwenden darf */
 const KNOWN_TYPES = new Set([...Object.keys(GOAL_TYPES), ...LEVELS.flatMap((l) => (l.scenario.ziele ?? []).map((g) => g.typ))]);
@@ -136,6 +137,14 @@ export function validateLevel(def) {
 /** Plan v13 B3: Buerotrakt (scenario.buero) und Gebaeudeverkabelung (scenario.gebaeude: { panel, dosen }) pruefen */
 export function checkBuero(s, errors = [], warnings = []) {
   if (s.buero !== undefined && typeof s.buero !== 'boolean') errors.push('Bürotrakt: buero ist ja oder nein.');
+  if (s.elektriker !== undefined && typeof s.elektriker !== 'boolean') errors.push('Elektriker: ja oder nein.');
+  if (s.elektriker && !s.buero) errors.push('Den Elektriker (Hausinstallationsplan) gibt es nur mit Bürotrakt.');
+  for (const z of (s.ziele ?? []).filter((x) => x?.typ === 'abdeckung')) {
+    if (!s.buero) errors.push('WLAN-Abdeckung gibt es nur mit Bürotrakt.');
+    if (z.raeume !== undefined && (!Array.isArray(z.raeume) || z.raeume.some((r) => !/^[A-Z]$|^gang$/.test(r)))) errors.push('WLAN-Abdeckung: Räume als Liste von Buchstaben, z. B. ["B", "S"].');
+    if (z.min_signal !== undefined && !(Number.isFinite(z.min_signal) && z.min_signal >= 15 && z.min_signal <= 100)) errors.push('WLAN-Abdeckung: Mindestsignal 15–100 %.');
+    if (z.anteil !== undefined && !(Number.isFinite(z.anteil) && z.anteil > 0 && z.anteil <= 1)) errors.push('WLAN-Abdeckung: Anteil der Fläche zwischen 0 und 1 (z. B. 0.9).');
+  }
   const g = s.gebaeude;
   if (g === undefined) return { errors, warnings };
   if (!s.buero) errors.push('Gebäudeverkabelung gibt es nur mit Bürotrakt (buero).');

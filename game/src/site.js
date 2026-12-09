@@ -78,7 +78,8 @@ export function officeSlots(om = officeManifest) {
 
 /** Standort-Manifest fuer den Kern: Raum + Buero */
 export function siteManifest(rm = roomManifest, om = officeManifest) {
-  return { ...rm, slots: [...(rm.slots ?? []), ...officeSlots(om)] };
+  // Raeume des Buerotrakts fuer den Kern (WLAN-Abdeckung als Ziel); Dosen und Plaetze stecken in den Slots
+  return { ...rm, office: { rooms: { ...(om.office?.rooms ?? {}) } }, slots: [...(rm.slots ?? []), ...officeSlots(om)] };
 }
 
 /** Alle Dosen-IDs in fester Reihenfolge (B-01 … K-06) */

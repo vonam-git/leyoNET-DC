@@ -493,6 +493,25 @@ export class EmbeddedKern extends LocalKern {
     return sl?.pos ? { pos: sl.pos, room: sl.room ?? null } : null;
   }
 
+  /** WLAN-Abdeckung der Buero-Raeume g.raeume (leer = alle): Rasterpunkte (1 m, 1.2 m hoch) mit Signal >= g.min_signal
+   *  eines AP, der g.ssid (bzw. irgendein Netz) ausstrahlt -> { n, good, share } */
+  _abdeckung(g) {
+    const rooms = this.manifest.json.office?.rooms ?? {};
+    const keys = Array.isArray(g.raeume) && g.raeume.length ? g.raeume : Object.keys(rooms);
+    let n = 0;
+    let good = 0;
+    for (const k of keys) {
+      const r = rooms[k];
+      if (!r) continue;
+      for (let x = r.x0 + 0.5; x < r.x1; x += 1) for (let z = r.z0 + 0.5; z < r.z1; z += 1) {
+        n++;
+        const ap = this._apsAt({ pos: [x, 1.2, z], room: k }).find((a) => (g.ssid ? a.ssids.includes(g.ssid) : a.ssids.length > 0));
+        if (ap && ap.signal >= (g.min_signal ?? 40)) good++;
+      }
+    }
+    return { n, good, share: n ? good / n : 0 };
+  }
+
   /** Access Points mit Strom (PoE) und ihr Signal an einem Ort: [{ id, cid, signal, ssids }] staerkstes zuerst */
   _apsAt(where) {
     const poe = core.poeReport(this.t).devices;
@@ -1144,6 +1163,10 @@ export class EmbeddedKern extends LocalKern {
         const cid = ap && this.coreId.get(ap);
         const c = cid && this._poeOn(cid) ? this._liveSim().getDeviceState(cid)?.capwap : null;
         return { id: g.id, text: g.text, done: c?.phase === 'run' && !!c.connected };
+      }
+      if (g.typ === 'abdeckung') { // Level-Editor: WLAN-Abdeckung - Anteil der Flaeche (1-m-Raster) mit Signal >= min_signal
+        const c = this._abdeckung(g);
+        return { id: g.id, text: g.text, done: c.n > 0 && c.share >= (g.anteil ?? 0.9), progress: `${Math.round(c.share * 100)} %` };
       }
       if (g.typ === 'wlan') {
         const w = this._wifiInfo(g.device);
