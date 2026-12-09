@@ -103,6 +103,17 @@ export const FAULTS = {
   // Zutritt: ein Badge wurde nachts an einem Rack benutzt (scenario.zutritt.vorfall) - geloest, wenn der Badge gesperrt ist
   zutritt: { name: 'Unbekannter Zutritt', bonus: 200 },
 };
+
+// Plan v14 C1: Ticketsystem - Prioritaet (P1 sofort ... P4 geplant) und Kategorie je Art
+export const TICKET_PRIO = { fire: 1, blackout: 1, pdu_fail: 2, cooling_fail: 2, overload: 2, disk: 2, badusb: 2, zutritt: 2,
+  cable: 3, power: 3, shutdown: 3, vlan: 3, webOff: 3, zug: 3, change: 4 };
+export const TICKET_CAT = { cable: 'netz', shutdown: 'netz', vlan: 'netz', webOff: 'dienste', power: 'strom', pdu_fail: 'strom',
+  blackout: 'strom', overload: 'strom', zug: 'strom', cooling_fail: 'kuehlung', fire: 'sicherheit', badusb: 'sicherheit',
+  zutritt: 'sicherheit', disk: 'hardware', change: 'change' };
+export const TICKET_NOTE_MAX = 500;
+export const TICKET_NOTES = 20;
+/** Abzug je Rueckfrage an die meldende Person (CHF, von der Praemie) */
+export const ASK_COST = 30;
 /** Zutritt: Uhrzeit eines Protokolleintrags (Betriebstakt -> Tageszeit, Takt 0 = 07:00, 1 Takt = 15 min) */
 const accessTime = (n, night = false) => (night ? '02:14' : `${String(7 + Math.floor(n / 4)).padStart(2, '0')}:${String((n % 4) * 15).padStart(2, '0')}`);
 const ZUG_TICKS = 3;
@@ -487,7 +498,7 @@ export class EmbeddedKern extends LocalKern {
         if (!/^pdu\d/.test(pdu) || kw <= lim + 1e-9 || this.outages.some((o) => o.kind === 'overload' && o.target === pdu)) continue;
         this.outages.push({ kind: 'overload', target: pdu, until: Infinity });
         if (!this.tickets.some((t) => t.kind === 'overload' && t.target === pdu && t.solved === null)) {
-          this.tickets.push({ id: `T${this.tickets.length + 1}`, kind: 'overload', name: FAULTS.overload.name, target: pdu, opened: this.betrieb?.ticks ?? 0, solved: null, bonus: 0,
+          this._addTicket({ id: `T${this.tickets.length + 1}`, kind: 'overload', name: FAULTS.overload.name, target: pdu, opened: this.betrieb?.ticks ?? 0, solved: null, bonus: 0,
             text: `Sicherung von ${pdu.toUpperCase()} ausgelöst: ${kw.toFixed(2)} kW angeschlossen, erlaubt sind ${lim} kW (16 A). Last auf die andere PDU verteilen oder Geräte abhängen – dann geht sie wieder ein.` });
         }
         changed = true;
@@ -1003,7 +1014,7 @@ export class EmbeddedKern extends LocalKern {
       d?.interfaces.forEach((i, k) => { if (i.sfpSlot && i.sfp) sfp[`${id}/${String(k + 1).padStart(2, '0')}`] = i.sfp; });
     }
     return { sfp, power, docked, thermal: this.thermal(), pduLoad: this.pduLoad(), racksec: structuredClone(this.racksec), zutritt: this.zutritt ? structuredClone(this.zutritt) : null, trunks: this.trunks.map((t) => ({ ...t })), trips: { links: [...this.trips], fines: this.tripFines, watch: this.tripState.on }, plan: this._plan(), attack: this.attack ?? null,
-      tickets: this.tickets.map(({ snapshot, ...t }) => t), // Plan v10 B4: Konfig-Vergleich bleibt im Kern
+      tickets: this.tickets.map(({ snapshot, ...t }) => ({ ...t, notes: (t.notes ?? []).map((x) => ({ ...x })) })), // Plan v10 B4: Konfig-Vergleich bleibt im Kern
       puzzle: this.puzzle ? { count: this.puzzle.faults.length, open: this.puzzle.faults.filter((f) => !puzzleFixed(this, f)).length, hints: [...this.puzzle.hints] } : null,
       incidents: { usb: this.usb ? { ...this.usb } : null, fires: [...this.fires], broken: [...this.broken], disks: Object.fromEntries(this.disks),
         compromised: [...this.compromised] }, betrieb: this.betrieb ? { ...this.betrieb, takt_s: this.scenario.betrieb.takt_s,
@@ -1167,7 +1178,8 @@ export class EmbeddedKern extends LocalKern {
     return `Die Webseite auf ${up(target)} antwortet nicht mehr, der Server selbst läuft.`;
   }
 
-  _officeTicket(kind, target) {
+  /** Plan v14 C1: Arbeitsplatz der meldenden Person (nur Netz-Stoerungen an einem Buero-Geraet) -> { place, person, host } */
+  _officeWho(kind, target) {
     let host = null;
     if (kind === 'cable') {
       const l = this.links.find((x) => x.id === target);
@@ -1177,7 +1189,13 @@ export class EmbeddedKern extends LocalKern {
       host = l && this._officeHost(l.a === target ? l.b : l.a);
     }
     const w = host && this._workplace(host);
+    return w ? { ...w, host } : null;
+  }
+
+  _officeTicket(kind, target) {
+    const w = this._officeWho(kind, target);
     if (!w) return null;
+    const host = w.host;
     const what = /^nb/.test(host) ? 'mein Notebook' : 'mein PC';
     if (kind === 'cable') return `${w.person} (Platz ${w.place}): «Seit heute Morgen hat ${what} kein Netz mehr. Gestern hat es noch funktioniert.»`;
     if (kind === 'shutdown') return `${w.person} (Platz ${w.place}): «${what[0].toUpperCase()}${what.slice(1)} findet kein Netz, das Kabel steckt aber. Die Lampe am Anschluss ist aus.»`;
@@ -1277,6 +1295,31 @@ export class EmbeddedKern extends LocalKern {
     return !!cid && !!core.getDevice(this.t, cid)?.webServer;
   }
 
+  /** Plan v14 C1: neues Ticket mit Prioritaet, Kategorie, meldender Person (Buero) und leerem Verlauf */
+  _addTicket(t) {
+    const w = this.scenario?.buero ? this._officeWho(t.kind, t.target) : null;
+    this.tickets.push({ prio: TICKET_PRIO[t.kind] ?? 3, category: w ? 'buero' : (TICKET_CAT[t.kind] ?? 'netz'),
+      reporter: w ? `${w.person} (Platz ${w.place})` : null, taken: false, asks: 0, notes: [], ...t });
+  }
+
+  /** Plan v14 C1: Antwort der meldenden Person bzw. des Monitorings auf eine Rueckfrage (ein Hinweis, wo man suchen soll) */
+  _ticketAnswer(t) {
+    const up = (x) => String(x ?? '').split('/')[0].toUpperCase();
+    const ends = (l) => (l ? `${l.a.toUpperCase()} ↔ ${l.b.toUpperCase()}` : '');
+    switch (t.kind) {
+      case 'cable': { const l = this.links.find((x) => x.id === t.target) ?? null; return `«Ich habe das Kabel am Platz schon neu eingesteckt, hilft nicht.» – Die Verbindung ${ends(l)} prüfen: leuchten an beiden Enden die Link-LEDs?`; }
+      case 'shutdown': return `«Die Lampe am Switch-Port ist aus, obwohl das Kabel steckt.» – Am Switch ${up(t.target)} die Konfiguration von Port ${t.target.split('/')[1]} ansehen (show interfaces status).`;
+      case 'vlan': return `«Andere am gleichen Switch kommen auf den Server, ich nicht.» – Am Switch ${up(t.target)} das VLAN von Port ${t.target.split('/')[1]} mit den Nachbarports vergleichen (show vlan brief).`;
+      case 'power': return `«Am Gerät leuchtet gar nichts.» – Stromkabel von ${up(t.target)} bis zur PDU verfolgen.`;
+      case 'webOff': return `«Ping geht, die Webseite nicht.» – Auf ${up(t.target)} läuft der Webdienst nicht mehr (Einstellungen des Servers).`;
+      case 'disk': return `Monitoring: Einschub mit roter LED an ${up(t.target)} – Ersatz-Disk aus dem Shop einsetzen.`;
+      case 'badusb': return '«Ich habe ihn nicht eingesteckt.» – Nie an einem Gerät ausprobieren: melden (Sicherheitsvorfall).';
+      case 'fire': return 'Sofort: CO₂-Löscher nehmen und am brennenden Gerät löschen.';
+      case 'zug': return `Monitoring: Das Kabel an ${up(t.target)} war zu straff gespannt und ist herausgerutscht – mit längerem Kabel neu stecken.`;
+      default: return 'Keine weiteren Angaben – Monitoring und Geräte-LEDs prüfen.';
+    }
+  }
+
   /** Nach jeder Aenderung: geloeste Tickets abschliessen, Praemie gutschreiben (im Betrieb schneller = mehr) */
   _checkTickets() {
     const now = this.betrieb?.ticks ?? 0;
@@ -1290,6 +1333,7 @@ export class EmbeddedKern extends LocalKern {
       if (t.kind === 'pdu_fail' || t.kind === 'blackout') { t.how = t.hit ? 'Dienste ausgefallen' : 'überbrückt'; t.bonus = t.hit ? 0 : base; }
       if (t.kind === 'cooling_fail') { t.how = t.hit ? 'überhitzt' : 'überbrückt'; t.bonus = t.hit ? 0 : base; }
       if (t.kind === 'change') { const late = now - t.end > CHANGE_GRACE; t.how = late ? 'verspätet' : 'planmässig'; t.bonus = late ? Math.round(base / 3) : base; t.phase = 'erledigt'; }
+      if (t.asks) t.bonus = Math.max(0, t.bonus - ASK_COST * t.asks); // Plan v14 C1: Rueckfragen kosten Praemie
       if (!this.unlimited) this.budget = +(this.budget + t.bonus).toFixed(2);
       if (this.betrieb) this.betrieb.bonus += t.bonus;
       if (t.kind === 'badusb') this.usb = null; // erledigt: der naechste Stick kann kommen
@@ -1338,7 +1382,7 @@ export class EmbeddedKern extends LocalKern {
       const host = [l.a, l.b].map((p) => p.split('/')[0]).find((d) => /^(srv|nb)/.test(d)) ?? l.b.split('/')[0];
       if (l.item) this.inventory[l.item] = (this.inventory[l.item] ?? 0) + 1;
       this._remove(l, 'Stecker herausgerutscht (Kabel unter Zug)', 'fault');
-      this.tickets.push({ id: `T${this.tickets.length + 1}`, kind: 'zug', name: FAULTS.zug.name, target: l.a, ports: [l.a, l.b], opened: n, solved: null, bonus: 0,
+      this._addTicket({ id: `T${this.tickets.length + 1}`, kind: 'zug', name: FAULTS.zug.name, target: l.a, ports: [l.a, l.b], opened: n, solved: null, bonus: 0,
         text: `${host.toUpperCase()} ist plötzlich offline. Am Rack hängt ein Stecker lose heraus – das Kabel war zu straff gespannt. Wieder einstecken, diesmal mit einem längeren Kabel (Durchhang).` });
     }
   }
@@ -1373,7 +1417,7 @@ export class EmbeddedKern extends LocalKern {
     const b = this.zutritt.badges.find((x) => x.id === v.badge);
     const ok = !!b?.active && (b.zones ?? []).includes(v.zone);
     this._accessLog(v.badge, v.zone, ok, n, true);
-    this.tickets.push({ id: `T${this.tickets.length + 1}`, kind: 'zutritt', name: FAULTS.zutritt.name, target: v.badge, opened: n, solved: null, bonus: 0,
+    this._addTicket({ id: `T${this.tickets.length + 1}`, kind: 'zutritt', name: FAULTS.zutritt.name, target: v.badge, opened: n, solved: null, bonus: 0,
       text: `Der Sicherheitsdienst meldet: Heute Nacht um 02:14 hat jemand ${v.zone === 'raum' ? 'den Serverraum' : v.zone.replace('rack_', 'Rack ')} geöffnet${ok ? '' : ' (versucht)'}. Im Zutrittsprotokoll (Badge-Leser an der Tür) nachsehen, wessen Badge das war, und ihn sperren, wenn die Person keinen Zutritt mehr braucht.` });
   }
 
@@ -1387,7 +1431,7 @@ export class EmbeddedKern extends LocalKern {
       const end = c.start + (c.dauer ?? 3);
       let t = this.tickets.find((x) => x.kind === 'change' && x.change === c.id);
       if (n === (c.ankuendigung ?? 1) && !t) {
-        this.tickets.push({ id: `T${this.tickets.length + 1}`, kind: 'change', change: c.id, name: `${FAULTS.change.name} ${c.id}`, target: c.target,
+        this._addTicket({ id: `T${this.tickets.length + 1}`, kind: 'change', change: c.id, name: `${FAULTS.change.name} ${c.id}`, target: c.target,
           opened: n, solved: null, bonus: 0, phase: 'angekündigt', start: c.start, end, backup: false, text: '' });
         t = this.tickets.at(-1);
       }
@@ -1570,6 +1614,33 @@ export class EmbeddedKern extends LocalKern {
       this._delta(before, [], []);
       return { type: 'ack', seq, rev: this.rev, hint: text };
     }
+    // Plan v14 C1: Ticketsystem - uebernehmen, Notiz (Loesungsweg), Rueckfrage. Geloest wird nur durch den Kern (Ursache behoben).
+    if (intent.action === 'ticket_take' || intent.action === 'ticket_note' || intent.action === 'ticket_ask') {
+      const t = this.tickets.find((x) => x.id === intent.ticket);
+      if (!t) return reject('rule', 'Ticket nicht gefunden');
+      const before = this._leds();
+      const tick = this.betrieb?.ticks ?? 0;
+      let answer;
+      if (intent.action === 'ticket_take') {
+        if (t.solved !== null) return reject('rule', 'Ticket ist schon gelöst');
+        if (t.taken) return reject('rule', 'Ticket ist schon übernommen');
+        t.taken = true;
+        t.notes.push({ at: tick, kind: 'take', text: 'Übernommen' });
+      } else if (intent.action === 'ticket_note') {
+        const text = String(intent.text ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, TICKET_NOTE_MAX);
+        if (!text) return reject('rule', 'Notiz ist leer');
+        if (t.notes.filter((x) => x.kind === 'note').length >= TICKET_NOTES) return reject('rule', `höchstens ${TICKET_NOTES} Notizen je Ticket`);
+        t.notes.push({ at: tick, kind: 'note', text });
+      } else {
+        if (t.solved !== null) return reject('rule', 'Ticket ist schon gelöst');
+        if (t.asks >= 1) return reject('rule', 'Die Rückfrage ist schon beantwortet (siehe Verlauf)');
+        t.asks++;
+        answer = this._ticketAnswer(t);
+        t.notes.push({ at: tick, kind: 'answer', text: answer });
+      }
+      this._delta(before, [], []);
+      return { type: 'ack', seq, rev: this.rev, ticket: t.id, ...(answer ? { answer } : {}) };
+    }
     if (intent.action === 'fault') {
       // Plan v5 I: Stoerung (vom Spiel im Betrieb oder von der Lehrperson ausgeloest) -> Ticket. Nur, was im Aufbau moeglich ist.
       const c = this.faultCandidates().find((x) => x.kind === intent.kind && x.target === intent.target);
@@ -1584,7 +1655,7 @@ export class EmbeddedKern extends LocalKern {
       }
       const text = this._ticketText(c.kind, c.target);
       const extra = this._applyFault(c.kind, c.target);
-      this.tickets.push({ id: `T${this.tickets.length + 1}`, kind: c.kind, name: FAULTS[c.kind].name, target: c.target, text,
+      this._addTicket({ id: `T${this.tickets.length + 1}`, kind: c.kind, name: FAULTS[c.kind].name, target: c.target, text,
         opened: this.betrieb?.ticks ?? 0, solved: null, bonus: 0, ...extra });
       this._delta(before, [], []);
       return { type: 'ack', seq, rev: this.rev, ticket: this.tickets.at(-1).id };

@@ -481,3 +481,39 @@ button.link { background: none; border: 0; padding: 0 0 0 4px; color: var(--focu
 /* Sterne-Zeiten eigener Levels (2026-12-08) */
 .done-box .stars { margin: -6px 0 16px; } .done-box .stars b { display: block; font-size: 30px; letter-spacing: 4px; color: #e0a516; }
 .done-box .stars span { font-size: 13px; color: var(--muted, #667); }
+
+/* Plan v14 C1: Ticketsystem */
+.tix { display: flex; flex-direction: column; gap: 10px; }
+.tix-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.tix-bar .sp { flex: 1; }
+.tix-bar input[type=search] { min-width: 200px; }
+.tix-views { display: flex; gap: 4px; }
+.tix-views button { border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px; background: transparent; color: var(--ink); cursor: pointer; }
+.tix-views button.on { border-color: var(--focus); background: var(--warn-soft); }
+.tix-views .n { margin-left: 6px; font-size: 11px; padding: 0 6px; border-radius: 999px; background: var(--canvas); }
+.tix-main { display: grid; grid-template-columns: minmax(220px, 2fr) 3fr; gap: 12px; min-height: 320px; }
+.tix-list { display: flex; flex-direction: column; gap: 4px; max-height: 60vh; overflow: auto; }
+.tix-row { display: grid; grid-template-columns: auto auto 1fr auto; gap: 8px; align-items: center; text-align: left; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; background: transparent; color: var(--ink); cursor: pointer; font-size: 13px; }
+.tix-row.open { border-left: 3px solid var(--err); }
+.tix-row.done { opacity: .7; }
+.tix-row.on { border-color: var(--focus); background: var(--warn-soft); }
+.tix-row .id { font-family: var(--code); color: var(--muted); }
+.tix-row .nm small { display: block; color: var(--muted); font-size: 11px; }
+.tix-row .age { font-size: 11px; color: var(--muted); }
+.tix .prio { font: 700 11px/1 var(--code); padding: 3px 6px; border-radius: 6px; background: var(--canvas); }
+.tix .prio.p1 { background: var(--err); color: #fff; }
+.tix .prio.p2 { background: var(--err-soft); color: var(--err); }
+.tix .prio.p3 { background: var(--warn-soft); color: var(--warn); }
+.tix .prio.p4 { background: var(--ok-soft); color: var(--ok); }
+.tix-detail { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; max-height: 60vh; overflow: auto; }
+.tix-h { display: flex; gap: 8px; align-items: center; }
+.tix-text { margin: 0; font-size: 14px; }
+.tix-meta { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 0; font-size: 13px; }
+.tix-meta dt { color: var(--muted); }
+.tix-meta dd { margin: 0; }
+.tix-detail h4 { margin: 4px 0 0; font-size: 13px; }
+.tix-log { margin: 0; padding-left: 18px; font-size: 13px; display: flex; flex-direction: column; gap: 4px; }
+.tix-log small { color: var(--muted); }
+.tix-log .n-answer div { font-style: italic; }
+.tix-note textarea { width: 100%; box-sizing: border-box; font: inherit; }
+@media (max-width: 700px) { .tix-main { grid-template-columns: 1fr; } }

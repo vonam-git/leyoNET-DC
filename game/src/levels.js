@@ -377,7 +377,7 @@ export const LEVELS = [
     text: 'Du übernimmst ein laufendes Rechenzentrum: SRV1 verteilt die Webseite der Shop AG (192.168.1.80) auf SRV2 und SRV3, '
       + 'SRV3 hostet zusätzlich die Seite der Praxis Meier (192.168.1.82). Jeder Dienst, der läuft, bringt alle 15 Sekunden Geld; '
       + 'fällt er länger aus, kostet es eine SLA-Strafe. Immer wieder geht etwas kaputt – das kommt als Ticket ins Helpdesk '
-      + '(Notebook NB1, Reiter Helpdesk). Ursache finden, beheben: Das Ticket schliesst sich selbst, schneller gibt mehr Prämie. '
+      + '(Ticketsystem: Notebook NB1, Reiter Tickets, oder Taste U). Ursache finden, beheben: Das Ticket schliesst sich selbst, schneller gibt mehr Prämie. '
       + 'Ersatzkabel kaufst du im Shop (B), die Switch-Konsole erreichst du über die KVM. Der Reiter Monitoring zeigt, welche Dienste laufen.',
     scenario: {
       id: 'L12-betrieb', modus: 'katalog', budget: 300, hardware_katalog: KATALOG, inventar: {},
@@ -564,7 +564,7 @@ export const LEVELS = [
     // Plan v10 B4: Change-Management - Core-Switch im angekuendigten Wartungsfenster tauschen, Konfiguration per TFTP sichern
     id: 'L20', tags: ['Change', 'TFTP', 'Konsole', 'Betrieb'], title: 'Level 20 - Wartungsfenster: Core-Switch tauschen',
     text: 'Der Core-Switch CS1 trennt die Server (VLAN 10, 192.168.10.0/24) vom Büronetz mit dem Notebook (VLAN 20, 192.168.20.0/24) und routet '
-      + 'dazwischen. Er wird bald getauscht (Ticket «Change» im Reiter Helpdesk) – das neue Gerät kommt mit Werkseinstellungen. '
+      + 'dazwischen. Er wird bald getauscht (Ticket «Change» im Ticketsystem) – das neue Gerät kommt mit Werkseinstellungen. '
       + 'Vorher sichern: Am Server SRV1 im Reiter «Dienste» den TFTP-Server einschalten, dann an der Konsole von CS1 (Konsolkabel vom Laptop): '
       + 'enable, copy running-config tftp://192.168.10.80/cs1-confg. Nach dem Tausch: interface vlan 10 / ip address 192.168.10.1 255.255.255.0 '
       + 'und interface port1 / switchport access vlan 10 (damit CS1 den Server erreicht), dann copy tftp://192.168.10.80/cs1-confg running-config. '
@@ -801,7 +801,7 @@ export const LEVELS = [
   {
     // Plan v13 B4: Servicedesk - Meldungen der Mitarbeitenden vom Platz bis ins Rack zurueckverfolgen
     id: 'L29', tags: ['Büro', 'Servicedesk', 'Tickets', 'VLAN', 'Fehlersuche'], title: 'Level 29 - Servicedesk: erste Hilfe',
-    text: 'Das Büro läuft, du sitzt am Servicedesk (Platz S1). Über den Tag kommen Meldungen der Mitarbeitenden – im Reiter «Helpdesk» am PC '
+    text: 'Das Büro läuft, du sitzt am Servicedesk (Platz S1). Über den Tag kommen Meldungen der Mitarbeitenden – im Ticketsystem (Bildschirm an der Wand, PC S1 oder Taste U) '
       + 'und oben links. Verfolge jede Meldung vom Platz zurück: Steckt das Kabel? Welche Dose, welcher Port am Gebäude-Panel PP1, welcher Port am Switch? '
       + 'An der Rack-Konsole helfen show interfaces status und show vlan. Noah Frei (B4) ist neu und hat noch gar kein Netz – sein PC hängt an Dose B-10.',
     scenario: {

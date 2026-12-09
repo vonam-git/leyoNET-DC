@@ -10,6 +10,8 @@ import { BADGES, BADGE_BY_ID, RANKS } from './awards.js';
 import QUELLEN from './herkunft.json'; // erzeugt von scripts/herkunft-bot.mjs
 import favicon from '../../vendor/leyonet/branding/favicon.svg?url';
 import { logoEl } from './logo.js';
+import { ticketView } from './tickets.js';
+import { el } from './dom.js';
 
 // Bedienoberflaeche (Plan v2): Notebook-Fenster (Netzwerk / Terminal / Konsole), Shop + Inventar,
 // Level-Menue, Bildschirm-Texturen der Notebooks. Alles spricht nur ueber Kern-Intents
@@ -26,16 +28,7 @@ function starsBox(sterne, ms) {
     el('span', {}, n === 3 ? 'Alle drei Sterne!' : `${n + 1}. Stern: unter ${formatTime(next * 1000)}`));
 }
 
-export function el(tag, attrs = {}, ...kids) {
-  const e = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (k === 'class') e.className = v;
-    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
-    else e.setAttribute(k, v);
-  }
-  for (const c of kids) e.append(c);
-  return e;
-}
+export { el }; // Plan v14 C1: liegt in dom.js (ohne Three/Assets, auch in Node-Tests nutzbar)
 
 /** Terminal-Baustein: Ausgabe + Eingabezeile mit Prompt, Verlauf (Pfeil hoch/runter). */
 function terminal({ prompt = '> ', onLine, secret = () => false, onTab = null, title = 'Terminal' }) {
@@ -77,8 +70,8 @@ function terminal({ prompt = '> ', onLine, secret = () => false, onTab = null, t
 
 export class GameUI {
   /** kern(): aktueller Kern, state(): aktueller Kern-Zustand, level(): aktives Level, onClose(), onLevel(id) */
-  constructor({ kern, state, level, levels, onOpen, onClose, onLevel, selected, onSelectItem, levelOpen = () => true, codeOpen = () => true, onLocked = () => {}, onHome = null, settings }) {
-    Object.assign(this, { kern, state, level, levels, onOpen, onClose, onLevel, selected, onSelectItem, levelOpen, codeOpen, onLocked, onHome, settings });
+  constructor({ kern, state, level, levels, onOpen, onClose, onLevel, selected, onSelectItem, levelOpen = () => true, codeOpen = () => true, onLocked = () => {}, onHome = null, settings, flash = null }) {
+    Object.assign(this, { kern, state, level, levels, onOpen, onClose, onLevel, selected, onSelectItem, levelOpen, codeOpen, onLocked, onHome, settings, flash });
     this.overlay = null;
     this.screens = new Map(); // GLB-Node -> { mesh, canvas, tex }
   }
@@ -143,7 +136,7 @@ export class GameUI {
     };
     // Plan v5 I/J: Helpdesk (Tickets), sobald es Tickets gibt oder das Level Betrieb hat; Monitoring nur im Betrieb
     const st = this.state();
-    if (st?.betrieb || st?.tickets?.length) tabs.Helpdesk = () => this._opsTab('helpdesk');
+    if (st?.betrieb || st?.tickets?.length) tabs.Tickets = () => this._opsTab('helpdesk'); // Plan v14 C1: Ticketsystem
     if (st?.betrieb) tabs.Monitoring = () => this._opsTab('monitoring');
     // Plan v13 B4: Desktop-PC am Arbeitsplatz - gleiche Reiter, aber immer an (kein Herunterfahren)
     const pc = /^pc\d/.test(nb);
@@ -466,23 +459,24 @@ export class GameUI {
     w.select('Badges');
   }
 
+  /** Plan v14 C1: Ticketsystem als eigenes Fenster (Servicedesk-PC, Ticket-Bildschirm, Menue) */
+  openTickets() {
+    const w = this._win('Ticketsystem', { Tickets: () => this._opsTab('helpdesk') }, { icon: 'TK', sub: 'Servicedesk · Meldungen der Mitarbeitenden und des Monitorings' });
+    this._show(w.win);
+    w.select('Tickets');
+  }
+
   /** Helpdesk (Tickets) und Monitoring (Kundendienste, Einnahmen) - zeichnet sich bei jeder Aenderung neu */
   _opsTab(kind) {
+    if (kind === 'helpdesk') { // Plan v14 C1: Ticketsystem statt Liste
+      const v = ticketView({ state: this.state, send: (i) => this.kern().send(i), flash: (t, ms, k) => this.flash?.(t, ms, k) });
+      this._ops = v;
+      return v;
+    }
     const box = el('div', { class: 'ui-form wide ops' });
     box.render = () => {
       const st = this.state() ?? {};
       const b = st.betrieb;
-      if (kind === 'helpdesk') {
-        const list = (st.tickets ?? []).slice().reverse();
-        const open = list.filter((t) => t.solved === null);
-        box.replaceChildren(
-          el('div', { class: 'lead' }, open.length ? `${open.length} offene${open.length > 1 ? '' : 's'} Ticket${open.length > 1 ? 's' : ''}. Ursache finden und beheben – das Ticket schliesst sich, sobald es wieder funktioniert. Schneller gelöst = mehr Prämie.`
-            : list.length ? 'Alles erledigt. Neue Tickets erscheinen hier.' : 'Noch keine Tickets.'),
-          ...list.map((t) => el('div', { class: `ticket ${t.solved === null ? 'open' : 'done'}` },
-            el('div', { class: 'th' }, el('b', {}, `${t.id} · ${t.name}`), el('span', {}, t.solved === null ? (b ? `offen seit ${Math.max(0, b.ticks - t.opened)} Takten` : 'offen') : `gelöst · +CHF ${t.bonus}`)),
-            el('p', {}, t.text))));
-        return;
-      }
       if (!b) { box.replaceChildren(el('div', { class: 'lead' }, 'Kein Betrieb in diesem Level.')); return; }
       const total = b.income - b.penalty + b.bonus;
       box.replaceChildren(

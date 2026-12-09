@@ -188,6 +188,7 @@ const WINDOW_ACTIONS = {
   inventory: needLevel(() => ui.openShop('Inventar')),
   levels: () => openUi(() => ui.openLevels()),
   plan: needLevel(() => ui.openPlan()),
+  tickets: needLevel(() => ui.openTickets()), // Plan v14 C1
   verbund: () => openVerbund(),
   map: () => nextMap(),
   timer: () => { timer.toggle(); flash(timer.enabled ? 'Speedrun-Timer ein' : 'Speedrun-Timer aus', 1400); },
@@ -619,6 +620,11 @@ function updatePlan(st) {
   }
   drawMap();
 }
+/** Plan v14 C1: Ticket-Bildschirm an der Servicedesk-Wand */
+function ticketScreenHover() {
+  const h = room?.interact?.lastHit;
+  return !!(h && h.distance <= 3.5 && /^ticket_display/.test(h.name ?? ''));
+}
 function wallHover() {
   const h = room?.interact?.lastHit;
   return !!(h && h.distance <= 3.5 && /^wall_display/.test(h.name ?? ''));
@@ -705,7 +711,7 @@ async function loadRoom() {
   room.cables = new CableManager({ scene, batch: room.static, getHand, hulls: [], supports: room.supports,
     physics, fixed: room.cableFixed });
   ui = new GameUI({
-    kern: () => room.kern, state: () => room.kernState, level: () => currentLevel, levels: LEVELS,
+    kern: () => room.kern, state: () => room.kernState, level: () => currentLevel, levels: LEVELS, flash: (t, ms, k) => flash(t, ms, k),
     // jedes Fenster gibt die Maus frei (Pointer-Lock leitet sonst Klicks an die 3D-Flaeche) und stoppt Bewegung
     onOpen: () => { keys.clear(); touch.reset(); if (document.pointerLockElement) document.exitPointerLock(); },
     onClose: () => { if (!touch.active) renderer.domElement.requestPointerLock?.(); },
@@ -957,7 +963,7 @@ let opsTimer = null;
 function noteTickets(st) {
   for (const t of st.tickets ?? []) {
     const was = seenTickets.get(t.id);
-    if (was === undefined && t.solved === null) flash(`Neues Ticket ${t.id}: ${t.text} (Helpdesk am ${currentLevel?.scenario?.buero ? 'PC oder Notebook' : 'Notebook'})`, 7000, 'err');
+    if (was === undefined && t.solved === null) flash(`Neues Ticket ${t.id}: ${t.text} (Ticketsystem am ${currentLevel?.scenario?.buero ? 'Servicedesk, PC oder Notebook' : 'Notebook'})`, 7000, 'err');
     if (was === false && t.solved !== null) flash(`Ticket ${t.id} gelöst – Prämie CHF ${t.bonus}`, 4000, 'ok');
     seenTickets.set(t.id, t.solved !== null);
   }
@@ -1270,6 +1276,7 @@ function useTarget() {
   if (outletHover()) { openUi(() => ui.openDeskOutlet(outletHover())); return; }
   if (!seated && chairHover()) { sitDown(); return; }
   if (switchHover()) { setLights(!lightsOn); return; }
+  if (ticketScreenHover()) { openUi(() => ui.openTickets()); return; }
   if (wallHover()) { if (room.wall) room.wall.mesh.visible = true; openUi(() => ui.openPlan()); return; }
   const srv = serverHover();
   if (srv) { openUi(() => ui.openServer(srv)); return; }
@@ -1729,6 +1736,7 @@ function updatePrompt() {
       : lifterHover() ? (room.boden.held ? 'Halterung — E: Saugheber zurückhängen' : 'Saugheber für Bodenplatten — E: nehmen')
       : floorTileHover() ? floorTilePrompt(floorTileHover())
       : switchHover() ? `Lichtschalter — E: Licht ${lightsOn ? 'aus' : 'an'}`
+      : ticketScreenHover() ? 'Ticket-Bildschirm — E: Ticketsystem öffnen'
       : wallHover() ? `Wandbildschirm — E: Netzplan öffnen · R: Bildschirm ${room.wall?.mesh.visible === false ? 'ein' : 'aus'}`
       : outletHover() ? 'Tischdose — E: auf ein Patchpanel auflegen'
       : chairHover() ? 'Bürostuhl — E: hinsetzen'
