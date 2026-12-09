@@ -365,7 +365,10 @@ Workflow `desktop.yml`), das gleiche Werkzeug: **Tauri 2** (kleiner als Electron
   Elektriker zieht sie als Gebaeude-Trunk (Faser n = Port n). Test in check-hausplan.ts.
   ~~Level-Editor-Schalter~~ erledigt: «Elektriker erlaubt» (scenario.elektriker) im Abschnitt Buerotrakt, neue Ziel-Art
   `abdeckung` { raeume, min_signal, anteil } (1-m-Raster, Signal des besten AP mit SSID; Kern kennt die Buero-Raeume ueber
-  siteManifest().office.rooms), Pruefung in levelcheck. Offen: Baustellen-Darstellung, freie Dosen-Platzierung.
+  siteManifest().office.rooms), Pruefung in levelcheck.
+  ~~Baustellen-Darstellung~~ erledigt: `kit_baustelle` (Alu-Stehleiter 5 Stufen + offene Deckenplatte, 2.1k Tris), `game/src/baustelle.js`
+  stellt je offenem Auftrag eine Leiter beim ersten Ziel auf (Dose 0.7 m vor der Wand, AP darunter, Steigleitung am Panel).
+  Test `check-baustelle.ts`. Offen: freie Dosen-Platzierung.
 - ~~Easteregg Papierkorb~~ erledigt (2026-12-09): `kit_papierkorb` (1.5k Tris, Kunststoff schwarz, Rollrand) und `kit_papierkugel`
   (~350 Tris, verknittertes Ikosaeder) im Bausatz, Lib-Test `blender/tasks/test_papierkorb.py`. Spiel `game/src/papierkorb.js`:
   Korb an der Rueckwand des Grossraumbueros, 5 Kugeln verstreut; E aufheben, E/Klick werfen (Bogen), Q fallen lassen; Treffer,

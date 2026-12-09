@@ -56,6 +56,7 @@ office_units = [workplace.build_wall_jack("kit_wall_outlet"), workplace.build_wo
                 workplace.build_access_point("kit_ap")]                                                       # Plan v14 C6
 wallrack = devices.build_wallrack_12he("kit_wallrack")  # Plan v14 C4: Wandschrank 12 HE im Etagenverteiler
 easter = [workplace.build_wastebasket("kit_papierkorb"), workplace.build_paper_ball("kit_papierkugel")]  # Easteregg (User 2026-12-09)
+baustelle = workplace.build_site_ladder("kit_baustelle")   # Hausplan: Elektriker bei der Arbeit
 
 # Aufstellung nur fuer die Renders (das Spiel setzt die Transformation jeder Kopie selbst)
 for k, d in enumerate(units):
@@ -72,6 +73,7 @@ badge.location = (2.3, 0.0, 1.4)
 wallrack.location = (-4.2, 0.0, 1.0)
 easter[0].location = (3.2, 0.6, 0.0)
 easter[1].location = (3.5, 0.6, workplace.BALL_R)
+baustelle.location = (4.4, 0.8, 0.0)
 for k, d in enumerate(office_units):
     d.location = (3.2 + k * 0.6, 0.0, 0.3)
 bpy.context.view_layer.update()
@@ -98,6 +100,7 @@ meta["kit_confphone"] = {"footprint": [2 * workplace.CONF_R, 2 * workplace.CONF_
 meta["kit_ap"] = {"footprint": [2 * workplace.AP_R, 2 * workplace.AP_R], "ceiling": True}
 meta["kit_papierkorb"] = {"r0": workplace.BIN_R0, "r1": workplace.BIN_R1, "height": workplace.BIN_H}
 meta["kit_papierkugel"] = {"r": workplace.BALL_R}
+meta["kit_baustelle"] = {"ceiling": workplace.CEIL_H, "height": workplace.LADDER_H}
 meta["kit_notebook"] = {"footprint": [furniture.NB_W, furniture.NB_D]}
 meta["kit_desktop_pc"] = {"footprint": [workplace.PC_W, workplace.PC_D]}
 meta["kit_dock"] = {"footprint": [workplace.DOCK_W, workplace.DOCK_D]}
@@ -110,7 +113,7 @@ render.setup_lights(objs)
 render.render_front(NAME, objs, res_long=1600, samples=32, front=(0, -1, 0))
 render.render_turntable(NAME, objs, frames=8, res=(960, 720), samples=12, elevation=0.4)
 
-templates = [rack, *units, nb, bench, *desk_units, *props_h, cooler, containment, badge, *office_units, wallrack, *easter]
+templates = [rack, *units, nb, bench, *desk_units, *props_h, cooler, containment, badge, *office_units, wallrack, *easter, baustelle]
 for t in templates:   # Vorlagen fuer den Export in den Ursprung (Spiel klont + positioniert)
     t.location = (0.0, 0.0, 0.0)
 bpy.context.view_layer.update()

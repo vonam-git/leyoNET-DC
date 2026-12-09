@@ -459,3 +459,66 @@ def build_paper_ball(name="papierkugel_1", collection=None, seed=7):
     obj["leyonet_kind"] = "prop"
     _bevel(obj, 0.0005, 2)
     return obj
+
+
+# --- Hausplan-Baustelle: Elektriker bei der Arbeit ------------------------------
+LADDER_H = 1.75          # Stehleiter, Plattform-Hoehe ~1.7 m
+CEIL_H = 2.70            # Buero: abgehaengte Decke (office_v1 h)
+
+
+def _obox(mb, cx, cy, cz, sx, sy, sz, rot_x, mat):
+    """Quader (Mitte, Masse) um die x-Achse gedreht (rot_x rad) in den MeshBuilder - fuer schraege Leiterholme."""
+    import math
+    from mathutils import Matrix, Vector
+    m = Matrix.Translation(Vector((cx, cy, cz))) @ Matrix.Rotation(rot_x, 4, "X")
+    hx, hy, hz = sx / 2, sy / 2, sz / 2
+    pts = [m @ Vector((x, y, z)) for x in (-hx, hx) for y in (-hy, hy) for z in (-hz, hz)]
+    v = [mb.bm.verts.new(p) for p in pts]
+    mi = mb._mi(mat)
+    for f in ((0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)):
+        face = mb.bm.faces.new([v[i] for i in f])
+        face.material_index = mi
+    _ = math
+
+
+def build_site_ladder(name="baustelle_1", collection=None):
+    """Hausplan: Baustelle des Elektrikers - Alu-Stehleiter (5 Stufen + Plattform, Stuetzbeine hinten) und darueber die
+    geoeffnete Deckenplatte (Loch 0.6 x 0.6 m in der abgehaengten Decke, Unterkante CEIL_H). Ursprung = Boden unter der
+    Leiter, Leiter steigt nach -y (Stufen vorne)."""
+    import math
+    import bmesh as _bm
+    mb = MeshBuilder(name)
+    spread = 0.34                      # Abstand der Fuesse vorne/hinten je von der Mitte (y)
+    h = LADDER_H
+    ang = math.atan2(spread, h)
+    rail = math.hypot(spread, h)
+    for s in (-1, 1):                  # Holme vorne (mit Stufen) und Stuetzbeine hinten, je links/rechts
+        x = s * 0.21
+        _obox(mb, x, -spread / 2, h / 2, 0.025, 0.065, rail, -ang, "window_alu")
+        _obox(mb, x, spread / 2, h / 2, 0.022, 0.040, rail, ang, "window_alu")
+        _obox(mb, x, -spread, 0.015, 0.035, 0.075, 0.03, 0.0, "rubber")       # Gummifuesse
+        _obox(mb, x, spread, 0.015, 0.032, 0.050, 0.03, 0.0, "rubber")
+    for k in range(1, 6):              # Stufen (geriffelt: 8 cm tief), schraeg mitlaufend
+        z = h * k / 6.0
+        y = -spread + spread * z / h
+        _obox(mb, 0.0, y, z, 0.40, 0.08, 0.018, 0.0, "window_alu")
+    _obox(mb, 0.0, 0.0, h + 0.01, 0.44, 0.26, 0.03, 0.0, "plastic_grey")       # Plattform / Ablage
+    for s in (-1, 1):                  # Spreizsicherung
+        _obox(mb, s * 0.20, 0.0, 0.55, 0.012, 2 * spread * 0.66, 0.012, 0.0, "window_alu")
+    # geoeffnete Deckenplatte: Loch (Schwarz, nur sichtbar von unten) + Tragprofil-Rand
+    hole = 0.30
+    zc = CEIL_H - 0.004
+    mi = mb._mi("hole_black")
+    v = [mb.bm.verts.new((x, y, zc)) for x, y in ((-hole, -hole), (hole, -hole), (hole, hole), (-hole, hole))]
+    f = mb.bm.faces.new(v)
+    f.material_index = mi
+    f.normal_update()
+    if f.normal.z > 0:
+        f.normal_flip()
+    for s in (-1, 1):
+        _obox(mb, s * (hole + 0.008), 0.0, zc - 0.006, 0.016, 2 * hole + 0.032, 0.012, 0.0, "painted_steel")
+        _obox(mb, 0.0, s * (hole + 0.008), zc - 0.006, 2 * hole, 0.016, 0.012, 0.0, "painted_steel")
+    _bm.ops.recalc_face_normals(mb.bm, faces=[x for x in mb.bm.faces if x.material_index != mi])
+    obj = mb.finish("prop", collection=collection)
+    _bevel(obj, 0.0005, 2)
+    return obj

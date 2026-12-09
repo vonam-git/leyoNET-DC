@@ -803,6 +803,15 @@
    "ports": {},
    "leds": [],
    "r": 0.034
+  },
+  {
+   "node": "kit_baustelle",
+   "type": "prop",
+   "he": 0,
+   "ports": {},
+   "leds": [],
+   "ceiling": 2.7,
+   "height": 1.75
   }
  ]
 }

@@ -26,6 +26,7 @@ import { RoomManifest, defaultCableLabel, defaultLabel, reduceState } from './ke
 import { ATTACKS, EmbeddedKern, FAULTS } from './embedded-kern.js';
 import { DESKTOP, apiBase, apiFetch, hasWebGL2 } from './desktop.js'; // Plan v14 C8
 import { Papierkorb } from './papierkorb.js'; // Easteregg
+import { Baustelle } from './baustelle.js'; // Hausplan: Leiter + offene Deckenplatte beim Elektriker
 import { FAULT_FEATURE, FEATURE_BY_ID, effective, levelMissing } from './features.js'; // Plan v14 C2 // leyoNET-Simulationskern (vendor/leyonet)
 import { verbundLevel } from './verbund.js';
 import { LEVELS, levelById, readyScenario, setCustomLevels } from './levels.js';
@@ -729,6 +730,7 @@ async function loadRoom() {
     send: (i) => room.kern.send(i), flash });
   // Easteregg: Papierkorb und Papierkugeln im Grossraumbuero (nur lokal)
   room.papier = room.office ? new Papierkorb({ scene, placement: room.placement, rooms: officeManifest.office.rooms, flash }) : null;
+  room.baustelle = room.office ? new Baustelle({ scene, placement: room.placement, rooms: officeManifest.office.rooms }) : null;
   room.cables = new CableManager({ scene, batch: room.static, getHand, hulls: [], supports: room.supports,
     physics, fixed: room.cableFixed });
   ui = new GameUI({
@@ -1142,6 +1144,7 @@ async function startSession(levelId, ready = false, verbund = null, load = null,
     const next = reduceState(room.kernState, msg);
     if (next === room.kernState) return;
     room.kernState = next;
+    room.baustelle?.update(next.haus);
     // Plan v3: Ein-/Ausbau -> voller Zustand mit neuer Geraeteliste: Manifest + Geraete-Gruppe neu
     if (msg.type === 'state' && msg.placed) {
       const key = JSON.stringify(msg.placed.map((p) => [p.node, p.vorlage]));
