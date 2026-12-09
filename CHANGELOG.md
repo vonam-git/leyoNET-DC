@@ -12,6 +12,7 @@ Das Büro wächst: ein Ticketsystem, der Ostflügel mit Hausinstallation, Telefo
 - Funktionsprofile wie in leyoNET: 29 Funktionen in sechs Gruppen, Stufen 1–5 oder eigene Auswahl; gesperrte Levels und Störungen kommen nicht. Die Lehrperson kann das Profil für die Klasse festlegen
 - Ostflügel: Gang Ost, Etagenverteiler, Druck/Kopie, Büro der Leitung, Grossraumbüro 2 (Plätze B7–B12) und Empfang, 20 neue Datendosen
 - Hausinstallationsplan (Taste P): Dosen und AP-Montagepunkte planen, Offerte, Auftrag an den Elektriker, Messprotokoll, Reklamation und Abnahme. Neue Sandbox «SBB – Büro und Hausinstallation»
+- Glasfaser-Steigleitung: LWL-Panel (12 × LC-Duplex) im Server-Rack und im Wandschrank, der Elektriker zieht und misst die Fasern; danach Uplink per SFP über die Steigleitung
 - Telefonie: PoE-Switch (65 W oder 370 W), Tisch- und Konferenztelefon, Telefonanlage auf dem Server, Telefon-Fenster mit Wählen und Gesprächsqualität, QoS an der Konsole («mls qos»), Wandschrank im Etagenverteiler
 - WLAN: Decken-Access-Point (Strom per PoE), WLAN-Controller im Rack (SSIDs, VLAN, APs, Clients), Funkabdeckung als Heatmap (Taste V), Reiter «WLAN» am Notebook
 - Handy (Taste O): WLAN mit Roaming zwischen den Access Points, Funkabdeckung, Tickets und Browser
