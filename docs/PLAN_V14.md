@@ -1,0 +1,197 @@
+# Plan v14 – Ticketsystem, Funktionsprofile, Büro-Erweiterung, Telefonie/PoE, WLAN (Entwurf 2026-12-09)
+
+Auslöser (User 2026-12-09): «Plan für Telefonie/PoE und WLAN erstellen, dann bitte auch Ticketsystem einbauen, den
+Tisch im Servicedesk bei der Türe wegnehmen, der ist im Weg, dann Profile machen wie in leyoNET (alle Funktionen
+aktivieren und deaktivieren), das Büro soll erweitert werden, für später mit dem WLAN soll auch ein WLAN-Controller
+installiert werden, vielleicht was für leyoNET core, Ticketsystem soll als Oberfläche geöffnet werden können.»
+Nachtrag (User 2026-12-09): «Es soll auch eine Art Elektrikerplan für die Hausverkabelung und Netzwerkdosen, auch
+gleich für Access-Points entstehen: Man kann Elektriker beauftragen, dort und da einen Access-Point zu montieren und
+dort und dort dieses Kabel zu ziehen – das kann man alles über einen Hausinstallationsplan tun.» → Etappe C3b.
+
+**Status: Entscheidungen getroffen (User 2026-12-09), Umsetzung ab C0.**
+
+## Entscheidungen (User 2026-12-09)
+
+| Frage | Entscheid |
+|---|---|
+| Büro-Erweiterung | **alles:** neue Räume, mehr Arbeitsplätze, Etagenverteiler, WLAN-Abdeckung |
+| WLAN-Controller | **im leyoNET-Kern** (neuer Gerätetyp `wlc`, eigenes Repo/Release), danach im DC eingebaut |
+| Funktionsprofile | **Spieler + Lehrperson:** allein in den Einstellungen wählbar; in einer Klasse legt die Lehrperson im Admin-Board fest, was gilt bzw. gesperrt ist |
+
+**Abweichung von Plan v13 (bewusst, User-Entscheid):** v13 sagte «Kein Etagenverteiler im Büro, alles endet im
+Serverraum». v14 führt einen Etagenverteiler (Wandschrank mit PoE-Switch) ein. Die bestehenden Levels L28–L30 bleiben
+unverändert (Dosen → Gebäude-Panel im Serverraum); der Etagenverteiler kommt nur in neuen Levels vor.
+
+## Was der Kern schon kann (vendor/leyonet, Stand 9638a50)
+
+- Gerätetypen `ipphone`, `accesspoint`, `camera` (`model/types.ts`), PoE nach IEEE 802.3af/at/bt mit Klassen,
+  Budget je Switch, Gründen für «kein Strom» (`model/poe.ts`: `poeReport`, `isPowered`, `canSupplyPoe` für `switch`/`l3switch`).
+- WLAN: `WlanConfig { ssid, password, band, channel, mesh }`, `WifiClient`, Assoziation/Roaming (`sim/wlan.ts`, Tests
+  `wlan.test.ts`, `roaming.test.ts`), Medium `wireless`.
+- VoIP: Anrufe mit RTP, Qualität (`sim/voip.ts`), QoS (`net.qos`).
+- Funktionsprofile 1–5 + «custom» (`src/ui/features.ts`) – nur UI, nicht im Kern; das DC übernimmt das **Muster**,
+  nicht den Code (eigene Funktionsliste fürs Spiel).
+- **Fehlt:** WLAN-Controller (zentrale SSID-Verwaltung, AP-Beitritt). → Etappe C5 im leyoNET-Repo.
+
+## Etappen
+
+Reihenfolge nach Nutzen und Abhängigkeit. Jede Etappe = eigener Commit (Checkpoint davor), Tests grün.
+
+### C0 – Servicedesk: Theke bei der Tür weg (klein)
+
+- `blender/lib/office_v1.py`: `service_counter` (Theke beim Eingang) entfernen; die zwei Support-Plätze S1/S2 an der
+  Ostwand bleiben, Regal und Ticket-Bildschirm bleiben.
+- Office-GLB neu bauen (`blender/tasks/office_v1.py`, Render Frontview + Turntable, Polycount-Report, bake.py-Kette),
+  Kollision im Spiel prüfen (`game/src/office.js`: kein Hindernis mehr an der Tür), `check-office.mjs`.
+
+### C1 – Ticketsystem als eigene Oberfläche
+
+Heute: Reiter «Helpdesk» im Betriebsfenster (`ui.js _opsTab('helpdesk')`), nur Liste. Neu ein Fenster
+**«Ticketsystem»** im Stil der anderen Fenster (`_win`, wie Zutrittssystem):
+
+- **Öffnen:** am Servicedesk-PC (S1, Prompt «Ticketsystem öffnen»), am Ticket-Bildschirm an der Servicedesk-Wand, am
+  Admin-Notebook (Desktop-Symbol «Tickets»), Taste/Hilfe-Eintrag. Der alte Reiter «Helpdesk» verweist auf das Fenster.
+- **Ansichten:** *Eingang* (offene Tickets, sortiert nach Priorität/Alter), *Meine* (übernommen), *Erledigt*, *Alle*;
+  Filter nach Kategorie (Netz, Strom, Kühlung, Zutritt, Büro, Change) und Suche.
+- **Ticket-Detail:** Nummer, Titel, Meldende Person + Platz (Büro-Tickets), betroffenes Gerät, Priorität (P1–P4 aus der
+  Art), SLA-Uhr (Takte bis zur Strafe/Prämie), Verlauf (eröffnet, übernommen, Notizen, gelöst automatisch durch den Kern).
+- **Aktionen der Lernenden:** *Übernehmen*, *Notiz/Lösungsweg schreiben*, *Rückfrage an meldende Person* (Antwort aus
+  dem Ticket-Text: Hinweis wie in der Fehlersuche, kostet Prämie), *Eskalieren* (an Lehrperson, nur Klasse).
+  Gelöst wird weiterhin **nur durch den Kern** (Ursache behoben) – kein «Schliessen» ohne Fix.
+- **Kern:** Tickets bekommen `prio`, `category`, `reporter`, `notes[]`, `taken` (Intents `ticket_take`, `ticket_note`,
+  `ticket_ask`); im Protokoll und Spielstand, vom Server nachgespielt. Abzeichen-Idee: «Sauber dokumentiert» (jedes
+  gelöste Ticket mit Lösungsnotiz).
+- Test `check-tickets.ts` (Intents, Spielstand, Nachspielen).
+
+### C2 – Funktionsprofile (wie leyoNET)
+
+- Neu `game/src/features.js` (ohne DOM, testbar): Liste der **Spiel-Funktionen** mit Gruppe und Stufe 1–5, Profile
+  1–5 + «Eigene Auswahl». Gruppen und Beispiele:
+  - *Physik & Anzeige:* Kabelphysik, Stolperfalle, Kabelfahnen/Etiketten, Tastenhinweise
+  - *Betrieb:* Betrieb/Einnahmen, Tickets/Störungen, Fehlersuche, Changes, Zutritt, Brand/Vorfälle
+  - *Infrastruktur:* Strom-Redundanz (A/B, USV), Thermik/Kühlung, Doppelboden, Bürotrakt
+  - *Netz:* VLAN, STP, Routing, Firewall, NAT, DHCP, SSH, PoE, Telefonie (VoIP), WLAN, WLAN-Controller
+  - *Gebäude:* Hausinstallationsplan/Elektriker, Etagenverteiler
+  - *Gamification:* Abzeichen/XP, Rangliste, Budget
+- **Wirkung:** ausgeschaltete Funktion = Shop-Artikel ausgeblendet, Konsole lehnt Befehle ab («im Profil
+  ausgeschaltet»), Störungen dieser Art kommen nicht, Levels, die sie brauchen (`level.features`), sind gesperrt mit
+  Hinweis. Standard = Stufe 5 (alles an) → bestehende Spielstände ändern sich nicht.
+- **Allein:** Einstellungen → neuer Reiter «Funktionen» (Profil wählen, einzeln ein/aus, Export/Import als Datei wie
+  leyoNET).
+- **Klasse:** Admin-Board → Einstellungen der Klasse: Profil + «gesperrt»-Liste; die Lehrperson-Vorgabe geht vor (wie
+  heute `stolperfalle: frei/ein/aus`, das in dieses System übergeht). Server prüft beim Nachspielen gegen das
+  Klassenprofil.
+- Tests `check-features.ts` (Profile, Sperren, Level-Freigabe), Server-Test.
+
+### C3 – Büro-Erweiterung (Blender, neues GLB-Teil)
+
+Ladebudget: `office_v1.glb` hat 5.1 MB (Ziel < 6 MB). Die Erweiterung kommt deshalb in ein **zweites GLB**
+`assets/out/office_ext.glb` (eigener Task `blender/tasks/office_ext.py`), das erst beim Betreten des Bürotrakts nachlädt.
+Ziel < 5 MB, < 150k Tris (zusammen mit office_v1 < 300k pro Raum-Verbund).
+
+- **Mehr Arbeitsplätze:** Tischinsel in der Mitte des Grossraumbüros (B7–B10, je 2 gegenüber), Bodentank mit Dosen
+  B-08…B-11; jeder Platz bekommt einen Telefon-Platz (Slot für IP-Telefon).
+- **Neue Räume** (Grundriss im Etappenstart per Render festlegen, Lage westlich/südlich des bestehenden Bürotrakts,
+  Zugang über den Gang oder das Grossraumbüro):
+  - Einzelbüro Leitung (1 Platz, Telefon, Drucker klein)
+  - Empfang mit Theke (Gäste melden sich an → Gäste-WLAN-Voucher in L32)
+  - Druck-/Kopierraum (Multifunktionsdrucker, feste IP)
+  - **Etagenverteiler** (kleiner Technikraum oder Nische): Wandschrank 12 HE mit Patchpanel, PoE-Switch, USV klein,
+    Glasfaser-Uplink zum Serverraum (Gebäude-Trunk)
+- **WLAN-Abdeckung:** Montagepunkte an der Decke (Slots `slot_ap_*`) in jedem Raum, Datendose an der Decke daneben.
+- Realismus-Regeln 1–5, Ref-Vergleich (Regel 3) gegen `docs/refs/` (Büro-Referenzfotos ergänzen, nur CC0/eigene).
+
+### C3b – Hausinstallationsplan (Elektriker beauftragen)
+
+Heute ist die Gebäudeverkabelung fest im Level (`scenario.gebaeude: { panel, dosen }`). Neu wird sie **im Spiel
+geplant und in Auftrag gegeben** – wie in echt: Die Lernenden zeichnen, der Elektriker zieht die Kabel.
+
+- **Oberfläche «Hausinstallationsplan»** (Fenster, Grundriss von oben aus dem Manifest von office_v1/office_ext und
+  room_v3): Räume, Wände, Brüstungskanäle, Bodentanks, Decke. Werkzeuge:
+  - *Datendose setzen* (an Kanal/Bodentank/Wand, Doppeldose, Name automatisch B-12, E-01 …)
+  - *Access-Point-Montagepunkt* (Decke, mit Datendose daneben)
+  - *Kabel ziehen* Dose/AP-Punkt → Patchpanel (Serverraum oder Etagenverteiler), Port wählen; Trasse folgt Kanal bzw.
+    Decke, Länge wird berechnet (max. 90 m Festverkabelung nach Norm, sonst Warnung)
+  - *Glasfaser-Steigleitung* Serverraum ↔ Etagenverteiler
+  - Legende, Beschriftung, Druckansicht/PDF als «Installationsplan» (Dokumentation, zählt für Abzeichen)
+- **Auftrag an den Elektriker:** Plan → «Offerte» (Material + Arbeit nach leyoNET-Richtpreisen, CHF je Dose, je m
+  Kabel, je AP-Punkt) → «Beauftragen» (Budget wird belastet) → Ausführung dauert einige Takte (Baustelle sichtbar:
+  Leiter, offene Deckenplatte) → «Abnahme»: Messprotokoll je Leitung (Länge, Durchgang ok); Zufallsfehler möglich
+  (vertauschte Etiketten, eine Leitung ohne Durchgang) → Reklamation an den Elektriker = wie in echt.
+- **Kern:** Intents `install_plan` (Entwurf speichern), `install_order` (Auftrag, Kosten), `install_done` (vom Takt),
+  `install_claim` (Reklamation); feste Leitungen entstehen als `trunks` mit `building: true` wie heute, Dosen-IDs
+  dynamisch. Bestehende Levels mit festem `scenario.gebaeude` bleiben unverändert (Plan dort nur lesbar).
+- **Level-Editor:** «Elektriker erlaubt», Budget für die Installation, vorgegebene Mindestabdeckung (z. B. «jeder
+  Arbeitsplatz eine Dose, jeder Raum WLAN»).
+- **APs:** In C6 werden Access-Points **nur an Montagepunkten** angebracht, die per Hausinstallationsplan existieren
+  (der Elektriker montiert die Halterung und zieht das Kabel; das Gerät selbst baut man ein oder lässt es mitmontieren).
+- Funktionsschalter (C2): «Hausinstallation» (Stufe 3).
+- Test `check-hausplan.ts` (Plan → Offerte → Auftrag → Abnahme → Link, Längenprüfung, Reklamation, Nachspielen).
+
+### C4 – Telefonie und PoE
+
+- **Bausatz** (`blender/tasks/kit.py`, je < 50k Tris): IP-Telefon (Tisch), Konferenztelefon (Besprechung),
+  PoE-Switch 24 Port (Frontetikett «PoE+», PoE-LED je Port), Wandschrank 12 HE (Etagenverteiler).
+- **Kern-Abbildung** (`embedded-kern.js`): `ph<n>` → leyoNET `ipphone`, PoE-Switch → `switch` mit PoE-Budget
+  (`poeBudget`, Standard 802.3at); Strom kommt nur über PoE (`isPowered`). Konsole: `power inline`, `show power inline`,
+  `switchport voice vlan`, `mls qos trust`. Telefon an PC-Durchschleif-Port (PC hinter dem Telefon) wie in echt.
+- **Spiel:** Telefon-Display zeigt «Kein Strom» / «Registriere…» / Nummer; Anruf zwischen zwei Telefonen (VoIP-Kern,
+  Qualität sichtbar), PoE-LED am Switch-Port, PoE-Last im Betriebsfenster.
+- **Levels:**
+  - L31 «Telefone mit Strom über das Kabel» – PoE-Switch, Telefone, Budget reicht nicht für alle (Klassen wählen).
+  - L32 «Voice-VLAN und QoS» – PC hinter dem Telefon, Voice-VLAN, Anruf in guter Qualität bei Last.
+- Störungen/Tickets: «Telefon dunkel» (PoE am Port aus / Budget), «Gespräch abgehackt» (kein QoS).
+
+### C5 – WLAN-Controller im leyoNET-Kern (Repo leyoNET, eigenes Release)
+
+Arbeit im Repo `vonam-git/leyoNET` (lokal `~/leyonet`), dortige Regeln gelten (CLAUDE.md dort: `npm run release`,
+i18n de/en, Hilfe, Wiki, Funktionsschalter, Normen in `docs/normen.json`, Sicherheitsprüfung).
+
+- Neuer Gerätetyp **`wlc`** (Wireless LAN Controller): zentrale WLAN-Profile (SSID, Sicherheit, VLAN, Band), AP-Gruppen,
+  Liste der verbundenen APs und Clients.
+- `accesspoint` bekommt Betriebsart `standalone` (heute) | `managed` (holt die Konfiguration vom Controller).
+  Beitritt per Discovery im Management-VLAN (Controller-Adresse per DHCP-Option 43 oder statisch), Tunnel nach
+  CAPWAP (RFC 5415/5416, in `docs/normen.json` eintragen) – vereinfacht, aber mit echten Schritten im Ablauf
+  (Discovery → Join → Configuration → Run).
+- Ausfall des Controllers: APs behalten die letzte Konfiguration (lokales Switching), neue Clients je nach Modus.
+- CLI am WLC (`wlan <id> <ssid>`, `show ap summary`, `show client summary`), Funktionsschalter `device.wlc` (Stufe 4),
+  Hilfe, Wiki, Demo-Netz, Tests.
+- Danach im DC: Submodul `vendor/leyonet` auf das neue Release heben (Kern-Tests `check-core.ts`).
+
+### C6 – WLAN im DC
+
+- **Bausatz:** Access-Point (Decke, Status-LED-Ring), WLAN-Controller 1 HE (Rack).
+- **Kern-Abbildung:** `ap<n>` → leyoNET `accesspoint` (managed), `wc<n>` → `wlc`; APs per PoE (C4) am PoE-Switch im
+  Etagenverteiler. Notebooks/Handys verbinden sich per WLAN (`WifiClient`).
+- **Spiel:** AP an einem Montagepunkt aus dem Hausinstallationsplan (C3b) anbringen (selbst per E von unten oder
+  den Elektriker mitmontieren lassen), Funkabdeckung als
+  einblendbare Heatmap am Boden (Funktion «WLAN-Abdeckung»), WLC-Oberfläche als Fenster (SSIDs, APs, Clients).
+- **Levels:**
+  - L33 «Etagenverteiler» – Hausinstallationsplan: Steigleitung und Dosen der neuen Räume beim Elektriker bestellen,
+    PoE-Switch im Wandschrank, Abnahme mit Messprotokoll.
+  - L34 «WLAN für das Büro» – APs montieren, WLC, SSID «leyoNET-Büro» im Büro-VLAN (WPA2).
+  - L35 «Gäste-WLAN» – SSID «Gäste» im Gäste-VLAN, nur Internet, Voucher am Empfang.
+- Störungen/Tickets: «WLAN im Sitzungszimmer weg» (AP ohne Strom / nicht am Controller), «Gäste sehen das Büro-Netz»
+  (falsches VLAN).
+
+### C7 – Release
+
+- Version: **2.1.0** nach C0–C2 (Ticketsystem, Profile, Theke) – sinnvoll früh, weil unabhängig von Kern-Arbeit;
+  **2.2.0** nach C3, C3b, C4 (Büro-Erweiterung, Hausinstallationsplan, Telefonie/PoE); **3.0.0** nach C5–C6 (WLAN mit Controller, neues Kern-Release).
+- Je Release: `npm run check`, `vite build`, `build:server`, Server-Tests, Herkunft-Prüfung, CHANGELOG, STATUS,
+  PR develop → main nur mit Go des Users.
+
+## Regeln, die zu beachten sind
+
+- Polycount: Geräte < 50k Tris, Raum-Verbund < 300k; Erstaufruf < 25 MB (Büro-GLBs laden nach).
+- Kit-Export ohne join/palette/instance (LED-Nodes `<geraet>_led_p<nn>` müssen bleiben).
+- Neue Kern-Funktionen nur im leyoNET-Repo, nie im Submodul `vendor/leyonet` direkt ändern.
+- Arbeitsblätter zu neuen Levels bleiben lokal (nicht im Repo).
+
+## Offene Fragen (vor der jeweiligen Etappe klären)
+
+1. C3: genaue Lage der neuen Räume (Vorschlag per Render, dann User-Go).
+2. C5: Soll der WLC in leyoNET zusätzlich als Cloud-Controller-Variante (ohne Rack-Gerät) kommen?
+3. C3b: Sollen Stromleitungen (Steckdosen, Sicherungen) auch in den Plan, oder nur Daten (Dosen, APs, Glasfaser)?
+   Vorschlag: zuerst nur Daten; Strom im Büro ist heute nicht simuliert.
+4. C1: Soll die Lehrperson Tickets auch selbst schreiben können (freier Text an eine Person/Klasse)?
