@@ -11,6 +11,8 @@ import QUELLEN from './herkunft.json'; // erzeugt von scripts/herkunft-bot.mjs
 import favicon from '../../vendor/leyonet/branding/favicon.svg?url';
 import { logoEl } from './logo.js';
 import { ticketView } from './tickets.js';
+import { hausplanView } from './hausplan-ui.js';
+import { officeManifest, roomManifest } from './site.js';
 import { el } from './dom.js';
 
 // Bedienoberflaeche (Plan v2): Notebook-Fenster (Netzwerk / Terminal / Konsole), Shop + Inventar,
@@ -70,8 +72,8 @@ function terminal({ prompt = '> ', onLine, secret = () => false, onTab = null, t
 
 export class GameUI {
   /** kern(): aktueller Kern, state(): aktueller Kern-Zustand, level(): aktives Level, onClose(), onLevel(id) */
-  constructor({ kern, state, level, levels, onOpen, onClose, onLevel, selected, onSelectItem, levelOpen = () => true, codeOpen = () => true, onLocked = () => {}, onHome = null, settings, flash = null, featureBlock = () => null }) {
-    Object.assign(this, { kern, state, level, levels, onOpen, onClose, onLevel, selected, onSelectItem, levelOpen, codeOpen, onLocked, onHome, settings, flash, featureBlock });
+  constructor({ kern, state, level, levels, onOpen, onClose, onLevel, selected, onSelectItem, levelOpen = () => true, codeOpen = () => true, onLocked = () => {}, onHome = null, settings, flash = null, featureBlock = () => null, featureOn = () => true }) {
+    Object.assign(this, { kern, state, level, levels, onOpen, onClose, onLevel, selected, onSelectItem, levelOpen, codeOpen, onLocked, onHome, settings, flash, featureBlock, featureOn });
     this.overlay = null;
     this.screens = new Map(); // GLB-Node -> { mesh, canvas, tex }
   }
@@ -138,6 +140,7 @@ export class GameUI {
     const st = this.state();
     if (st?.betrieb || st?.tickets?.length) tabs.Tickets = () => this._opsTab('helpdesk'); // Plan v14 C1: Ticketsystem
     if (st?.betrieb) tabs.Monitoring = () => this._opsTab('monitoring');
+    if (st?.haus && this.featureOn('infra.hausplan')) tabs.Hausplan = () => this._opsTab('hausplan'); // Plan v14 C3b
     // Plan v13 B4: Desktop-PC am Arbeitsplatz - gleiche Reiter, aber immer an (kein Herunterfahren)
     const pc = /^pc\d/.test(nb);
     const kind = pc ? 'Desktop-PC' : 'Notebook';
@@ -466,8 +469,21 @@ export class GameUI {
     w.select('Tickets');
   }
 
+  /** Plan v14 C3b: Hausinstallationsplan als eigenes Fenster (Taste P, Notebook-Reiter) */
+  openHausplan() {
+    const w = this._win('Hausinstallationsplan', { Plan: () => this._opsTab('hausplan') }, { icon: 'HI', sub: 'Datendosen und AP-Montagepunkte planen · Elektriker beauftragen · Messprotokoll' });
+    this._show(w.win);
+    w.select('Plan');
+  }
+
   /** Helpdesk (Tickets) und Monitoring (Kundendienste, Einnahmen) - zeichnet sich bei jeder Aenderung neu */
   _opsTab(kind) {
+    if (kind === 'hausplan') {
+      const v = hausplanView({ state: this.state, send: (i) => this.kern().send(i), flash: (t, ms, k) => this.flash?.(t, ms, k),
+        geo: { corridor: roomManifest.corridor, office: officeManifest.office } });
+      this._ops = v;
+      return v;
+    }
     if (kind === 'helpdesk') { // Plan v14 C1: Ticketsystem statt Liste
       const v = ticketView({ state: this.state, send: (i) => this.kern().send(i), flash: (t, ms, k) => this.flash?.(t, ms, k) });
       this._ops = v;

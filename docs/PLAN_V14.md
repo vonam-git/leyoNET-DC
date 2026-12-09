@@ -9,7 +9,7 @@ gleich für Access-Points entstehen: Man kann Elektriker beauftragen, dort und d
 dort und dort dieses Kabel zu ziehen – das kann man alles über einen Hausinstallationsplan tun.» → Etappe C3b.
 Nachtrag 2 (User 2026-12-09): «Dann eine Offline-Version mit Windows- und Linux-Installer, Mac noch warten.» → Etappe C8.
 
-**Status: Entscheidungen getroffen (User 2026-12-09). Erledigt: C0, C1, C2, C3.**
+**Status: Entscheidungen getroffen (User 2026-12-09). Erledigt: C0, C1, C2, C3, C3b.**
 
 ## Entscheidungen (User 2026-12-09)
 
@@ -261,6 +261,25 @@ Workflow `desktop.yml`), das gleiche Werkzeug: **Tauri 2** (kleiner als Electron
   1. Waende leer (keine Pinnwand/Bilder/Uhr), 2. Tische ohne Bildschirme/Telefone (kommen ueber Kit/C4),
   3. Etagenverteiler leer (Wandschrank kommt mit C4). Kein Fix jetzt: 2 und 3 sind Spielinhalt der naechsten
   Etappen; 1 als Feinschliff vormerken (Buero-Ref-Foto in docs/refs/ ergaenzen).
+
+## Stand C3b (2026-12-09)
+
+- Logik `game/src/hausplan.js` (Richtpreise, Trassenlaenge, Offerte, deterministische Elektriker-Fehler, Messung),
+  Oberflaeche `game/src/hausplan-ui.js` (Grundriss SVG, Entwurf, Offerte, Auftraege, Messprotokoll, Drucken/PDF).
+- Kern (embedded-kern.js): `install_plan`, `install_order`, `install_done`, `install_claim`, `install_accept`;
+  Zustand `haus` (Ziele mit Status, Panels mit belegten Ports, Entwurf, Offerte, Auftraege). Dosen-Leitungen werden
+  feste Leitungen (`trunks`, building: true) wie in Plan v13 B3; AP-Punkte stehen in `haus.ap` bereit fuer C6.
+- Fehler des Elektrikers (40 % je Auftrag ab 2 Leitungen, aus Szenario-ID + Auftrag, also gleich beim Nachspielen):
+  Leitung ohne Durchgang (Protokoll zeigt es) oder vertauschte Etiketten (Protokoll ok, Plan zeigt «verkabelt»).
+  Reklamation behebt gratis, unberechtigte kostet die Anfahrt; Abnahme nur ohne Maengel und ohne offene Reklamation.
+- Der Elektriker braucht 12 s (main.js schickt `install_done`). Taste P, Notebook-Reiter «Hausplan»,
+  Funktionsschalter `infra.hausplan` (Stufe 3). Neue Sandbox «SBB – Büro und Hausinstallation» (scenario.elektriker).
+  Levels mit vorgegebener Verkabelung (L28–L30): Plan nur lesbar.
+- Test `check-hausplan.ts` (in npm run check). npm run check 887 OK, Server 23/23.
+- Abweichungen vom Plan, offen: Dosen nur an den Positionen, die im GLB schon sitzen (kein freies Setzen);
+  Baustelle (Leiter, offene Deckenplatte) nicht sichtbar; Level-Editor-Schalter «Elektriker erlaubt» und
+  Mindestabdeckung fehlen noch; Installationsplan zaehlt noch fuer kein Abzeichen; Glasfaser-Steigleitung kommt mit
+  dem Wandschrank im Etagenverteiler (C4).
 
 ## Regeln, die zu beachten sind
 

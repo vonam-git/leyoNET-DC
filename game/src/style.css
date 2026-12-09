@@ -520,3 +520,41 @@ button.link { background: none; border: 0; padding: 0 0 0 4px; color: var(--focu
 
 /* Plan v14 C2: Funktionsprofile */
 .feat .lvl { display: inline; color: var(--muted); font-weight: 400; margin-left: 4px; }
+
+/* Plan v14 C3b: Hausinstallationsplan */
+.haus-main { display: grid; grid-template-columns: minmax(300px, 1fr) minmax(360px, 1fr); gap: 14px; }
+.haus-left, .haus-right { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.haus-right { max-height: 66vh; overflow: auto; }
+.haus-svg { width: 100%; height: auto; max-height: 58vh; background: var(--paper); border: 1px solid var(--line); border-radius: 8px; }
+.haus-svg .room { fill: var(--canvas); stroke: var(--ink); stroke-width: 0.06; }
+.haus-svg .room.srv { fill: var(--warn-soft); }
+.haus-svg .rl { font: 0.3px var(--code, monospace); fill: var(--muted); pointer-events: none; }
+.haus-svg .pl { font: 700 0.3px var(--code, monospace); fill: var(--ink); text-anchor: middle; pointer-events: none; }
+.haus-svg .pp { fill: var(--graphite, #555); }
+.haus-svg .pp.on { stroke: var(--focus); stroke-width: 0.08; }
+.haus-svg .pt { stroke: var(--ink); stroke-width: 0.035; cursor: pointer; }
+.haus-svg .pt:hover, .haus-svg .pt.sel { stroke: var(--focus); stroke-width: 0.08; }
+.haus .haus-svg .run { fill: none; stroke-width: 0.045; pointer-events: none; }
+.haus .haus-svg .run.verkabelt { stroke: var(--ok); }
+.haus .haus-svg .run.fehler { stroke: var(--err); }
+.haus .haus-svg .run.plan, .haus .haus-svg .run.bestellt { stroke: var(--warn); stroke-dasharray: 0.15 0.1; }
+.haus .frei { fill: var(--paper); }
+.haus .geplant, .haus .bestellt { fill: var(--warn); }
+.haus .verkabelt { fill: var(--ok); }
+.haus .fehler { fill: var(--err); }
+.haus-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--muted); }
+.haus-legend .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; border: 1px solid var(--ink); }
+.haus-legend .dot.frei { background: var(--paper); } .haus-legend .dot.geplant, .haus-legend .dot.bestellt { background: var(--warn); }
+.haus-legend .dot.verkabelt { background: var(--ok); } .haus-legend .dot.fehler { background: var(--err); }
+.haus-legend .dot.ap { border-radius: 2px; background: var(--paper); } .haus-legend .dot.pp { border-radius: 2px; background: var(--graphite, #555); }
+.haus input.port { width: 4.5em; }
+.haus table.mon { font-size: 12px; }
+.haus table.mon th, .haus table.mon td { padding: 4px 6px; white-space: nowrap; }
+.haus .num { text-align: right; font-variant-numeric: tabular-nums; }
+.haus tr.sum td { font-weight: 700; }
+.haus td.neg, .haus .lead.neg { color: var(--err); }
+.haus .btn.small { min-height: 28px; padding: 0 0.6rem; font-size: 12px; }
+.haus-order { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
+.haus .pill.warn { background: var(--warn-soft); color: var(--warn); }
+.haus h4 { margin: 4px 0 0; font-size: 13px; }
+@media (max-width: 860px) { .haus-main { grid-template-columns: 1fr; } }

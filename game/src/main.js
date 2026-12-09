@@ -191,6 +191,7 @@ const WINDOW_ACTIONS = {
   levels: () => openUi(() => ui.openLevels()),
   plan: needLevel(() => ui.openPlan()),
   tickets: needLevel(() => ui.openTickets()), // Plan v14 C1
+  hausplan: needLevel(() => (featureOn('infra.hausplan') ? ui.openHausplan() : flash('Hausinstallation ist im Funktionsprofil aus.', 2200))), // Plan v14 C3b
   verbund: () => openVerbund(),
   map: () => nextMap(),
   timer: () => { timer.toggle(); flash(timer.enabled ? 'Speedrun-Timer ein' : 'Speedrun-Timer aus', 1400); },
@@ -723,6 +724,7 @@ async function loadRoom() {
     onSelectItem: (item) => selectItem(item),
     levelOpen: (id) => classroom.levelOpen(id),
     featureBlock: (level) => featureBlock(level),
+    featureOn: (id) => featureOn(id), // Plan v14 C3b
     codeOpen: (level) => unlock.open(level),
     onHome: () => showWelcome(),
     onLocked: (level) => askCode(level, () => ui.chooseStart(level), () => ui.openLevels()),
@@ -1147,6 +1149,7 @@ async function startSession(levelId, ready = false, verbund = null, load = null,
     if (liveAttack) refreshAttack();
     renderGoals(next);
     renderHotbar(next);
+    electrician(next);
     ui.refresh();
     // Klang: Stecker rastet ein / wird abgezogen
     if (msg.type === 'delta') {
@@ -1196,6 +1199,29 @@ function classTrip() {
 /** Plan v14 C2: Funktionsprofil - die Lehrperson (Klasse, «fest») geht vor der eigenen Wahl */
 function features() { return effective(settings.features, classroom.joined ? classroom.info.settings?.features ?? null : null); }
 function featureOn(id) { return features().on.has(id); }
+
+/**
+ * Plan v14 C3b: Der Elektriker arbeitet in Echtzeit - ein offener Auftrag ist nach ELECTRICIAN_MS erledigt
+ * (install_done geht wie jede Aktion ins Protokoll; beim Fortsetzen ist ein alter Auftrag gleich fertig).
+ */
+const ELECTRICIAN_MS = 12_000;
+const electricianJobs = new Map(); // Kern-Instanz -> Set(Auftrag)
+function electrician(st) {
+  const k = room?.kern;
+  if (!k || !st?.haus?.erlaubt) return;
+  if (!electricianJobs.has(k)) electricianJobs.set(k, new Set());
+  const jobs = electricianJobs.get(k);
+  for (const a of st.haus.auftraege) {
+    if (a.status !== 'offen' || jobs.has(a.id)) continue;
+    jobs.add(a.id);
+    flash(a.typ === 'neu' ? `Elektriker unterwegs: Auftrag ${a.id} (${a.lines.length} Leitungen)` : `Elektriker prüft die Reklamation ${a.ziel}`, 2600);
+    setTimeout(async () => {
+      if (room?.kern !== k) return;
+      const r = await k.send({ action: 'install_done', order: a.id });
+      if (r?.type === 'ack') flash(a.typ === 'neu' ? `Auftrag ${a.id} ausgeführt – Messprotokoll im Hausinstallationsplan (P) prüfen.` : `Reklamation ${a.ziel} erledigt.`, 3600, 'ok');
+    }, ELECTRICIAN_MS);
+  }
+}
 /** Grund, warum ein Level im Profil gesperrt ist (null = spielbar) */
 function featureBlock(level) {
   const miss = levelMissing(level, features().on);

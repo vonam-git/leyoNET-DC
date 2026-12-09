@@ -23,6 +23,7 @@ export const ACTIONS = [
   { id: 'map', group: 'Anzeigen', label: 'Minikarte', code: 'KeyM', letter: 'M', hint: 'Karte', help: 'Raum, Netzplan oder aus.' },
   { id: 'timer', group: 'Anzeigen', label: 'Speedrun-Timer', code: 'KeyT', letter: 'T', hint: 'Timer', help: 'Stoppt die Zeit bis zum letzten Ziel.' },
   { id: 'verbund', group: 'Anzeigen', label: 'Verbundauftrag', code: 'KeyJ', letter: 'J', hint: 'Auftrag', help: 'Auftragsblatt der Verbundaufgabe (nur in einer Klasse).' },
+  { id: 'hausplan', group: 'Anzeigen', label: 'Hausinstallationsplan', code: 'KeyP', letter: 'P', help: 'Bürotrakt: Datendosen und AP-Montagepunkte auf Panel-Ports planen, Elektriker beauftragen, Messprotokoll.' },
   { id: 'tickets', group: 'Anzeigen', label: 'Ticketsystem', code: 'KeyU', letter: 'U', help: 'Störungen und Meldungen der Mitarbeitenden: übernehmen, Rückfrage, Lösungsweg notieren.' },
   { id: 'clue', group: 'Anzeigen', label: 'Hinweis (Fehlersuche)', code: 'KeyG', letter: 'G', help: 'Fehlersuche: ein Tipp zum nächsten offenen Fehler (kostet das Abzeichen «Spürnase»).' },
   { id: 'help', group: 'Anzeigen', label: 'Hilfe', code: 'KeyH', hint: 'Hilfe', help: 'Kurze Anleitungen zum Spiel.' },

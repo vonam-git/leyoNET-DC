@@ -859,6 +859,16 @@ export const LEVELS = [
     scenario: { id: 'SB-sandbox', modus: 'katalog', budget: null, hardware_katalog: KATALOG, inventar: {}, dosen: DOSEN, ziele: [] },
   },
   {
+    // Plan v14 C3b: Buerotrakt leer verkabelt - Rack und Patchpanel kaufen, Dosen und AP-Punkte im Hausinstallationsplan
+    // planen und vom Elektriker ziehen lassen
+    id: 'SBB', tags: ['Sandbox', 'Büro', 'Budget ∞'], title: 'Sandbox - Büro und Hausinstallation',
+    text: 'Wie die Sandbox, dazu der ganze Bürotrakt mit Ostflügel - aber noch keine Datendose ist angeschlossen. '
+      + 'Rack und Patchpanel kaufen und einbauen, dann im Hausinstallationsplan (Taste P) Dosen und Access-Point-Montagepunkte '
+      + 'auf Panel-Ports legen und den Elektriker beauftragen. Messprotokoll prüfen, Fehler reklamieren, abnehmen. ' + BAU,
+    sandbox: true,
+    scenario: { id: 'SB-buero', modus: 'katalog', budget: null, hardware_katalog: KATALOG, inventar: {}, buero: true, elektriker: true, ziele: [] },
+  },
+  {
     id: 'DEMO', tags: ['Demo', 'Rechenzentrum'], title: 'Demo - Rechenzentrum',
     text: 'Ein fertig ausgebautes Rechenzentrum: 8 Racks mit Patchpanels, Top-of-Rack-Switches, Servern, Netzwerk-Rack '
       + 'mit Core-Switch, Firewall, Router und KVM. Umsehen, einstecken, ausprobieren - Budget unbeschränkt.',

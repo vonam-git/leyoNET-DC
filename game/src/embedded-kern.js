@@ -22,6 +22,7 @@ import { LocalKern } from './kern.js';
 import { OVERHEAT_TICKS, PDU_KW, RECOVER_T, T_CRIT, computeThermal, elecOf } from './thermal.js';
 import { UEBERGABE, partnerGoal, verbundTopology } from './verbund.js';
 import { nextHint, puzzleFixed, rollPuzzle } from './fehlersuche.js';
+import { PREISE, apTarget, isAp, messung, offerte, panelPos, rollFault, routeLength } from './hausplan.js';
 
 const SIM_BOOT_MS = 10_000; // wie leyoNET tasks.ts: Netz hochfahren (STP, DHCP, OSPF/BGP), dann die Aktion
 const SIM_ACTION_MS = 15_000;
@@ -262,6 +263,10 @@ export class EmbeddedKern extends LocalKern {
     this.nextSession = 1;
     this.trunks = []; // { id, a: 'pp1', b: 'pp3', item } - Patchpanel <-> Patchpanel ueber die Gitterrinnen; Tischdose (Plan v4 D):
     // { id, a: 'td1', b: 'pp1', first: 9, ports: 8, desk: true } - Dose 1..8 <-> Patchpanel-Port 9..16
+    // Plan v14 C3b: Hausinstallationsplan - Leitungen Dose/AP-Punkt -> Patchpanel, gezogen vom Elektriker
+    // (nur in Buero-Levels mit scenario.elektriker; sonst ist die Gebaeudeverkabelung vorgegeben und nur lesbar)
+    const el = scenario?.elektriker;
+    this.haus = { erlaubt: !!(el && scenario?.buero), fehler: !(el && el.fehler === false), entwurf: [], auftraege: [], ap: {}, n: 0 };
     this.stash = new Map(); // Plan v4 D: Geraetetyp -> [leyoNET-Geraet ...] ausgebaute Geraete behalten ihre Konfiguration
     this._x = 0;
     for (const d of this.manifest.json.devices) this._coreAdd(d);
@@ -1017,6 +1022,7 @@ export class EmbeddedKern extends LocalKern {
       d?.interfaces.forEach((i, k) => { if (i.sfpSlot && i.sfp) sfp[`${id}/${String(k + 1).padStart(2, '0')}`] = i.sfp; });
     }
     return { sfp, power, docked, thermal: this.thermal(), pduLoad: this.pduLoad(), racksec: structuredClone(this.racksec), zutritt: this.zutritt ? structuredClone(this.zutritt) : null, trunks: this.trunks.map((t) => ({ ...t })), trips: { links: [...this.trips], fines: this.tripFines, watch: this.tripState.on }, plan: this._plan(), attack: this.attack ?? null,
+      haus: this.scenario?.buero ? this._hausState() : null, // Plan v14 C3b
       tickets: this.tickets.map(({ snapshot, ...t }) => ({ ...t, notes: (t.notes ?? []).map((x) => ({ ...x })) })), // Plan v10 B4: Konfig-Vergleich bleibt im Kern
       puzzle: this.puzzle ? { count: this.puzzle.faults.length, open: this.puzzle.faults.filter((f) => !puzzleFixed(this, f)).length, hints: [...this.puzzle.hints] } : null,
       incidents: { usb: this.usb ? { ...this.usb } : null, fires: [...this.fires], broken: [...this.broken], disks: Object.fromEntries(this.disks),
@@ -1299,6 +1305,112 @@ export class EmbeddedKern extends LocalKern {
   }
 
   /** Plan v14 C1: neues Ticket mit Prioritaet, Kategorie, meldender Person (Buero) und leerem Verlauf */
+  // ---------- Plan v14 C3b: Hausinstallationsplan ----------
+  /** Ziele (Datendosen, AP-Montagepunkte) mit Position: Map ziel -> { ziel, room, pos, wd } */
+  _hausZiele() {
+    const out = new Map();
+    for (const sl of this.slots.values()) {
+      if (sl.dose) {
+        const wd = this.placed.find((p) => p.slot === sl.node)?.ids[0];
+        if (wd) out.set(sl.dose, { ziel: sl.dose, room: sl.room, pos: sl.pos, wd });
+      } else if (sl.kind === 'ap' && this.scenario?.buero) out.set(apTarget(sl.node), { ziel: apTarget(sl.node), room: sl.room, pos: sl.pos, wd: null });
+    }
+    return out;
+  }
+
+  /** Patchpanels im Rack (nicht am Pult): [{ id, ports, pos }] */
+  _hausPanels() {
+    const out = [];
+    for (const d of this.manifest.json.devices) {
+      if (!d.id.startsWith('pp')) continue;
+      const e = this.placed.find((p) => p.ids.includes(d.id));
+      const rack = e?.rack && this.placed.find((p) => p.node === e.rack && p.vorlage === 'kit_rack');
+      const rp = rack && this.slots.get(rack.slot)?.pos;
+      if (!rp) continue;
+      out.push({ id: d.id, ports: Object.keys(d.ports).filter((x) => /^\d\d$/.test(x)).length, pos: panelPos(rp, e.u, e.he) });
+    }
+    return out;
+  }
+
+  /** Belegte Panel-Ports: 'pp1/05' -> ziel (feste Leitungen, beauftragte Leitungen, AP-Punkte) */
+  _hausBelegt() {
+    const pad = (n) => String(n).padStart(2, '0');
+    const m = new Map();
+    for (const t of this.trunks) if (t.building) m.set(`${t.b}/${pad(t.first)}`, t.dose);
+    for (const a of this.haus.auftraege) for (const l of a.lines ?? []) m.set(`${l.panel}/${pad(l.port)}`, l.ziel);
+    return m;
+  }
+
+  /** Status eines Ziels: frei | verkabelt | bestellt | fehler (+ Panel/Port) */
+  _hausStatus(ziel) {
+    for (const a of this.haus.auftraege) {
+      const l = a.lines?.find((x) => x.ziel === ziel);
+      if (l) return { status: a.status === 'offen' ? 'bestellt' : l.fehler === 'durchgang' ? 'fehler' : 'verkabelt' /* vertauschte Etiketten sieht man im Plan nicht */, panel: l.panel, port: l.port, line: l.id };
+    }
+    const t = this.trunks.find((x) => x.building && x.dose === ziel);
+    return t ? { status: 'verkabelt', panel: t.b, port: t.first } : { status: 'frei' };
+  }
+
+  /** Leitungen pruefen und mit Laenge versehen (Entwurf) - Fehlertext oder { lines } */
+  _hausCheck(raw) {
+    if (!Array.isArray(raw) || raw.length > 64) return 'höchstens 64 Leitungen je Plan';
+    const ziele = this._hausZiele();
+    const panels = new Map(this._hausPanels().map((p) => [p.id, p]));
+    const belegt = this._hausBelegt();
+    const seenZ = new Set();
+    const seenP = new Set();
+    const lines = [];
+    for (const r of raw) {
+      const z = ziele.get(String(r?.ziel ?? ''));
+      if (!z) return `unbekannte Dose oder Montagepunkt: ${r?.ziel}`;
+      if (this._hausStatus(z.ziel).status !== 'frei') return `${z.ziel} ist schon verkabelt oder bestellt`;
+      const pp = panels.get(String(r.panel ?? ''));
+      if (!pp) return 'Patchpanel im Rack wählen';
+      const port = Number(r.port);
+      if (!(Number.isInteger(port) && port >= 1 && port <= pp.ports)) return `${pp.id.toUpperCase()} hat die Ports 1–${pp.ports}`;
+      const ref = `${pp.id}/${String(port).padStart(2, '0')}`;
+      if (belegt.has(ref) || seenP.has(ref)) return `${pp.id.toUpperCase()} Port ${port} ist schon belegt`;
+      if (seenZ.has(z.ziel)) return `${z.ziel} steht doppelt im Plan`;
+      seenZ.add(z.ziel); seenP.add(ref);
+      lines.push({ ziel: z.ziel, panel: pp.id, port, m: routeLength(z.pos, pp.pos) });
+    }
+    return { lines };
+  }
+
+  /** Leitung im Kern herstellen (Dose: feste Leitung wie Plan v13 B3; AP-Punkt: Montagepunkt bereit fuer C6) */
+  _hausWire(l) {
+    if (l.fehler === 'durchgang') return;
+    const port = l.ist ?? l.port;
+    if (isAp(l.ziel)) { this.haus.ap[l.ziel.slice(3)] = { panel: l.panel, port, line: l.id }; return; }
+    const wd = this._hausZiele().get(l.ziel)?.wd;
+    if (wd) this.trunks.push({ id: `T${this.nextId++}`, a: wd, b: l.panel, first: port, ports: 1, building: true, dose: l.ziel, item: null, haus: l.id });
+  }
+
+  /** Kern-Verbindungen ueber die Ports einer Leitung loesen (vor dem Umpatchen durch den Elektriker) */
+  _hausUnwire(l) {
+    const pad = (n) => String(n).padStart(2, '0');
+    const refs = new Set([`${l.panel}/${pad(l.ist ?? l.port)}`]);
+    const t = this.trunks.find((x) => x.haus === l.id);
+    if (t) { refs.add(`${t.a}/01`); this.trunks.splice(this.trunks.indexOf(t), 1); }
+    if (isAp(l.ziel)) delete this.haus.ap[l.ziel.slice(3)];
+    const hit = this.links.filter((x) => refs.has(x.a) || refs.has(x.b));
+    for (const x of this.links) if (hit.some((h) => x === h || x.viaTrunk === h.id || h.viaTrunk === x.id) && x.coreCable) {
+      const r = core.removeCable(this.t, x.coreCable);
+      if (r.ok) this.t = r.value;
+      x.coreCable = null; x.viaTrunk = null;
+    }
+  }
+
+  _hausState() {
+    const ziele = [...this._hausZiele().values()].map((z) => ({ ziel: z.ziel, room: z.room, pos: z.pos, ...this._hausStatus(z.ziel) }));
+    const belegt = this._hausBelegt();
+    const panels = this._hausPanels().map((p) => ({ id: p.id, ports: p.ports, pos: p.pos,
+      belegt: Object.fromEntries([...belegt].filter(([r]) => r.startsWith(`${p.id}/`)).map(([r, z]) => [Number(r.split('/')[1]), z])) }));
+    return { erlaubt: this.haus.erlaubt, preise: PREISE, entwurf: this.haus.entwurf.map((x) => ({ ...x })), offerte: offerte(this.haus.entwurf),
+      auftraege: this.haus.auftraege.map((a) => ({ ...a, lines: a.lines?.map(({ ist, ...l }) => ({ ...l })),
+        protokoll: a.status !== 'offen' && a.typ === 'neu' ? a.lines.map(messung) : null })), ap: { ...this.haus.ap }, ziele, panels };
+  }
+
   _addTicket(t) {
     const w = this.scenario?.buero ? this._officeWho(t.kind, t.target) : null;
     this.tickets.push({ prio: TICKET_PRIO[t.kind] ?? 3, category: w ? 'buero' : (TICKET_CAT[t.kind] ?? 'netz'),
@@ -1643,6 +1755,70 @@ export class EmbeddedKern extends LocalKern {
       }
       this._delta(before, [], []);
       return { type: 'ack', seq, rev: this.rev, ticket: t.id, ...(answer ? { answer } : {}) };
+    }
+    if (/^install_(plan|order|done|claim|accept)$/.test(intent.action ?? '')) { // Plan v14 C3b: Hausinstallationsplan
+      const h = this.haus;
+      if (!h.erlaubt) return reject('rule', 'In diesem Level ist die Gebäudeverkabelung vorgegeben – kein Elektriker');
+      const before = this._leds();
+      const tick = this.betrieb?.ticks ?? 0;
+      let extra = {};
+      if (intent.action === 'install_plan') {
+        const r = this._hausCheck(intent.lines);
+        if (typeof r === 'string') return reject('rule', r);
+        h.entwurf = r.lines;
+      } else if (intent.action === 'install_order') {
+        if (!h.entwurf.length) return reject('rule', 'der Plan ist leer – zuerst Dosen oder Montagepunkte wählen');
+        const r = this._hausCheck(h.entwurf);
+        if (typeof r === 'string') return reject('rule', r);
+        const { total } = offerte(r.lines);
+        if (!this.unlimited && this.budget < total) return reject('budget', `Offerte CHF ${total.toFixed(2)} – Budget reicht nicht`);
+        if (!this.unlimited) this.budget = +(this.budget - total).toFixed(2);
+        const id = `A${++h.n}`;
+        h.auftraege.push({ id, typ: 'neu', status: 'offen', at: tick, chf: total, lines: r.lines.map((l, i) => ({ id: `${id}-${i + 1}`, ...l, fehler: null })) });
+        h.entwurf = [];
+        extra = { order: id, chf: total };
+      } else if (intent.action === 'install_done') {
+        const a = h.auftraege.find((x) => x.id === intent.order);
+        if (!a || a.status !== 'offen') return reject('rule', 'kein offener Auftrag');
+        if (a.typ === 'neu') {
+          const f = h.fehler ? rollFault(`${this.scenario?.id ?? ''}:${a.id}`, a.lines) : null;
+          if (f?.kind === 'durchgang') a.lines.find((l) => l.id === f.lines[0]).fehler = 'durchgang';
+          if (f?.kind === 'etikett') {
+            const [x, y] = f.lines.map((id) => a.lines.find((l) => l.id === id));
+            x.fehler = y.fehler = 'etikett';
+            x.ist = y.port; y.ist = x.port;
+          }
+          for (const l of a.lines) this._hausWire(l);
+          a.status = 'ausgefuehrt';
+        } else { // Reklamation
+          const src = h.auftraege.find((x) => x.id === a.von);
+          const l = src.lines.find((x) => x.id === a.line);
+          const group = l.fehler === 'etikett' ? src.lines.filter((x) => x.fehler === 'etikett') : l.fehler ? [l] : [];
+          for (const x of group) { this._hausUnwire(x); x.fehler = null; delete x.ist; this._hausWire(x); }
+          a.befund = group.length ? `behoben: ${group.map((x) => x.ziel).join(', ')}` : 'Leitung in Ordnung – Anfahrt verrechnet';
+          if (!group.length && !this.unlimited) { a.chf = PREISE.anfahrt; this.budget = +(this.budget - PREISE.anfahrt).toFixed(2); }
+          a.status = 'erledigt';
+        }
+        this._relink();
+        a.done = tick;
+      } else if (intent.action === 'install_claim') {
+        const src = h.auftraege.find((x) => x.typ === 'neu' && x.lines.some((l) => l.id === intent.line));
+        if (!src || src.status !== 'ausgefuehrt') return reject('rule', 'nur Leitungen aus einem ausgeführten, noch nicht abgenommenen Auftrag');
+        if (h.auftraege.some((x) => x.typ === 'reklamation' && x.status === 'offen' && x.von === src.id)) return reject('rule', 'zu diesem Auftrag läuft schon eine Reklamation');
+        const l = src.lines.find((x) => x.id === intent.line);
+        const id = `A${++h.n}`;
+        h.auftraege.push({ id, typ: 'reklamation', status: 'offen', at: tick, chf: 0, von: src.id, line: l.id, ziel: l.ziel, text: String(intent.text ?? '').slice(0, 200) });
+        extra = { order: id };
+      } else {
+        const a = h.auftraege.find((x) => x.id === intent.order);
+        if (!a || a.typ !== 'neu' || a.status !== 'ausgefuehrt') return reject('rule', 'nur ein ausgeführter Auftrag lässt sich abnehmen');
+        if (h.auftraege.some((x) => x.typ === 'reklamation' && x.status === 'offen' && x.von === a.id)) return reject('rule', 'zuerst die offene Reklamation abwarten');
+        if (a.lines.some((l) => !messung(l).ok)) return reject('rule', 'das Messprotokoll zeigt Mängel – zuerst reklamieren');
+        a.status = 'abgenommen';
+        a.accepted = tick;
+      }
+      this._delta(before, [], []);
+      return { type: 'ack', seq, rev: this.rev, ...extra };
     }
     if (intent.action === 'fault') {
       // Plan v5 I: Stoerung (vom Spiel im Betrieb oder von der Lehrperson ausgeloest) -> Ticket. Nur, was im Aufbau moeglich ist.

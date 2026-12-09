@@ -32,6 +32,7 @@ export const FEATURES = [
   f('infra.strom', 'infra', 3, 'Strom-Redundanz', 'A/B-Speisung, USV, Strombudget je PDU.', ['Strom', 'USV', 'Strombudget']),
   f('infra.kuehlung', 'infra', 4, 'Kühlung', 'Wärme, Kühler, Einhausung.', ['Kühlung', 'Wärme', 'Einhausung']),
   f('infra.buero', 'infra', 3, 'Bürotrakt', 'Arbeitsplätze, Datendosen, Servicedesk.', ['Büro', 'Datendose', 'Servicedesk', 'Gäste']),
+  f('infra.hausplan', 'infra', 3, 'Hausinstallation', 'Hausinstallationsplan: Dosen und AP-Punkte planen, Elektriker beauftragen, Messprotokoll.', ['Hausinstallation', 'Elektriker']), // Plan v14 C3b
   f('ops.tickets', 'betrieb', 2, 'Störungen und Tickets', 'Störungen im Betrieb, Ticketsystem.', ['Tickets']),
   f('ops.betrieb', 'betrieb', 3, 'Betrieb und SLA', 'Kundendienste bringen Geld, Ausfälle kosten.', ['Betrieb', 'Monitoring', 'Geld']),
   f('ops.vorfaelle', 'betrieb', 3, 'Physische Vorfälle', 'Brand, fremder USB-Stick, defekte Festplatte.', ['BadUSB', 'Brand', 'RAID']),
