@@ -346,6 +346,7 @@ Workflow `desktop.yml`), das gleiche Werkzeug: **Tauri 2** (kleiner als Electron
   den Raum, z. B. Sitzungszimmer), `guest_vlan` «Gäste sehen das Büro-Netz» (Gaeste-SSID im Buero-VLAN; VLAN am WLC zurueck).
   Kommen nur, wenn es Telefone, QoS, APs bzw. ein Gaeste-WLAN gibt. Test `check-stoerungen-c6.ts`.
 - Release-Entscheid (User 2026-12-09): naechstes Release ist **2.1.0** (statt 2.1/2.2/3.0 einzeln), danach C8 und die kleinen Punkte.
+  Release-Vorbereitung 2.1.0 erledigt (C7), PR develop -> main offen.
 
 ## Offene Punkte (Stand 2026-12-09)
 
