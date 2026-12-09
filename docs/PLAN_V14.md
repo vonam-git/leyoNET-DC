@@ -17,6 +17,7 @@ Nachtrag 2 (User 2026-12-09): «Dann eine Offline-Version mit Windows- und Linux
 |---|---|
 | Büro-Erweiterung | **alles:** neue Räume, mehr Arbeitsplätze, Etagenverteiler, WLAN-Abdeckung |
 | WLAN-Controller | **im leyoNET-Kern** (neuer Gerätetyp `wlc`, eigenes Repo/Release), danach im DC eingebaut |
+| Desktop-App Windows | **zuerst unsigniert** (SmartScreen-Warnung «Unbekannter Herausgeber» in Kauf nehmen; Zertifikat später) |
 | Funktionsprofile | **Spieler + Lehrperson:** allein in den Einstellungen wählbar; in einer Klasse legt die Lehrperson im Admin-Board fest, was gilt bzw. gesperrt ist |
 
 **Abweichung von Plan v13 (bewusst, User-Entscheid):** v13 sagte «Kein Etagenverteiler im Büro, alles endet im
@@ -242,9 +243,12 @@ Workflow `desktop.yml`), das gleiche Werkzeug: **Tauri 2** (kleiner als Electron
 
 ## Offene Fragen (vor der jeweiligen Etappe klären)
 
-1. C3: genaue Lage der neuen Räume (Vorschlag per Render, dann User-Go).
+1. C3: genaue Lage der neuen Räume – Grundriss-Render 2026-12-09 vorgelegt: Variante A Ostflügel (Gang +8.4 m nach
+   Osten mit Haupteingang; Nord: Etagenverteiler an der Serverraum-Ostwand, Druck/Kopie, Büro Leitung; Süd:
+   Grossraumbüro 2 mit B7–B12, Empfang) oder Variante B kompakt (Etagenverteiler + Druck in der Westecke unter der
+   Besprechung). Wartet auf User-Go.
 2. C5: Soll der WLC in leyoNET zusätzlich als Cloud-Controller-Variante (ohne Rack-Gerät) kommen?
 3. C3b: Sollen Stromleitungen (Steckdosen, Sicherungen) auch in den Plan, oder nur Daten (Dosen, APs, Glasfaser)?
    Vorschlag: zuerst nur Daten; Strom im Büro ist heute nicht simuliert.
-4. C8: Windows-Code-Signing-Zertifikat beschaffen oder zuerst unsigniert (SmartScreen-Warnung)?
+4. ~~C8: Zertifikat oder unsigniert?~~ → zuerst unsigniert (User 2026-12-09).
 5. C1: Soll die Lehrperson Tickets auch selbst schreiben können (freier Text an eine Person/Klasse)?
