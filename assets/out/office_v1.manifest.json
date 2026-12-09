@@ -449,19 +449,6 @@
    "ws": "notebook_dock"
   },
   {
-   "node": "slot_ws_S3",
-   "kind": "workstation",
-   "index": 3,
-   "room": "S",
-   "pos": [
-    6.3,
-    0.73,
-    4.0
-   ],
-   "yaw": 1.570796,
-   "ws": "notebook"
-  },
-  {
    "node": "slot_printer_B",
    "kind": "printer",
    "index": 1,

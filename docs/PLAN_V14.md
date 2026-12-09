@@ -9,7 +9,7 @@ gleich für Access-Points entstehen: Man kann Elektriker beauftragen, dort und d
 dort und dort dieses Kabel zu ziehen – das kann man alles über einen Hausinstallationsplan tun.» → Etappe C3b.
 Nachtrag 2 (User 2026-12-09): «Dann eine Offline-Version mit Windows- und Linux-Installer, Mac noch warten.» → Etappe C8.
 
-**Status: Entscheidungen getroffen (User 2026-12-09). Erledigt: C1, C2; C0 in Arbeit.**
+**Status: Entscheidungen getroffen (User 2026-12-09). Erledigt: C0, C1, C2.**
 
 ## Entscheidungen (User 2026-12-09)
 

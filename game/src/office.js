@@ -53,7 +53,7 @@ export function areaAt(x, z, { bounds, corridor, office }) {
 }
 
 // Moebel, die man nicht durchlaufen kann. Buerostuehle am Platz nicht: sie stehen zwischen Spieler und Tisch (Dose, Geraete).
-const SOLID = /^(desk_[A-Z]\d+_top|service_counter|service_shelf|office_sideboard|meeting_table_top|meeting_chair_\d+)$/;
+const SOLID = /^(desk_[A-Z]\d+_top|service_shelf|office_sideboard|meeting_table_top|meeting_chair_\d+)$/;
 const SHRINK_CHAIR = 0.12;
 
 /** Moebel-Kollider und Tischplatten aus dem Buero-GLB (vor dem Buendeln) */

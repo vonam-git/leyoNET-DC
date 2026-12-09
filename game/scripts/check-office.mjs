@@ -89,8 +89,8 @@ for (const d of gang.doors) {
 }
 const officeRoot = await parse('office_v1.raw.glb');
 const f = furniture(officeRoot);
-check('Moebel-Kollider (10 Tische, Theke, Regal, Sideboard, Besprechung)', f.colliders.length >= 20, null);
-check('Tischplatten als Auflage', f.supports.length >= 10);
+check('Moebel-Kollider (9 Tische, Regal, Sideboard, Besprechung)', f.colliders.length >= 19, null);
+check('Tischplatten als Auflage', f.supports.length >= 9);
 const all = [...base, ...gang.rects, ...f.colliders];
 const inside = (pt, c) => pt.x > c.x0 && pt.x < c.x1 && pt.z > c.z0 && pt.z < c.z1;
 // Jeder Platz ist vom Gang aus erreichbar: Flutfuellung auf einem 5-cm-Raster (Kollider um den Spieler-Radius
