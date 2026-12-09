@@ -50,6 +50,10 @@ export const HILFE = {
       + 'Ein WLAN in einem anderen VLAN als 1 braucht am Switch-Port des APs einen Trunk (switchport mode trunk). Am Notebook verbindest du dich im Reiter «WLAN»; '
       + 'ein Kabel hat Vorrang. Wände dämpfen das Signal. Taste V blendet die Funkabdeckung am Boden ein: grün gut, gelb mittel, orange schwach, rot keins. '
       + 'An der Rack-Konsole: «show ap summary», «show wlan summary», «show client summary».'),
+    H('Handy und Roaming'), P('Im Bürotrakt hast du ein Smartphone dabei (Taste O). Im Reiter «WLAN» verbindest du es mit einem Funknetz. Wenn du gehst, '
+      + 'wechselt es den Access Point (Roaming) – aber erst, wenn das Signal unter 35 % fällt oder ein anderer AP deutlich stärker ist, wie bei echten Geräten. '
+      + 'Die Wechsel stehen in einer Liste. Der Reiter «Abdeckung» (auch am WLAN-Controller) zeigt den Grundriss mit Funkabdeckung, Access Points und Clients. '
+      + 'Offene Tickets der Mitarbeitenden siehst du auf dem Handy im Reiter «Tickets».'),
     H('Telefonie, PoE und QoS'), P('IP-Telefone (Shop: IP-Telefon, Konferenztelefon) stellst du neben einen Arbeitsplatz bzw. auf den Besprechungstisch und steckst sie in eine Datendose. '
       + 'Sie haben kein Netzteil: Den Strom liefert ein PoE-Switch über das Netzwerkkabel (IEEE 802.3at, Tischtelefon Klasse 2 = 7 W, Konferenztelefon Klasse 3 = 15.4 W). '
       + 'Jeder PoE-Switch hat ein Budget (65 W oder 370 W); verteilt wird nach Portnummer. An der Rack-Konsole: «show power inline» zeigt Ports, Klassen und Budget, '

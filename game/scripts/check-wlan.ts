@@ -74,6 +74,21 @@ const start = async (sc: any) => { const k: any = new EmbeddedKern({ manifest, k
   check('Kabel am Notebook (B3 an Dose B-05) -> WLAN getrennt', r.type === 'ack' && !wi.ap, `${r.reason ?? ''} ${JSON.stringify(wi)}`);
   await k.send({ action: 'unlink', port: 'nb2/01' });
   check('Kabel gezogen -> wieder im WLAN', (await info('nb2')).wifi.ap?.id === 'ap1');
+  // Plan v14 C6b: Handy - unterwegs, Roaming mit Hysterese, Clients mit Ort fuer den Grundriss
+  r = await k.send({ action: 'wifi', device: 'hd1', ssid: 'leyoNET-Buero', password: 'geheim123' });
+  check('Handy im Gang: verbunden', !!r.wifi?.ap, JSON.stringify(r.wifi));
+  r = await k.send({ action: 'handy_move', pos: [2.6, 1.3, 6.0], room: 'B' });
+  check('Handy im Buero -> AP1', r.wifi.ap?.id === 'ap1', JSON.stringify(r.wifi.ap));
+  r = await k.send({ action: 'handy_move', pos: [5.0, 1.3, 6.0], room: 'B' });
+  check('Handy an der Wand zum Servicedesk: bleibt bei AP1 (Hysterese)', r.wifi.ap?.id === 'ap1' && !r.roamed, JSON.stringify(r.wifi.ap));
+  r = await k.send({ action: 'handy_move', pos: [6.6, 1.3, 6.0], room: 'S' });
+  check('Handy im Servicedesk: Roaming zu AP2', r.roamed && r.wifi.ap?.id === 'ap2' && r.wifi.roam.at(-1)?.from === 'ap1', JSON.stringify(r.wifi.roam));
+  const hh = await k.send({ action: 'host_ping', device: 'hd1', target: '192.168.10.1' });
+  check('Handy pingt nach dem Roaming', hh.ok);
+  const map = await k.send({ action: 'wifi_aps' });
+  check('Grundriss-Daten: APs und Clients mit Ort', map.aps.length === 2 && map.clients.some((c: any) => c.id === 'hd1' && c.ap === 'ap2'), JSON.stringify(map.clients));
+  r = await k.send({ action: 'handy_move', pos: [NaN, 0, 0], room: 'B' });
+  check('ungueltiger Ort abgelehnt', r.type === 'reject');
   // Konsole am Controller
   const s = await k.send({ action: 'console_open', device: 'wc1', from: 'kvm1' });
   const out = await k.send({ action: 'console', session: s.session, line: 'show ap summary' });

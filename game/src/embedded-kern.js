@@ -273,6 +273,7 @@ export class EmbeddedKern extends LocalKern {
     this.stash = new Map(); // Plan v4 D: Geraetetyp -> [leyoNET-Geraet ...] ausgebaute Geraete behalten ihre Konfiguration
     this._x = 0;
     for (const d of this.manifest.json.devices) this._coreAdd(d);
+    this._handyAdd(); // Plan v14 C6b: Smartphone, das man im Buero dabei hat
     const noPower = new Set(scenario?.ohne_strom ?? []);
     for (const id of this.coreId.keys()) {
       if (!NET_POWER.test(id)) continue;
@@ -461,8 +462,21 @@ export class EmbeddedKern extends LocalKern {
     return !!this._poeRep.get(cid)?.powered;
   }
 
+  /** Plan v14 C6b: Handy (Kern: WLAN-Client wie ein Notebook, DHCP), kein Geraet im Raum - es ist dort, wo man steht */
+  _handyAdd() {
+    this.handy = null;
+    if (!this.scenario?.buero) return;
+    const r = val(core.addDevice(this.t, 'notebook', 'hd1', { x: 0, y: 0 }));
+    this.t = val(core.configureHost(r.topology, r.id, { ip: '', mask: '', gateway: '', dns: '', dhcp: true }));
+    this.coreId.set('hd1', r.id);
+    this.powered.add('hd1');
+    this.hardwired.add('hd1');
+    this.handy = { pos: [4, 1.3, 1.2], room: 'gang', roam: [], n: 0 };
+  }
+
   /** Ort (Position glTF, Raum) eines eingebauten Geraets */
   _where(id) {
+    if (id === 'hd1') return this.handy ? { pos: this.handy.pos, room: this.handy.room } : null;
     const e = this.placed.find((p) => p.ids.includes(id));
     const sl = e?.slot && this.slots.get(e.slot);
     return sl?.pos ? { pos: sl.pos, room: sl.room ?? null } : null;
@@ -492,9 +506,16 @@ export class EmbeddedKern extends LocalKern {
       const radio = mine.find((c) => c.medium === 'wireless');
       const wired = mine.some((c) => c.medium !== 'wireless');
       const where = this._where(nb);
-      const best = cfg.ssid && !wired && where ? this._apsAt(where).find((a) => a.signal >= WLAN.min && a.ssids.includes(cfg.ssid)) : null;
+      const cands = cfg.ssid && !wired && where ? this._apsAt(where).filter((a) => a.signal >= WLAN.min && a.ssids.includes(cfg.ssid)) : [];
       const peer = radio && (radio.a.device === id ? radio.b.device : radio.a.device);
+      // Plan v14 C6b: Roaming mit Hysterese - der Client bleibt beim AP, bis ein anderer deutlich besser ist (wie echte Clients)
+      const cur = peer && cands.find((a) => a.cid === peer);
+      const best = cur && cur.signal >= WLAN.roam && !(cands[0].signal >= cur.signal + WLAN.hyst) ? cur : cands[0] ?? null;
       if (radio && peer === best?.cid) continue;
+      if (nb === 'hd1' && this.handy && best && radio) {
+        const from = [...this.coreId].find(([, c]) => c === peer)?.[0] ?? '?';
+        this.handy.roam = [...this.handy.roam, { n: ++this.handy.n, from, to: best.id, signal: best.signal, room: this.handy.room }].slice(-8);
+      }
       if (radio) this.t = val(core.removeCable(this.t, radio.id));
       if (!best) continue;
       let t = this.t;
@@ -515,7 +536,9 @@ export class EmbeddedKern extends LocalKern {
     const up = !!radio && core.linkUpAt(this.t, { device: id, iface: 0 }); // falscher Schluessel: Funkstrecke, aber kein Link
     const ap = peer && up ? aps.find((a) => a.cid === peer) : null;
     const nets = [...new Set(aps.flatMap((a) => a.ssids))].map((ssid) => ({ ssid, signal: Math.max(...aps.filter((a) => a.ssids.includes(ssid)).map((a) => a.signal)) }));
-    return { ssid: cfg?.ssid ?? '', saved: !!cfg?.password, ap: ap ? { id: ap.id, signal: ap.signal } : null, nets, wrongKey: !!radio && !up && !!peer };
+    const cur = peer && aps.find((a) => a.cid === peer); // Signal am aktuellen Ort (Handy unterwegs)
+    return { ssid: cfg?.ssid ?? '', saved: !!cfg?.password, ap: ap ? { id: ap.id, signal: cur?.signal ?? ap.signal } : null, nets, wrongKey: !!radio && !up && !!peer,
+      ...(nb === 'hd1' && this.handy ? { roam: this.handy.roam.map((x) => ({ ...x })), room: this.handy.room } : {}) };
   }
 
   /** Vorkonfigurieren (Plan v4 D): Konfiguration + SFP-Module bleiben im ausgebauten Geraet, das zuletzt ausgebaute
@@ -2212,7 +2235,7 @@ export class EmbeddedKern extends LocalKern {
     if (intent.action === 'wifi') {
       // Plan v14 C6: WLAN-Profil am Notebook (SSID, WPA2-Schluessel); leere SSID = WLAN aus
       const d = this._dev(intent.device);
-      if (!d || d.type !== 'notebook') return reject('rule', 'WLAN gibt es hier nur am Notebook');
+      if (!d || d.type !== 'notebook') return reject('rule', 'WLAN gibt es hier nur am Notebook und am Handy');
       const ssid = String(intent.ssid ?? '').trim();
       const password = String(intent.password ?? '');
       if (ssid.length > 32 || password.length > 63) return reject('rule', 'SSID höchstens 32, Schlüssel höchstens 63 Zeichen');
@@ -2231,7 +2254,30 @@ export class EmbeddedKern extends LocalKern {
         const w = this._where(d.id), cid = this.coreId.get(d.id);
         return w && { id: d.id, pos: [...w.pos], room: w.room, on: !!(cid && this._poeOn(cid)) };
       }).filter(Boolean);
-      return { type: 'ack', seq, rev: this.rev, aps };
+      // Plan v14 C6b: Clients im WLAN (Notebooks, Handy) mit Ort und AP - fuer den Grundriss im WLAN-Controller
+      const clients = [];
+      for (const nb of this.wifi.keys()) {
+        const id = this.coreId.get(nb), w = this._where(nb);
+        const c = id && this.t.cables.find((x) => x.medium === 'wireless' && (x.a.device === id || x.b.device === id));
+        if (!c || !w || !core.linkUpAt(this.t, { device: id, iface: 0 })) continue;
+        const peer = c.a.device === id ? c.b.device : c.a.device;
+        clients.push({ id: nb, pos: [...w.pos], ap: [...this.coreId].find(([, x]) => x === peer)?.[0] ?? null });
+      }
+      return { type: 'ack', seq, rev: this.rev, aps, clients };
+    }
+    if (intent.action === 'handy_move') { // Plan v14 C6b: Standort des Handys (Spieler) - Roaming zwischen den Access Points
+      if (!this.handy) return reject('rule', 'kein Handy in diesem Level');
+      const p = intent.pos;
+      if (!Array.isArray(p) || p.length !== 3 || !p.every((x) => Number.isFinite(x) && Math.abs(x) < 500)) return reject('rule', 'ungültiger Ort');
+      const room = typeof intent.room === 'string' && intent.room.length <= 8 ? intent.room : 'aussen';
+      const before = this._leds();
+      const was = this._wifiInfo('hd1').ap?.id ?? null;
+      this.handy.pos = [p[0], p[1], p[2]];
+      this.handy.room = room;
+      if (this.wifi.has('hd1')) this._wifiSync();
+      const wifi = this._wifiInfo('hd1');
+      if ((wifi.ap?.id ?? null) !== was) this._delta(before, [], []);
+      return { type: 'ack', seq, rev: this.rev, wifi, roamed: (wifi.ap?.id ?? null) !== was };
     }
     if (intent.action === 'wlc_config') {
       // Plan v14 C6: WLAN-Controller - Profile (SSID, Schluessel, VLAN, Band), AP-Gruppen, Zuordnungen
@@ -2354,7 +2400,7 @@ export class EmbeddedKern extends LocalKern {
           aps: (rep?.aps ?? []).map((a) => ({ ...a, ssids: [...a.ssids], dc: a.id ? name(a.id) : null })),
           clients: (rep?.clients ?? []).map((c) => ({ ...c, dc: c.id ? name(c.id) : null, apDc: c.apId ? name(c.apId) : null })) };
       }
-      if (d.type === 'notebook' && this.scenario?.buero) sec.wifi = this._wifiInfo(intent.device); // Plan v14 C6
+      if (d.type === 'notebook' && this.scenario?.buero) sec.wifi = this._wifiInfo(intent.device); // Plan v14 C6 (auch Handy hd1)
       if (d.type === 'server') { // Plan v14 C4: Telefonanlage (SIP-Registrar)
         sec.sipServer = !!d.sipServer;
         sec.sipRegistrations = d.sipServer && on ? (this._liveSim().getDeviceState(d.id)?.sipRegistrations ?? []).map((x) => ({ ...x })) : [];

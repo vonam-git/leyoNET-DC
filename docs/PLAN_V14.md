@@ -331,8 +331,16 @@ Workflow `desktop.yml`), das gleiche Werkzeug: **Tauri 2** (kleiner als Electron
 - Abweichungen: Steigleitung (Glasfaser) im Hausplan noch nicht; Voucher am Empfang = fester WPA2-Schluessel;
   die Zugriffsliste fuer Gaeste liegt am Switch (der Router-Kern hat keine ACL).
 
+## Stand C6b (2026-12-09)
+
+- Handy `hd1` (Kern: WLAN-Client wie ein Notebook, DHCP) in allen Buero-Levels, Taste O: Reiter WLAN (mit Roaming-Liste),
+  Abdeckung, Tickets, Browser. Der Standort folgt dem Spieler (`handy_move`, nur lokal: nicht im Spielstand, nicht nachgespielt,
+  aendert keine Ziele). Roaming mit Hysterese (`WLAN.roam` 35 %, `WLAN.hyst` 12 Punkte), Hinweis beim Wechsel.
+- WLAN-Controller: Reiter «Abdeckung» = Grundriss mit Heatmap, APs und Clients samt Zuordnung (`coveragePlan` in coverage.js).
+
 ## Offene Punkte (Stand 2026-12-09)
 
+- **Router-ACL (User 2026-12-09):** kommt im leyoNET-Kern; danach L35 auf die Zugriffsliste am Router umstellen (heute am Switch) und den Kern anheben.
 - Tickets «Telefon dunkel», «Gespräch abgehackt», «WLAN im Sitzungszimmer weg», «Gäste sehen das Büro-Netz».
 - Hausplan: Glasfaser-Steigleitung, Baustellen-Darstellung, Level-Editor-Schalter, freie Dosen-Platzierung.
 - **Easteregg (User 2026-12-09):** Mini-Spiel im Büro – Papierkorb, zerknüllte Papierkugeln aufnehmen und in den Papierkorb werfen

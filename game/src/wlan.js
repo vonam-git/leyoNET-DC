@@ -6,6 +6,8 @@ export const WLAN = {
   wall: 22,    // Prozentpunkte je Innenwand (Leichtbau / Glas)
   min: 15,     // darunter keine Verbindung (leyoNET MIN_SIGNAL)
   corePx: 20,  // Kern-Position: 1 m = 20 px (Kern-Reichweite 700 px = 35 m > range)
+  roam: 35,    // Plan v14 C6b: unter diesem Signal sucht der Client einen anderen AP
+  hyst: 12,    // ... sonst wechselt er erst, wenn ein anderer um so viel besser ist
 };
 
 /** Gaenge: Gang West (v1, 'gang') und Gang Ost ('G') */

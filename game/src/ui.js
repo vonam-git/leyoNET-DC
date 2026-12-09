@@ -14,6 +14,7 @@ import { ticketView } from './tickets.js';
 import { hausplanView } from './hausplan-ui.js';
 import { officeManifest, roomManifest } from './site.js';
 import { el } from './dom.js';
+import { coveragePlan } from './coverage.js'; // Plan v14 C6b
 
 // Bedienoberflaeche (Plan v2): Notebook-Fenster (Netzwerk / Terminal / Konsole), Shop + Inventar,
 // Level-Menue, Bildschirm-Texturen der Notebooks. Alles spricht nur ueber Kern-Intents
@@ -253,7 +254,8 @@ export class GameUI {
       w.select('Controller');
       return;
     }
-    const tabs = { Netzwerk: () => this._netTab(wc, info), WLANs: () => this._wlcProfiles(wc, info), 'Access Points': () => this._wlcAps(info), Clients: () => this._wlcClients(info) };
+    const tabs = { Netzwerk: () => this._netTab(wc, info), WLANs: () => this._wlcProfiles(wc, info), 'Access Points': () => this._wlcAps(info), Clients: () => this._wlcClients(info),
+      Abdeckung: () => this._coverageTab() }; // Plan v14 C6b: Grundriss mit Funkabdeckung
     const w = this._win(label, tabs, { icon: 'WLC', sub: `WLAN-Controller · MGMT ${info.ip || 'noch keine IP'} · ${info.wlc.aps.filter((a) => a.phase === 'run').length} APs` });
     this._show(w.win);
     w.select(info.ip ? 'WLANs' : 'Netzwerk');
@@ -290,6 +292,51 @@ export class GameUI {
       el('div', { class: 'lead' }, 'Jedes WLAN (Profil) hat eine SSID, optional einen WPA2-Schlüssel (8–63 Zeichen) und ein VLAN: In dieses VLAN schaltet der Access Point den Verkehr seiner Clients (der Switch-Port zum AP muss es als Trunk führen, VLAN 1 geht ungetaggt).'),
       el('table', { class: 'mon' }, el('thead', {}, el('tr', {}, ...['ID', 'Profil', 'SSID', 'Schlüssel', 'VLAN', 'Band', ''].map((h) => el('th', {}, h)))), body),
       el('div', {}, add, ' ', save), msg);
+  }
+
+  /** Plan v14 C6b: Grundriss des Bueros mit Funkabdeckung, Access Points und Clients (aktualisiert sich, solange offen) */
+  _coverageTab() {
+    const wrap = el('div', { class: 'ui-form ops' });
+    const pic = el('div', { style: 'overflow:auto;max-width:100%' });
+    const legend = el('div', { class: 'lead' }, 'Grün gut · gelb mittel · orange schwach · rot kein Empfang. Blau = Access Point (grau ohne Strom), ',
+      'grün = Notebook, rosa = dein Handy; gestrichelt: mit welchem AP ein Client verbunden ist. Wände dämpfen das Signal.');
+    const draw = async () => {
+      if (!wrap.isConnected && wrap.dataset.drawn) { clearInterval(timer); return; }
+      const r = await this.kern().send({ action: 'wifi_aps' });
+      if (r.type !== 'ack') return;
+      const c = coveragePlan(officeManifest.office?.rooms ?? {}, r.aps, r.clients ?? []);
+      c.style.maxWidth = '100%';
+      pic.replaceChildren(c);
+      wrap.dataset.drawn = '1';
+    };
+    const timer = setInterval(draw, 1500);
+    draw();
+    wrap.append(legend, pic);
+    return wrap;
+  }
+
+  /** Plan v14 C6b: Smartphone - WLAN (mit Roaming), Abdeckung, Tickets, Browser */
+  async openHandy() {
+    const info = await this.kern().send({ action: 'device_info', device: 'hd1' });
+    if (info.type === 'reject' || !info.wifi) return;
+    const st = this.state();
+    const tabs = { WLAN: () => this._handyWifi(info), Abdeckung: () => this._coverageTab() };
+    if (st?.tickets?.length || st?.betrieb) tabs.Tickets = () => this._opsTab('helpdesk');
+    tabs.Browser = () => this._browserTab('hd1');
+    const w = this._win('Handy', tabs, { icon: 'TEL', sub: info.wifi.ap ? `WLAN «${info.wifi.ssid}» · ${info.wifi.ap.id.toUpperCase()} · ${info.wifi.ap.signal} %` : 'kein WLAN' });
+    this._show(w.win);
+    w.select(st?.tickets?.some((t) => t.solved === null) ? 'Tickets' : 'WLAN');
+  }
+
+  _handyWifi(info) {
+    const box = this._wifiTab('hd1', info);
+    const roam = info.wifi.roam ?? [];
+    box.append(el('h4', {}, 'Roaming (Wechsel zwischen Access Points)'),
+      roam.length ? el('table', { class: 'mon' }, el('thead', {}, el('tr', {}, ...['#', 'von', 'zu', 'Signal', 'Raum'].map((h) => el('th', {}, h)))),
+        el('tbody', {}, ...roam.slice().reverse().map((x) => el('tr', {}, el('td', {}, String(x.n)), el('td', { class: 'mono' }, x.from.toUpperCase()),
+          el('td', { class: 'mono' }, x.to.toUpperCase()), el('td', {}, `${x.signal} %`), el('td', {}, x.room)))))
+      : el('div', { class: 'lead' }, 'Noch kein Wechsel. Geh mit dem Handy durchs Büro: Es bleibt beim bisherigen Access Point, bis das Signal unter 35 % fällt oder ein anderer deutlich (12 Punkte) stärker ist.'));
+    return box;
   }
 
   _wlcAps(info) {

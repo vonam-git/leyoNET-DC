@@ -194,6 +194,7 @@ const WINDOW_ACTIONS = {
   tickets: needLevel(() => ui.openTickets()), // Plan v14 C1
   hausplan: needLevel(() => (featureOn('infra.hausplan') ? ui.openHausplan() : flash('Hausinstallation ist im Funktionsprofil aus.', 2200))), // Plan v14 C3b
   wlan: needLevel(() => toggleCoverage()), // Plan v14 C6
+  handy: needLevel(() => (currentLevel?.scenario?.buero ? openUi(() => ui.openHandy()) : flash('Das Handy gibt es im Bürotrakt (Levels mit Büro).', 2200))), // Plan v14 C6b
   verbund: () => openVerbund(),
   map: () => nextMap(),
   timer: () => { timer.toggle(); flash(timer.enabled ? 'Speedrun-Timer ein' : 'Speedrun-Timer aus', 1400); },
@@ -2174,6 +2175,7 @@ renderer.setAnimationLoop(() => {
   room?.aussen?.update(dt);
   if (room?.gang?.update(dt)) updateColliders();
   updateOfficeVisibility();
+  trackHandy(); // Plan v14 C6b
   if (stumble.t > 0) stumble.t = Math.max(0, stumble.t - dt);
   updateSound(dt);
   updateCamera(dt);
@@ -2252,5 +2254,20 @@ function toggleCoverage() {
   clearInterval(coverageTimer);
   if (room.coverage.visible) { drawCoverage(); coverageTimer = setInterval(drawCoverage, 1500); }
   flash(room.coverage.visible ? 'WLAN-Abdeckung: grün gut · gelb mittel · orange schwach · rot keins (V: aus)' : 'WLAN-Abdeckung aus', 2600);
+}
+
+// ---------- Plan v14 C6b: Handy unterwegs (Roaming) ----------
+let handyAt = null, handyBusy = false;
+function trackHandy() {
+  if (!player || !room?.kern || handyBusy || !currentLevel?.scenario?.buero) return;
+  const p = player.position;
+  const a = areaOf(p);
+  const rk = a === 'raum' ? 'R' : a ?? 'aussen';
+  if (handyAt && handyAt.room === rk && Math.hypot(p.x - handyAt.x, p.z - handyAt.z) < 0.75) return;
+  handyAt = { x: p.x, z: p.z, room: rk };
+  handyBusy = true;
+  room.kern.send({ action: 'handy_move', pos: [+p.x.toFixed(2), 1.3, +p.z.toFixed(2)], room: rk })
+    .then((r) => { if (r?.roamed && r.wifi?.ap) flash(`Handy: Roaming zu ${r.wifi.ap.id.toUpperCase()} (${r.wifi.ap.signal} %)`, 1800); })
+    .finally(() => { handyBusy = false; });
 }
 
