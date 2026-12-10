@@ -469,7 +469,7 @@ function createApp(opts = {}) {
     const o = other && vbCurrent(c, live.get(other[0]));
     const use = o && o.site && RANK[o.site.level] >= RANK[kern().partnerNeeds(v.task)] ? o.site : null;
     const n = v.log.length;
-    const key = `${n}|${use ? `${other[0]}:${use.n}` : '-'}`;
+    const key = `${n}|${use ? `${other[0]}:${o.run}:${use.n}` : '-'}`; // mit Lauf: Partner neu begonnen, gleich lang -> trotzdem neu pruefen
     if (v.judged && v.judged.key === key) return v.judged;
     const r = await vbVerify(c, pid, v, { intents: v.log.slice(0, n), partner: use ? { topology: use.topology, uplink: use.uplink } : null });
     if (vbCurrent(c, live.get(pid)) !== v) return null; // inzwischen neu begonnen
