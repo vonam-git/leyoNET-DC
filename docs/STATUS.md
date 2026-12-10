@@ -8,7 +8,9 @@
   OFFEN: privates Repo leyoNET-DC-hd, H1 HD-Testraum (nach Go), Entscheide v15, freie Dosen-Platzierung, Werbevideo,
   Sichttest Papierkorb/LWL-Panel/Leiter/Boden Ostfluegel, Reiter «Server» in der Desktop-App, alter Entwurf v1.4.0.
   Nachtrag: privates Repo leyoNET-DC-hd angelegt (User), Grundstruktur gepusht, lokal /home/kiadmin/leyonet-dc-hd mit
-  Symlinks assets/hd + blender/tasks_hd. Vor H1: git-lfs installieren (User, sudo).
+  Symlinks assets/hd + blender/tasks_hd. git-lfs installiert (inkl. Hooks im HD-Repo).
+  NAECHSTE WOCHE (ab 2026-12-14): 1. Performance - Spiel stockt spuerbar (User), Messrunde FPS je Raum + Profiler,
+  Basiswerte Web; 2. danach H1 HD-Testraum.
 
 - 2026-12-10: Bugfix Boden flackert im Ostfluegel (User): Terrassen-Pflaster (room_v3 build_outside) lag auf Hoehe 0 unter
   Gang Ost, Etagenverteiler, Druck/Kopie, Leitung und am Rand der Besprechung -> Z-Fighting. Pflaster spart beide
