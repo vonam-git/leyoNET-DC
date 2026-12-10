@@ -16,7 +16,7 @@ import bpy
 
 from . import furniture, props, room, uvtools
 from .devices import MeshBuilder
-from .office_v1 import (HC, T, TRUNK_D, TRUNK_Z, WIN_Z, KEEP, ROOMS as V1_ROOMS, _box_on_wall, _empty, _wall_plane, _yaw_to)
+from .office_v1 import (HC, SILL_UP, T, ZARGE_W, TRUNK_D, TRUNK_Z, WIN_Z, KEEP, ROOMS as V1_ROOMS, _box_on_wall, _empty, _wall_plane, _yaw_to)
 from .room_v3 import CORR, CORR_DOOR_W, _sign_text
 
 DH = 2.10
@@ -117,9 +117,10 @@ def build_shell():
             for o0, o1, z0, z1, kind in ops + [(hi, hi, 0, 0, "end")]:
                 if kind == "win":
                     continue
-                if o0 - a > 0.02:
-                    _box_on_wall(mb, r, side, a, o0, 0.0, 0.08, 0.0, 0.010, "tile_edge_pvc", skip=("-z",))
-                a = o1
+                fw = ZARGE_W if kind in ("door", "pass") else 0.0       # Leiste endet an der Zarge (nicht darunter: Z-Fighting)
+                if o0 - fw - a > 0.02:
+                    _box_on_wall(mb, r, side, a, o0 - fw, 0.0, 0.08, 0.0, 0.010, "tile_edge_pvc", skip=("-z",))
+                a = o1 + fw
             for o0, o1, z0, z1, kind in ops:
                 if kind in ("door", "pass", "entrance"):              # Schwelle in der Wanddicke
                     _box_on_wall(mb, r, side, o0, o1, -0.05, 0.0, -T, 0.0, "corridor_floor", skip=KEEP("+z"))
@@ -136,7 +137,7 @@ def build_shell():
                 if kind == "pass":
                     continue
                 if kind == "win":
-                    _box_on_wall(mb, r, side, o0 - 0.03, o1 + 0.03, z0 - 0.025, z0, -T / 2, 0.06, "desk_hpl")    # Fensterbank
+                    _box_on_wall(mb, r, side, o0 - 0.03, o1 + 0.03, z0 - 0.019, z0 + SILL_UP, -T / 2, 0.06, "desk_hpl")    # Fensterbank
                 p = 0.05 if kind == "win" else 0.07
                 mid = (o0 + o1) / 2
                 bars = [(o0, o0 + p, z0, z1), (o1 - p, o1, z0, z1), (o0, o1, z1 - p, z1), (mid - p / 2, mid + p / 2, z0, z1)]

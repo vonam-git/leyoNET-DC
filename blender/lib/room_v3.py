@@ -50,6 +50,9 @@ GARDEN_SWITCH = (0.0, 5.55, 1.10)          # Easter Egg: Schalter Lichterkette (
 N_PER_ROW = 4
 # Plan v12: Gang hinter der Tuer (spaeter Buerokomplex): ganze Gebaeudebreite, 2 m breit, 2.7 m hoch
 CORR = dict(x0=0.0, x1=W, y0=-0.20 - 2.0, y1=-0.20, h=2.70)
+# Aussenkante Ostfluegel bei +y (office_ext ROOMS, + Wand T 0.2): Verteiler/Druck bis 2.8, Leitung (ab x 13.0) bis 4.2
+EAST_WING_Y1_VD, EAST_WING_X_STEP, EAST_WING_Y1 = 2.80, 13.0, 4.20
+WEST_WING_X0, WEST_WING_Y1 = -4.60, 0.0   # Aussenkante Besprechung (office_v1 ROOMS["K"] x0 - T, y1 + T)
 CORR_DOORS = (("corridor_door_servicedesk", "Servicedesk", "back", 6.70), ("corridor_door_bueros", "Büros", "back", 2.60),
               ("corridor_door_besprechung", "Besprechung", "left", -1.20),   # back: x; left/right: y
               ("corridor_door_ost", "Ostflügel", "right", -1.20))             # Plan v14 C3: Ostfluegel (office_ext.glb)
@@ -121,8 +124,14 @@ def build_outside():
     mb = MeshBuilder("outside_paving")
     # Plan v11 R2b: Terrasse 6 m tief, seitlich ums Gebaeude bis zur Wiese (keine Kante ins Leere)
     mb.box(-6.0, W + 6.0, D + 0.12, D + 6.0, -0.05, 0.0, "outside_paving", skip=("-z", "-x", "+x", "-y", "+y"))
-    mb.box(-6.0, -0.40, -0.40, D + 0.12, -0.05, 0.0, "outside_paving", skip=("-z", "-x", "+x", "-y", "+y"))
-    mb.box(W + 0.40, W + 6.0, -0.40, D + 0.12, -0.05, 0.0, "outside_paving", skip=("-z", "-x", "+x", "-y", "+y"))
+    # Westseite: neben dem Besprechungsraum (office_v1 «K», Aussenkante x -4.6, y bis 0.0) erst ab y 0.0 (Fix 2026-12-10)
+    mb.box(-6.0, WEST_WING_X0, -0.40, D + 0.12, -0.05, 0.0, "outside_paving", skip=("-z", "-x", "+x", "-y", "+y"))
+    mb.box(WEST_WING_X0, -0.40, WEST_WING_Y1, D + 0.12, -0.05, 0.0, "outside_paving", skip=("-z", "-x", "+x", "-y", "+y"))
+    # Ostseite: erst hinter dem Ostfluegel (office_ext, Plan v14 C3: Buero Leitung bis y 4.0 + Wand 0.2). Vorher lag das
+    # Pflaster auf Hoehe 0 unter Gang Ost, Etagenverteiler, Druck/Kopie und Leitung -> Z-Fighting (Boden flackerte, Fix 2026-12-10)
+    sk6 = ("-z", "-x", "+x", "-y", "+y")
+    mb.box(W + 0.40, EAST_WING_X_STEP, EAST_WING_Y1_VD, D + 0.12, -0.05, 0.0, "outside_paving", skip=sk6)   # hinter Verteiler/Druck
+    mb.box(EAST_WING_X_STEP, W + 6.0, EAST_WING_Y1, D + 0.12, -0.05, 0.0, "outside_paving", skip=sk6)       # hinter Leitung
     paving = mb.finish("room")
     uvtools.box_project(paving, 1.0)
     sk = MeshBuilder("outside_sky")

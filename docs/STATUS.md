@@ -1,4 +1,14 @@
-# Status - Stand 2026-12-09 (Plan v14 in Arbeit)
+# Status - Stand 2026-12-10 (Plan v15 Entwurf)
+
+- 2026-12-10: Bugfix Boden flackert im Ostfluegel (User): Terrassen-Pflaster (room_v3 build_outside) lag auf Hoehe 0 unter
+  Gang Ost, Etagenverteiler, Druck/Kopie, Leitung und am Rand der Besprechung -> Z-Fighting. Pflaster spart beide
+  Fluegel aus. Dazu: Fensterbank 6 mm hoeher (Oberkante fiel mit dem Bruestungskanal zusammen), Sockelleisten enden an den
+  Zargen. Gefunden mit einem Koplanar-Pruefer ueber die Raw-GLBs. room_v3, office_v1, office_ext neu gebaut.
+  Plan v15 (docs/PLAN_V15.md): eine Codebasis, HD als Grafik-Update der Desktop-App, HD-Assets im privaten Repo;
+  Regeln in CLAUDE.md «HD-Stufe».
+  OFFEN: Tag v2.1.0 (User), Bot-PR #24 (Kern ab213af) pruefen, **H1 HD-Testraum (nach Go)**, privates Repo
+  leyoNET-DC-hd anlegen (User), Entscheide v15 (Tauri/Electron, Verteilung), freie Dosen-Platzierung, Werbevideo,
+  Sichttest Papierkorb/LWL-Panel/Leiter, Reiter «Server» in der Desktop-App.
 
 - 2026-12-09 Abend: PR #25 (Release 2.1.0) auf main gemergt (547347f), CI auf main laeuft (Deploy-Pull dc.leyonet.ch).
   NAECHSTE SITZUNG ZUERST: Tag v2.1.0 auf main setzen und pushen (User) -> release.yml + desktop.yml legen den Entwurf an,

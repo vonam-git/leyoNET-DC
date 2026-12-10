@@ -14,8 +14,9 @@ machen. HD-Assets privat halten, in einem privaten Repo.»
 - **HD ist ein Update der Grafik, kein anderes Spiel:** ein zusätzlicher Asset-Satz (höhere Auflösung, mehr Geometrie,
   bessere Lightmaps) plus teurere Effekte (Echtzeit-Schatten, SSAO), aktiv nur in der Desktop-App, wenn das HD-Paket
   installiert ist. Fehlt es, läuft die App wie heute mit den Web-Assets.
-- **Multiplayer gehört allen:** Echtzeit-Mehrspieler läuft über den Klassen-Server (WebSocket) und funktioniert im Browser
-  genauso. Er wird nicht an die Desktop-App gebunden (die Schulklassen spielen im Browser). Eigener Plan (v16).
+- **Multiplayer gehört allen – und gibt es schon:** Der Team-Modus (Plan v6) läuft über den Klassen-Server, im Browser
+  wie in der App (gemeinsames Rechenzentrum, Mitspieler sichtbar, später Beitretende bekommen den Stand). Er wird nicht
+  an die Desktop-App gebunden (die Schulklassen spielen im Browser). Ausbau bei Bedarf in einem eigenen Plan (v16).
 - Die Web-Stufe bleibt der Massstab für die Lernziele: Was im Web nicht geht, darf kein Level voraussetzen.
 
 ## Wann eine zweite Stufe nötig wird (Messpunkte)
@@ -78,8 +79,9 @@ Heute ist keiner erreicht (Erstaufruf Web ~17.5 MB, room_v3 10.7 MB). Die HD-Stu
 - Variante B: Installer wie heute + separates HD-Paket zum Nachladen (App fragt «HD-Grafik herunterladen?»)
 - Variante C: HD-Paket nur für Schulen/Kunden mit Zugang (Download hinter Anmeldung)
 
-### Ausblick – Plan v16 Multiplayer
-Echtzeit-Mehrspieler (Avatare der anderen sehen, gemeinsam patchen) über den Klassen-Server, für Web und App.
+### Ausblick – Plan v16 Multiplayer-Ausbau
+Der Team-Modus (Plan v6) besteht schon. Ausbau, falls gewünscht: mehr Spieler je Team, Figuren statt Markierungen,
+Sprach-/Textchat, Team gegen Team. Für Web und App gleich.
 
 ## Entscheide (offen)
 
