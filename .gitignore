@@ -40,3 +40,7 @@ assets/src/fonts/
 # Desktop-App (Plan v14 C8): Rust-Build und erzeugte Schemas
 desktop/src-tauri/target/
 desktop/src-tauri/gen/
+
+# HD-Stufe (Plan v15): privat, Repo leyoNET-DC-hd
+assets/hd/
+blender/tasks_hd/

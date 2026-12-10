@@ -51,6 +51,8 @@ Stilisierter Realismus statt AAA-Fotorealismus, weil Zielhardware = BYOD-Schul-L
 3. Massstab: 1 Blender-Einheit = 1 m, 19"-Norm: RACK_W 0.483, U_H 0.0445
 4. Export NUR via bake.py -> assets/out/, danach gltf-transform (Draco)
 5. Qualitaetsstufen HIGH/MEDIUM/LOW beim Spielstart, GPU-Detection
+6. HD-Stufe (Plan v15, 2026-12-10): nur Desktop-App, eigener privater Asset-Satz mit hoeheren Grenzen
+   (CLAUDE.md «HD-Stufe»), gleiche Codebasis und Manifeste wie Web
 
 ## 4. Spiel-Grundgeruest
 
