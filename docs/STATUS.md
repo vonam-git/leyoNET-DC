@@ -1,5 +1,13 @@
 # Status - Stand 2026-12-10 (Plan v15 Entwurf)
 
+- 2026-12-10 Mittag: Release 2.1.0 veroeffentlicht (Tag v2.1.0 auf ad7429b = PR #26, mit Boden-Fix und Verbund-Fix).
+  GitHub-Release mit Web/Server/Quelltext und Desktop-Installern (Windows exe/msi, Linux deb/AppImage; von Hand
+  angehaengt, desktop.yml fand die Unterordner der Artefakte nicht -> gefixt cdc1c28). Leerer Doppel-Release geloescht.
+  Bot-PR #24 (Kern ab213af, inhaltlich = cd86687) nach develop gemergt. Verbund-Pruefung: Cache-Schluessel mit Lauf
+  des Partners (6db0aca, CI-Test war wacklig).
+  OFFEN: privates Repo leyoNET-DC-hd, H1 HD-Testraum (nach Go), Entscheide v15, freie Dosen-Platzierung, Werbevideo,
+  Sichttest Papierkorb/LWL-Panel/Leiter/Boden Ostfluegel, Reiter «Server» in der Desktop-App, alter Entwurf v1.4.0.
+
 - 2026-12-10: Bugfix Boden flackert im Ostfluegel (User): Terrassen-Pflaster (room_v3 build_outside) lag auf Hoehe 0 unter
   Gang Ost, Etagenverteiler, Druck/Kopie, Leitung und am Rand der Besprechung -> Z-Fighting. Pflaster spart beide
   Fluegel aus. Dazu: Fensterbank 6 mm hoeher (Oberkante fiel mit dem Bruestungskanal zusammen), Sockelleisten enden an den
