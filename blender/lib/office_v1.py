@@ -29,6 +29,8 @@ DOOR_OF = {"B": "corridor_door_bueros", "S": "corridor_door_servicedesk", "K": "
 WIN_Z = (0.95, 2.35)                       # Bruestung / Sturz
 TRUNK_Z = (0.78, 0.95)                     # Bruestungskanal 170 x 65 mm
 TRUNK_D = 0.065
+ZARGE_W = 0.05                             # Zargenbreite neben der Oeffnung (room.build_door, f = 0.05)
+SILL_UP = 0.006                            # Fensterbank 6 mm ueber Bruestung: Oberkante nicht in der Kanal-Oberkante (Z-Fighting, 2026-12-10)
 KEEP = lambda f: tuple(k for k in ("+x", "-x", "+y", "-y", "+z", "-z") if k != f)
 
 # Doppeldosen: (Raum, Wand, Position entlang der Wand) -> IDs fortlaufend je Raum (B-01, B-02, ...)
@@ -110,12 +112,13 @@ def build_shell():
             # Sockelleiste ausser in Tueroeffnungen
             a = lo
             for o0, o1, z0, z1, kind in ops + [(hi, hi, 0, 0, "end")]:
-                b = o0 if kind != "win" else None
                 if kind == "win":
                     continue
+                fw = ZARGE_W if kind == "door" else 0.0                # Leiste endet an der Zarge (nicht darunter: Z-Fighting)
+                b = o0 - fw
                 if b - a > 0.02:
                     _box_on_wall(mb, r, side, a, b, 0.0, 0.08, 0.0, 0.010, "tile_edge_pvc", skip=("-z",))
-                a = o1
+                a = o1 + fw
             # Plan v13 B2: Schwelle in der Tueroeffnung (Boden in der Wanddicke, sonst sieht man darunter die Wiese)
             for o0, o1, z0, z1, kind in ops:
                 if kind == "door":
@@ -132,7 +135,7 @@ def build_shell():
                         mb.box(min(c, c - (T if n == "+x" else -T)), max(c, c - (T if n == "+x" else -T)), a - 0.001, a + 0.001,
                                z0, z1, "corridor_paint", skip=KEEP("+y" if a == o0 else "-y"))
                 _box_on_wall(mb, r, side, o0, o1, z1 - 0.001, z1, -T, 0.0, "corridor_paint", skip=KEEP("-z"))        # Sturz
-                _box_on_wall(mb, r, side, o0 - 0.03, o1 + 0.03, z0 - 0.025, z0, -T / 2, 0.06, "desk_hpl")           # Fensterbank
+                _box_on_wall(mb, r, side, o0 - 0.03, o1 + 0.03, z0 - 0.019, z0 + SILL_UP, -T / 2, 0.06, "desk_hpl")           # Fensterbank
                 p = 0.05
                 mid = (o0 + o1) / 2
                 for b0, b1, c0, c1 in ((o0, o0 + p, z0, z1), (o1 - p, o1, z0, z1), (o0, o1, z0, z0 + p), (o0, o1, z1 - p, z1),

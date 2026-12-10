@@ -6,10 +6,10 @@
       "png": "assets/build/office_v1/LM_office.png",
       "res": 2048,
       "samples": 64,
-      "scale": 49.49685424804687,
-      "coverage": 0.6953012943267822,
-      "mean_encoded": 0.1482168287038803,
-      "clipped_frac": 0.012764439933408886,
+      "scale": 49.18250038146975,
+      "coverage": 0.693244218826294,
+      "mean_encoded": 0.148979052901268,
+      "clipped_frac": 0.01340589068180544,
       "denoised": true
     },
     "office_furn": {
@@ -17,10 +17,10 @@
       "png": "assets/build/office_v1/LM_office_furn.png",
       "res": 1024,
       "samples": 64,
-      "scale": 3.497296881675725,
+      "scale": 3.502168765068055,
       "coverage": 0.16331100463867188,
-      "mean_encoded": 0.3731842339038849,
-      "clipped_frac": 0.006914110859358576,
+      "mean_encoded": 0.37306007742881775,
+      "clipped_frac": 0.006814837308168461,
       "denoised": true
     }
   },

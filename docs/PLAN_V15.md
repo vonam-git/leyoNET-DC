@@ -1,0 +1,92 @@
+# Plan v15 – HD-Stufe für die Desktop-App (Entwurf 2026-12-10)
+
+Auslöser (User 2026-12-10): «Ab wann müssen wir 2 Versionen machen, eine Webversion, abgespeckt aber mit Klassen und
+allem, dann aber separat eine Download-Version mit Multiplayer-Mode und allem, welches dann auch in der Grafik viel besser
+wird?» Antwort darauf (User 2026-12-10): «Alles auf einer Version, dann einfach HD-Update finde ich gut, gerne Testraum
+machen. HD-Assets privat halten, in einem privaten Repo.»
+
+**Status: Grundsatz entschieden (User 2026-12-10). Offen: H1 Testraum, danach Entscheide unten.**
+
+## Grundsatz
+
+- **Ein Spiel, eine Codebasis.** Web (dc.leyonet.ch) und Desktop-App haben denselben Code, dieselben Levels, Klassen,
+  Team-/Verbund-Modus. Keine zweite, getrennt gepflegte Version.
+- **HD ist ein Update der Grafik, kein anderes Spiel:** ein zusätzlicher Asset-Satz (höhere Auflösung, mehr Geometrie,
+  bessere Lightmaps) plus teurere Effekte (Echtzeit-Schatten, SSAO), aktiv nur in der Desktop-App, wenn das HD-Paket
+  installiert ist. Fehlt es, läuft die App wie heute mit den Web-Assets.
+- **Multiplayer gehört allen – und gibt es schon:** Der Team-Modus (Plan v6) läuft über den Klassen-Server, im Browser
+  wie in der App (gemeinsames Rechenzentrum, Mitspieler sichtbar, später Beitretende bekommen den Stand). Er wird nicht
+  an die Desktop-App gebunden (die Schulklassen spielen im Browser). Ausbau bei Bedarf in einem eigenen Plan (v16).
+- Die Web-Stufe bleibt der Massstab für die Lernziele: Was im Web nicht geht, darf kein Level voraussetzen.
+
+## Wann eine zweite Stufe nötig wird (Messpunkte)
+
+Heute ist keiner erreicht (Erstaufruf Web ~17.5 MB, room_v3 10.7 MB). Die HD-Stufe wird vorbereitet, nicht erzwungen.
+- Erstaufruf im Web über ~30–40 MB
+- Ziel-Hardware (Schul-iPads, Intel-iGPU) unter 30 FPS auf «Mittel»
+- Gewünschte Grafik braucht Effekte, die auf der iGPU nicht tragbar sind (Echtzeit-Schatten im ganzen Gebäude, SSAO überall)
+- Funktion braucht Natives (lokale Dateien, LAN-Server in der App)
+
+## Wichtig zu wissen
+
+- **Tauri macht die Grafik nicht besser.** Die App nutzt den Browser des Systems (WebView2 / WebKitGTK) – dieselbe WebGL-
+  Grafik wie im Web, unter Linux eher langsamer. Besser wird es nur durch bessere Assets und Effekte. Für WebGPU oder
+  überall gleiche Leistung wäre Electron (eigenes Chromium) nötig → Entscheid nach H1.
+- **Privat heisst nicht unsichtbar:** Was im Installer steckt, kann jemand auspacken. Das private Repo schützt die Quellen
+  (HD-Blender-Tasks, Roh-GLBs) und den Werdegang; die Nutzung regelt die Lizenz der HD-Assets («alle Rechte vorbehalten»),
+  nicht die Technik.
+- Die AGPL-3.0 des Spiels gilt für den Code. Die HD-Assets sind getrennte Daten mit eigener Lizenz (Aggregat), solange
+  der Code ohne sie vollständig läuft. Weil Mark v. A. alleiniger Urheber ist, geht das; bei fremden Beiträgen am Code
+  vorher eine CLA (sonst ist eine spätere Doppel-Lizenz nicht mehr möglich).
+- Die HD-Blender-Tasks dürfen nicht im öffentlichen Repo liegen, sonst lässt sich der HD-Satz aus den CC0-Texturen
+  nachbauen. Die gemeinsame `blender/lib/` bleibt öffentlich; HD-Tasks rufen sie mit eigenen Parametern auf.
+
+## Etappen
+
+### H0 – Regeln (erledigt 2026-12-10)
+- CLAUDE.md: Abschnitt «HD-Stufe» (Grenzen, Ablage, privates Repo), KONZEPT Kap. 3 ergänzt.
+- STATUS.md: offene Aufgaben.
+
+### H1 – Testraum HD (nächster Schritt, nach Go)
+- Task im privaten Repo `blender/tasks_hd/room_v3_hd.py`, nutzt `blender/lib` aus dem öffentlichen Repo (Pfad per
+  Umgebungsvariable `LEYONET_DC=/home/kiadmin/leyonet-dc-public`):
+  - Texturen 2K (Normals 2K statt 512/1K), ORM 2K, Lightmap 4096, Cycles 256 Samples
+  - Bevel Raum 3 → 5 Segmente, Kabelkurven feiner
+  - ein Gerät in HD zum Vergleich (Server 1 HE): echte Schrauben/Lüftungsschlitze als Geometrie statt nur Normal
+- Ausgabe `assets/hd/room_v3.glb` (im öffentlichen Repo per .gitignore ausgeschlossen), Optimierung wie Run C, aber ohne
+  ETC1S für Albedo (UASTC überall, bessere Qualität)
+- Messen und in diesem Plan festhalten: GLB-Grösse, Ladezeit, FPS (Desktop-GPU, Intel-iGPU, in Tauri unter Windows und
+  Linux), Render-Vergleich Web vs. HD (Front + Turntable) gegen docs/refs/
+- Spiel: Schalter zum Test `?hd=1` lädt `assets/hd/<name>.glb` statt `assets/out/<name>.glb`, wenn vorhanden
+
+### H2 – Loader und Grafikstufe «HD»
+- Neue Qualitätsstufe `hd` in `settings.js` (QUALITY), nur sichtbar, wenn `DESKTOP` und das HD-Paket gefunden wird
+- Asset-Auflösung an einer Stelle (`assets.js`): Name → HD-Pfad oder Web-Pfad; Manifeste (`*.manifest.json`) bleiben
+  identisch, damit Slots, Dosen und Kollisionen in beiden Stufen gleich sind (Test: Manifest HD == Manifest Web)
+- HD-Effekte: Echtzeit-Schatten der Sonne aussen, SSAO, höhere Pixeldichte, Anisotropie 16
+- Test `check-assets.mjs`: jedes HD-GLB hat dieselben Node-Namen (`*_led_p<nn>`, Slots) wie das Web-GLB
+
+### H3 – Privates Repo
+- `vonam-git/leyoNET-DC-hd` (privat, Git LFS für GLBs über 50 MB): `blender/tasks_hd/`, `assets/hd/`, `LICENSE-HD`
+  (alle Rechte vorbehalten), `README` mit Bauanleitung
+- Im öffentlichen Repo nur der Hinweis in docs/DESKTOP.md und der Loader; **kein Submodul** (öffentliche Klone würden
+  beim Submodul-Abruf scheitern)
+- `desktop.yml`: Wenn das Secret `HD_ASSETS_TOKEN` (fein-granularer Token, nur Lesen auf das HD-Repo) gesetzt ist,
+  das HD-Repo auschecken und `assets/hd/` in die App packen; sonst normaler Build ohne HD (Forks bleiben baubar)
+
+### H4 – Verteilung «HD-Update» (Entscheid offen)
+- Variante A: HD direkt im Installer (grösser, einfach)
+- Variante B: Installer wie heute + separates HD-Paket zum Nachladen (App fragt «HD-Grafik herunterladen?»)
+- Variante C: HD-Paket nur für Schulen/Kunden mit Zugang (Download hinter Anmeldung)
+
+### Ausblick – Plan v16 Multiplayer-Ausbau
+Der Team-Modus (Plan v6) besteht schon. Ausbau, falls gewünscht: mehr Spieler je Team, Figuren statt Markierungen,
+Sprach-/Textchat, Team gegen Team. Für Web und App gleich.
+
+## Entscheide (offen)
+
+| Frage | Optionen | Wann |
+|---|---|---|
+| HD-Grenzen endgültig | Vorschlag in CLAUDE.md, nach H1-Messung anpassen | nach H1 |
+| Tauri oder Electron | Tauri bleibt, wenn HD in WebView2/WebKitGTK flüssig läuft | nach H1 |
+| Verteilung | A / B / C (H4) | vor H4 |

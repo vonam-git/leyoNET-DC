@@ -47,6 +47,20 @@
 
 Vor dem Export gilt weiterhin: Polycount-Limits und bake.py-Regeln von oben.
 
+## HD-Stufe (Desktop-App, Plan v15, User 2026-12-10)
+
+- Ein Spiel, eine Codebasis: HD ist nur ein zusaetzlicher Asset-Satz + Effekte, kein eigenes Spiel.
+  Kein Level darf etwas voraussetzen, das nur in HD geht.
+- Alle Regeln oben gelten auch fuer HD, ausser diesen Grenzen (Vorschlag, nach Testraum H1 bestaetigen):
+  max 150k Tris pro Device, max 1.5M pro Raum, Texturen/ORM bis 2K, Lightmaps bis 4096,
+  HD-GLB bis 100 MB je Datei.
+- HD-Assets und HD-Blender-Tasks sind PRIVAT: Repo vonam-git/leyoNET-DC-hd (privat, Git LFS),
+  Ablage lokal assets/hd/ und blender/tasks_hd/. Nie ins oeffentliche Repo committen
+  (.gitignore), nie als Submodul einbinden. HD-Tasks nutzen die oeffentliche blender/lib/.
+- HD-GLBs haben exakt dieselben Node-Namen, Slots und Manifeste wie die Web-GLBs
+  (<geraet>_led_p<nn>, Dosen, Kollider), sonst funktionieren Spiel und Tests nicht in beiden Stufen.
+- Web-Assets (assets/out/) bleiben die Pflicht-Stufe; HD wird immer zusaetzlich gebaut, nie statt dessen.
+
 ## Projekt-Kontext
 - Das Gesamtkonzept liegt in docs/KONZEPT.md - lies es vor grossen
   Aufgaben und halte dich an Architektur, Asset-Regeln und
