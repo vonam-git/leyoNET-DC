@@ -5,6 +5,8 @@
   Hinweise (anleitung.js, Tasten F und G), Geld-Taste Alt+Shift+G (Absicht `cash`, Server ignoriert sie), Verbund-Modi bauen/fertig/fehler
   (docs/VERBUND.md). Neuer Test scripts/check-anleitung.ts.
   ABWEICHUNG von CLAUDE.md «kein Level darf etwas voraussetzen, das nur in HD geht»: Buero-Levels setzen jetzt die Desktop-App voraus (User).
+  Danach (gleicher Tag): Performance-Messrunde (docs/PERFORMANCE.md; Intel P530 Full HD 30 -> 56 FPS), Download-Fenster, Schriftzug warm +
+  Nachtleuchten. PR #27 gemergt ohne Versionssprung, PR #28 = Release 2.2.0 (User merged, danach Tag v2.2.0).
   OFFEN: loesungen.json auf dem Server pruefen (sonst ist «Fehlersuche» gesperrt), Entscheid Repo privat, PR develop -> main (User),
   danach Performance-Messrunde und H1.
 

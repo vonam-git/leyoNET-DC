@@ -2,7 +2,7 @@
 import { el } from './ui.js';
 import { ACTIONS, QUALITY, assignable } from './settings.js';
 import { FREI, HILFE, WILLKOMMEN } from './hilfe.js';
-import { LINKS, VERSION } from './info.js';
+import { DOWNLOADS, LINKS, VERSION } from './info.js';
 import { logoEl } from './logo.js';
 import { saveDate } from './saves.js';
 import { formatTime } from './timer.js';
@@ -23,6 +23,19 @@ function toggle(label, help, value, onChange) {
   i.checked = value;
   i.addEventListener('change', () => onChange(i.checked));
   return el('label', { class: 'opt' }, i, el('span', {}, el('b', {}, label), el('small', {}, ...[help].flat())));
+}
+
+// ---------- Desktop-App (User 2026-12-15): im Web ist der Buerotrakt gesperrt ----------
+export function openDownload(ui, { onBack = null } = {}) {
+  const tab = () => el('div', { class: 'ui-doc' },
+    el('p', { class: 'lead' }, 'Den Bürotrakt gibt es in der Desktop-App.'),
+    el('p', {}, 'Im Browser bleibt er zu, damit das Spiel schnell lädt und flüssig läuft. In der App kommen Grossraumbüro, Servicedesk, Telefonie, WLAN und die Levels dazu, die dort spielen. Sie ist kostenlos und läuft ohne Internet.'),
+    el('div', { class: 'menu-grid' }, ...DOWNLOADS.map((d) => el('a', { class: 'menu-btn', href: d.url, target: '_blank', rel: 'noopener' }, el('b', {}, d.name), el('span', {}, d.text)))),
+    el('p', { class: 'muted' }, 'Die Dateien liegen bei GitHub. Der Windows-Installer ist noch nicht signiert: Beim ersten Start warnt SmartScreen, dann «Weitere Informationen» und «Trotzdem ausführen» wählen.'),
+    el('p', { class: 'muted' }, 'Spielst du in einer Klasse, frag zuerst deine Lehrperson. Deine Spielstände im Browser wandern nicht von selbst mit: vorher als Datei speichern und in der App öffnen.'));
+  const w = ui._win('Desktop-App', { Herunterladen: tab }, { icon: '🚧', sub: 'Windows und Linux', onBack });
+  ui._show(w.win);
+  w.select('Herunterladen');
 }
 
 // ---------- Willkommen ----------
@@ -118,6 +131,7 @@ export function openSettings(ui, settings, { onBack = null, stats, aaNow, timer 
     return el('div', { class: 'ui-doc' }, el('h3', {}, 'Jetzt gerade'), live,
       el('p', { class: 'muted' }, 'FPS = Bilder pro Sekunde. Ab 30 spielt es sich angenehm, 60 ist sehr flüssig.'),
       el('h3', {}, 'Qualität'), ...opts, note,
+      toggle('Auflösung automatisch anpassen', 'Läuft das Spiel unter 48 FPS, zeichnet es etwas weniger Bildpunkte (höchstens bis 70 %). Die Menüs bleiben scharf.', settings.autoRes, (v) => settings.set('autoRes', v)),
       el('h3', {}, 'Anzeige'), toggle('FPS im Spiel anzeigen', 'Kleine Zahl unten links, auch während des Spielens.', settings.fps, (v) => settings.set('fps', v)),
       ...(tripForce === true
         ? [el('p', { class: 'muted' }, 'Kabelphysik: immer an – die Lehrperson hat Stolperfallen für alle eingeschaltet.')]

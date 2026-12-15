@@ -75,8 +75,8 @@ function terminal({ prompt = '> ', onLine, secret = () => false, onTab = null, t
 
 export class GameUI {
   /** kern(): aktueller Kern, state(): aktueller Kern-Zustand, level(): aktives Level, onClose(), onLevel(id) */
-  constructor({ kern, state, level, levels, onOpen, onClose, onLevel, selected, onSelectItem, levelOpen = () => true, codeOpen = () => true, onLocked = () => {}, onHome = null, guide = null, settings, flash = null, versionBlock = () => null, featureBlock = () => null, featureOn = () => true }) {
-    Object.assign(this, { kern, state, level, levels, onOpen, onClose, onLevel, selected, onSelectItem, levelOpen, codeOpen, onLocked, onHome, guide, settings, flash, versionBlock, featureBlock, featureOn });
+  constructor({ kern, state, level, levels, onOpen, onClose, onLevel, selected, onSelectItem, levelOpen = () => true, codeOpen = () => true, onLocked = () => {}, onHome = null, guide = null, settings, flash = null, versionBlock = () => null, onVersionBlock = null, featureBlock = () => null, featureOn = () => true }) {
+    Object.assign(this, { kern, state, level, levels, onOpen, onClose, onLevel, selected, onSelectItem, levelOpen, codeOpen, onLocked, onHome, guide, settings, flash, versionBlock, onVersionBlock, featureBlock, featureOn });
     this.overlay = null;
     this.screens = new Map(); // GLB-Node -> { mesh, canvas, tex }
   }
@@ -1537,7 +1537,7 @@ export class GameUI {
     const won = loadWon();
     const grid = el('div', { class: 'level-grid' });
     this.levels.forEach((l, k) => {
-      const card = el('button', { class: `level ${won.has(l.id) ? 'won' : ''}`, onclick: () => this.chooseStart(l), ...(this.levelOpen(l.id) ? this.versionBlock(l) ?? this.featureBlock(l) ? { disabled: '', title: this.versionBlock(l) ?? this.featureBlock(l) } : {} : { disabled: '', title: 'für deine Klasse noch nicht offen' }) },
+      const card = el('button', { class: `level ${won.has(l.id) ? 'won' : ''}`, onclick: () => this.chooseStart(l), ...(this.levelOpen(l.id) ? this.versionBlock(l) ? { title: this.versionBlock(l) } : this.featureBlock(l) ? { disabled: '', title: this.versionBlock(l) ?? this.featureBlock(l) } : {} : { disabled: '', title: 'für deine Klasse noch nicht offen' }) },
         el('div', { class: 'top' }, el('div', { class: 'num' }, won.has(l.id) ? '✓' : String(k + 1)),
           el('div', { class: 'title' }, l.title.replace(/^Level \d+ - /, ''))),
         el('div', { class: 'desc' }, this.settings.legacy(l.text)),
@@ -1553,7 +1553,7 @@ export class GameUI {
   /** Plan v4 E: selbst aufbauen oder mit gestelltem Aufbau starten (nur Levels mit Bauplan) */
   chooseStart(level) {
     if (!this.levelOpen(level.id)) { toast('Dieses Level ist für deine Klasse noch nicht offen.', 'err'); return; }
-    if (this.versionBlock(level)) { toast(this.versionBlock(level), 'err'); return; }
+    if (this.versionBlock(level)) { if (this.onVersionBlock) this.onVersionBlock(); else toast(this.versionBlock(level), 'err'); return; }
     if (this.featureBlock(level)) { toast(`${this.featureBlock(level)} (Einstellungen → Funktionen).`, 'err'); return; }
     if (!this.codeOpen(level)) { this.onLocked(level); return; }
     const go = (ready) => { this.close(); this.onLevel(level.id, ready); };

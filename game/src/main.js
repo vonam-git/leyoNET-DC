@@ -24,13 +24,14 @@ import { addPortLabels, cableFlags, deviceLabels, disposeDeviceLabels } from './
 import * as leyonet from '@leyonet/core'; // Simulationskern (vendor/leyonet, AGPL-3.0-or-later)
 import { CASH_CHF, RoomManifest, defaultCableLabel, defaultLabel, reduceState } from './kern.js';
 import { ATTACKS, EmbeddedKern, FAULTS } from './embedded-kern.js';
-import { BUERO_OFFEN, BUERO_TEXT, DESKTOP, apiBase, apiFetch, hasWebGL2, versionBlock } from './desktop.js'; // Plan v14 C8
+import { BUERO_OFFEN, DESKTOP, apiBase, apiFetch, hasWebGL2, versionBlock } from './desktop.js'; // Plan v14 C8
 import { Papierkorb } from './papierkorb.js'; // Easteregg
 import { Baustelle } from './baustelle.js'; // Hausplan: Leiter + offene Deckenplatte beim Elektriker
 import { FAULT_FEATURE, FEATURE_BY_ID, effective, levelMissing } from './features.js'; // Plan v14 C2 // leyoNET-Simulationskern (vendor/leyonet)
 import { verbundLevel } from './verbund.js';
 import { LEVELS, levelById, readyScenario, setCustomLevels } from './levels.js';
 import { awardsFor } from './awards.js';
+import { AutoAufloesung, depthPrepass } from './leistung.js';
 import { hinweise, kaufliste, schrittStand } from './anleitung.js';
 import { cableGrade } from './ordnung.js';
 import { loadLocal, profileOf, recordRun } from './profile.js';
@@ -51,7 +52,7 @@ import { VERSION } from './info.js';
 import { ACTIONS, normCode, pixelRatio, QUALITY, Settings } from './settings.js';
 import { buildSave, checkSave, compareMark, MAX_FILE, parseSave, saveName, saveSize, sizeText } from './saves.js';
 import { Unlock } from './freischaltung.js';
-import { openHelp, openSaves, openSettings, openUnlock, openWelcome } from './menus.js';
+import { openDownload, openHelp, openSaves, openSettings, openUnlock, openWelcome } from './menus.js';
 import { Sound } from './sound.js';
 import { ZutrittView } from './zutritt.js';
 import { Boden, LIFT_REACH } from './boden.js';
@@ -103,7 +104,10 @@ if (!hasWebGL2()) {
 }
 const aaNow = QUALITY[settings.quality].aa; // nur beim Erzeugen waehlbar
 const renderer = new THREE.WebGLRenderer({ antialias: aaNow, powerPreference: 'high-performance' });
-renderer.setPixelRatio(pixelRatio(settings.quality, window.devicePixelRatio));
+if (!import.meta.env.DEV) renderer.debug.checkShaderErrors = false; // Protokoll lesen haelt das erste Bild je Shader ~60 ms an
+const autoRes = new AutoAufloesung();
+const applyRatio = () => renderer.setPixelRatio(pixelRatio(settings.quality, window.devicePixelRatio) * (settings.autoRes ? autoRes.scale : 1));
+applyRatio();
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -395,8 +399,10 @@ const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const cap = (id) => `<kbd>${esc(settings.key(id))}</kbd>`;
 let lastPrompt = null;
 // ---------- Willkommen, Einstellungen, Spielstaende, Zugangscode ----------
+let lastQuality = `${settings.quality}${settings.autoRes}`;
 function applySettings() {
-  renderer.setPixelRatio(pixelRatio(settings.quality, window.devicePixelRatio));
+  if (lastQuality !== `${settings.quality}${settings.autoRes}`) { lastQuality = `${settings.quality}${settings.autoRes}`; autoRes.reset(); }
+  applyRatio();
   sound?.setVolume(settings.volume);
   if (room?.aussen) room.aussen.dayMinutes = settings.dayMinutes;
   document.getElementById('hud').hidden = !settings.hints;
@@ -737,6 +743,10 @@ async function loadRoom() {
   room.boden = roomManifest.underfloor ? new Boden({ scene, uf: roomManifest.underfloor, root: gltf.scene }) : null;
   room.static = batchRoom(gltf.scene); // Raum: statisch, einmal gebuendelt
   room.boden?.patch(room.static.merged.map((m) => m.material));
+  const tueren = [];
+  scene.traverse((o) => o.isMesh && /^corridor_/.test(o.name) && !room.static.merged.includes(o) && tueren.push(o));
+  room.vorab = depthPrepass([...room.static.merged, ...tueren]);
+  room.boden?.patch(room.vorab.holed); // offene Bodenplatten auch dort aussparen
   scene.remove(ground, grid);
   scene.fog = null;
   room.aussen.attach(scene);
@@ -767,6 +777,7 @@ async function loadRoom() {
     levelOpen: (id) => classroom.levelOpen(id),
     featureBlock: (level) => featureBlock(level),
     versionBlock,
+    onVersionBlock: () => openDownload(ui, { onBack: () => ui.openLevels() }),
     featureOn: (id) => featureOn(id), // Plan v14 C3b
     codeOpen: (level) => unlock.open(level),
     onHome: () => showWelcome(),
@@ -1634,7 +1645,7 @@ function toggleGarden() {
   room.aussen.setStatueLights(on);
   sound.plug();
   const night = room.aussen.sunElevation < 0.05;
-  flash(on ? (night ? 'Die Buchstaben draussen leuchten – schau durch die Glasfront hinaus.' : 'Buchstaben-Beleuchtung an – richtig schön wird sie in der Nacht.') : 'Buchstaben-Beleuchtung aus.', 2600, on ? 'ok' : '');
+  flash(on ? (night ? 'Die Buchstaben draussen leuchten – schau durch die Glasfront hinaus.' : 'Buchstaben-Beleuchtung an – sie leuchtet, sobald es dunkel wird.') : 'Buchstaben-Beleuchtung aus.', 2600, on ? 'ok' : '');
 }
 function gangDoorHover() {
   const h = room?.interact?.lastHit;
@@ -1656,13 +1667,14 @@ function ensureOffice() {
       if (room.cables) room.cables.supports = [...room.cables.supports, ...o.supports]; // Plan v13 B3: Kabel liegen auf den Bueroschreibtischen auf
       updateColliders();
       room.interact?.setOccluders(occluders());
+      depthPrepass(o.batch.merged);
       log('[office]', o.colliders.length, 'Kollider, Lightmaps', JSON.stringify(o.stats), JSON.stringify(o.batch.stats));
     }
     return o;
   });
 }
 async function useOfficeDoor(d) {
-  if (!BUERO_OFFEN) { flash(BUERO_TEXT, 3000); return; }
+  if (!BUERO_OFFEN) { openUi(() => openDownload(ui)); return; }
   if (!room.office?.ready) {
     flash(`${d.label}: Bürotrakt wird geladen …`, 2000);
     try { await ensureOffice(); } catch { flash('Der Bürotrakt konnte nicht geladen werden.', 3000, 'err'); return; }
@@ -1900,7 +1912,7 @@ function updatePrompt() {
       : seated ? 'Am Tisch — Bildschirm anvisieren: {use} benutzen · {left}{right} rollen · {forward}{back} oder E: aufstehen'
       : gardenHover() ? `Schalter «Garten» — E: Beleuchtung der Statue ${room.aussen?.lightsOn ? 'aus' : 'ein'}`
       : gangDoorHover() ? `Tür ${room.gang.open ? '' : 'zum Gang '}— E: ${room.gang.open ? 'schliessen' : 'öffnen'}`
-      : officeHover() && !BUERO_OFFEN ? `${officeHover().label} – im Bau, nur in der Desktop-App`
+      : officeHover() && !BUERO_OFFEN ? `${officeHover().label} – im Bau. E: Desktop-App ansehen`
       : officeHover() ? `Tür «${officeHover().label}» — E: ${officeHover().open ? 'schliessen' : 'öffnen'}`
       : lifterHover() ? (room.boden.held ? 'Halterung — E: Saugheber zurückhängen' : 'Saugheber für Bodenplatten — E: nehmen')
       : floorTileHover() ? floorTilePrompt(floorTileHover())
@@ -1967,6 +1979,20 @@ async function warmShaders() {
   log(`[shader] ${renderer.info.programs.length} Programme vorkompiliert in ${(performance.now() - t0).toFixed(0)} ms`);
 }
 
+/** Hinter dem Ladeschirm einmal rundum zeichnen: sonst ruckelt das erste Umdrehen (Geometrie und Shader kommen erst dann auf die GPU) */
+function warmViews() {
+  const t0 = performance.now();
+  const { x, z } = room?.spawn ?? { x: 0, z: 0 };
+  for (let k = 0; k < 6; k++) {
+    camera.position.set(x, 1.6, z);
+    camera.rotation.set(k % 2 ? -0.5 : 0.1, (k * Math.PI) / 3, 0, 'YXZ');
+    camera.updateMatrixWorld();
+    renderer.render(scene, camera);
+  }
+  snapCamera = true;
+  log(`[bilder] 6 Blickrichtungen in ${(performance.now() - t0).toFixed(0)} ms`);
+}
+
 async function loadCharacter() {
   if (!CHARACTER) {
     // Ego ohne Figur: unsichtbarer Koerper (Position/Kollision), Blick direkt auf das Rack
@@ -1980,6 +2006,7 @@ async function loadCharacter() {
       snapCamera = true;
     }
     await warmShaders();
+  warmViews();
     laden.done();
     return;
   }
@@ -2006,6 +2033,7 @@ async function loadCharacter() {
     gltf.animations.map((a) => a.name).join(', '),
   );
   await warmShaders();
+  warmViews();
   laden.done();
 }
 
@@ -2248,13 +2276,22 @@ let fpsStart = performance.now();
 let renderMs = 0;
 const fpsEl = document.getElementById('fps');
 const live = { fps: 0, ms: 0, frames: 0, t0: performance.now() }; // Anzeige: Mittel ueber eine halbe Sekunde
+const second = { n: 0, t: performance.now() };
 function trackFps() {
   fpsFrames++;
   live.frames++;
+  second.n++;
   const lt = performance.now() - live.t0;
   if (lt >= 500) {
     Object.assign(live, { fps: (live.frames * 1000) / lt, ms: lt / live.frames, frames: 0, t0: performance.now() });
     if (settings.fps) fpsEl.textContent = `${Math.round(live.fps)} FPS`;
+  }
+  if (performance.now() - second.t >= 1000) {
+    const dt = performance.now() - second.t;
+    // nur im Spiel und ohne Pause dazwischen (Tab im Hintergrund, Level-Aufbau)
+    if (settings.autoRes && currentLevel && !document.hidden && dt < 1500 && autoRes.second((second.n * 1000) / dt)) { applyRatio(); log(`[aufloesung] ${autoRes.scale}`); }
+    second.n = 0;
+    second.t = performance.now();
   }
   const t = performance.now() - fpsStart;
   if (t >= 10000) {
@@ -2289,6 +2326,7 @@ renderer.setAnimationLoop(() => {
   updatePrompt();
   moveMapArrow();
   timer.tick();
+  if (room?.boden) room.vorab?.setHoles(room.boden.uHoleN.value > 0);
   const t0 = performance.now();
   renderer.render(scene, camera);
   renderMs += performance.now() - t0;
@@ -2298,7 +2336,7 @@ renderer.setAnimationLoop(() => {
 addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
-  renderer.setPixelRatio(pixelRatio(settings.quality, window.devicePixelRatio));
+  applyRatio();
   renderer.setSize(window.innerWidth, window.innerHeight);
   drawMap();
 });

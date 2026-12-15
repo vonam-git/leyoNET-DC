@@ -445,6 +445,7 @@ export class CableManager {
     this._t = 0;
     this.supports = supports; // Box3 der Tischplatten
     this.walls = [];
+    this._laid = null; // zuletzt verlegt (Kabel + Module), siehe applyState
     this.rev = -1; // zuletzt angewendeter Kern-Zustand
     this.manifest = null; // RoomManifest (E1), gesetzt nach hello
     this.modus = 'sandbox'; // E2
@@ -611,6 +612,14 @@ export class CableManager {
     if (st.rev <= this.rev) return false;
     this.rev = st.rev;
     this._last = st; // fuer setPhysics (neu ablegen ohne neuen Kern-Zustand)
+    // Meldung ohne neue Kabel (Betriebs-Takt, Ping, Budget): nur Lampen und Inventar - Neubau aller Kabel gab einen Haenger von ~0.1 s
+    const laid = JSON.stringify([st.links, st.sfp ?? {}]);
+    if (this._laid?.key === laid && this._laid.manifest === this.manifest && this._laid.trip === this.tripZones) {
+      this.inventory = { ...(st.inventory ?? {}) };
+      for (const [ref, state] of Object.entries(st.leds ?? {})) this.batch.setLed(this.manifest.ledNode(ref), state);
+      return false;
+    }
+    this._laid = { key: laid, manifest: this.manifest, trip: this.tripZones };
     this.sfp = { ...(st.sfp ?? {}) };
     const names = this.batch.ports.userData.names;
     this.cables = [];
@@ -735,6 +744,7 @@ export class CableManager {
   /** Neues Level: alles zuruecksetzen (Kabel, Vorschau, Kern-rev). */
   reset() {
     this.rev = -1;
+    this._laid = null;
     this.sfp = {};
     if (this.manifest) this._rebuildSfp(); // Module des vorigen Levels entfernen
     this.cables = [];
@@ -755,6 +765,7 @@ export class CableManager {
     this._routes.clear();
     this._ropes.clear();
     this.rev = -1;
+    this._laid = null;
     if (this.pending && !batch.ports.userData.names.includes(this.pending.name)) this.cancel();
     else if (this.pending) this.pending.index = batch.ports.userData.names.indexOf(this.pending.name);
   }
@@ -820,7 +831,7 @@ export class CableManager {
     this.physics = on;
     this._ropes.clear();
     this._live = null;
-    if (this._last) { this.rev = -1; this.applyState(this._last); }
+    if (this._last) { this.rev = -1; this._laid = null; this.applyState(this._last); }
   }
 
   _ropeKey(a, b, r, length) {

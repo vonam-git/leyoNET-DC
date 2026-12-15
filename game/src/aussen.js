@@ -7,11 +7,13 @@ import * as THREE from 'three';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 
 const OUTDOOR = ['outside_paving', 'outside_meadow', 'statue_vonam', 'statue_vonam_base'];
-// User 2026-12-15: weit draussen auf der Wiese und klein, jeder Buchstabe in eigener Farbe - lesbar erst mit Zoom (rechte Maustaste).
+// User 2026-12-15: weit draussen auf der Wiese und klein, jeder Buchstabe in eigenem Ton - lesbar erst mit Zoom (rechte Maustaste).
 // Der Ort gilt absolut (das GLB hat die Statue noch nahe am Haus), ein neuer Raum-Export aendert hier nichts.
 const STATUE_POS = [5.2, -0.02, -62];
 const STATUE_SCALE = 0.55;
-const LETTER_COLORS = [0xff2d2d, 0xff8a00, 0xffd500, 0x27c93f, 0x00c2d1, 0x2f6bff, 0x9b3dff, 0xff3da5];
+// Warme Metalltoene von Champagner bis Kupfer (User: stimmig statt Regenbogen), passend zu Beton, Holz und Abendlicht
+const LETTER_COLORS = [0xf3d9a4, 0xf0c878, 0xecb355, 0xe79d42, 0xdf8638, 0xd47035, 0xc65c38, 0xb54c40];
+const GLOW_COLORS = [0xffd890, 0xffcb70, 0xffbb52, 0xffa83c, 0xff942e, 0xff8028, 0xff6c2a, 0xff5a34]; // dieselbe Reihe als Licht
 const GLOW_NODES = new Set(['statue_vonam_base']); // Schein auf den Sockel; die Buchstaben leuchten selbst (uSelf)
 export const DAY_MINUTES = 24; // Echtzeit-Minuten fuer einen Tag (1 Minute = 1 Stunde)
 
@@ -22,12 +24,15 @@ varying vec3 vN;
 varying vec3 vW;
 #ifdef LETTERS
 attribute vec3 tint;
+attribute float letter;
 varying vec3 vTint;
+varying float vLetter;
 #endif
 #include <fog_pars_vertex>
 void main() {
 #ifdef LETTERS
   vTint = tint;
+  vLetter = letter;
 #endif
   vUv = (mapTransform * vec3(uv, 1.0)).xy;
   vN = normalize(mat3(modelMatrix) * normal);
@@ -50,6 +55,8 @@ uniform float uGlow;
 uniform float uSelf;
 uniform float uGlowK;
 #ifdef LETTERS
+uniform vec3 uGlowTint[8];
+varying float vLetter;
 varying vec3 vTint;
 #endif
 varying vec2 vUv;
@@ -69,12 +76,19 @@ void main() {
   // Leuchtbuchstaben: Front (Acryl, Blick zum Gebaeude = +z) hell, Flanken schwaecher; Farbe des Buchstabens
   vec3 self = vec3(0.0);
 #ifdef LETTERS
-  self = vTint * uSelf * (0.25 + 0.75 * max(n.z, 0.0));
+  vec3 g = uGlowTint[int(vLetter + 0.5)];
+  float front = smoothstep(0.3, 0.9, n.z);
+  self = uSelf * mix(g * 0.45, mix(g, vec3(1.0, 0.90, 0.70), 0.12), front); // Front hell, Flanken satt
 #endif
-  gl_FragColor = vec4(alb * l + self, 1.0);
+  gl_FragColor = vec4(alb * l, 1.0);
   #include <tonemapping_fragment>
+  gl_FragColor.rgb = max(gl_FragColor.rgb, self); // Licht nach der Filmkurve: bleibt farbig statt grau-weiss
   #include <colorspace_fragment>
+#ifndef LETTERS
   #include <fog_fragment>
+#else
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, smoothstep(fogNear, fogFar, vFogDepth) * (1.0 - min(uSelf, 1.0))); // Licht dringt durch den Dunst
+#endif
 }`;
 
 /** Farbe je Buchstabe als Vertex-Attribut. Ein Zeichen = zusammenhaengende Flaeche (gleiche Eckpunkte), von links nach rechts;
@@ -106,9 +120,46 @@ function tintLetters(mesh) {
   const order = [...span].sort((a, b) => a[1][0] + a[1][1] - b[1][0] - b[1][1]).map(([r]) => r);
   const cols = LETTER_COLORS.map((c) => new THREE.Color(c));
   const tint = new Float32Array(pos.count * 3);
-  for (let i = 0; i < pos.count; i++) cols[order.indexOf(find(node[i])) % cols.length].toArray(tint, i * 3);
+  const letter = new Float32Array(pos.count);
+  const rank = new Map(order.map((r, k) => [r, k % cols.length]));
+  for (let i = 0; i < pos.count; i++) { letter[i] = rank.get(find(node[i])); cols[letter[i]].toArray(tint, i * 3); }
+  mesh.geometry.setAttribute('letter', new THREE.BufferAttribute(letter, 1));
   mesh.geometry.setAttribute('tint', new THREE.BufferAttribute(tint, 3));
   mesh.userData.letters = order.length;
+  return order.map((r) => span.get(r));
+}
+
+/** Lichthof: ein Rechteck hinter den Buchstaben (stehend) und eins auf der Wiese davor, additiv, weich um jede Buchstabenmitte */
+function halo({ w, h, floor, centers, uHalo }) {
+  const mat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
+    defines: floor ? { FLOOR: 1 } : {},
+    uniforms: { uHalo, uC: { value: centers }, uCol: { value: GLOW_COLORS.map((c) => new THREE.Color(c)) }, uSize: { value: new THREE.Vector2(w, h) } },
+    vertexShader: 'uniform vec2 uSize; varying vec2 vP; void main() { vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: /* glsl */`
+uniform float uHalo; uniform float uC[8]; uniform vec3 uCol[8]; uniform vec2 uSize; varying vec2 vP;
+void main() {
+  vec3 c = vec3(0.0);
+  for (int i = 0; i < 8; i++) {
+    vec2 d = vP - vec2(uC[i], 0.0);
+#ifdef FLOOR
+    d.y = (vP.y - uSize.y * 0.5) * 0.22; // hellste Stelle am Fuss der Buchstaben
+    c += uCol[i] * 0.07 * exp(-dot(d, d) * 0.8);
+#else
+    float r = dot(d, d);
+    c += uCol[i] * (0.15 * exp(-r * 6.0) + 0.028 * exp(-r * 1.1)); // enger Saum + weiter Schimmer
+#endif
+  }
+  vec2 e = smoothstep(vec2(0.5), vec2(0.32), abs(vP / uSize));
+#ifdef FLOOR
+  e.y = smoothstep(-0.5, -0.1, vP.y / uSize.y);
+#endif
+  gl_FragColor = vec4(c * uHalo * e.x * e.y, 1.0);
+  #include <colorspace_fragment>
+}` });
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+  m.raycast = () => {};
+  return m;
 }
 
 export class Aussen {
@@ -117,11 +168,13 @@ export class Aussen {
     this.scene = scene;
     this.hour = 10;
     this.dayMinutes = DAY_MINUTES;
-    this.lightsOn = false;
+    this.lightsOn = true; // leuchtet von selbst, sobald es dunkel wird; der Schalter «Garten» schaltet aus
     this.u = { uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunColor: { value: new THREE.Color() }, uAmbient: { value: new THREE.Color() },
       uGlowColor: { value: new THREE.Color(1.0, 0.62, 0.30) }, uGlowPos: { value: new THREE.Vector3() }, uGlow: { value: 0 },
       uGlowK: { value: 0.35 / STATUE_SCALE ** 2 } };
     this.uSelf = { value: 0 }; // nur die Buchstaben
+    this.uHalo = { value: 0 };
+    let spans = null, letters = null;
     root.updateMatrixWorld(true);
     root.getObjectByName('outside_sky')?.removeFromParent(); // Tageslicht-Wand (nur fuer den Bake) -> Sky
     const statue = uf?.garden?.statue;
@@ -157,13 +210,25 @@ export class Aussen {
         if (name === 'statue_vonam') {
           m.material.defines = { LETTERS: 1 };
           m.material.uniforms.color.value.set(1, 1, 1);
-          tintLetters(m);
+          m.material.uniforms.uGlowTint = { value: GLOW_COLORS.map((c) => new THREE.Color(c)) };
+          spans = tintLetters(m);
+          letters = m;
         }
         m.material.name = `aussen_${src.name}`;
         this.meshes.push(m);
       });
     }
     if (statue) { far.position.set(...STATUE_POS); far.scale.setScalar(STATUE_SCALE); far.updateMatrixWorld(true); }
+    if (spans?.length === 8) {
+      const box = new THREE.Box3().setFromObject(letters);
+      const size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3());
+      const centers = spans.map(([a, b]) => STATUE_POS[0] + ((a + b) / 2 - statue[0]) * STATUE_SCALE - mid.x);
+      this.halos = [halo({ w: size.x + 7, h: 6, floor: false, centers, uHalo: this.uHalo }), halo({ w: size.x + 7, h: 18, floor: true, centers, uHalo: this.uHalo })];
+      this.halos[0].position.set(mid.x, mid.y, box.min.z - 0.05);
+      this.halos[1].position.set(mid.x, 0.06, box.max.z + 9 - 0.3);
+      this.halos[1].rotation.x = -Math.PI / 2;
+      for (const x of this.halos) { x.name = 'statue_schein'; scene.add(x); }
+    }
     this.sky = new Sky();
     this.sky.scale.setScalar(1500);
     const su = this.sky.material.uniforms;
@@ -199,8 +264,10 @@ export class Aussen {
     this.u.uAmbient.value.setRGB(0.05 + 0.40 * day, 0.06 + 0.48 * day, 0.10 + 0.58 * day);
     this.fog.color.setRGB(0.03 + 0.69 * day + 0.12 * low * day, 0.04 + 0.75 * day, 0.08 + 0.80 * day - 0.15 * low * day);
     const night = 1 - day;
-    this.u.uGlow.value = this.lightsOn ? 0.4 + 2.2 * night : 0; // Schein auf Sockel und Buchstaben-Flanken
-    this.uSelf.value = this.lightsOn ? 0.30 + 0.55 * night : 0; // nicht zu hell: ACES entsaettigt sonst zu Beige
+    this.uHalo.value = this.lightsOn ? night * night : 0;
+    for (const x of this.halos ?? []) x.visible = this.uHalo.value > 0.01;
+    this.u.uGlow.value = this.lightsOn ? 2.4 * night : 0; // Schein auf Sockel und Buchstaben-Flanken
+    this.uSelf.value = this.lightsOn ? night : 0; // am Tag wirkt das Metall, nachts das Licht
   }
 
   /** Nebel nur fuer die Weite draussen (Horizont ohne Kante); innen liegt alles naeher als 35 m */

@@ -10,6 +10,7 @@ Hilfe, wenn man im Level nicht weiterkommt, neue Arten von Klassenaufgaben und e
 
 - Anleitung zum Level (Taste F): Schritte für die Levels 1–5, Kaufliste und gestufte Hinweise für alle Levels; Taste G zeigt direkt einen Hinweis zum nächsten offenen Ziel
 - Verbundaufgaben: Die Lehrperson wählt beim Freigeben «Selbst bauen», «Fertig aufgebaut» oder «Fehlersuche»
+- Download der Desktop-App: an den gesperrten Türen im Gang und bei den gesperrten Levels
 - Ladeanzeige mit Prozent, Megabyte und Restzeit
 - Alt+Shift+G gibt CHF 1000 dazu (nur allein, das Level zählt dann ohne Abzeichen und Bestzeit)
 
@@ -18,7 +19,8 @@ Hilfe, wenn man im Level nicht weiterkommt, neue Arten von Klassenaufgaben und e
 - Bürotrakt und Levels 28–35 gibt es nur noch in der Desktop-App; im Browser sind die Türen «Under construction» und die Räume werden nicht geladen
 - Esc führt ins Menü und wieder zurück ins Spiel; Fenster schliessen mit derselben Taste, die sie öffnet (Shop: B)
 - Texte der Levels 1–5 kürzer und klarer
-- Schriftzug «vonam.ch» steht weiter weg, ist kleiner und farbig
+- Schriftzug «vonam.ch» steht weiter weg, ist kleiner, in warmen Metalltönen und leuchtet nachts von selbst
+- Flüssiger auf schwacher Grafik: Verdeckte Flächen werden nicht mehr mitberechnet, die Auflösung passt sich bei unter 48 FPS selbst an (abschaltbar unter Einstellungen → Grafik), weniger Hänger beim ersten Umdrehen und im laufenden Betrieb
 
 ## 2.1.0 – 2026-12-09
 
