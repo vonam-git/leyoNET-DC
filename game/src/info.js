@@ -7,9 +7,10 @@ export const VERSION = '2.2.0';
 
 /** Versionsliste (neueste zuerst) */
 export const CHANGES = [
-  { v: '2.2.0', date: '2026-12-15', items: ['Anleitung zum Level (Taste F) mit Schritten, Kaufliste und Hinweisen; Taste G zeigt einen Hinweis zum nächsten offenen Ziel',
-    'Verbundaufgaben: Die Lehrperson wählt «Selbst bauen», «Fertig aufgebaut» oder «Fehlersuche»',
-    'Ladeanzeige mit Restzeit; Esc führt ins Menü und zurück, Fenster schliessen mit ihrer eigenen Taste',
+  { v: '2.2.0', date: '2026-12-15', items: ['Anleitung zum Level (Taste F) mit Schritten (Levels 1–11), Kaufliste und Hinweisen; Taste G zeigt einen Hinweis zum nächsten offenen Ziel',
+    'Verbundaufgaben: Die Lehrperson wählt «Selbst bauen», «Fertig aufgebaut» oder «Fehlersuche» mit Anzahl und Art der Fehler',
+    'Fehlersuche üben: nach einem geschafften Level im eigenen Aufbau zufällige Fehler finden',
+    'Schnellerer Start, Ladeanzeige mit Restzeit; Esc führt ins Menü und zurück, Fenster schliessen mit ihrer eigenen Taste',
     'Flüssiger auf schwacher Grafik, Auflösung passt sich selbst an',
     'Bürotrakt und Levels 28–35 gibt es nur noch in der Desktop-App (Download an den gesperrten Türen)'] },
   { v: '2.1.0', date: '2026-12-09', items: ['Ticketsystem (Taste U) mit Priorität, Kategorie, meldender Person, Notizen und Rückfragen; Funktionsprofile Stufe 1–5 für Lehrpersonen',

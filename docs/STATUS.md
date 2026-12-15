@@ -7,6 +7,9 @@
   ABWEICHUNG von CLAUDE.md «kein Level darf etwas voraussetzen, das nur in HD geht»: Buero-Levels setzen jetzt die Desktop-App voraus (User).
   Danach (gleicher Tag): Performance-Messrunde (docs/PERFORMANCE.md; Intel P530 Full HD 30 -> 56 FPS), Download-Fenster, Schriftzug warm +
   Nachtleuchten. PR #27 gemergt ohne Versionssprung, PR #28 = Release 2.2.0 (User merged, danach Tag v2.2.0).
+  Abend: Anleitungen L6-L11, Fehlersuche allein ueben (uebung.js, ohne Wertung, nicht speicherbar), Anzahl/Arten der Fehler je Verbundaufgabe
+  (`c.verbund.fehler`), Hinweise + offenes Ziel im Lebenszeichen (nur Arbeitsspeicher, Admin-Board), Raum vor Bausatz laden
+  (main.js loadKit/kitReady, `room.bereit`), HD-Schalter `?hd=1` (hd.js, nur Dev-Server).
   OFFEN: loesungen.json auf dem Server pruefen (sonst ist «Fehlersuche» gesperrt), Entscheid Repo privat, PR develop -> main (User),
   danach Performance-Messrunde und H1.
 

@@ -21,6 +21,19 @@ Entwicklungsmaschine: Intel HD P530, 1920 × 1080, Qualität «Hoch», Level 12,
 
 Zusammen: **30 → 56 FPS**.
 
+## Start im Web (2026-12-15)
+
+Raum (10.7 MB) zuerst, Bausatz mit allen Geräten (11 MB) dahinter; nur der Levelstart wartet auf ihn. Fertiger Build, gedrosselt auf
+20 Mbit/s, gleiche Maschine, je drei Läufe (Median):
+
+| | vorher | nachher |
+|---|---|---|
+| Raum und Menü sichtbar | 15.6 s | 9.7 s |
+| Level 2 spielbereit (direkt über die Adresse) | 16.1 s | 14.4 s |
+
+Der Bausatz wird angefordert, sobald der Raum übertragen ist, nicht erst nach dem Entpacken: Sonst steht die Leitung still und man ist
+später spielbereit als vorher.
+
 ## Nicht übernommen
 
 - Raumflächen einseitig zeichnen: nochmals deutlich schneller, aber Gangwände verschwinden (im GLB falsch herum). Müsste in Blender gelöst werden.

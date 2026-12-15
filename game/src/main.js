@@ -193,7 +193,7 @@ addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.altKey || e.metaKey) return; // Browser-Befehle (Strg+R usw.) sind keine Spieltasten
   const act = settings.actionOf(e.code);
   if (act) e.preventDefault(); // Zeichen nicht ins neu fokussierte Eingabefeld tippen, Leertaste/Pfeile nicht scrollen
-  if (!ui) return; // Raum laedt noch
+  if (!ui || !room?.bereit) return; // Raum oder Geraete laden noch
   if (act && WINDOW_ACTIONS[act]) { WINDOW_ACTIONS[act](); if (ui.open) ui.openedBy = act; return; }
   lockPointer(); // nach Esc gibt der Browser die Maus erst beim naechsten Tastendruck wieder her
   keys.add(normCode(e.code));
@@ -235,7 +235,7 @@ const WINDOW_ACTIONS = {
   hints: () => { settings.set('hints', !settings.hints); flash(settings.hints ? 'Tastenhinweise ein' : `Tastenhinweise aus – ${settings.key('hints')} blendet sie wieder ein`, 2200); },
 };
 addEventListener('wheel', (e) => {
-  if (ui?.open || !hotbarItems.length) return;
+  if (ui?.open || !hotbarItems.length || !room?.bereit) return;
   const k = hotbarItems.indexOf(room.cables.selected ?? null);
   selectSlot((k + (e.deltaY > 0 ? 1 : -1) + hotbarItems.length) % hotbarItems.length);
 }, { passive: true });
@@ -473,6 +473,7 @@ async function loadSave(save, run = null) {
   ui.close();
   try {
     await startSession(save.level, save.ready, null, { save, run });
+    if (!room.bereit) return; // Geraete nicht geladen
     const b = room.bounds;
     if (save.player && player) {
       const [x, z, y, p] = save.player;
@@ -690,11 +691,60 @@ let room = null; // { colliders, cameraBlockers, spawn, ... }
 let snapCamera = true; // erster Frame (und nach Spawn): Kamera direkt aufs Ziel, nicht lerpen
 
 // eslint-disable-next-line no-undef -- vite.config.js (define)
-const laden = ladeanzeige(__GLB_BYTES__);
+const laden = ladeanzeige({ raum: __GLB_BYTES__.raum });
+// Web-Start (User 2026-12-15): Raum und Startmenue erscheinen nach der halben Datenmenge. Der Bausatz (alle Geraete) kommt dahinter;
+// nur der Levelstart wartet auf ihn. Solange room.bereit fehlt, zeichnet das Spiel nur und nimmt im Raum keine Bedienung an.
+let kitShare = 0;
+let kitFile = null; // Promise des geladenen kit.glb
+let kitDone = null; // Promise: Bausatz aufgebaut
+function loadKit() {
+  kitFile ??= loader.loadAsync(kitUrl, (e) => { kitShare = Math.min(1, e.loaded / __GLB_BYTES__.bausatz); }); // eslint-disable-line no-undef
+  kitFile.catch(() => {}); // Meldung in kitReady
+  return kitFile;
+}
+/** Bausatz fertig aufgebaut; nach einem Abbruch (Netz weg) laedt der naechste Aufruf neu */
+function kitReady() {
+  kitDone ??= buildKit().catch((e) => { kitFile = null; kitDone = null; kitShare = 0; throw e; });
+  return kitDone;
+}
+async function buildKit() {
+  const kitGltf = await loadKit();
+  const { doorBox } = room;
+  room.kitScene = kitGltf.scene; // nur fuer warmShaders
+  room.placement = new Placement({ scene, kitScene: kitGltf.scene, kit: kitJson, slots: SITE.slots, trays: roomManifest.trays ?? null, underfloor: roomManifest.underfloor ?? null });
+  room.zutritt = new ZutrittView({ scene, placement: room.placement, doorBox, bounds: room.bounds });
+  // Plan v5 H: physische Vorfaelle im Raum (Stick, Loescher, Brand)
+  room.incidents = new Incidents({ scene, placement: room.placement, nodeOf: (id) => room.cables?.manifest?.byId.get(id)?.node,
+    tableSlot: (roomManifest.slots ?? []).find((x) => x.node === 'slot_nb_1') ?? { pos: [5.5, 0.74, -4.67] },
+    send: (i) => room.kern.send(i), flash });
+  // Easteregg: Papierkorb und Papierkugeln im Grossraumbuero (nur lokal)
+  room.papier = room.office ? new Papierkorb({ scene, placement: room.placement, rooms: officeManifest.office.rooms, flash }) : null;
+  room.baustelle = room.office ? new Baustelle({ scene, placement: room.placement, rooms: officeManifest.office.rooms }) : null;
+  rebuildDevices([]);
+  await warmShaders(true);
+  room.bereit = true;
+  snapCamera = true;
+}
+/** Levelstart: auf den Bausatz warten und zeigen, wie weit er ist. false = nicht geladen */
+async function waitForKit() {
+  if (room.bereit) return true;
+  const show = () => flash(kitShare < 1 ? `Geräte werden geladen … ${Math.round(kitShare * 100)} %` : 'Geräte werden vorbereitet …', 1500);
+  show();
+  const t = setInterval(show, 400);
+  try { await kitReady(); return true; } catch (e) {
+    console.error('[kit] Laden fehlgeschlagen', e);
+    flash('Die Geräte konnten nicht geladen werden. Prüfe die Verbindung und starte das Level nochmals.', 8000, 'err');
+    return false;
+  } finally { clearInterval(t); }
+}
+
 async function loadRoom() {
   const raum = await assetUrl('room_v3', roomUrl); // ?hd=1 im Dev-Server
-  const [gltf, kitGltf] = await Promise.all([loader.loadAsync(raum.url, laden.on('raum')), loader.loadAsync(kitUrl, laden.on('bausatz'))]);
+  const on = laden.on('raum');
+  // Bausatz anfordern, sobald der Raum uebertragen ist: Waehrend der Raum entpackt wird, soll die Leitung nicht stillstehen
+  const gltf = await loader.loadAsync(raum.url, (e) => { on(e); if (e.loaded >= (e.total || __GLB_BYTES__.raum)) loadKit(); }); // eslint-disable-line no-undef
   laden.prepare();
+  loadKit();
   scene.add(gltf.scene);
   room = prepareRoom(gltf.scene); // Kollider / Kamera-Blocker VOR dem Buendeln (Originale)
   room.baseColliders = room.colliders;
@@ -760,16 +810,7 @@ async function loadRoom() {
   sun.intensity = 0;
   log(`[room] ${room.colliders.length} Kollider, Lightmaps ${room.stats.lightmapped} Materialien,`,
     `${roomManifest.slots?.length ?? 0} Slots`, JSON.stringify(room.static.stats));
-  room.kitScene = kitGltf.scene; // nur fuer warmShaders
-  room.placement = new Placement({ scene, kitScene: kitGltf.scene, kit: kitJson, slots: SITE.slots, trays: roomManifest.trays ?? null, underfloor: roomManifest.underfloor ?? null });
-  room.zutritt = new ZutrittView({ scene, placement: room.placement, doorBox, bounds: room.bounds });
-  // Plan v5 H: physische Vorfaelle im Raum (Stick, Loescher, Brand)
-  room.incidents = new Incidents({ scene, placement: room.placement, nodeOf: (id) => room.cables?.manifest?.byId.get(id)?.node,
-    tableSlot: (roomManifest.slots ?? []).find((x) => x.node === 'slot_nb_1') ?? { pos: [5.5, 0.74, -4.67] },
-    send: (i) => room.kern.send(i), flash });
-  // Easteregg: Papierkorb und Papierkugeln im Grossraumbuero (nur lokal)
-  room.papier = room.office ? new Papierkorb({ scene, placement: room.placement, rooms: officeManifest.office.rooms, flash }) : null;
-  room.baustelle = room.office ? new Baustelle({ scene, placement: room.placement, rooms: officeManifest.office.rooms }) : null;
+  room.doorBox = doorBox;
   room.cables = new CableManager({ scene, batch: room.static, getHand, hulls: [], supports: room.supports,
     physics, fixed: room.cableFixed });
   ui = new GameUI({
@@ -793,7 +834,6 @@ async function loadRoom() {
   });
   applySettings();
   classroom.init();
-  rebuildDevices([]);
   // Level-Start erst, wenn Kabel, Oberflaeche und Interaktion stehen (?level=L1 ueberspringt das Menue)
   const params = new URLSearchParams(location.search);
   let want = params.get('level');
@@ -1206,15 +1246,22 @@ function openVerbund(askAgain = false) {
     try { r = await classroom.startVerbund(fresh); } catch (e) { return errorText(e.message); }
     ui.close();
     await startSession(verbundLevel(r.task, r.seat, r.modus, r.fehler ?? null), false, r);
+    if (!room.bereit) return null;
     openUi(() => ui.openAuftrag(currentLevel, { check: () => classroom.checkVerbund(), result: verbundInfo()?.result ?? null, partner: r.partner }));
     classroom.refresh();
     return null;
   }));
 }
 
+let startWish = null;
 /** Sitzung mit dem Kern: hello -> Manifest pruefen (E1) -> Zustand + Deltas rendern (E3). */
 // verbund: { intents, partner } vom Server; load: { save, run } Spielstand (run = Lauf des Servers oder null)
 async function startSession(levelId, ready = false, verbund = null, load = null, opts = {}) {
+  if (!room.bereit) {
+    const mine = (startWish = {}); // waehrend des Wartens ein anderes Level gewaehlt: nur das letzte starten
+    if (!(await waitForKit())) { if (mine === startWish) showWelcome(); return; }
+    if (mine !== startWish) return;
+  }
   // Plan v6: anderes Level als das Team -> Team verlassen; Beitritt bringt das Protokoll des Teams mit
   if (!opts.team && team.active) await leaveTeam();
   teamDetach?.();
@@ -1414,6 +1461,7 @@ function usePort() {
 
 /** E: Port (Kabel) hat Vorrang, sonst Notebook-Display -> Notebook-Fenster. */
 function useTarget() {
+  if (!room?.bereit) return;
   if (!room?.interact) return;
   if (room.papier?.held) { room.papier.throw(camera); return; } // Easteregg: Papierkugel werfen
   // Plan v3: Hardware in der Hand -> einbauen (Rack-Platz, HE im Rack, Tisch-Platz)
@@ -1473,6 +1521,7 @@ function useTarget() {
 
 /** R: SFP-Modul aus dem anvisierten Einschub zurueck ins Inventar */
 function removeSfp() {
+  if (!room?.bereit) return;
   const ev = room?.cables?.removeSfp(room.interact?.hover);
   if (ev) {
     room.kern.send(ev.intent).then((res) => flash(res.type === 'reject' ? res.reason : 'SFP-Modul entfernt'));
@@ -1980,10 +2029,11 @@ function triggerAction(state) {
  * (Levelstart: ~2.4 s im Software-Rendering). Mit KHR_parallel_shader_compile blockiert das nicht.
  * Bausatz-Vorlagen gleich mit (Licht/Umgebung der Szene), damit auch der erste Geraete-Einbau nicht ruckelt.
  */
-async function warmShaders() {
+/** kit: nur der nachgeladene Bausatz (der Raum ist schon warm) */
+async function warmShaders(kit = false) {
   const t0 = performance.now();
   try {
-    const roots = [[scene, camera], ...(room?.kitScene ? [[room.kitScene, camera, scene]] : [])];
+    const roots = kit ? [[room.kitScene, camera, scene]] : [[scene, camera]];
     if (renderer.extensions.has('KHR_parallel_shader_compile')) {
       await Promise.race([
         Promise.all(roots.map((a) => renderer.compileAsync(...a))),
@@ -1992,7 +2042,7 @@ async function warmShaders() {
     } else roots.forEach((a) => renderer.compile(...a)); // ohne Erweiterung: synchron, aber noch hinter dem Ladeschirm
     // Texturen gleich mit auf die GPU (sonst beim ersten Bild: KTX2-Upload aller Raum-Texturen auf einmal)
     const seen = new Set();
-    for (const root of [scene, room?.kitScene]) {
+    for (const root of kit ? [room.kitScene] : [scene]) {
       root?.traverse((o) => {
         for (const m of [].concat(o.material ?? [])) {
           for (const v of Object.values(m)) if (v?.isTexture && !seen.has(v)) { seen.add(v); renderer.initTexture(v); }
@@ -2032,8 +2082,9 @@ async function loadCharacter() {
       snapCamera = true;
     }
     await warmShaders();
-  warmViews();
+    warmViews();
     laden.done();
+    kitReady().catch((e) => console.error('[kit] Laden fehlgeschlagen', e));
     return;
   }
   // Figur liegt nur lokal (Mixamo: keine Weitergabe als Datei), der Build geht auch ohne sie
@@ -2061,6 +2112,7 @@ async function loadCharacter() {
   await warmShaders();
   warmViews();
   laden.done();
+  await kitReady();
 }
 
 // ---------- Update ----------
@@ -2335,6 +2387,13 @@ renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.1);
   coolingView.tick(dt, player?.position);
   gamepad.poll(dt);
+  if (room && !room.bereit) { // Bausatz laedt noch: nur das Bild
+    room.aussen?.update(dt);
+    updateCamera(dt);
+    room.vorab?.setHoles(false);
+    renderer.render(scene, camera);
+    return;
+  }
   room?.incidents?.tick(dt);
   room?.papier?.tick(dt, camera);
   avatars.tick(dt);
