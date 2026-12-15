@@ -357,6 +357,10 @@ def bake_lightmap(group, objs, out_dir, res=1024, samples=128, denoise=True):
             src = _denoise(raw, Path(out_dir) / f"LM_{group}_denoised.exr")
         except Exception as e:  # keep going with the raw bake, but say so loudly
             print(f"[bake] WARNING: denoise failed for {group}: {e!r} -> using raw bake")
+        # Blender ohne OpenImageDenoise (z.B. das Ubuntu-Paket 5.0.1) reicht das Bild kommentarlos unveraendert durch
+        if src is not raw and np.allclose(_pixels(src)[coverage, :3], _pixels(raw)[coverage, :3], rtol=1e-3, atol=1e-5):
+            raise RuntimeError(f"lightmap {group}: Entrauschen ohne Wirkung - dieses Blender hat kein OpenImageDenoise. "
+                               "Offizielles Blender nehmen (blender.org oder snap).")
     px = _pixels(src)
     lum = px[:, :3] @ np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
     valid = coverage & np.isfinite(lum)
