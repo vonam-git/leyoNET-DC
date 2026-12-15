@@ -216,9 +216,9 @@ export const MODI = [
   { id: 'fertig', name: 'Fertig aufgebaut', text: 'Die Geräte stehen schon im Rack. Verkabeln und konfigurieren.' },
   { id: 'fehler', name: 'Fehlersuche', text: 'Der Standort ist fertig gebaut und konfiguriert, aber es stecken Fehler darin. Finden und beheben.' },
 ];
-const FEHLER_ZIEL = { id: 'fs', typ: 'fehler', text: 'Alle eingebauten Fehler gefunden und behoben' };
-const FEHLER_ANZAHL = 3;
-const FEHLER_GELD = 150; // Ersatzteile (Kabel), zusaetzlich zum Rest des Budgets
+export const FEHLER_ZIEL = { id: 'fs', typ: 'fehler', text: 'Alle eingebauten Fehler gefunden und behoben' };
+export const FEHLER_ANZAHL = 3;
+export const FEHLER_GELD = 150; // Ersatzteile (Kabel), zusaetzlich zum Rest des Budgets
 const ziele = (t, p, modus) => (modus === 'fehler' ? [...t.ziele(p), FEHLER_ZIEL] : t.ziele(p));
 /** Ziele einer Aufgabe im Modus (Admin-Board, Abnahme) */
 export const taskGoals = (id, modus) => (TASK.has(id) ? ziele(TASK.get(id), seatPlan(1), modus).map((g) => ({ id: g.id, text: g.text, gemeinsam: !!g.gemeinsam })) : []);
@@ -245,12 +245,12 @@ export function auftragsblatt(id, seat, modus = 'bauen') {
 }
 
 /** Level fuer das Spiel (gleiche Form wie levels.js) */
-export function verbundLevel(id, seat, modus = 'bauen') {
+export function verbundLevel(id, seat, modus = 'bauen', fehler = null) { // fehler: { anzahl, arten } (Modus «Fehlersuche»)
   const t = TASK.get(id);
   if (!t) return null;
   const p = seatPlan(seat);
   const preis = modus === 'fertig' ? Object.entries(t.aufbau).reduce((n, [k, q]) => n + q * (KATALOG.find((c) => c.item === k)?.preis ?? 0), 0) : 0;
-  const extra = modus === 'fertig' ? { start: aufbauIntents(t.aufbau) } : modus === 'fehler' ? { fehlersuche: { anzahl: FEHLER_ANZAHL }, inventar: { 'etikett-kabel': 1, 'etikett-geraet': 1 } } : {};
+  const extra = modus === 'fertig' ? { start: aufbauIntents(t.aufbau) } : modus === 'fehler' ? { fehlersuche: { anzahl: fehler?.anzahl ?? FEHLER_ANZAHL, ...(fehler?.arten?.length ? { arten: fehler.arten } : {}) }, inventar: { 'etikett-kabel': 1, 'etikett-geraet': 1 } } : {};
   return { id, verbund: true, modus, kauf: modus === 'bauen' ? t.aufbau : {}, sterne: t.sterne, seat, tags: t.themen, title: `Verbund ${'★'.repeat(t.sterne)} ${t.titel}`, text: t.story, blatt: auftragsblatt(id, seat, modus),
     scenario: { id: `${id}-${seat}`, modus: 'katalog', budget: t.budget - preis + (modus === 'fehler' ? FEHLER_GELD : 0), hardware_katalog: KATALOG, inventar: {}, dosen: t.dosen(p), verbund: { task: id, seat }, ziele: ziele(t, p, modus), ...extra } };
 }

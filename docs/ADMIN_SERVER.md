@@ -68,7 +68,7 @@ wird damit nicht erkannt – für Noten taugen die Zeiten nicht.
 
 | Was | Wo | Dauer |
 |---|---|---|
-| Live-Stand, Netzplan beim Zuschauen | Arbeitsspeicher | höchstens 24 h bzw. bis Neustart |
+| Live-Stand (Level, offenes Ziel, Zahl der Hinweise), Netzplan beim Zuschauen | Arbeitsspeicher | höchstens 24 h bzw. bis Neustart |
 | Klasse, Pseudonyme, Bestzeiten, Prüfsummen der Codes | `DATA_DIR/classes` | Semesterende + 3 Monate, oder sofort auf Wunsch |
 | Konten (Kürzel, Passwort als scrypt, TOTP verschlüsselt) | `DATA_DIR/accounts.json`, `secret.key` | bis gelöscht |
 | Verbundaufgabe: Spielschritte, Netze | Arbeitsspeicher | höchstens 24 h (12 h unbenutzt) bzw. bis Neustart |

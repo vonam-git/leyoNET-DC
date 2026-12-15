@@ -17,7 +17,7 @@ import { roleOf } from './kern.js';
 /** Absichten, die am Zustand nichts aendern, gehoeren nicht ins Protokoll (auch im Spiel: classroom.js). */
 // Plan v14 C6: wifi_aps (Heatmap) lesen; C6b: handy_move = Standort des Handys (nur lokal, nicht im Spielstand, aendert keine Ziele)
 export const READ_ONLY = new Set(['device_info', 'console_complete', 'wifi_aps', 'handy_move']);
-export const LEVEL_LIST = LEVELS.map((l) => ({ id: l.id, title: l.title, goals: l.scenario.ziele?.length ?? 0, plan: !!l.bauplan, buero: !!l.scenario.buero, features: levelMissing(l, new Set()) })); // Plan v14 C2: gebrauchte Funktionen
+export const LEVEL_LIST = LEVELS.map((l) => ({ id: l.id, title: l.title, goals: l.scenario.ziele?.length ?? 0, ziele: (l.scenario.ziele ?? []).map((z) => ({ id: z.id, text: z.text })), plan: !!l.bauplan, buero: !!l.scenario.buero, features: levelMissing(l, new Set()) })); // Plan v14 C2: gebrauchte Funktionen
 export { FEATURES, cleanProfile, enabledSet } from './features.js';
 
 /** Protokoll eines Levels nachspielen -> { done, total } nach dem Urteil des Kerns. */
@@ -110,6 +110,7 @@ export function customFrom(id, newId) {
 
 // ---------- Verbundsaufgaben ----------
 export { MODI, TASK_LIST, auftragsblatt, taskGoals, createLoesungen, partnerSeat };
+export { FEHLER_ARTEN, FEHLER_MAX } from './fehlersuche.js';
 export { planFrom } from './levelcheck.js';
 export { verbundAwards } from './awards.js';
 
@@ -118,8 +119,8 @@ export { verbundAwards } from './awards.js';
  * only 'site': nur Netz und Stufe (erster Durchgang, damit die Partner bekannt sind).
  * -> { goals: [{ id, done, reason? }], level, uplink, topology, plan } (topology/plan nur aus dem Kern, nie vom Spiel)
  */
-export async function judge({ task, seat, modus = 'bauen', intents, partner = null, only = null }) {
-  const lv = verbundLevel(task, seat, modus);
+export async function judge({ task, seat, modus = 'bauen', fehler = null, intents, partner = null, only = null }) {
+  const lv = verbundLevel(task, seat, modus, fehler);
   if (!lv) throw new Error('taskUnknown');
   const kern = new EmbeddedKern({ manifest, scenario: lv.scenario, kit });
   kern.quiet = true;

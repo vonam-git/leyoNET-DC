@@ -152,7 +152,7 @@ export const DATENSCHUTZ = [
     + 'Pseudonym, Klassenbezeichnung, bestätigte Levels mit Bestzeit, Anzahl, Datum und Abzeichen sowie Prüfsummen der Zugangscodes. Welche Person hinter einem '
     + 'Pseudonym steckt, weiss nur die Lehrperson; der Server erfährt es nicht. Zum Bestätigen schickt das Spiel die Spielschritte eines Levels an den '
     + 'Server; er prüft sie und behält sie nicht (ausser in einem Spielstand, den du selbst speicherst). Bitte in der Simulation keine echten Passwörter verwenden.'),
-  P('Die Lehrperson sieht, wer online ist, welches Level läuft und wie viele Ziele erreicht sind, und kann deinen Netzplan live ansehen. Das Spiel zeigt '
+  P('Die Lehrperson sieht, wer online ist, welches Level läuft, wie viele Ziele erreicht sind, welches Ziel gerade offen ist und wie viele Hinweise du geholt hast, und kann deinen Netzplan live ansehen. Das Spiel zeigt '
     + 'an, solange jemand zuschaut. Der Live-Stand liegt nur im Arbeitsspeicher.'),
   P('Statistik: Der Server zählt, wie oft das Spiel geladen wird, wie viele beitreten, wie viele Levels und Abnahmen bestanden werden und wie viele gleichzeitig '
     + 'online sind. Das sind reine Zahlen je Tag (400 Tage) ohne Bezug zu einer Person; auch wer ohne Klasse spielt, wird nur so mitgezählt.'),

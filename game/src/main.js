@@ -29,6 +29,7 @@ import { Papierkorb } from './papierkorb.js'; // Easteregg
 import { Baustelle } from './baustelle.js'; // Hausplan: Leiter + offene Deckenplatte beim Elektriker
 import { FAULT_FEATURE, FEATURE_BY_ID, effective, levelMissing } from './features.js'; // Plan v14 C2 // leyoNET-Simulationskern (vendor/leyonet)
 import { verbundLevel } from './verbund.js';
+import { kannUeben, uebungLevel } from './uebung.js';
 import { LEVELS, levelById, readyScenario, setCustomLevels } from './levels.js';
 import { awardsFor } from './awards.js';
 import { assetUrl, sharpen } from './hd.js';
@@ -334,7 +335,7 @@ function openMenu() {
     openVerbund: () => openVerbund(),
     team: { team, open: openTeam, join: joinTeam, leave: leaveTeam, list: () => team.list(), canList: () => classroom.joined, level: () => currentLevel },
     // Plan v10 E1: Aufbau dieses Laufs fuer den Level-Editor merken (nur auf diesem Geraet, das Admin-Board liest ihn)
-    startzustand: currentLevel && !currentLevel.verbund ? () => {
+    startzustand: currentLevel && !currentLevel.verbund && !currentLevel.uebung ? () => {
       const intents = classroom.log.filter((i) => i.action !== 'hello');
       try { localStorage.setItem('leyonet-dc.startzustand', JSON.stringify({ level: currentLevel.id, ready: currentReady, title: currentLevel.title, intents, at: Date.now() })); } catch { return 'Konnte nicht gemerkt werden (Speicher voll oder gesperrt).'; }
       return `Gemerkt: ${intents.length} Schritte aus «${currentLevel.title.replace(/^Level \d+ - /, '')}». Im Admin-Board unter Levels «Startzustand aus dem Spiel» wählen.`;
@@ -451,6 +452,7 @@ function downloadSave(save) {
 }
 /** Speichern: mit Klasse auf dem Server; zu gross / voll / nicht erreichbar / ohne Klasse -> Datei */
 async function storeSave() {
+  if (currentLevel.uebung) return { text: 'Die Übung lässt sich nicht speichern – der Stand des Levels davor bleibt, wie er ist.' };
   const save = makeSave();
   const size = saveSize(save);
   const asFile = (why) => ({ text: `${why}Als Datei gespeichert: ${downloadSave(save)} (${sizeText(size)}).` });
@@ -526,7 +528,7 @@ const timer = new SpeedTimer(document.getElementById('timer'));
 const lockEl = document.getElementById('classlock');
 const classroom = new Classroom({
   base: apiBase(), fetchFn: apiFetch, // Plan v14 C8: in der Desktop-App die eingetragene Server-Adresse
-  getState: () => ({ level: currentLevel?.id ?? null, goals: room?.kernState?.goals ?? [], kern: room?.kernState,
+  getState: () => ({ level: currentLevel?.id ?? null, goals: room?.kernState?.goals ?? [], kern: room?.kernState, hints: hintCount,
     attack: liveAttack ? { kind: liveAttack.kind, effect: attackStatus?.effect ?? 'noTarget', auto: liveAttack.auto } : null }),
   onChange: () => {
     // Plan v10 E2: freigegebene eigene Levels der Klasse (Probelauf der Lehrperson bleibt)
@@ -565,7 +567,7 @@ function teamHtml() {
 }
 /** Team fuer das laufende Level oeffnen: der bisherige Stand geht mit */
 async function openTeam() {
-  if (!currentLevel || currentLevel.verbund) return 'Teams gibt es in den Levels, nicht in Verbundaufgaben.';
+  if (!currentLevel || currentLevel.verbund || currentLevel.uebung) return 'Teams gibt es in den Levels, nicht in Verbundaufgaben und Übungen.';
   try { await team.open(currentLevel.id, currentReady, [...classroom.log]); } catch (e) { return teamError(e.message); }
   teamDetach = team.attach(room.kern);
   if (classroom.joined && currentLevel.scenario.ziele?.length && !currentLevel.probe) classroom.startRun(currentLevel.id, currentReady, true);
@@ -900,6 +902,7 @@ const goalsEl = document.getElementById('goals');
 
 // ---------- Hinweise und Kaufliste (User 2026-12-15) ----------
 const NUDGE_MS = 4 * 60_000; // so lange kein neues Ziel -> auf die Hinweise aufmerksam machen
+let hintCount = 0; // Hinweise in diesem Level (die Lehrperson sieht die Zahl)
 let clue = { key: null, n: 0 }; // gezeigte Hinweise zum aktuellen Ziel
 let progress = { done: 0, at: 0, nudged: null };
 const guideOpts = () => ({ bought: room?.kern?.bought ?? {}, ready: currentReady });
@@ -912,6 +915,7 @@ function clueNow() {
 function moreClue() {
   const h = clueNow();
   if (!h) return null;
+  if (clue.n < h.texte.length) hintCount++;
   clue.n = Math.min(clue.n + 1, h.texte.length);
   renderGoals(room.kernState);
   return clueNow();
@@ -948,7 +952,7 @@ function askClue() {
     flash(h ? `Hinweis ${h.n} von ${h.texte.length}: ${settings.fill(h.texte[h.n - 1])}` : currentLevel.scenario.ziele?.length ? 'Alle Ziele sind erreicht.' : 'Freies Bauen: hier gibt es keine Ziele.', h ? 12_000 : 2600);
     return;
   }
-  room.kern.send({ action: 'hint' }).then((r) => flash(r.type === 'ack' ? `Hinweis: ${r.hint}` : r.reason, r.type === 'ack' ? 9000 : 3000, r.type === 'ack' ? '' : 'ok'));
+  room.kern.send({ action: 'hint' }).then((r) => { if (r.type === 'ack') hintCount++; return r; }).then((r) => flash(r.type === 'ack' ? `Hinweis: ${r.hint}` : r.reason, r.type === 'ack' ? 9000 : 3000, r.type === 'ack' ? '' : 'ok'));
 }
 
 /** Plan v9: Fehlersuche im Ziel-Panel - offene Fehler, bisherige Hinweise, Taste G */
@@ -985,6 +989,11 @@ function renderGoals(st) {
   if (goals.length && done === goals.length && !room.celebrated) {
     room.celebrated = true;
     if (currentLevel.verbund) { flash('Alle Ziele erfüllt – bereit für die Abnahme!', 5000, 'ok'); return; }
+    if (currentLevel.uebung) {
+      const n = room.kernState.puzzle?.count ?? 0, h = hintCount, again = uebungBase;
+      setTimeout(() => openUi(() => ui.showUebungDone(currentLevel, n, h, () => startUebung(again))), 600);
+      return;
+    }
     const run = timer.stop();
     // Plan v8: Abzeichen aus dem Kern-Endzustand; in der Klasse zaehlt das Nachspiel des Servers
     const kern = room.kern;
@@ -1000,9 +1009,21 @@ function renderGoals(st) {
     const awards = classroom.joined || !featureOn('game.abzeichen') ? null : { badges, fresh: rec.fresh, xp: rec.xp, before: profileOf(local), after: profileOf(rec.results) };
     const next = LEVELS.slice(LEVELS.indexOf(currentLevel) + 1).find((l) => !versionBlock(l)); // im Web: Buero-Levels ueberspringen
     const bonus = autoAttack(run); // Plan v5 G: schnell fertig -> das Rechenzentrum wird angegriffen
+    const base = { level: currentLevel, ready: currentReady, intents: classroom.log.filter((i) => i.action !== 'hello') };
+    const ueben = kannUeben(currentLevel) && !team.active && featureOn('ops.fehlersuche') ? () => startUebung(base) : null;
     const grade = typeof kern?.rejects === 'number' ? cableGrade(kern) : null; // Plan v10 B3
-    setTimeout(() => openUi(() => ui.showDone(currentLevel, next, timer.enabled ? run : null, verdict, bonus, awards, grade)), 600);
+    setTimeout(() => openUi(() => ui.showDone(currentLevel, next, timer.enabled ? run : null, verdict, bonus, awards, grade, ueben)), 600);
   }
+}
+
+// ---------- Fehlersuche allein ueben ----------
+let uebungBase = null; // { level, ready, intents } des geschafften Laufs
+async function startUebung(base) {
+  uebungBase = base;
+  ui.close();
+  await startSession(uebungLevel(base.level), base.ready, null, null, { uebung: base.intents });
+  if (!room.kernState?.puzzle?.count) { flash('In diesem Aufbau gibt es keine passende Stelle für Fehler. Nimm ein grösseres Level.', 6000, 'err'); await startSession(base.level.id, base.ready); return; }
+  flash('Alles steht wie eben gebaut – aber jetzt stecken Fehler darin. Finde sie!', 6000);
 }
 
 // ---------- Angriffe (Plan v5 F/G) ----------
@@ -1184,7 +1205,7 @@ function openVerbund(askAgain = false) {
     let r;
     try { r = await classroom.startVerbund(fresh); } catch (e) { return errorText(e.message); }
     ui.close();
-    await startSession(verbundLevel(r.task, r.seat, r.modus), false, r);
+    await startSession(verbundLevel(r.task, r.seat, r.modus, r.fehler ?? null), false, r);
     openUi(() => ui.openAuftrag(currentLevel, { check: () => classroom.checkVerbund(), result: verbundInfo()?.result ?? null, partner: r.partner }));
     classroom.refresh();
     return null;
@@ -1198,13 +1219,13 @@ async function startSession(levelId, ready = false, verbund = null, load = null,
   if (!opts.team && team.active) await leaveTeam();
   teamDetach?.();
   teamDetach = null;
-  const intents = opts.team ?? verbund?.intents ?? load?.save.intents ?? [];
+  const intents = opts.team ?? opts.uebung ?? verbund?.intents ?? load?.save.intents ?? [];
   room.kern?.stopGoals?.();
   room.boden?.reset(); // offene Bodenplatten schliessen, Saugheber zurueck an die Wand
   room.gang?.reset();
   if (room.placement) updateColliders();
   if (!verbund) classroom.leaveVerbund();
-  currentLevel = verbund ? levelId : levelById(levelId);
+  currentLevel = verbund || opts.uebung ? levelId : levelById(levelId);
   currentReady = !!ready;
   const scenario = ready ? readyScenario(currentLevel) : currentLevel.scenario; // Plan v4 E
   room.kern = new EmbeddedKern({ manifest: SITE, scenario, kit: kitJson });
@@ -1220,6 +1241,7 @@ async function startSession(levelId, ready = false, verbund = null, load = null,
   room.kernState = null;
   room.celebrated = false;
   clue = { key: null, n: 0 };
+  hintCount = 0;
   progress = { done: 0, at: performance.now(), nudged: null };
   timer.reset();
   room.incidents?.reset();
@@ -1294,8 +1316,8 @@ async function startSession(levelId, ready = false, verbund = null, load = null,
   }
   // Plan v13 B2: Buerotrakt im Hintergrund nachladen (Levelstart zuerst, dann ~5 MB)
   setTimeout(() => ensureOffice().catch((e) => log('[office] laden fehlgeschlagen', e)), 4000);
-  if (currentLevel.scenario.ziele?.length && classroom.joined && !verbund && !load && !currentLevel.probe) classroom.startRun(currentLevel.id, !!ready, !!opts.team).then((e) => e && flash(e, 5000, 'err'));
-  if (currentLevel.scenario.ziele?.length && !verbund) timer.start(levelKey(currentLevel.id, ready), load ? { ms: load.save.ms, counts: false } : {});
+  if (currentLevel.scenario.ziele?.length && classroom.joined && !verbund && !load && !currentLevel.probe && !currentLevel.uebung) classroom.startRun(currentLevel.id, !!ready, !!opts.team).then((e) => e && flash(e, 5000, 'err'));
+  if (currentLevel.scenario.ziele?.length && !verbund && !currentLevel.uebung) timer.start(levelKey(currentLevel.id, ready), load ? { ms: load.save.ms, counts: false } : {});
   log(`[kern] hello ok (${currentLevel.id}): ${res.manifest.devices.length} Geraete, Modus ${res.modus}, `
     + `${missing.length ? `${missing.length} FEHLENDE Nodes` : 'Manifest ok'}`);
 }

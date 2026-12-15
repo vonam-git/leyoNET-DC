@@ -1,7 +1,8 @@
 // Anleitung, Kaufliste, Hinweise, Geld-Taste, Web-Sperre und Modi der Verbundaufgaben. Start: npx tsx scripts/check-anleitung.ts
 import { existsSync, readFileSync } from 'node:fs';
 import { EmbeddedKern } from '../src/embedded-kern.js';
-import { puzzleFixed } from '../src/fehlersuche.js';
+import { FEHLER_ARTEN, FEHLER_MAX, puzzleFixed } from '../src/fehlersuche.js';
+import { kannUeben, uebungLevel } from '../src/uebung.js';
 import { reduceState, CASH_CHF } from '../src/kern.js';
 import { LEVELS, levelById } from '../src/levels.js';
 import { ANLEITUNG, bedarf, hatHinweis, hinweise, kaufliste, schrittStand, zielHinweise } from '../src/anleitung.js';
@@ -51,6 +52,19 @@ async function start(scenario: any) {
   check('Kaufliste: «Fertig aufgebaut» hat den Bauplan schon', kaufliste(levelById('L2'), { ready: true }).every((x: any) => x.have === x.need));
 }
 
+/** Fehlersuche ueben: derselbe Aufbau, dazu zufaellige Fehler - nie leer, nie schon behoben */
+async function uebenGeht(lv: any, log: any[], min: number) {
+  const bad: string[] = [], kinds = new Set<string>();
+  for (let seed = 1; seed <= 10; seed++) {
+    const { k } = await start((uebungLevel(lv) as any).scenario);
+    await k.resume([...log, { action: 'puzzle', seed: seed * 104729 }]);
+    const fs: any[] = k.puzzle?.faults ?? [], goal = k.goals().find((g: any) => g.id === 'fs');
+    fs.forEach((f) => kinds.add(f.kind));
+    if (fs.length < min || !goal || goal.done || fs.some((f) => puzzleFixed(k, f))) bad.push(`seed ${seed}: ${JSON.stringify(fs)}`);
+  }
+  check(`${lv.id}: Fehlersuche üben, immer mindestens ${min} offene Fehler`, kannUeben(lv) && !bad.length, `(${[...kinds].join(' ')}) ${bad.slice(0, 2).join(' | ')}`);
+}
+
 // --- Levels 1-6 nur mit der Kaufliste, Levels 1-5 mit den Befehlen der Anleitung ---
 const NETZ: any = {
   L1: { kabel: [['nb1/01', 'nb2/01', 'patch-cat6-1.0-gelb']], ip: [['nb1', '192.168.1.10', ''], ['nb2', '192.168.1.11', '']] },
@@ -62,8 +76,8 @@ const NETZ: any = {
 for (const [id, n] of Object.entries(NETZ) as any) {
   const lv: any = levelById(id);
   const { k, st } = await start(lv.scenario);
-  const bad: string[] = [];
-  const send = async (i: any) => { const r: any = await k.send(i); if (r.type === 'reject') bad.push(`${i.action}: ${r.reason}`); return r; };
+  const bad: string[] = [], log: any[] = [];
+  const send = async (i: any) => { log.push(i); const r: any = await k.send(i); if (r.type === 'reject') bad.push(`${i.action}: ${r.reason}`); return r; };
   check(`${id}: erster Hinweis nennt die Kaufliste`, /Kaufliste/.test(hinweise(lv, st(), { bought: k.bought })!.texte[0]));
   for (const r of kaufliste(lv)) await send({ action: 'buy', item: r.item, qty: r.need });
   for (const e of lv.bauplan.einbau) await send({ action: 'install', ...e });
@@ -84,6 +98,7 @@ for (const [id, n] of Object.entries(NETZ) as any) {
   check(`${id}: mit Kaufliste und Anleitung alle Ziele`, !bad.length && k.goals().every((g: any) => g.done), `${bad.join(' | ')} ${JSON.stringify(k.goals().map((g: any) => g.done))}`);
   const steps = schrittStand(lv, { ...st(), goals: k.goals() });
   check(`${id}: alle Schritte abgehakt`, steps.every((x: boolean, i: number) => x || ANLEITUNG[id].schritte[i].extra), JSON.stringify(steps));
+  await uebenGeht(lv, log, 1);
   check(`${id}: danach keine Hinweise mehr`, hinweise(lv, { ...st(), goals: k.goals() }) === null);
 }
 
@@ -112,14 +127,14 @@ check('Anleitungen: Levels 1-11 ohne Luecke', Object.keys(ANLEITUNG).join() === 
 for (const [id, n] of Object.entries(MEHR) as any) {
   const lv: any = levelById(id);
   const { k, st } = await start(lv.scenario);
-  const bad: string[] = [];
-  const send = async (i: any) => { const r: any = await k.send(i); if (r.type === 'reject') bad.push(`${i.action}: ${r.reason}`); return r; };
+  const bad: string[] = [], log: any[] = [];
+  const send = async (i: any) => { log.push(i); const r: any = await k.send(i); if (r.type === 'reject') bad.push(`${i.action}: ${r.reason}`); return r; };
   for (const r of kaufliste(lv)) await send({ action: 'buy', item: r.item, qty: r.need });
   for (const e of lv.bauplan.einbau) await send({ action: 'install', ...e });
   for (const d of st().devices.filter((x: any) => x.id.startsWith('nb'))) await send({ action: 'power', device: d.id, on: true });
   for (const d of st().devices.filter((x: any) => /^(sw|rt|fw|cs|srv|kvm)\d/.test(x.id))) {
     let r: any = null;
-    for (let s = 1; s <= 24 && r?.type !== 'ack'; s++) if (!k.linkAt(`pdu2/${String(s).padStart(2, '0')}`)) r = await k.send({ action: 'link', from: `${d.id}/psu`, to: `pdu2/${String(s).padStart(2, '0')}`, cable: { item: 'strom-c13-2.0' } });
+    for (let s = 1; s <= 24 && r?.type !== 'ack'; s++) if (!k.linkAt(`pdu2/${String(s).padStart(2, '0')}`)) { const i = { action: 'link', from: `${d.id}/psu`, to: `pdu2/${String(s).padStart(2, '0')}`, cable: { item: 'strom-c13-2.0' } }; r = await k.send(i); if (r.type === 'ack') log.push(i); }
     if (r?.type !== 'ack') bad.push(`Strom ${d.id}: ${r?.reason}`);
   }
   for (const [from, to, item] of n.kabel) await send({ action: 'link', from, to, cable: { item } });
@@ -137,7 +152,9 @@ for (const [id, n] of Object.entries(MEHR) as any) {
   check(`${id}: mit Kaufliste und Anleitung alle Ziele`, !bad.length && k.goals().every((g: any) => g.done), `${bad.join(' | ')} ${JSON.stringify(k.goals().map((g: any) => g.done))}`);
   const steps = schrittStand(lv, { ...st(), goals: k.goals() });
   check(`${id}: alle Schritte abgehakt`, steps.every(Boolean), JSON.stringify(steps));
+  await uebenGeht(lv, log, 2);
 }
+check('Üben: nicht im Betrieb, in L16 und im Verbund', !kannUeben(levelById('L12')) && !kannUeben(levelById('L16')) && !kannUeben(verbundLevel('V1', 1)) && !kannUeben(uebungLevel(levelById('L2'))));
 
 // --- Geld-Taste ---
 {
@@ -216,6 +233,17 @@ else {
       void st;
     }
     check(`${t.id} Fehlersuche: mindestens 2 Fehler, nie schon geloest`, !few && !solvedAtStart, `(${[...kinds].join(' ')}; zu wenige: ${few}, geloest: ${solvedAtStart})`);
+    // Auswahl der Lehrperson: nur die gewuenschten Arten, hoechstens so viele wie verlangt
+    const wrong: string[] = [];
+    const counts: string[] = [];
+    for (const a of FEHLER_ARTEN) for (const anzahl of [1, 3, FEHLER_MAX]) {
+      const { k } = await start((verbundLevel(t.id, 3, 'fehler', { anzahl, arten: [a.id] } as any) as any).scenario);
+      await k.resume([...loesungIntents(t.id, 3), { action: 'puzzle', seed: anzahl * 31 }]);
+      const fs = k.puzzle.faults;
+      counts.push(`${a.id} ${fs.length}/${anzahl}`);
+      if (!fs.length || fs.length > anzahl || fs.some((f: any) => puzzleFixed(k, f)) || (fs.length > 1 || t.id !== 'V1' ? fs.some((f: any) => !a.kinds.includes(f.kind)) : false)) wrong.push(`${a.id}/${anzahl}: ${fs.map((f: any) => f.kind).join()}`);
+    }
+    check(`${t.id} Fehlersuche: Anzahl und Arten wählbar`, !wrong.length, `(${counts.join(', ')}) ${wrong.join(' | ')}`);
     check(`${t.id} Fehlersuche: lösbar`, !notFixed, notFixed.slice(0, 500));
   }
 }

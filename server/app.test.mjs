@@ -198,7 +198,8 @@ test('Klassensteuerung: Zwischenstopp, Sperren, Levels, Schluss', async () => {
   const pid = me.table.find((t) => t.name === ctx.p.name).id;
   assert.equal(me.table.find((t) => t.id === pid).results['L1+'].count, 3);
   await post(`/api/admin/classes/${id}/preset`, { preset: 'stopp' }, ctx.lp1);
-  assert.equal((await post('/api/beat', { level: 'L1', done: 1, total: 3 }, ctx.p.token)).json.paused, true);
+  assert.equal((await post('/api/beat', { level: 'L1', done: 1, total: 3, hints: 2, goal: 'g2' }, ctx.p.token)).json.paused, true);
+  for (const bad of [{ hints: -1 }, { hints: 'x' }, { goal: '<b>' }, { goal: 7 }]) assert.equal((await post('/api/beat', bad, ctx.p.token)).status, 400, JSON.stringify(bad));
   assert.equal((await post('/api/run', { level: 'L1', ready: false }, ctx.p.token)).status, 403);
   await post(`/api/admin/classes/${id}/preset`, { preset: 'start' }, ctx.lp1);
   await post(`/api/admin/classes/${id}/settings`, { levels: ['L1', 'L2'], timer: 'ein', leaderboard: true }, ctx.lp1);

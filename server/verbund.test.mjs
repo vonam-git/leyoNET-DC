@@ -198,6 +198,18 @@ test('Fehlersuche ohne Musterlösungen auf dem Server: abgelehnt', async () => {
   } finally { a2.server.close(); a2.server.closeAllConnections(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('Fehlersuche: Lehrperson wählt Anzahl und Arten', { skip }, async () => {
+  const c2 = (await post('/api/admin/classes', { label: 'INF22e', until: '2027-01-31' }, lp)).json;
+  const u = `/api/admin/classes/${c2.id}/verbund`;
+  const p = (await post('/api/join', { code: c2.code })).json;
+  const open = (fehler) => post(u, { action: 'open', task: 'V2', modus: 'fehler', fehler }, lp);
+  for (const bad of [{ anzahl: 0 }, { anzahl: 99 }, { anzahl: 2, arten: ['quatsch'] }, { anzahl: 2, arten: 'kabel' }, null]) assert.equal((await open(bad)).status, 400, JSON.stringify(bad));
+  assert.deepEqual((await open({ anzahl: 4, arten: ['kabel', 'konfig', 'doku'] })).json.verbund.fehler, { anzahl: 4, arten: [] }, 'alle Arten = keine Einschränkung');
+  assert.deepEqual((await open({ anzahl: 2, arten: ['kabel'] })).json.verbund.fehler, { anzahl: 2, arten: ['kabel'] });
+  assert.deepEqual((await post('/api/verbund/start', {}, p.token)).json.fehler, { anzahl: 2, arten: ['kabel'] });
+  assert.equal((await post(u, { action: 'open', task: 'V2', modus: 'fertig', fehler: { anzahl: 2 } }, lp)).json.verbund.fehler, undefined, 'nur im Modus Fehlersuche');
+});
+
 test('Fehlersuche: der Server gibt den Standort mit Fehlern vor, Abnahme erst nach dem Beheben', { skip }, async () => {
   const c2 = (await post('/api/admin/classes', { label: 'INF22d', until: '2027-01-31' }, lp)).json;
   const u = `/api/admin/classes/${c2.id}/verbund`;
@@ -207,6 +219,7 @@ test('Fehlersuche: der Server gibt den Standort mit Fehlern vor, Abnahme erst na
   assert.ok(r.vorgabe > 10 && r.intents.length === r.vorgabe);
   assert.equal(r.intents.at(-1).action, 'puzzle');
   const again = (await post('/api/verbund/start', { fresh: true }, p.token)).json;
+  assert.equal(r.fehler, null, 'ohne Angabe wie bisher');
   assert.notEqual(again.run, r.run);
   assert.deepEqual(again.intents, r.intents, 'neu begonnen: gleiche Fehler');
   assert.equal((await post('/api/verbund/sync', { run: again.run, from: r.vorgabe, intents: [] }, p.token)).json.have, r.vorgabe);
