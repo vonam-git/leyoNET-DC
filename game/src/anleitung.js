@@ -5,7 +5,7 @@ const up = (x) => String(x ?? '').toUpperCase();
 const list = (xs) => (xs ?? []).map(up).join(', ');
 
 /**
- * Schritt: { t: Text, ziel?: Ziel-ID(s), die damit erledigt sind, cli?: Zeilen fuer die Konsole, da?: (st) => schon erledigt }
+ * Schritt: { t: Text, ziel?: Ziel-ID(s), die damit erledigt sind, cli?: Zeilen fuer die Konsole, dev?: an welchem Geraet (ohne Angabe das eine im Level), da?: (st) => schon erledigt }
  * idee: worum es geht; merke: was man danach koennen soll.
  */
 const platziert = (vorlage, n = 1) => (st) => (st.placed ?? []).filter((p) => p.vorlage === vorlage).length >= n;
@@ -92,6 +92,106 @@ export const ANLEITUNG = {
       { t: 'Regeln ansehen und speichern. Zur Probe: ping von NB2 an 192.168.1.10 darf jetzt nicht mehr gehen, umgekehrt schon.', ziel: 'g3', cli: ['show firewall', 'write memory'] },
     ],
     merke: 'Die Regel gilt dort, wo das Paket hereinkommt (in dmz). Antworten auf Anfragen aus dem LAN lässt die Firewall trotzdem durch.',
+  },
+  L6: {
+    idee: 'Über Kupfer ist bei 100 m Schluss, Glasfaser schafft Kilometer. Dafür braucht es an beiden Enden ein passendes Modul (SFP).',
+    schritte: [
+      { t: 'Im Shop ({shop}) alles von der Kaufliste holen, auch zwei gleiche SFP-Module und das Glasfaserkabel.' },
+      RACK,
+      { t: 'Patchpanel (Höheneinheit 42) und beide Switches (41 und 39) einbauen.', da: (st) => platziert('kit_patchpanel')(st) && platziert('kit_switch', 2)(st) },
+      { t: 'Strom: hinter dem Rack je ein Stromkabel von der PDU zum Netzteil (PSU) von SW1 und SW2.', ziel: 'gs' },
+      { t: 'Vorne: Port 07 am Patchpanel mit Port 07 an SW1 verbinden, Port 13 am Patchpanel mit Port 13 an SW2.', ziel: ['g1', 'g2'] },
+      { t: 'SFP-Modul in die Hand nehmen, an SW1 auf einen leeren Einschub (25 bis 28) zielen, {use}. Das zweite Modul genauso in SW2.', da: (st) => Object.keys(st.sfp ?? {}).length >= 2 },
+      { t: 'Glasfaserkabel: auf das Modul in SW1 zielen, {use}, dann auf das Modul in SW2, {use}. Das ist der Uplink.', ziel: ['g3', 'g4'] },
+    ],
+    merke: 'SX und LX sind verschiedene Lichtfarben: Beide Enden brauchen dieselbe Sorte und das Kabel dazu. Glas leitet keinen Strom und stört sich nicht an Motoren.',
+  },
+  L7: {
+    idee: 'VLANs teilen einen Switch in getrennte Netze. Ein Core-Switch kann zwischen ihnen routen, ganz ohne Router.',
+    schritte: [
+      { t: 'Im Shop ({shop}) alles von der Kaufliste holen.' },
+      RACK,
+      { t: 'Core-Switch (Höheneinheit 37) und KVM-Konsole (34) einbauen, zwei Notebooks auf den Tisch stellen und einschalten.', da: (st) => platziert('kit_coreswitch')(st) && platziert('kit_kvm')(st) && platziert('kit_notebook', 2)(st) },
+      { t: 'Strom: hinter dem Rack je ein Stromkabel von der PDU zum Netzteil von CS1 und der KVM.', ziel: 'gs' },
+      { t: 'Patchkabel: NB1 an Port 1 von CS1, NB2 an Port 2.', da: (st) => kabel('nb1/01', 'cs1/01')(st) && kabel('nb2/01', 'cs1/02')(st) },
+      { t: 'KVM im Rack öffnen ({use}), CS1 wählen. VLANs anlegen und die Ports zuteilen:', dev: 'cs1', ziel: ['g1', 'g2'],
+        cli: ['enable', 'configure terminal', 'vlan 10', 'vlan 20', 'interface port1', 'switchport access vlan 10', 'interface port2', 'switchport access vlan 20'] },
+      { t: 'CS1 bekommt in jedem VLAN eine Adresse. Das sind die Gateways:', dev: 'cs1',
+        cli: ['interface vlan 10', 'ip address 192.168.10.1 255.255.255.0', 'interface vlan 20', 'ip address 192.168.20.1 255.255.255.0', 'end'] },
+      { t: 'NB1, «Netzwerk»: 192.168.10.10, Maske 255.255.255.0, Gateway 192.168.10.1. NB2: 192.168.20.10, Gateway 192.168.20.1. Dann auf NB1: ping 192.168.20.10', ziel: 'g3' },
+      { t: 'Verwaltung über das Netz erlauben und speichern:', dev: 'cs1', cli: ['configure terminal', 'username admin password Geheim123', 'ip ssh', 'end', 'write memory'] },
+      { t: 'NB1, «Terminal»: ssh admin@192.168.10.1 und mit Geheim123 anmelden.', ziel: 'g4' },
+    ],
+    merke: 'Ein Port gehört zu einem VLAN. Von einem VLAN ins andere geht es nur über eine Adresse auf Layer 3, hier interface vlan 10 und interface vlan 20.',
+  },
+  L8: {
+    idee: 'Ein Webserver allein kann ausfallen. Ein Load Balancer verteilt die Anfragen auf mehrere und lässt kaputte aus.',
+    schritte: [
+      { t: 'Im Shop ({shop}) alles von der Kaufliste holen.' },
+      RACK,
+      { t: 'Switch (Höheneinheit 41) und drei Server (38, 37, 36) einbauen, das Notebook auf den Tisch stellen. Der zuerst eingebaute Server heisst SRV1.', da: (st) => platziert('kit_switch')(st) && platziert('kit_server', 3)(st) && platziert('kit_notebook')(st) },
+      { t: 'Strom: hinter dem Rack vier Stromkabel von der PDU, zum Switch und zu jedem Server.', ziel: 'gs' },
+      { t: 'Netz: NIC1 (hinten am Server) von SRV1, SRV2 und SRV3 an je einen Port von SW1, dazu NB1 an SW1.', da: (st) => ['srv1/01', 'srv2/01', 'srv3/01', 'nb1/01'].every((p) => (st.links ?? []).some((l) => [l.a, l.b].includes(p))) },
+      { t: 'Adressen: {use} auf einen Server öffnet die Verwaltung. SRV1 192.168.1.80, SRV2 192.168.1.81, SRV3 192.168.1.82, NB1 192.168.1.10, überall Maske 255.255.255.0.' },
+      { t: 'SRV2 und SRV3, Reiter «Webserver»: einschalten und eine Seite speichern. Schreib auf jede Seite, welcher Server es ist.' },
+      { t: 'NB1, «Browser»: 192.168.1.81 und 192.168.1.82 öffnen.', ziel: ['g1', 'g2'] },
+      { t: 'SRV1, Reiter «Load Balancer»: Port 80, Webserver 192.168.1.81 und 192.168.1.82 eintragen, übernehmen.' },
+      { t: 'NB1, «Browser»: 192.168.1.80 mehrmals laden. Die Server wechseln sich ab.', ziel: ['g3', 'g4', 'g5'] },
+    ],
+    merke: 'Die Besucher kennen nur die Adresse des Load Balancers. Er selbst ist jetzt die Stelle, die nicht ausfallen darf – das löst Level 9.',
+  },
+  L9: {
+    idee: 'Fällt das Gateway aus, steht das ganze Netz. Zwei Router teilen sich darum eine Adresse: Einer arbeitet, der andere springt ein.',
+    schritte: [
+      { t: 'Im Shop ({shop}) alles von der Kaufliste holen.' },
+      RACK,
+      { t: 'Einbauen: zwei Switches (41, 40), zwei Router (38, 37), Server (35), KVM (33), Notebook auf den Tisch.', da: (st) => platziert('kit_switch', 2)(st) && platziert('kit_router', 2)(st) && platziert('kit_server')(st) && platziert('kit_kvm')(st) },
+      { t: 'Strom: hinter dem Rack sechs Stromkabel von der PDU zu allen Geräten.', ziel: 'gs' },
+      { t: 'LAN an SW1: NB1, ETH0 von RT1 und ETH0 von RT2. Servernetz an SW2: NIC1 von SRV1, ETH1 von RT1 und ETH1 von RT2.', da: (st) => ['nb1/01', 'rt1/01', 'rt2/01', 'rt1/02', 'rt2/02', 'srv1/01'].every((p) => (st.links ?? []).some((l) => [l.a, l.b].includes(p))) },
+      { t: 'NB1 einschalten: 192.168.1.10, Gateway 192.168.1.1. SRV1: 192.168.2.80, Gateway 192.168.2.1, Reiter «Webserver» einschalten. Maske überall 255.255.255.0.' },
+      { t: 'RT1 über die KVM. Er soll arbeiten (höhere Priorität) und abgeben, wenn sein anderes Bein ausfällt:', dev: 'rt1', ziel: 'g2',
+        cli: ['enable', 'configure terminal', 'interface eth0', 'ip address 192.168.1.2 255.255.255.0', 'vrrp 1 ip 192.168.1.1', 'vrrp 1 priority 110', 'vrrp 1 track eth1 decrement 20',
+          'interface eth1', 'ip address 192.168.2.2 255.255.255.0', 'vrrp 2 ip 192.168.2.1', 'vrrp 2 priority 110', 'vrrp 2 track eth0 decrement 20', 'end', 'write memory'] },
+      { t: 'RT2 genauso, aber ohne Priorität, also als Reserve:', dev: 'rt2', ziel: 'g3',
+        cli: ['enable', 'configure terminal', 'interface eth0', 'ip address 192.168.1.3 255.255.255.0', 'vrrp 1 ip 192.168.1.1',
+          'interface eth1', 'ip address 192.168.2.3 255.255.255.0', 'vrrp 2 ip 192.168.2.1', 'end', 'write memory', 'show vrrp brief'] },
+      { t: 'NB1, «Browser»: 192.168.2.80 öffnen. Zur Probe das LAN-Kabel von RT1 ziehen: Die Seite lädt weiter.', ziel: ['g1', 'g4'] },
+    ],
+    merke: 'Die Geräte kennen nur die gemeinsame Adresse .1. Wer sie gerade hat, machen die Router mit VRRP unter sich aus.',
+  },
+  L10: {
+    idee: 'Im Ziel greift jemand deinen Webserver an. Du machst ihn Schritt für Schritt dicht: Überlastung, geratene Passwörter, fehlende Spuren.',
+    schritte: [
+      { t: 'Im Shop ({shop}) alles von der Kaufliste holen.' },
+      RACK,
+      { t: 'Einbauen: Switch (41), Router (39), Server (37), KVM (35), Notebook auf den Tisch. Alle vier Geräte an die PDU.', ziel: 'gs' },
+      { t: 'ETH0 von RT1, NIC1 von SRV1 und NB1 an SW1 anschliessen.', da: (st) => ['nb1/01', 'rt1/01', 'srv1/01'].every((p) => (st.links ?? []).some((l) => [l.a, l.b].includes(p))) },
+      { t: 'SRV1: 192.168.1.80, Gateway 192.168.1.1, Reiter «Webserver» einschalten. NB1: 192.168.1.10, Gateway 192.168.1.1. Dann auf NB1 im «Browser» 192.168.1.80 öffnen.', ziel: 'g1' },
+      { t: 'Überlastung (Denial of Service): SRV1, Reiter «Sicherheit», SYN-Cookies einschalten.', ziel: 'g2' },
+      { t: 'RT1 über die KVM: Adresse, SSH und ein Passwort, das niemand errät (nimm ein eigenes):', dev: 'rt1', ziel: 'g4',
+        cli: ['enable', 'configure terminal', 'interface eth0', 'ip address 192.168.1.1 255.255.255.0', 'no shutdown', 'exit', 'username admin password Zug-nach-Sursee-17', 'ip ssh', 'end'] },
+      { t: 'NB1, «Terminal»: ssh admin@192.168.1.1 und mit dem Passwort anmelden.', ziel: 'g3' },
+      { t: 'Spuren sichern (Repudiation): SRV1, «Sicherheit», Syslog-Server einschalten. Dann am Router:', dev: 'rt1', ziel: 'g5', cli: ['configure terminal', 'logging host 192.168.1.80', 'end', 'write memory'] },
+    ],
+    merke: 'STRIDE hilft, nichts zu vergessen. Hier: D = Überlastung, E = fremde Rechte, R = niemand war es. Level 11 nimmt S und T.',
+  },
+  L11: {
+    idee: 'Der Angreifer sitzt schon im Haus und steckt sein Gerät in den Switch. Jetzt müssen Switch und Notebook selbst aufpassen.',
+    schritte: [
+      { t: 'Im Shop ({shop}) alles von der Kaufliste holen.' },
+      RACK,
+      { t: 'Einbauen: Switch (41), Router (39), Server (37), KVM (35), Notebook auf den Tisch. Alle vier Geräte an die PDU.', ziel: 'gs' },
+      { t: 'ETH0 von RT1 an Port 1 von SW1 (wichtig für später), NIC1 von SRV1 an Port 2, NB1 an einen anderen Port.', da: (st) => kabel('rt1/01', 'sw1/01')(st) && ['nb1/01', 'srv1/01'].every((p) => (st.links ?? []).some((l) => [l.a, l.b].includes(p))) },
+      { t: 'RT1 über die KVM: Adresse und DHCP-Server.', dev: 'rt1',
+        cli: ['enable', 'configure terminal', 'interface eth0', 'ip address 192.168.1.1 255.255.255.0', 'no shutdown', 'exit', 'ip dhcp excluded-address 192.168.1.1 192.168.1.99',
+          'ip dhcp pool LAN', 'network 192.168.1.0 255.255.255.0', 'default-router 192.168.1.1', 'end', 'write memory'] },
+      { t: 'NB1 einschalten, «Netzwerk»: DHCP wählen. Es bekommt eine Adresse ab 192.168.1.100.', ziel: 'g1' },
+      { t: 'SRV1: 192.168.1.80, Gateway 192.168.1.1, Reiter «Webserver» einschalten. Auf NB1 im «Browser» 192.168.1.80 öffnen.', ziel: 'g2' },
+      { t: 'Falscher DHCP-Server (Tampering): SW1 über die KVM. Nur Port 1 darf Adressen verteilen, alle anderen Ports bekommen nur ein Gerät:', dev: 'sw1', ziel: 'g3',
+        cli: ['enable', 'configure terminal', 'ip dhcp snooping', 'interface port1', 'ip dhcp snooping trust', 'exit', 'interface range port2-24', 'switchport port-security', 'end', 'write memory'] },
+      { t: 'Falsches Gateway (Spoofing): NB1, «Sicherheit», ARP-Wächter einschalten.', ziel: 'g4' },
+    ],
+    merke: 'Snooping allein reicht nicht: Mit erfundenen Geräten leert der Angreifer den Adressvorrat. Erst zusammen mit Port-Security hält es.',
   },
 };
 
