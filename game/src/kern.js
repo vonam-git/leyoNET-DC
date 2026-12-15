@@ -88,6 +88,8 @@ export class RoomManifest {
 
 /** Zustand + Delta -> neuer Zustand (rein, testbar). */
 /** Plan v8: Schritte, die das Spiel selbst schickt (zaehlen nicht als Fehlgriff) */
+/** Betrag je Tastendruck (Absicht `cash`) */
+export const CASH_CHF = 1000;
 export const AUTO_ACTIONS = new Set(['hello', 'fault', 'betrieb_tick', 'fire_damage', 'trip', 'attack', 'puzzle']);
 
 /** Plan v9: Geraete-Etiketten */
@@ -592,6 +594,13 @@ export class LocalKern {
       this.spent = +(this.spent + cost).toFixed(2);
       this.bought[c.item] = (this.bought[c.item] ?? 0) + qty;
       this.inventory[c.item] = (this.inventory[c.item] ?? 0) + qty;
+      this._delta(before, [], []);
+    } else if (intent.action === 'cash') {
+      // Geld dazu (Tastenkombination, nur allein): das Level zaehlt dann ohne Abzeichen und Bestzeit, beim Nachspielen auf dem Server wirkt es nicht
+      if (this.unlimited) return reject('rule', 'Das Budget ist hier schon unbeschränkt');
+      const before = this._leds();
+      this.budget = +(this.budget + CASH_CHF).toFixed(2);
+      this.cash = (this.cash ?? 0) + CASH_CHF;
       this._delta(before, [], []);
     } else if (intent.action === 'install') {
       // Plan v3: { item, slot } (Rack / Notebook) oder { item, rack, u } (Geraet ins Rack)

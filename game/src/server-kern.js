@@ -4,7 +4,7 @@ import { levelMissing } from './features.js';
 import { EmbeddedKern } from './embedded-kern.js';
 import * as core from '../../vendor/leyonet/src/core/index.ts';
 import { LEVELS, readyScenario } from './levels.js';
-import { HUB_IP, TASK_LIST, auftragsblatt, partnerSeat, seatPlan, taskById, verbundLevel, verbundTopology } from './verbund.js';
+import { HUB_IP, MODI, TASK_LIST, auftragsblatt, partnerSeat, seatPlan, taskById, taskGoals, verbundLevel, verbundTopology } from './verbund.js';
 import { createLoesungen } from './loesungen.js';
 import { siteManifest } from './site.js';
 
@@ -17,7 +17,7 @@ import { roleOf } from './kern.js';
 /** Absichten, die am Zustand nichts aendern, gehoeren nicht ins Protokoll (auch im Spiel: classroom.js). */
 // Plan v14 C6: wifi_aps (Heatmap) lesen; C6b: handy_move = Standort des Handys (nur lokal, nicht im Spielstand, aendert keine Ziele)
 export const READ_ONLY = new Set(['device_info', 'console_complete', 'wifi_aps', 'handy_move']);
-export const LEVEL_LIST = LEVELS.map((l) => ({ id: l.id, title: l.title, goals: l.scenario.ziele?.length ?? 0, plan: !!l.bauplan, features: levelMissing(l, new Set()) })); // Plan v14 C2: gebrauchte Funktionen
+export const LEVEL_LIST = LEVELS.map((l) => ({ id: l.id, title: l.title, goals: l.scenario.ziele?.length ?? 0, plan: !!l.bauplan, buero: !!l.scenario.buero, features: levelMissing(l, new Set()) })); // Plan v14 C2: gebrauchte Funktionen
 export { FEATURES, cleanProfile, enabledSet } from './features.js';
 
 /** Protokoll eines Levels nachspielen -> { done, total } nach dem Urteil des Kerns. */
@@ -29,7 +29,7 @@ export async function replay({ level, ready = false, intents, ms = null, resumed
   await kern.send({ action: 'hello' });
   kern.quiet = true; // Ziele und Konsolen-Simulation (ping, show) erst am Schluss bzw. gar nicht
   for (const i of intents) {
-    if (!i || typeof i !== 'object' || typeof i.action !== 'string' || i.action === 'hello' || READ_ONLY.has(i.action)) continue;
+    if (!i || typeof i !== 'object' || typeof i.action !== 'string' || i.action === 'hello' || i.action === 'cash' || READ_ONLY.has(i.action)) continue; // cash: zaehlt in der Klasse nicht
     try { await kern.send(i); } catch { /* ungueltige Absicht: zaehlt nicht */ }
   }
   kern.quiet = false;
@@ -109,7 +109,7 @@ export function customFrom(id, newId) {
 }
 
 // ---------- Verbundsaufgaben ----------
-export { TASK_LIST, auftragsblatt, createLoesungen, partnerSeat };
+export { MODI, TASK_LIST, auftragsblatt, taskGoals, createLoesungen, partnerSeat };
 export { planFrom } from './levelcheck.js';
 export { verbundAwards } from './awards.js';
 
@@ -118,14 +118,14 @@ export { verbundAwards } from './awards.js';
  * only 'site': nur Netz und Stufe (erster Durchgang, damit die Partner bekannt sind).
  * -> { goals: [{ id, done, reason? }], level, uplink, topology, plan } (topology/plan nur aus dem Kern, nie vom Spiel)
  */
-export async function judge({ task, seat, intents, partner = null, only = null }) {
-  const lv = verbundLevel(task, seat);
+export async function judge({ task, seat, modus = 'bauen', intents, partner = null, only = null }) {
+  const lv = verbundLevel(task, seat, modus);
   if (!lv) throw new Error('taskUnknown');
   const kern = new EmbeddedKern({ manifest, scenario: lv.scenario, kit });
   kern.quiet = true;
   await kern.send({ action: 'hello' });
   for (const i of intents) {
-    if (!i || typeof i !== 'object' || typeof i.action !== 'string' || i.action === 'hello' || READ_ONLY.has(i.action)) continue;
+    if (!i || typeof i !== 'object' || typeof i.action !== 'string' || i.action === 'hello' || i.action === 'cash' || READ_ONLY.has(i.action)) continue; // cash: zaehlt in der Klasse nicht
     try { await kern.send(i); } catch { /* ungueltige Absicht: zaehlt nicht */ }
   }
   kern.quiet = false;

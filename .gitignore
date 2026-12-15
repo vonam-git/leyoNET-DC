@@ -41,6 +41,6 @@ assets/src/fonts/
 desktop/src-tauri/target/
 desktop/src-tauri/gen/
 
-# HD-Stufe (Plan v15): privat, Repo leyoNET-DC-hd
-assets/hd/
-blender/tasks_hd/
+# HD-Stufe (Plan v15): privat, Repo leyoNET-DC-hd; lokal Symlinks nach ../leyonet-dc-hd (ohne / am Ende, sonst greift es bei Symlinks nicht)
+assets/hd
+blender/tasks_hd

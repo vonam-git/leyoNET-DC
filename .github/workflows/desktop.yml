@@ -86,7 +86,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir out
-          for f in dl/*; do
+          # upload-artifact behaelt die Unterordner (nsis/, msi/, deb/, appimage/) -> rekursiv suchen
+          find dl -type f | while read -r f; do
             case "$f" in
               *-setup.exe) n=leyoNET-DC-Windows-Setup.exe ;;
               *.msi) n=leyoNET-DC-Windows.msi ;;

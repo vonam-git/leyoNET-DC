@@ -22,15 +22,16 @@ import { CableManager, deviceHulls, rackWalls, roomObstacles } from './cables.js
 import { HARDWARE, KIT_ENV, Placement } from './placement.js';
 import { addPortLabels, cableFlags, deviceLabels, disposeDeviceLabels } from './labels.js';
 import * as leyonet from '@leyonet/core'; // Simulationskern (vendor/leyonet, AGPL-3.0-or-later)
-import { RoomManifest, defaultCableLabel, defaultLabel, reduceState } from './kern.js';
+import { CASH_CHF, RoomManifest, defaultCableLabel, defaultLabel, reduceState } from './kern.js';
 import { ATTACKS, EmbeddedKern, FAULTS } from './embedded-kern.js';
-import { DESKTOP, apiBase, apiFetch, hasWebGL2 } from './desktop.js'; // Plan v14 C8
+import { BUERO_OFFEN, BUERO_TEXT, DESKTOP, apiBase, apiFetch, hasWebGL2, versionBlock } from './desktop.js'; // Plan v14 C8
 import { Papierkorb } from './papierkorb.js'; // Easteregg
 import { Baustelle } from './baustelle.js'; // Hausplan: Leiter + offene Deckenplatte beim Elektriker
 import { FAULT_FEATURE, FEATURE_BY_ID, effective, levelMissing } from './features.js'; // Plan v14 C2 // leyoNET-Simulationskern (vendor/leyonet)
 import { verbundLevel } from './verbund.js';
 import { LEVELS, levelById, readyScenario, setCustomLevels } from './levels.js';
 import { awardsFor } from './awards.js';
+import { hinweise, kaufliste, schrittStand } from './anleitung.js';
 import { cableGrade } from './ordnung.js';
 import { loadLocal, profileOf, recordRun } from './profile.js';
 import { GameUI, toast } from './ui.js';
@@ -55,6 +56,8 @@ import { Sound } from './sound.js';
 import { ZutrittView } from './zutritt.js';
 import { Boden, LIFT_REACH } from './boden.js';
 import { Gang, DOOR_REACH } from './gang.js';
+import { bauzaun } from './bauzaun.js';
+import { ladeanzeige } from './ladeanzeige.js';
 import { Office, areaAt, officeWalls } from './office.js';
 import { doseOfNode, siteManifest, officeManifest } from './site.js';
 import { Coverage } from './coverage.js'; // Plan v14 C6
@@ -172,15 +175,21 @@ let crouched = false;
 addEventListener('keydown', (e) => {
   if (e.repeat) return;
   if (classroom.blocked) { e.preventDefault(); return; }
+  if (e.altKey && e.shiftKey && e.code === 'KeyG') { e.preventDefault(); addCash(); return; } // G wie Geld
   if (ui?.open) {
-    if (e.code === 'Escape') ui.close();
+    if (e.code === 'Escape') { if (performance.now() - menuAt > 300) ui.close(); return; } // derselbe Tastendruck, der das Menue geoeffnet hat
+    // dieselbe Taste schliesst ihr Fenster wieder (Shop B, Inventar I, Netzplan N ...), ausser beim Tippen in ein Feld
+    const act = settings.actionOf(e.code);
+    if (act && act === ui.openedBy && !e.ctrlKey && !e.altKey && !e.metaKey && !e.target.closest?.('input, textarea, select')) { e.preventDefault(); ui.close(); }
     return; // Fenster offen: keine Bewegung, kein E
   }
+  if (e.code === 'Escape') { if (ui && !document.pointerLockElement) openMenu(); return; } // Maus ist schon frei: Esc oeffnet das Menue
   if (e.ctrlKey || e.altKey || e.metaKey) return; // Browser-Befehle (Strg+R usw.) sind keine Spieltasten
   const act = settings.actionOf(e.code);
   if (act) e.preventDefault(); // Zeichen nicht ins neu fokussierte Eingabefeld tippen, Leertaste/Pfeile nicht scrollen
   if (!ui) return; // Raum laedt noch
-  if (act && WINDOW_ACTIONS[act]) { WINDOW_ACTIONS[act](); return; }
+  if (act && WINDOW_ACTIONS[act]) { WINDOW_ACTIONS[act](); if (ui.open) ui.openedBy = act; return; }
+  lockPointer(); // nach Esc gibt der Browser die Maus erst beim naechsten Tastendruck wieder her
   keys.add(normCode(e.code));
   if (e.code === 'KeyV' && CHARACTER) togglePerspective();
   if (act === 'crouch') toggleCrouch();
@@ -193,6 +202,12 @@ addEventListener('keydown', (e) => {
   if (act === 'cancel') cancelCable();
   if (act === 'remove') removeSfp();
 });
+let menuAt = -1e9; // Zeitpunkt, zu dem Esc (Maus frei) das Menue geoeffnet hat
+/** Maus einfangen; der Browser darf ablehnen (kurz nach Esc, ohne Klick/Taste) */
+function lockPointer() {
+  if (touch.active || document.pointerLockElement) return;
+  try { renderer.domElement.requestPointerLock?.()?.catch?.(() => {}); } catch { /* abgelehnt */ }
+}
 addEventListener('keyup', (e) => keys.delete(normCode(e.code)));
 const down = (action) => keys.has(settings.keys[action]);
 const needLevel = (fn) => () => openUi(() => (currentLevel ? fn() : ui.openLevels()));
@@ -208,6 +223,7 @@ const WINDOW_ACTIONS = {
   verbund: () => openVerbund(),
   map: () => nextMap(),
   timer: () => { timer.toggle(); flash(timer.enabled ? 'Speedrun-Timer ein' : 'Speedrun-Timer aus', 1400); },
+  guide: needLevel(() => ui.openGuide()),
   help: () => openUi(() => openHelp(ui, settings)),
   clue: () => askClue(),
   hints: () => { settings.set('hints', !settings.hints); flash(settings.hints ? 'Tastenhinweise ein' : `Tastenhinweise aus – ${settings.key('hints')} blendet sie wieder ein`, 2200); },
@@ -282,6 +298,7 @@ document.addEventListener('pointerlockchange', () => {
   if (classroom.blocked) { if (document.pointerLockElement) document.exitPointerLock(); return; }
   if (document.pointerLockElement && ui?.open) { document.exitPointerLock(); return; }
   if (document.pointerLockElement || !ui || ui.open || touch.active) return;
+  menuAt = performance.now();
   openMenu();
 });
 /** Plan v8: eigenes Profil - in der Klasse vom Server bestaetigt, sonst aus diesem Browser */
@@ -370,7 +387,7 @@ const touch = initTouch(renderer.domElement, {
   clue: () => ui && WINDOW_ACTIONS.clue(),
   can: {
     cancel: () => !ui?.open && !!(room?.trunkFrom || room?.cables?.pending),
-    clue: () => !!room?.kernState?.puzzle,
+    clue: () => !!currentLevel?.scenario.ziele?.length && featureOn('game.hinweise'),
   },
 });
 
@@ -387,7 +404,7 @@ function applySettings() {
   f.hidden = !settings.fps;
   document.getElementById('hud-keys').innerHTML = `<span>${['forward', 'left', 'back', 'right'].map(cap).join('')} gehen</span><span>${cap('run')} rennen</span><span class="extra">${cap('crouch')} ducken</span>`
     + `<span><kbd>RMT</kbd> zoomen</span><span>${cap('use')}/<kbd>Klick</kbd> benutzen</span><span><kbd>1–9</kbd> Hand</span><span class="extra">${cap('cancel')} abbrechen</span><span>${cap('remove')} ausbauen</span>`
-    + `${ACTIONS.filter((a) => a.hint).map((a) => `<span${['map', 'timer', 'verbund'].includes(a.id) ? ' class="extra"' : ''}>${cap(a.id)} ${a.hint}</span>`).join('')}<span><kbd>Esc</kbd> Menü</span>`;
+    + `${ACTIONS.filter((a) => a.hint).map((a) => `<span${['map', 'timer', 'verbund', 'levels', 'inventory', 'hints'].includes(a.id) ? ' class="extra"' : ''}>${cap(a.id)} ${a.hint}</span>`).join('')}<span><kbd>Esc</kbd> Menü</span>`;
   lastPrompt = null; // Prompt mit neuen Tasten zeichnen
   if (room?.kernState && currentLevel) renderGoals(room.kernState);
   if (ui) { ui.drawScreens(); verbundChanged(); }
@@ -441,6 +458,7 @@ const saveLevelError = (id) => (!classroom.levelOpen(id) ? 'Dieses Level ist fü
 async function loadSave(save, run = null) {
   if (room.loading) return; // Doppelklick
   const level = levelById(save.level);
+  if (versionBlock(level)) { flash(versionBlock(level), 5000, 'err'); return; }
   if (!unlock.open(level)) { askCode(level, () => loadSave(save, run), () => showSaves()); return; }
   room.loading = true;
   ui.close();
@@ -553,6 +571,7 @@ async function joinTeam(code) {
   try { r = await team.join(code); } catch (e) { return teamError(e.message); }
   const lv = levelById(r.level);
   if (!lv || lv.id !== r.level) { await team.leave(); return 'Dieses Level kennt dein Spiel nicht (andere Version?).'; }
+  if (versionBlock(lv)) { await team.leave(); return versionBlock(lv); }
   await startSession(r.level, r.ready, null, null, { team: r.log.map((e) => e.intent) });
   return null;
 }
@@ -661,8 +680,11 @@ addEventListener('mousemove', (e) => {
 let room = null; // { colliders, cameraBlockers, spawn, ... }
 let snapCamera = true; // erster Frame (und nach Spawn): Kamera direkt aufs Ziel, nicht lerpen
 
+// eslint-disable-next-line no-undef -- vite.config.js (define)
+const laden = ladeanzeige(__GLB_BYTES__);
 async function loadRoom() {
-  const [gltf, kitGltf] = await Promise.all([loader.loadAsync(roomUrl), loader.loadAsync(kitUrl)]);
+  const [gltf, kitGltf] = await Promise.all([loader.loadAsync(roomUrl, laden.on('raum')), loader.loadAsync(kitUrl, laden.on('bausatz'))]);
+  laden.prepare();
   scene.add(gltf.scene);
   room = prepareRoom(gltf.scene); // Kollider / Kamera-Blocker VOR dem Buendeln (Originale)
   room.baseColliders = room.colliders;
@@ -703,7 +725,8 @@ async function loadRoom() {
   room.gang = roomManifest.corridor ? new Gang({ scene, root: gltf.scene, corridor: roomManifest.corridor }) : null;
   if (room.gang) room.baseColliders = [...room.baseColliders.filter((_, i) => i !== 3), ...room.gang.walls]; // 3 = Vorderwand (room.js)
   // Plan v13 B2: Buerokomplex - Waende sofort (Manifest), das GLB laedt nach dem Levelstart bzw. beim Oeffnen einer Tuer
-  if (room.gang && officeManifest.office) {
+  if (room.gang && !BUERO_OFFEN) room.bauzaun = bauzaun(scene, roomManifest.corridor.doors);
+  if (room.gang && officeManifest.office && BUERO_OFFEN) {
     room.office = new Office({ scene, manifest: officeManifest, url: [officeUrl, officeExtUrl], loader });
     room.baseColliders.push(...officeWalls(officeManifest.office, roomManifest.corridor));
     room.coverage = new Coverage(scene, officeManifest.office.rooms); // Plan v14 C6
@@ -737,15 +760,17 @@ async function loadRoom() {
     kern: () => room.kern, state: () => room.kernState, level: () => currentLevel, levels: LEVELS, flash: (t, ms, k) => flash(t, ms, k),
     // jedes Fenster gibt die Maus frei (Pointer-Lock leitet sonst Klicks an die 3D-Flaeche) und stoppt Bewegung
     onOpen: () => { keys.clear(); touch.reset(); if (document.pointerLockElement) document.exitPointerLock(); },
-    onClose: () => { if (!touch.active) renderer.domElement.requestPointerLock?.(); },
+    onClose: () => lockPointer(),
     onLevel: (id, ready) => startSession(id, ready),
     selected: () => room.cables?.selected ?? null,
     onSelectItem: (item) => selectItem(item),
     levelOpen: (id) => classroom.levelOpen(id),
     featureBlock: (level) => featureBlock(level),
+    versionBlock,
     featureOn: (id) => featureOn(id), // Plan v14 C3b
     codeOpen: (level) => unlock.open(level),
     onHome: () => showWelcome(),
+    guide: () => guideState(),
     onLocked: (level) => askCode(level, () => ui.chooseStart(level), () => ui.openLevels()),
     settings,
   });
@@ -761,6 +786,7 @@ async function loadRoom() {
     try { def = JSON.parse(localStorage.getItem('leyonet-dc.probe') ?? 'null'); } catch { /* gesperrt */ }
     if (def) { setCustomLevels([{ ...def, probe: true, title: `Probelauf: ${def.title}` }]); want = def.id; }
   }
+  if (want && versionBlock(levelById(want))) { flash(versionBlock(levelById(want)), 6000, 'err'); want = null; }
   if (!want) showWelcome();
   else if (unlock.open(levelById(want))) startSession(want, params.get('start') === 'fertig');
   else openUi(() => ui.onLocked(levelById(want)));
@@ -857,10 +883,56 @@ function getHand() {
 
 const goalsEl = document.getElementById('goals');
 
-/** Plan v9: Fehlersuche - Hinweis anfordern (Taste G) */
+// ---------- Hinweise und Kaufliste (User 2026-12-15) ----------
+const NUDGE_MS = 4 * 60_000; // so lange kein neues Ziel -> auf die Hinweise aufmerksam machen
+let clue = { key: null, n: 0 }; // gezeigte Hinweise zum aktuellen Ziel
+let progress = { done: 0, at: 0, nudged: null };
+const guideOpts = () => ({ bought: room?.kern?.bought ?? {}, ready: currentReady });
+/** aktueller Hinweis-Stand { ziel, texte, n } oder null (alles geschafft bzw. keine Ziele) */
+function clueNow() {
+  const h = currentLevel && room?.kernState ? hinweise(currentLevel, room.kernState, guideOpts()) : null;
+  if (h && h.key !== clue.key) clue = { key: h.key, n: 0 };
+  return h && { ...h, n: Math.min(clue.n, h.texte.length) };
+}
+function moreClue() {
+  const h = clueNow();
+  if (!h) return null;
+  clue.n = Math.min(clue.n + 1, h.texte.length);
+  renderGoals(room.kernState);
+  return clueNow();
+}
+function guideState() {
+  return { schritte: schrittStand(currentLevel, room.kernState), kauf: kaufliste(currentLevel, guideOpts()), hinweis: clueNow(), hinweiseAn: featureOn('game.hinweise'), mehr: moreClue };
+}
+setInterval(() => {
+  if (!currentLevel || !room?.kernState || ui?.open || !featureOn('game.hinweise')) return;
+  const done = (room.kernState.goals ?? []).filter((g) => g.done).length;
+  if (done !== progress.done) progress = { done, at: performance.now(), nudged: null };
+  const h = clueNow();
+  if (!h || clue.n > 0 || progress.nudged === h.ziel.id || performance.now() - progress.at < NUDGE_MS) return;
+  progress.nudged = h.ziel.id;
+  flash(`Kommst du nicht weiter? ${settings.key('clue')} gibt einen Hinweis, ${settings.key('guide')} zeigt die Anleitung.`, 7000);
+}, 5000);
+
+/** Alt+Shift+G: Geld dazu. Nur allein - in Klasse und Team gilt das Budget des Levels */
+function addCash() {
+  if (!currentLevel || !room?.kern) return;
+  if (classroom.joined || team.active || currentLevel.verbund) { flash('In der Klasse und im Team gilt das Budget des Levels.', 2600, 'err'); return; }
+  room.kern.send({ action: 'cash' }).then((r) => {
+    if (r.type === 'ack') timer.counts = false;
+    flash(r.type === 'ack' ? `CHF ${CASH_CHF} dazu – dieses Level zählt jetzt ohne Abzeichen und Bestzeit.` : r.reason, 3200, r.type === 'ack' ? 'ok' : 'err');
+  });
+}
+
+/** Hinweis anfordern (Taste G): Fehlersuche = naechster Fehler, sonst naechstes offenes Ziel */
 function askClue() {
   if (!featureOn('game.hinweise')) { flash('Hinweise sind im Funktionsprofil ausgeschaltet.', 2200); return; }
-  if (!room?.kernState?.puzzle) { flash('Hinweise gibt es nur in der Fehlersuche (Level 16).', 2200); return; }
+  if (!currentLevel || !room?.kernState) return;
+  if (!room.kernState.puzzle?.open) {
+    const h = moreClue();
+    flash(h ? `Hinweis ${h.n} von ${h.texte.length}: ${settings.fill(h.texte[h.n - 1])}` : currentLevel.scenario.ziele?.length ? 'Alle Ziele sind erreicht.' : 'Freies Bauen: hier gibt es keine Ziele.', h ? 12_000 : 2600);
+    return;
+  }
   room.kern.send({ action: 'hint' }).then((r) => flash(r.type === 'ack' ? `Hinweis: ${r.hint}` : r.reason, r.type === 'ack' ? 9000 : 3000, r.type === 'ack' ? '' : 'ok'));
 }
 
@@ -880,8 +952,9 @@ function renderGoals(st) {
   // Verbund: viele Ziele -> nur die naechsten offenen
   const shown = currentLevel.verbund ? [...goals.filter((g) => !g.done).slice(0, 6)] : goals;
   const rest = currentLevel.verbund ? goals.filter((g) => !g.done).length - shown.length : 0;
+  const cl = clueNow();
   const rows = shown.map((g) => `<div class="goal ${g.done ? 'done' : g.ready ? 'ready' : ''}"><span class="tick"></span><span>${esc(g.text)}`
-    + `${g.ready && g.hint ? `<small>${esc(g.hint)}</small>` : ''}${g.progress && !g.done ? `<small>${esc(g.progress)}</small>` : ''}</span></div>`).join('');
+    + `${g.ready && g.hint ? `<small>${esc(g.hint)}</small>` : ''}${g.progress && !g.done ? `<small>${esc(g.progress)}</small>` : ''}${cl?.n && cl.ziel.id === g.id ? `<small class="clue">${esc(settings.fill(cl.texte[cl.n - 1]))}</small>` : ''}</span></div>`).join('');
   let chips = '';
   if (st.modus === 'katalog') {
     const have = currentLevel.scenario.hardware_katalog.filter((c) => (st.inventory?.[c.item] ?? 0) > 0)
@@ -910,10 +983,10 @@ function renderGoals(st) {
       return { before: classBefore, after, xp: after.xp - classBefore.xp };
     } } : r)) : null; // Server spielt das Protokoll nach
     const awards = classroom.joined || !featureOn('game.abzeichen') ? null : { badges, fresh: rec.fresh, xp: rec.xp, before: profileOf(local), after: profileOf(rec.results) };
-    const k = LEVELS.indexOf(currentLevel);
+    const next = LEVELS.slice(LEVELS.indexOf(currentLevel) + 1).find((l) => !versionBlock(l)); // im Web: Buero-Levels ueberspringen
     const bonus = autoAttack(run); // Plan v5 G: schnell fertig -> das Rechenzentrum wird angegriffen
     const grade = typeof kern?.rejects === 'number' ? cableGrade(kern) : null; // Plan v10 B3
-    setTimeout(() => openUi(() => ui.showDone(currentLevel, LEVELS[k + 1], timer.enabled ? run : null, verdict, bonus, awards, grade)), 600);
+    setTimeout(() => openUi(() => ui.showDone(currentLevel, next, timer.enabled ? run : null, verdict, bonus, awards, grade)), 600);
   }
 }
 
@@ -1096,7 +1169,7 @@ function openVerbund(askAgain = false) {
     let r;
     try { r = await classroom.startVerbund(fresh); } catch (e) { return errorText(e.message); }
     ui.close();
-    await startSession(verbundLevel(r.task, r.seat), false, r);
+    await startSession(verbundLevel(r.task, r.seat, r.modus), false, r);
     openUi(() => ui.openAuftrag(currentLevel, { check: () => classroom.checkVerbund(), result: verbundInfo()?.result ?? null, partner: r.partner }));
     classroom.refresh();
     return null;
@@ -1131,6 +1204,8 @@ async function startSession(levelId, ready = false, verbund = null, load = null,
   standUp();
   room.kernState = null;
   room.celebrated = false;
+  clue = { key: null, n: 0 };
+  progress = { done: 0, at: performance.now(), nudged: null };
   timer.reset();
   room.incidents?.reset();
   room.cables.reset(); // Kabel/Vorschau des vorigen Levels weg, neuer Kern-Zustand ab rev 0
@@ -1587,6 +1662,7 @@ function ensureOffice() {
   });
 }
 async function useOfficeDoor(d) {
+  if (!BUERO_OFFEN) { flash(BUERO_TEXT, 3000); return; }
   if (!room.office?.ready) {
     flash(`${d.label}: Bürotrakt wird geladen …`, 2000);
     try { await ensureOffice(); } catch { flash('Der Bürotrakt konnte nicht geladen werden.', 3000, 'err'); return; }
@@ -1824,6 +1900,7 @@ function updatePrompt() {
       : seated ? 'Am Tisch — Bildschirm anvisieren: {use} benutzen · {left}{right} rollen · {forward}{back} oder E: aufstehen'
       : gardenHover() ? `Schalter «Garten» — E: Beleuchtung der Statue ${room.aussen?.lightsOn ? 'aus' : 'ein'}`
       : gangDoorHover() ? `Tür ${room.gang.open ? '' : 'zum Gang '}— E: ${room.gang.open ? 'schliessen' : 'öffnen'}`
+      : officeHover() && !BUERO_OFFEN ? `${officeHover().label} – im Bau, nur in der Desktop-App`
       : officeHover() ? `Tür «${officeHover().label}» — E: ${officeHover().open ? 'schliessen' : 'öffnen'}`
       : lifterHover() ? (room.boden.held ? 'Halterung — E: Saugheber zurückhängen' : 'Saugheber für Bodenplatten — E: nehmen')
       : floorTileHover() ? floorTilePrompt(floorTileHover())
@@ -1903,7 +1980,7 @@ async function loadCharacter() {
       snapCamera = true;
     }
     await warmShaders();
-    document.getElementById('loading').remove();
+    laden.done();
     return;
   }
   // Figur liegt nur lokal (Mixamo: keine Weitergabe als Datei), der Build geht auch ohne sie
@@ -1929,7 +2006,7 @@ async function loadCharacter() {
     gltf.animations.map((a) => a.name).join(', '),
   );
   await warmShaders();
-  document.getElementById('loading').remove();
+  laden.done();
 }
 
 // ---------- Update ----------
@@ -2232,7 +2309,7 @@ loadRoom()
   .then(loadCharacter)
   .catch((err) => {
     console.error('[character] Laden fehlgeschlagen', err);
-    document.getElementById('loading').textContent = 'Figur konnte nicht geladen werden (siehe Konsole).';
+    laden.fail('Figur konnte nicht geladen werden (siehe Konsole).');
   });
 
 // Debug-Handle nur im Dev-Server (Playwright-Checks, Konsole)

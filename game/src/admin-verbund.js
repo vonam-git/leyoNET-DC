@@ -26,22 +26,31 @@ function svg(tag, attrs = {}, ...kids) {
 
 /** Abschnitt in der Klassenansicht. ctx: { el, button, sure, get, post, dialog, show, msg, errText, tasks, id } */
 export function verbundPanel(ctx) {
-  const { el, button, sure, get, post, show, errText, tasks, id } = ctx;
+  const { el, button, sure, get, post, show, errText, tasks, modi = [], solutions = false, id } = ctx;
+  let modus = 'bauen'; // Auswahl fuer die naechste Freigabe
   const root = el('section', { class: 'vbp' });
   const m = ctx.msg();
   let v = null;
   const act = async (body, text) => { try { v = await post(`classes/${id}/verbund`, body); draw(); if (text) show(m, text, true); } catch (e) { show(m, errText(e)); } };
   const draw = () => {
     const cur = v?.verbund;
-    const t = cur && tasks.find((x) => x.id === cur.task);
+    const raw = cur && tasks.find((x) => x.id === cur.task);
+    const t = raw ? { ...raw, goals: v.ziele?.length ? v.ziele : raw.goals } : raw; // Fehlersuche hat ein Ziel mehr
+    const modusName = (k) => modi.find((x) => x.id === k)?.name ?? 'Selbst bauen';
+    const freigeben = (x) => act({ action: 'open', task: x.id, modus }, `Freigegeben: ${x.titel} (${modusName(modus)})`);
     const done = v?.rows.filter((r) => r.level === 'done').length ?? 0;
     root.replaceChildren(el('h2', {}, 'Verbundaufgabe'),
-      t ? el('div', { class: `vbp-now ${cur.open ? 'open' : ''}` }, el('div', {}, el('span', { class: 'vb-stars' }, stars(t.sterne)), el('b', {}, t.titel), el('span', { class: 'muted' }, `${cur.open ? 'freigegeben' : 'geschlossen'} · ${v.rows.length} Plätze · ${done} fertig${cur.abnahme ? ` · Abnahme ${clock(cur.abnahme)}` : ''}`)),
+      t ? el('div', { class: `vbp-now ${cur.open ? 'open' : ''}` }, el('div', {}, el('span', { class: 'vb-stars' }, stars(t.sterne)), el('b', {}, t.titel), el('span', { class: 'muted' }, `${modusName(cur.modus)} · ${cur.open ? 'freigegeben' : 'geschlossen'} · ${v.rows.length} Plätze · ${done} fertig${cur.abnahme ? ` · Abnahme ${clock(cur.abnahme)}` : ''}`)),
         el('div', { class: 'row' }, button('Dashboard öffnen', () => dashboard(ctx, t)), cur.open ? button('Schliessen', () => act({ action: 'close' }, 'Geschlossen: neue Schritte zählen nicht mehr.'), 'secondary') : button('Wieder öffnen', () => act({ action: 'reopen' }, 'Wieder offen.'), 'secondary'),
           sure('Beenden', 'Standorte verwerfen?', () => act({ action: 'end' }, 'Beendet. Abnahmen bleiben gespeichert.')))) : el('p', { class: 'muted' }, 'Gib eine Aufgabe frei: Alle in der Klasse (Klassencode) sehen sie sofort im Spiel, bekommen einen Platz mit eigenen Adressen und bauen ihren Standort.'),
+      modi.length ? el('div', { class: 'row vbp-modus' }, el('span', { class: 'muted' }, 'Beim Freigeben beginnt die Klasse mit:'), modi.map((x) => {
+        const off = x.id === 'fehler' && !solutions;
+        return el('label', { class: 'adm-check', title: off ? 'Braucht die Musterlösungen (loesungen.json) auf dem Server.' : x.text },
+          el('input', { type: 'radio', name: 'vbp-modus', checked: modus === x.id, disabled: off, onchange: () => { modus = x.id; } }), x.name);
+      })) : null,
       el('div', { class: 'vbp-cards' }, tasks.map((x) => el('article', { class: `vbp-card ${t?.id === x.id ? 'on' : ''}` }, el('div', { class: 'vb-stars' }, stars(x.sterne), el('span', {}, stars(5 - x.sterne))), el('h3', {}, x.titel), el('p', {}, x.story),
         el('p', { class: 'muted' }, `${x.dauer} min · ${x.goals.length} Ziele · ${x.themen.join(', ')}`),
-        t?.id === x.id ? el('span', { class: 'muted' }, 'läuft') : cur ? sure('Freigeben', 'Laufende Aufgabe ersetzen?', () => act({ action: 'open', task: x.id }, `Freigegeben: ${x.titel}`)) : button('Freigeben', () => act({ action: 'open', task: x.id }, `Freigegeben: ${x.titel}`)), el('details', {}, el('summary', {}, 'Ziele'), el('ul', {}, x.goals.map((g) => el('li', {}, g.text, g.gemeinsam ? ' (gemeinsam)' : ''))), el('p', { class: 'muted' }, `Material: ${x.bedarf}. Adressen im Beispiel: Platz 1.`))))), m);
+        t?.id === x.id ? el('span', { class: 'muted' }, 'läuft') : cur ? sure('Freigeben', 'Laufende Aufgabe ersetzen?', () => freigeben(x)) : button('Freigeben', () => freigeben(x)), el('details', {}, el('summary', {}, 'Ziele'), el('ul', {}, x.goals.map((g) => el('li', {}, g.text, g.gemeinsam ? ' (gemeinsam)' : ''))), el('p', { class: 'muted' }, `Material: ${x.bedarf}. Adressen im Beispiel: Platz 1.`))))), m);
   };
   const load = async () => { try { v = await get(`classes/${id}/verbund`); draw(); } catch (e) { show(m, errText(e)); } };
   load();

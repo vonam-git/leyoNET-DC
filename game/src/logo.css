@@ -6,7 +6,8 @@
 #loading .tagline { margin-top: 2px; color: var(--muted, #55606f); font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0; animation: ly-fade 0.5s 2s ease-out forwards; }
 #loading .bar { width: 220px; height: 4px; margin: 20px auto 10px; border-radius: 99px; background: var(--line, #d9dee5); overflow: hidden; }
 #loading .bar i { display: block; width: 40%; height: 100%; background: var(--ink, #000000); animation: load 1.2s ease-in-out infinite; }
-#loading .hint { color: var(--muted, #55606f); font-size: 13px; }
+#loading .bar.messbar i { animation: none; transition: width 0.2s linear; }
+#loading .hint { font-variant-numeric: tabular-nums; color: var(--muted, #55606f); font-size: 13px; }
 /* ---------- Original-Logo leyoNET (src/logo.js, vendor/leyonet/branding/leyoNET.svg) ---------- */
 .ly-logo { position: relative; display: block; container-type: inline-size; line-height: 0; }
 .ly-logo svg { display: block; width: 100%; height: auto; overflow: visible; }

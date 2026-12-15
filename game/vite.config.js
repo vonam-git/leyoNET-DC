@@ -12,7 +12,8 @@ const logoHtml = { name: 'leyonet-logo', transformIndexHtml: (html) => html.repl
 
 // Offline (Plan v10 P1): nach dem Build sw.js aus src/sw-template.js erzeugen - Dateiliste = alles in dist ausser
 // Admin-Seite und Server-Konfiguration; Version = Pruefsumme der Dateien (neuer Build -> neuer Cache).
-const SKIP = /^(\.htaccess|sw\.js|admin\.html|assets\/admin-[^/]+|decoders\/.*\.md|decoders\/draco\/draco_encoder\.js)$/;
+// Buerotrakt (office_*.glb): im Web gesperrt, also auch nicht vorladen (User 2026-12-15); die Desktop-App liest ihn direkt aus dist.
+const SKIP = /^(\.htaccess|sw\.js|admin\.html|assets\/admin-[^/]+|assets\/office_[^/]+\.glb|decoders\/.*\.md|decoders\/draco\/draco_encoder\.js)$/;
 const offline = {
   name: 'offline',
   apply: 'build',
@@ -30,7 +31,11 @@ const offline = {
 
 const LEYONET_CORE = fileURLToPath(new URL('../vendor/leyonet/src/core/index.ts', import.meta.url));
 
+// Groesse der Start-GLBs fuer die Restzeit im Ladeschirm (Content-Length fehlt bei komprimierter Auslieferung)
+const glbBytes = (f) => statSync(fileURLToPath(new URL(`../assets/out/${f}`, import.meta.url))).size;
+
 export default defineConfig({
+  define: { __GLB_BYTES__: JSON.stringify({ raum: glbBytes('room_v3.glb'), bausatz: glbBytes('kit.glb') }) },
   // relativ: laeuft auf dev-dc.leyonet.ch/, dc.leyonet.ch/ oder in einem Unterordner gleich
   base: './',
   plugins: [logoHtml, offline],

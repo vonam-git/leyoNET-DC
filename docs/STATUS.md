@@ -1,4 +1,24 @@
-# Status - Stand 2026-12-10 (Plan v15 Entwurf)
+# Status - Stand 2026-12-15 (Web-Umbau)
+
+- 2026-12-15: Web-Umbau auf develop (User-Liste): Buerotrakt + L28-L35/SBB nur Desktop-App (`BUERO_OFFEN` in desktop.js, im Dev-Server
+  `?buero=1`), Bauzaun vor den Gang-Tueren, Ladeanzeige mit Restzeit, Esc/B schliessen, Schriftzug kleiner/farbig, Anleitung + Kaufliste +
+  Hinweise (anleitung.js, Tasten F und G), Geld-Taste Alt+Shift+G (Absicht `cash`, Server ignoriert sie), Verbund-Modi bauen/fertig/fehler
+  (docs/VERBUND.md). Neuer Test scripts/check-anleitung.ts.
+  ABWEICHUNG von CLAUDE.md «kein Level darf etwas voraussetzen, das nur in HD geht»: Buero-Levels setzen jetzt die Desktop-App voraus (User).
+  OFFEN: loesungen.json auf dem Server pruefen (sonst ist «Fehlersuche» gesperrt), Entscheid Repo privat, PR develop -> main (User),
+  danach Performance-Messrunde und H1.
+
+- 2026-12-10 Mittag: Release 2.1.0 veroeffentlicht (Tag v2.1.0 auf ad7429b = PR #26, mit Boden-Fix und Verbund-Fix).
+  GitHub-Release mit Web/Server/Quelltext und Desktop-Installern (Windows exe/msi, Linux deb/AppImage; von Hand
+  angehaengt, desktop.yml fand die Unterordner der Artefakte nicht -> gefixt cdc1c28). Leerer Doppel-Release geloescht.
+  Bot-PR #24 (Kern ab213af, inhaltlich = cd86687) nach develop gemergt. Verbund-Pruefung: Cache-Schluessel mit Lauf
+  des Partners (6db0aca, CI-Test war wacklig).
+  OFFEN: privates Repo leyoNET-DC-hd, H1 HD-Testraum (nach Go), Entscheide v15, freie Dosen-Platzierung, Werbevideo,
+  Sichttest Papierkorb/LWL-Panel/Leiter/Boden Ostfluegel, Reiter «Server» in der Desktop-App, alter Entwurf v1.4.0.
+  Nachtrag: privates Repo leyoNET-DC-hd angelegt (User), Grundstruktur gepusht, lokal /home/kiadmin/leyonet-dc-hd mit
+  Symlinks assets/hd + blender/tasks_hd. git-lfs installiert (inkl. Hooks im HD-Repo).
+  NAECHSTE WOCHE (ab 2026-12-14): 1. Performance - Spiel stockt spuerbar (User), Messrunde FPS je Raum + Profiler,
+  Basiswerte Web; 2. danach H1 HD-Testraum.
 
 - 2026-12-10: Bugfix Boden flackert im Ostfluegel (User): Terrassen-Pflaster (room_v3 build_outside) lag auf Hoehe 0 unter
   Gang Ost, Etagenverteiler, Druck/Kopie, Leitung und am Rand der Besprechung -> Z-Fighting. Pflaster spart beide

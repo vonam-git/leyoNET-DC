@@ -2,6 +2,22 @@
 
 Alle Versionen von leyoNET DC. Copyright © 2026 Mark v. A., AGPL-3.0-or-later.
 
+## Unveröffentlicht
+
+### Neu
+
+- Anleitung zum Level (Taste F): Schritte für die Levels 1–5, Kaufliste und gestufte Hinweise für alle Levels; Taste G zeigt direkt einen Hinweis zum nächsten offenen Ziel
+- Verbundaufgaben: Die Lehrperson wählt beim Freigeben «Selbst bauen», «Fertig aufgebaut» oder «Fehlersuche»
+- Ladeanzeige mit Prozent, Megabyte und Restzeit
+- Alt+Shift+G gibt CHF 1000 dazu (nur allein, das Level zählt dann ohne Abzeichen und Bestzeit)
+
+### Geändert
+
+- Bürotrakt und Levels 28–35 gibt es nur noch in der Desktop-App; im Browser sind die Türen «Under construction» und die Räume werden nicht geladen
+- Esc führt ins Menü und wieder zurück ins Spiel; Fenster schliessen mit derselben Taste, die sie öffnet (Shop: B)
+- Texte der Levels 1–5 kürzer und klarer
+- Schriftzug «vonam.ch» steht weiter weg, ist kleiner und farbig
+
 ## 2.1.0 – 2026-12-09
 
 Das Büro wächst: ein Ticketsystem, der Ostflügel mit Hausinstallation, Telefone mit Strom über das Kabel und WLAN mit Controller.

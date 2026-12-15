@@ -19,6 +19,8 @@ const pick = (r, list) => list[Math.floor(r() * list.length)];
 const shuffle = (r, list) => { const a = [...list]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const up = (x) => String(x).toUpperCase();
 const devOf = (ref) => ref.split('/')[0];
+/** Port der Geraete-Front -> Name an der Konsole: 07 -> port7, 25 -> sfp1 (Switches haben 24 Kupferports) */
+const ifName = (ref) => { const n = Number(ref.split('/')[1]); return n > 24 ? `sfp${n - 24}` : `port${n}`; };
 
 /** Fehler-Arten: Dokumentation (Etiketten, Fahnen) und Netz. Jede: Kandidaten finden, anwenden, behoben?, zwei Hinweise. */
 const KINDS = {
@@ -93,7 +95,7 @@ const KINDS = {
     apply: (k, t) => { k._applyFault('shutdown', t.port); },
     fixed: (k, t) => { const e = k._endpoint(t.port); return !core.getDevice(k.t, e.device)?.interfaces[e.iface]?.shutdown; },
     hints: (k, t) => ['Kabel und Strom sind in Ordnung, aber ein Switch-Port leitet nichts weiter (Link-LED aus). Jemand hat ihn abgeschaltet.',
-      `Port ${up(t.port)}: über die KVM einschalten (enable, configure terminal, interface …, no shutdown).`],
+      `Port ${up(t.port)}: über die KVM einschalten (enable, configure terminal, interface ${ifName(t.port)}, no shutdown).`],
   },
   web: {
     targets: (k) => k.faultCandidates().filter((c) => c.kind === 'webOff').map((c) => ({ device: c.target })),
@@ -108,7 +110,7 @@ const KINDS = {
     hints: (k, t) => ['Ein Patchkabel ist defekt: Es steckt, aber die Link-LED bleibt dunkel.', `Das Kabel ${up(t.ports[0])} – ${up(t.ports[1])}: abziehen und durch ein neues ersetzen (Shop).`],
   },
   power: {
-    targets: (k) => k.faultCandidates().filter((c) => c.kind === 'power' && /^(sw|srv)/.test(c.target)).map((c) => ({ device: c.target })),
+    targets: (k) => k.faultCandidates().filter((c) => c.kind === 'power' && /^(sw|srv|rt|fw|cs)/.test(c.target)).map((c) => ({ device: c.target })),
     apply: (k, t) => { k._applyFault('power', t.device); },
     fixed: (k, t) => k.powered.has(t.device),
     hints: (k, t) => ['Ein Gerät ist ganz dunkel – keine einzige LED.', `${up(t.device)} hat kein Stromkabel mehr: von der PDU (hinten im Rack) an das Netzteil (PSU).`],
@@ -134,8 +136,8 @@ export function rollPuzzle(k, seed, n = 4) {
   const touch = (t) => [t.a, t.b, t.link, t.device, t.port && devOf(t.port), t.port].filter(Boolean);
   const faults = [];
   const add = [];
-  const tryKind = (kind) => {
-    const cands = KINDS[kind].targets(k).filter((t) => !touch(t).some((x) => used.has(x)));
+  const tryKind = (kind, near = false) => { // near: anderes Kabel/anderer Port am selben Geraet ist erlaubt
+    const cands = KINDS[kind].targets(k).filter((t) => !(near ? [t.link, t.port, t.device].filter(Boolean).filter((x) => faults.some((f) => [f.t.link, f.t.port, f.t.device].includes(x))) : touch(t).filter((x) => used.has(x))).length);
     if (!cands.length) return false;
     const t = pick(r, cands);
     const res = KINDS[kind].apply(k, t, r);
@@ -150,6 +152,8 @@ export function rollPuzzle(k, seed, n = 4) {
   const spare = nets.slice(n - docN);
   for (const kind of docs.slice(0, docN)) tryKind(kind);
   for (const kind of wantNet) if (!tryKind(kind)) { while (spare.length && !tryKind(spare.shift())); }
+  // kleine Standorte (Verbundaufgabe ★): nicht jede Art ist moeglich -> mit den uebrigen auffuellen
+  for (const kind of [...nets, ...docs]) if (faults.length < n && !faults.some((f) => f.kind === kind)) tryKind(kind, true);
   return { faults, add };
 }
 

@@ -6,6 +6,12 @@ const KEY = 'leyonet-dc-server';
 export const DESKTOP = typeof window !== 'undefined'
   && ('__TAURI_INTERNALS__' in window || location.protocol === 'tauri:' || location.hostname === 'tauri.localhost');
 
+/** Buerotrakt offen? Im Web gesperrt (Ladegroesse, Performance; User 2026-12-15), in der Desktop-App offen. ?buero=1 nur im Dev-Server. */
+export const BUERO_OFFEN = DESKTOP || (!!import.meta.env?.DEV && typeof location !== 'undefined' && new URLSearchParams(location.search).get('buero') === '1');
+export const BUERO_TEXT = 'Im Bau: Der Bürotrakt ist nur in der Desktop-App offen.';
+/** Grund, warum ein Level in dieser Version nicht geht (null = spielbar) */
+export const versionBlock = (level) => (!BUERO_OFFEN && level?.scenario?.buero ? BUERO_TEXT : null);
+
 /** Server-Adresse pruefen und vereinheitlichen: 'dc.leyonet.ch' -> 'https://dc.leyonet.ch'; '' -> ''; ungueltig -> null */
 export function cleanServer(text) {
   let s = String(text ?? '').trim();

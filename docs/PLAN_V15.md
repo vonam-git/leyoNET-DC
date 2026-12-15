@@ -66,7 +66,10 @@ Heute ist keiner erreicht (Erstaufruf Web ~17.5 MB, room_v3 10.7 MB). Die HD-Stu
 - HD-Effekte: Echtzeit-Schatten der Sonne aussen, SSAO, höhere Pixeldichte, Anisotropie 16
 - Test `check-assets.mjs`: jedes HD-GLB hat dieselben Node-Namen (`*_led_p<nn>`, Slots) wie das Web-GLB
 
-### H3 – Privates Repo
+### H3 – Privates Repo (Grundstruktur erledigt 2026-12-10)
+- Stand: Repo angelegt (User), geklont nach `/home/kiadmin/leyonet-dc-hd`, Grundstruktur gepusht (README, LICENSE-HD,
+  .gitattributes für LFS, Ordner). Im öffentlichen Repo sind `assets/hd` und `blender/tasks_hd` lokale Symlinks dorthin
+  (.gitignore ohne `/` am Ende). Git LFS lokal noch nicht installiert – vor dem ersten GLB-Commit nötig.
 - `vonam-git/leyoNET-DC-hd` (privat, Git LFS für GLBs über 50 MB): `blender/tasks_hd/`, `assets/hd/`, `LICENSE-HD`
   (alle Rechte vorbehalten), `README` mit Bauanleitung
 - Im öffentlichen Repo nur der Hinweis in docs/DESKTOP.md und der Loader; **kein Submodul** (öffentliche Klone würden

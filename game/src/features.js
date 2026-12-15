@@ -42,7 +42,7 @@ export const FEATURES = [
   f('ops.change', 'betrieb', 4, 'Changes', 'Geplante Umbauten im Wartungsfenster.', ['Change']),
   f('game.physik', 'spiel', 1, 'Kabelphysik', 'Kabel hängen durch und stossen an.'),
   f('game.stolperfalle', 'spiel', 2, 'Stolperfallen', 'Kabel im Gang kosten CHF 50 Busse.'),
-  f('game.hinweise', 'spiel', 1, 'Hinweise (Fehlersuche)', 'Taste für einen Tipp zum nächsten Fehler.'),
+  f('game.hinweise', 'spiel', 1, 'Hinweise', 'Taste für einen Tipp zum nächsten Ziel bzw. Fehler.'),
   f('game.abzeichen', 'spiel', 1, 'Abzeichen-Meldungen', 'Meldung, wenn ein neues Abzeichen verdient ist.'),
 ];
 export const FEATURE_BY_ID = new Map(FEATURES.map((x) => [x.id, x]));

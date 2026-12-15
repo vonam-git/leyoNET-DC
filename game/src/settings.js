@@ -27,7 +27,8 @@ export const ACTIONS = [
   { id: 'handy', group: 'Anzeigen', label: 'Handy', code: 'KeyO', letter: 'O', help: 'Bürotrakt: dein Smartphone – WLAN mit Roaming, Abdeckung, Tickets, Browser.' }, // Plan v14 C6b
   { id: 'wlan', group: 'Anzeigen', label: 'WLAN-Abdeckung', code: 'KeyV', letter: 'V', help: 'Bürotrakt: Funkabdeckung der Access Points als Farbe am Boden (grün gut, gelb mittel, orange schwach, rot keins).' }, // Plan v14 C6
   { id: 'tickets', group: 'Anzeigen', label: 'Ticketsystem', code: 'KeyU', letter: 'U', help: 'Störungen und Meldungen der Mitarbeitenden: übernehmen, Rückfrage, Lösungsweg notieren.' },
-  { id: 'clue', group: 'Anzeigen', label: 'Hinweis (Fehlersuche)', code: 'KeyG', letter: 'G', help: 'Fehlersuche: ein Tipp zum nächsten offenen Fehler (kostet das Abzeichen «Spürnase»).' },
+  { id: 'clue', group: 'Anzeigen', label: 'Hinweis', code: 'KeyG', letter: 'G', hint: 'Hinweis', help: 'Ein Tipp zum nächsten offenen Ziel. In der Fehlersuche: zum nächsten offenen Fehler (kostet das Abzeichen «Spürnase»).' },
+  { id: 'guide', group: 'Anzeigen', label: 'Anleitung', code: 'KeyF', hint: 'Anleitung', help: 'Anleitung zum laufenden Level: Schritte, Kaufliste und Hinweise.' },
   { id: 'help', group: 'Anzeigen', label: 'Hilfe', code: 'KeyH', hint: 'Hilfe', help: 'Kurze Anleitungen zum Spiel.' },
   { id: 'hints', group: 'Anzeigen', label: 'Tastenhinweise', code: 'KeyK', hint: 'Hinweise aus', help: 'Die Leiste unten ein- und ausblenden.' },
 ];
@@ -52,6 +53,7 @@ const NAMES = { ShiftLeft: 'Shift', Space: 'Leertaste', Enter: 'Enter', Backspac
 /** localStorage kann schon beim Zugriff werfen (gesperrte Websitedaten) */
 export function safeStorage() { try { return globalThis.localStorage ?? null; } catch { return null; } }
 
+const NEU = ['guide']; // Aktionen, die nach dem ersten Release mit eigener Belegung dazukamen
 export class Settings {
   constructor(storage = safeStorage(), onChange = () => {}) {
     this.storage = storage;
@@ -70,7 +72,14 @@ export class Settings {
     try { if (s?.features) this.features = cleanProfile(s.features); } catch { /* kaputt: Standard */ }
     this.keys = {};
     const used = new Set();
-    const want = s?.keys && typeof s.keys === 'object' ? s.keys : {};
+    const want = s?.keys && typeof s.keys === 'object' ? { ...s.keys } : {};
+    // neue Aktion, deren Standardtaste schon selbst vergeben wurde: freie Taste nehmen statt alle eigenen Tasten zu verwerfen
+    for (const a of ACTIONS.filter((x) => NEU.includes(x.id))) {
+      if (want[a.id] || !Object.values(want).includes(a.code)) continue;
+      const taken = new Set([...Object.values(want), ...ACTIONS.filter((x) => !want[x.id]).map((x) => x.code)]);
+      const free = ['KeyF', 'KeyX', 'KeyY', 'KeyZ', 'Comma', 'Period', 'Digit0'].find((c) => !taken.has(c));
+      if (free) want[a.id] = free;
+    }
     const valid = (c) => typeof c === 'string' && assignable(c) && normCode(c) === c;
     if (ACTIONS.every((a) => { const c = want[a.id] ?? a.code; const ok = valid(c) && !used.has(c); used.add(c); return ok; })) {
       for (const a of ACTIONS) this.keys[a.id] = want[a.id] ?? a.code;

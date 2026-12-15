@@ -162,8 +162,7 @@ const DIENSTE = [
 export const LEVELS = [
   {
     id: 'L1', tags: ['Kabel', 'IPv4', 'Ping'], title: 'Level 1 - Zwei Notebooks verbinden',
-    text: 'Kaufe zwei Notebooks und stelle sie auf den Tisch, verbinde sie mit einem Patchkabel (Netzwerkbuchse links '
-      + 'am Notebook) und gib beiden eine IP im selben Netz (E auf den Bildschirm -> Netzwerk). Prüfe mit ping.',
+    text: 'Verbinde zwei Notebooks direkt mit einem Patchkabel. Beide brauchen eine IP-Adresse im selben Netz. Am Schluss muss der Ping von NB1 an NB2 gelingen.',
     bauplan: { kaufen: { notebook: 2 }, einbau: [nb(1), nb(2)] }, // Kabel kauft der Spieler selbst
     scenario: {
       id: 'L1-notebooks', modus: 'katalog', budget: 2000, hardware_katalog: KATALOG, inventar: {},
@@ -176,9 +175,7 @@ export const LEVELS = [
   },
   {
     id: 'L2', tags: ['Rack', 'Patchpanel', 'Uplink'], title: 'Level 2 - Rack bauen, patchen, Uplink',
-    text: 'Stelle ein Rack auf, baue oben ein Patchpanel (PP1) und darunter zwei Switches (SW1, SW2) ein und versorge '
-      + 'die Switches mit Strom. Patche Dose 07 auf SW1 Port 07 und Dose 13 auf SW2. Damit AP07 den Drucker-PC AP13 '
-      + 'erreicht, brauchen die Switches eine Verbindung (Uplink). ' + BAU,
+    text: 'Im Rack laufen die Dosen aus den Zimmern an einem Patchpanel (PP1) zusammen. Baue Rack, Patchpanel und zwei Switches (SW1, SW2) ein, gib ihnen Strom und patche die Dosen 07 und 13. Damit AP07 den PC AP13 erreicht, müssen auch die Switches miteinander verbunden sein (Uplink).',
     bauplan: { kaufen: { 'rack-42he': 1, 'patchpanel-24': 1, 'switch-24': 2, 'strom-c13-2.0': 2, 'patch-cat6-0.25-blau': 2, 'patch-cat6-0.5-blau': 1 },
       einbau: [RACK, at('patchpanel-24', 42), at('switch-24', 41), at('switch-24', 39)] },
     scenario: {
@@ -193,10 +190,7 @@ export const LEVELS = [
   },
   {
     id: 'L3', tags: ['Konsole', 'CLI', 'Verwaltung'], title: 'Level 3 - Switch per Konsole einrichten',
-    text: 'Baue einen Switch ins Rack (mit Strom) und stelle ein Notebook auf den Tisch. Verbinde NB1 mit dem Konsolkabel '
-      + '(USB links) mit dem CON-Port von SW1. Im Reiter Konsole: enable, configure terminal, interface vlan 1, '
-      + 'ip address 192.168.1.2 255.255.255.0, end, write memory. Dann NB1 per Patchkabel an einen Switch-Port, '
-      + 'NB1 eine IP geben und den Switch pingen. ' + BAU,
+    text: 'Ein neuer Switch hat noch keine Adresse. Richte ihn mit Notebook und Konsolkabel ein: Verwaltungsadresse 192.168.1.2/24 auf VLAN 1, dann speichern. Schliesse das Notebook ans Netz an und pinge den Switch.',
     bauplan: { kaufen: { 'rack-42he': 1, 'switch-24': 1, notebook: 1, 'strom-c13-2.0': 1, 'konsolkabel-usb-3.0': 1, 'patch-cat6-5.0-grau': 1 },
       einbau: [RACK, at('switch-24', 41), nb(1)] },
     scenario: {
@@ -211,11 +205,7 @@ export const LEVELS = [
   },
   {
     id: 'L4', tags: ['Router', 'Subnetze', 'Gateway', 'SSH'], title: 'Level 4 - Router: zwei Netze verbinden',
-    text: 'Baue einen Router ins Rack (mit Strom), stelle zwei Notebooks auf. NB1 kommt ins Netz 192.168.10.0/24 '
-      + '(an Router-Port ETH0), NB2 ins Netz 192.168.20.0/24 (an ETH1). Router per Konsole (NB1 USB -> CON am Router): '
-      + 'interface eth0 / ip address 192.168.10.1 255.255.255.0, interface eth1 / ip address 192.168.20.1 255.255.255.0. '
-      + 'Bei den Notebooks das Gateway (.1) eintragen. Bonus: username admin password Geheim123 + ip ssh, dann im '
-      + 'Terminal von NB1: ssh admin@192.168.10.1. ' + BAU,
+    text: 'NB1 gehört ins Netz 192.168.10.0/24, NB2 ins Netz 192.168.20.0/24. Ein Router verbindet die beiden: eth0 bekommt 192.168.10.1, eth1 bekommt 192.168.20.1. Trage bei den Notebooks das passende Gateway ein, dann erreicht NB1 auch NB2. Zusatz: Verwalte den Router per SSH.',
     bauplan: { kaufen: { 'rack-42he': 1, 'router-4': 1, notebook: 2, 'strom-c13-2.0': 1, 'konsolkabel-usb-3.0': 1, 'patch-cat6-5.0-grau': 2 },
       einbau: [RACK, at('router-4', 35), nb(1), nb(2)] },
     scenario: {
@@ -230,11 +220,7 @@ export const LEVELS = [
   },
   {
     id: 'L5', tags: ['Firewall', 'DMZ', 'Regeln'], title: 'Level 5 - Firewall: LAN und DMZ',
-    text: 'Baue eine Firewall ins Rack (mit Strom), stelle zwei Notebooks auf. NB1 ins LAN (Firewall-Port LAN, '
-      + '192.168.1.10/24, Gateway .1), NB2 in die DMZ (Port DMZ, 192.168.2.10/24, Gateway .1). Firewall per Konsole '
-      + '(NB1 -> CON): interface eth1 = 192.168.1.1/24, interface eth2 = 192.168.2.1/24. Ab Werk dürfen LAN und DMZ nach '
-      + 'aussen. Ziel: Das LAN erreicht die DMZ, die DMZ aber NICHT das LAN - Regel z.B. firewall rule 1 deny ip any '
-      + '192.168.1.0/24 in dmz. Mit show firewall prüfen, write memory. ' + BAU,
+    text: 'Eine Firewall trennt das LAN (192.168.1.0/24, NB1) von der DMZ (192.168.2.0/24, NB2). Das LAN soll die DMZ erreichen, die DMZ aber nicht das LAN. Ab Werk ist beides erlaubt, du brauchst also eine Regel.',
     bauplan: { kaufen: { 'rack-42he': 1, 'firewall-4': 1, notebook: 2, 'strom-c13-2.0': 1, 'konsolkabel-usb-3.0': 1, 'patch-cat6-5.0-grau': 2 },
       einbau: [RACK, at('firewall-4', 36), nb(1), nb(2)] },
     scenario: {

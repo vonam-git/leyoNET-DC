@@ -567,3 +567,14 @@ button.link { background: none; border: 0; padding: 0 0 0 4px; color: var(--focu
 .haus .haus-svg .run.lwl { stroke: #2fc7c9; stroke-width: 0.09; }
 .haus .haus-svg .run.lwl.plan, .haus .haus-svg .run.lwl.bestellt { stroke-dasharray: 0.2 0.12; }
 .haus-legend .dot.lwl { border-radius: 2px; background: #2fc7c9; }
+
+/* Anleitung zum Level (User 2026-12-15) */
+.goal small.clue { color: #8a6a00; }
+@media (prefers-color-scheme: dark) { .goal small.clue { color: #e0b93f; } }
+.guide .steps li { padding: 4px 8px; border-left: 3px solid transparent; }
+.guide .steps li.done { color: var(--muted); }
+.guide .steps li.done::marker { content: '✓  '; color: var(--ok); }
+.guide .steps li.now { border-left-color: var(--ink); background: var(--canvas); }
+.guide pre { margin: 6px 0; padding: 8px 10px; background: var(--canvas); border: 1px solid var(--line); font: 13px/1.5 var(--mono); white-space: pre-wrap; user-select: text; }
+.kaufliste tr.done td { color: var(--muted); }
+.ui-doc details summary { cursor: pointer; margin: 14px 0 6px; }
