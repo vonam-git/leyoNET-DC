@@ -3,10 +3,14 @@
 // uebernommen (User-Entscheid 2026-11-20). Angaben vom User (2026-11-24) -
 // hier werden KEINE Adressdaten erfunden. Der DC-Abschnitt beschreibt nur, was dieses Spiel wirklich speichert.
 
-export const VERSION = '2.1.0';
+export const VERSION = '2.2.0';
 
 /** Versionsliste (neueste zuerst) */
 export const CHANGES = [
+  { v: '2.2.0', date: '2026-12-15', items: ['Anleitung zum Level (Taste F) mit Schritten, Kaufliste und Hinweisen; Taste G zeigt einen Hinweis zum nächsten offenen Ziel',
+    'Verbundaufgaben: Die Lehrperson wählt «Selbst bauen», «Fertig aufgebaut» oder «Fehlersuche»',
+    'Ladeanzeige mit Restzeit; Esc führt ins Menü und zurück, Fenster schliessen mit ihrer eigenen Taste',
+    'Bürotrakt und Levels 28–35 gibt es nur noch in der Desktop-App'] },
   { v: '2.1.0', date: '2026-12-09', items: ['Ticketsystem (Taste U) mit Priorität, Kategorie, meldender Person, Notizen und Rückfragen; Funktionsprofile Stufe 1–5 für Lehrpersonen',
     'Ostflügel: Gang Ost, Etagenverteiler, Druck/Kopie, Büro der Leitung, Grossraumbüro 2 und Empfang; Hausinstallationsplan (Taste P) mit Elektriker, Offerte und Messprotokoll',
     'Telefonie: IP-Telefone mit Strom über das Kabel (PoE), Telefonanlage, QoS für Sprache; WLAN mit Decken-Access-Points, WLAN-Controller, Funkabdeckung (Taste V) und Handy mit Roaming (Taste O)',
