@@ -41,7 +41,7 @@ export function initTouch(surface, on) {
   button('.top', 'Shop', 'Shop', () => on.shop());
   button('.top', 'Inventar', 'Inventar', () => on.inventory());
   button('.top', 'Plan', 'Netzplan', () => on.plan());
-  button('.top', 'Tipp', 'Hinweis zur Fehlersuche', () => on.clue(), () => on.can?.clue?.());
+  button('.top', 'Tipp', 'Hinweis zum nächsten Ziel', () => on.clue(), () => on.can?.clue?.());
   button('.top', 'Hilfe', 'Hilfe', () => on.help());
   // erst nach dem ersten Touch pruefen: die Bedingungen lesen Spielzustand, der beim Aufruf noch nicht existiert
   const refresh = () => { for (const [b, when] of shown) b.hidden = !when(); };

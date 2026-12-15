@@ -51,6 +51,7 @@ export function unusedValue(kern) {
  * kern: EmbeddedKern nach dem Lauf; run: { ms, resumed, team } (weitere Felder wie level werden ignoriert)
  */
 export function awardsFor(kern, { ms = null, resumed = false, team = false } = {}) {
+  if (kern.cash > 0) return []; // Geld dazugeholt: geschafft, aber ohne Abzeichen
   const out = new Set();
   const t = kern.tripState ?? {};
   if (t.watched && !t.off && !(kern.tripFines > 0) && kern.links.length > 0) out.add('sauber');

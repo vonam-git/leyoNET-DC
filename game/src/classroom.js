@@ -12,7 +12,7 @@ export const ERRORS = {
   codeUnknown: 'Diesen Code gibt es nicht.', classClosed: 'Die Klasse ist geschlossen.', classFull: 'Die Klasse ist voll.', tooMany: 'Zu viele Versuche – kurz warten.',
   notAllowed: 'Die Lehrperson hat das Spielen gerade angehalten.', levelLocked: 'Dieses Level ist für deine Klasse noch nicht offen.', runUnknown: 'Der Server kennt diesen Lauf nicht mehr – das Ergebnis zählt nur auf diesem Gerät.',
   tooFast: 'Schneller als von Hand möglich – der Server zählt das nicht.', notSolved: 'Der Server konnte das Ergebnis nicht bestätigen.', replayFailed: 'Der Server konnte das Ergebnis nicht bestätigen.', replayTimeout: 'Der Server konnte das Ergebnis nicht bestätigen.',
-  tooMuch: 'Zu viele Schritte für eine Aufgabe – bitte die Lehrperson fragen.', noTask: 'Keine Verbundaufgabe freigegeben.',
+  tooMuch: 'Zu viele Schritte für eine Aufgabe – bitte die Lehrperson fragen.', noTask: 'Keine Verbundaufgabe freigegeben.', noSolution: 'Die Fehlersuche braucht die Musterlösungen auf dem Server. Bitte die Lehrperson fragen.',
   savesFull: 'Auf dem Server sind schon fünf Spielstände.', storageFull: 'Auf dem Server ist kein Platz mehr.', tooLarge: 'Der Spielstand ist zu gross für den Server.',
   saveUnknown: 'Diesen Spielstand gibt es nicht mehr.',
   busy: 'Der Server ist gerade ausgelastet.', offline: 'Der Server ist nicht erreichbar.', join: 'Du bist nicht mehr in der Klasse.',
@@ -193,7 +193,7 @@ export class Classroom {
       if (e.message === 'runUnknown' && vb === this.vb) { // Server neu gestartet: neuer Lauf, alles nachreichen. Sonst: anderes Geraet
         try {
           const r = await this._call('POST', 'verbund/start', { fresh: false });
-          if (r.task === vb.task && r.seat === vb.seat && !r.intents.length) { Object.assign(vb, { run: r.run, sent: 0 }); this._syncSoon(); return null; }
+          if (r.task === vb.task && r.seat === vb.seat && r.intents.length === (r.vorgabe ?? 0)) { Object.assign(vb, { run: r.run, sent: r.vorgabe ?? 0 }); this._syncSoon(); return null; }
         } catch { /* geschlossen oder beendet */ }
         this.vb = null;
         this.onVerbundLost?.();

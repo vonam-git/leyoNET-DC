@@ -426,6 +426,18 @@ function createApp(opts = {}) {
   const vbBytes = () => { let n = 0; for (const l of live.values()) n += l.vb ? l.vb.bytes : 0; return n; };
   const vbOpen = (c) => (c.verbund && c.verbund.open ? c.verbund.task : null);
   const vbCurrent = (c, l) => (l && l.vb && c.verbund && l.vb.task === c.verbund.task && l.vb.round === c.verbund.round ? l.vb : null);
+  /** Modus der freigegebenen Aufgabe: bauen | fertig | fehler (aeltere Klassendateien ohne Angabe: bauen) */
+  const vbModus = (c) => c.verbund?.modus ?? 'bauen';
+  const vbGoals = (c) => kern().taskGoals(c.verbund.task, vbModus(c));
+  /** «Fehlersuche»: das Protokoll beginnt mit dem fertigen Standort (Musterloesung) und den verteilten Fehlern. Gleicher Platz und
+   *  gleiche Runde = gleiche Fehler, damit ein neu gestarteter Server dasselbe vorgibt. */
+  function vbVorgabe(c, seat) {
+    if (vbModus(c) !== 'fehler') return [];
+    const api = loesungen();
+    if (!api) throw err(409, 'noSolution');
+    const seed = crypto.createHash('sha256').update(`${c.id}|${c.verbund.round}|${seat}`).digest().readUInt32LE(0);
+    return [...api.loesungIntents(c.verbund.task, seat), { action: 'puzzle', seed }];
+  }
   /** Plan v9: Verbund-Ergebnisse fuer Profil/Rang (ohne Runde/fehlende Ziele) */
   const vbPublic = (p) => Object.fromEntries(Object.entries(p.verbund ?? {}).map(([k, r]) => [k, { passed: !!r.passed, ever: !!(r.ever || r.passed), sterne: r.sterne ?? 1, badges: r.badges ?? [] }]));
   function vbFor(c, p, l) {
@@ -434,7 +446,7 @@ function createApp(opts = {}) {
     const t = vbTasks().find((x) => x.id === c.verbund.task);
     if (!t) return null;
     const r = p.verbund?.[c.verbund.task];
-    return { task: t.id, sterne: t.sterne, titel: t.titel, dauer: t.dauer, open: !!c.verbund.open, round: c.verbund.round, seat: p.seat ?? null, running: !!v, have: v ? v.log.length : 0,
+    return { task: t.id, sterne: t.sterne, titel: t.titel, dauer: t.dauer, modus: vbModus(c), open: !!c.verbund.open, round: c.verbund.round, seat: p.seat ?? null, running: !!v, have: v ? v.log.length : 0,
       partner: v ? v.partner : null, ...(r && r.round === c.verbund.round ? { result: { done: r.done, total: r.total, passed: r.passed, missing: r.missing, at: r.at } } : {}) };
   }
   function vbSeat(c, p) {
@@ -449,7 +461,7 @@ function createApp(opts = {}) {
   const partnerOf = (c, p) => { const n = kern().partnerSeat(p.seat); return Object.entries(c.players).find(([, x]) => x.seat === n) ?? null; };
   const RANK = { offline: 0, connected: 1, online: 2, services: 3 };
   const vbVerify = async (c, pid, v, extra) => {
-    try { return await verify({ kind: 'verbund', task: v.task, seat: c.players[pid].seat, ...extra }); } catch (e) { if (e.status === 503) throw e; return { goals: [], level: 'offline', uplink: null, topology: null, plan: null, failed: true }; }
+    try { return await verify({ kind: 'verbund', modus: vbModus(c), task: v.task, seat: c.players[pid].seat, ...extra }); } catch (e) { if (e.status === 503) throw e; return { goals: [], level: 'offline', uplink: null, topology: null, plan: null, failed: true }; }
   };
   const vbStale = (v) => !v.site || v.site.n !== v.log.length;
   /** Erster Durchgang: nur Netz und Stufe eines Platzes */
@@ -714,12 +726,13 @@ function createApp(opts = {}) {
     let v = vbCurrent(c, l);
     if (!v || bool(b.fresh ?? false, 'fresh')) {
       if (vbBytes() > MAX_VB_TOTAL) throw err(503, 'busy');
-      v = { run: crypto.randomBytes(8).toString('hex'), task, round: c.verbund.round, start: now(), at: now(), log: [], bytes: 0, judged: null, partner: null, doneAt: null };
+      const vorgabe = vbVorgabe(c, vbSeat(c, p));
+      v = { run: crypto.randomBytes(8).toString('hex'), task, round: c.verbund.round, start: now(), at: now(), log: vorgabe, vorgabe: vorgabe.length, bytes: JSON.stringify(vorgabe).length, judged: null, partner: null, doneAt: null };
       l.vb = v;
     }
     l.seen = now();
     l.level = task;
-    return { run: v.run, task, seat: vbSeat(c, p), intents: v.log, partner: v.partner };
+    return { run: v.run, task, modus: vbModus(c), seat: vbSeat(c, p), intents: v.log, vorgabe: v.vorgabe ?? 0, partner: v.partner };
   });
   on('POST', '/api/verbund/sync', (req, b) => {
     const { c, p, pid } = player(req);
@@ -935,7 +948,7 @@ function createApp(opts = {}) {
     return issue(a);
   });
   on('POST', '/api/admin/logout', (req) => { sessions.delete(sha(bearer(req))); return { ok: true }; });
-  on('GET', '/api/admin/me', (req) => { const a = account(req); return { user: a.user, role: a.role, recovery: a.mfa.recovery.length, levels: levels(), verbund: vbTasks() }; });
+  on('GET', '/api/admin/me', (req) => { const a = account(req); return { user: a.user, role: a.role, recovery: a.mfa.recovery.length, levels: levels(), verbund: vbTasks(), modi: kern()?.MODI ?? [], solutions: !!loesungen() }; });
 
   // ---------- Admin-Board: Klassen ----------
   const own = (a, id) => { const c = classes.get(id); if (!c || (a.role !== 'admin' && c.owner !== a.id)) throw err(404, 'classUnknown'); return c; };
@@ -1120,7 +1133,7 @@ function createApp(opts = {}) {
   const vbView = (c) => {
     const run = vbRuns.get(c.id);
     const rows = c.verbund ? Object.keys(c.players).filter((pid) => c.players[pid].seat).map((pid) => vbRow(c, pid)).sort((x, y) => x.seat - y.seat) : [];
-    return { label: c.label, code: c.code, verbund: c.verbund ?? null, players: Object.keys(c.players).length, rows, checking: !!(run && run.promise), progress: run && run.promise ? [run.done, run.total] : null, abnahmeLaeuft: vbExam.has(c.id), abnahmeFehler: vbExam.get(`${c.id}!`) ?? null, ms: run?.ms ?? null, age: run ? now() - run.at : null, now: now() };
+    return { label: c.label, code: c.code, verbund: c.verbund ? { ...c.verbund, modus: vbModus(c) } : null, ziele: c.verbund ? vbGoals(c) : [], players: Object.keys(c.players).length, rows, checking: !!(run && run.promise), progress: run && run.promise ? [run.done, run.total] : null, abnahmeLaeuft: vbExam.has(c.id), abnahmeFehler: vbExam.get(`${c.id}!`) ?? null, ms: run?.ms ?? null, age: run ? now() - run.at : null, now: now() };
   };
   on('POST', '/api/admin/classes/:id/verbund', (req, b, m) => {
     const a = account(req);
@@ -1129,7 +1142,9 @@ function createApp(opts = {}) {
     if (action === 'open') {
       const task = str(b.task, /^V[1-9]$/, 'task');
       if (!vbTasks().some((t) => t.id === task)) throw err(404, 'taskUnknown');
-      c.verbund = { task, open: true, round: (c.verbund?.round ?? 0) + 1, since: now() };
+      const modus = str(b.modus ?? 'bauen', /^(bauen|fertig|fehler)$/, 'modus');
+      if (modus === 'fehler' && !loesungen()) throw err(409, 'noSolution');
+      c.verbund = { task, modus, open: true, round: (c.verbund?.round ?? 0) + 1, since: now() };
       vbRuns.delete(c.id);
     } else if (!c.verbund) throw err(409, 'noTask');
     else if (action === 'end') { for (const pid of Object.keys(c.players)) if (live.has(pid)) live.get(pid).vb = null; c.verbund = null; vbRuns.delete(c.id); }
@@ -1157,7 +1172,7 @@ function createApp(opts = {}) {
     vbRefresh(c, true).then((ok) => { // läuft im Hintergrund, das Dashboard fragt nach
       if (!classes.has(c.id) || !c.verbund || c.verbund.round !== round) return;
       if (!ok) { vbExam.set(`${c.id}!`, 'busy'); return; }
-      const t = vbTasks().find((x) => x.id === c.verbund.task);
+      const t = { ...vbTasks().find((x) => x.id === c.verbund.task), goals: vbGoals(c) };
       for (const [pid, p] of Object.entries(c.players)) {
         const v = vbCurrent(c, live.get(pid));
         if (!v || !v.judged || v.judged.failed) continue;
@@ -1182,7 +1197,7 @@ function createApp(opts = {}) {
     const p = Object.hasOwn(c.players, m.pid) ? c.players[m.pid] : null;
     if (!p || !p.seat || !c.verbund) throw err(404, 'playerUnknown');
     const v = vbCurrent(c, live.get(m.pid));
-    return { row: vbRow(c, m.pid), plan: v?.judged?.plan ?? null, blatt: kern().auftragsblatt(c.verbund.task, p.seat), loesung: loesungen()?.loesung(c.verbund.task, p.seat) ?? null };
+    return { row: vbRow(c, m.pid), plan: v?.judged?.plan ?? null, blatt: kern().auftragsblatt(c.verbund.task, p.seat, vbModus(c)), loesung: loesungen()?.loesung(c.verbund.task, p.seat) ?? null };
   });
   on('GET', '/api/admin/classes/:id/csv', (req, b, m) => {
     const a = account(req);

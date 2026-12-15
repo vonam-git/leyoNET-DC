@@ -210,18 +210,47 @@ export const taskById = (id) => TASK.get(id) ?? null;
 /** Kurzform fuers Admin-Board (ohne Ziele je Platz) */
 export const TASK_LIST = TASKS.map((t) => ({ id: t.id, sterne: t.sterne, titel: t.titel, dauer: t.dauer, themen: t.themen, story: t.story, bedarf: t.bedarf, goals: t.ziele(seatPlan(1)).map((g) => ({ id: g.id, text: g.text, gemeinsam: !!g.gemeinsam })) }));
 
+// ---------- Modus (User 2026-12-15): die Lehrperson waehlt beim Freigeben, womit die Klasse beginnt ----------
+export const MODI = [
+  { id: 'bauen', name: 'Selbst bauen', text: 'Leerer Raum: einkaufen, einbauen, verkabeln, konfigurieren.' },
+  { id: 'fertig', name: 'Fertig aufgebaut', text: 'Die Geräte stehen schon im Rack. Verkabeln und konfigurieren.' },
+  { id: 'fehler', name: 'Fehlersuche', text: 'Der Standort ist fertig gebaut und konfiguriert, aber es stecken Fehler darin. Finden und beheben.' },
+];
+const FEHLER_ZIEL = { id: 'fs', typ: 'fehler', text: 'Alle eingebauten Fehler gefunden und behoben' };
+const FEHLER_ANZAHL = 3;
+const FEHLER_GELD = 150; // Ersatzteile (Kabel), zusaetzlich zum Rest des Budgets
+const ziele = (t, p, modus) => (modus === 'fehler' ? [...t.ziele(p), FEHLER_ZIEL] : t.ziele(p));
+/** Ziele einer Aufgabe im Modus (Admin-Board, Abnahme) */
+export const taskGoals = (id, modus) => (TASK.has(id) ? ziele(TASK.get(id), seatPlan(1), modus).map((g) => ({ id: g.id, text: g.text, gemeinsam: !!g.gemeinsam })) : []);
+/** feste Plaetze fuer «Fertig aufgebaut» (Hoeheneinheiten im Rack B4, in Einbau-Reihenfolge) */
+const HE = { 'patchpanel-24': [42], 'switch-24': [41, 39], 'coreswitch-24': [38], 'firewall-4': [36], 'router-4': [35] };
+function aufbauIntents(aufbau) {
+  const out = Object.entries(aufbau).map(([item, qty]) => ({ action: 'buy', item, qty }));
+  out.push({ action: 'install', item: 'rack-42he', slot: 'slot_rack_8' });
+  for (const [item, n] of Object.entries(aufbau)) {
+    for (let k = 0; k < n; k++) {
+      if (HE[item]) out.push({ action: 'install', item, rack: 'rack_8', u: HE[item][k] });
+      else if (item === 'notebook') out.push({ action: 'install', item, slot: `slot_nb_${k + 1}` });
+    }
+  }
+  return out;
+}
+
 /** Auftragsblatt fuer einen Platz: [{ k, v }] */
-export function auftragsblatt(id, seat) {
+export function auftragsblatt(id, seat, modus = 'bauen') {
   const t = TASK.get(id), p = seatPlan(seat);
-  return { titel: t.titel, sterne: t.sterne, story: t.story, bedarf: t.bedarf, dauer: t.dauer, ort: p.ort, seat, schritte: t.schritte(p), zeilen: [['Standort', `${p.ort} (Platz ${seat})`], ['Übergabe', 'Patchpanel PP1, Dose 24'], ['WAN-Adresse', `${p.wan}/30`],
+  return { titel: t.titel, sterne: t.sterne, story: t.story, bedarf: t.bedarf, dauer: t.dauer, ort: p.ort, seat, modus, schritte: modus === 'fehler' ? ['Überblick verschaffen: Ziele, Netzplan und Link-LEDs ansehen. Was geht, was geht nicht?', 'Von unten nach oben prüfen: Strom, Kabel, Port, Adresse, Route.',
+    'Kabelfahnen nicht glauben, sondern mit dem Netzplan vergleichen.', 'Fehler beheben und geänderte Geräte speichern (write memory).'] : t.schritte(p), zeilen: [['Standort', `${p.ort} (Platz ${seat})`], ['Übergabe', 'Patchpanel PP1, Dose 24'], ['WAN-Adresse', `${p.wan}/30`],
     ['Provider (Gateway)', p.gw], ['Zentrale', `${HUB_IP} · http://${HUB_NAME}/`], ...t.blatt(p)], partner: partnerSeat(seat) };
 }
 
 /** Level fuer das Spiel (gleiche Form wie levels.js) */
-export function verbundLevel(id, seat) {
+export function verbundLevel(id, seat, modus = 'bauen') {
   const t = TASK.get(id);
   if (!t) return null;
   const p = seatPlan(seat);
-  return { id, verbund: true, sterne: t.sterne, seat, tags: t.themen, title: `Verbund ${'★'.repeat(t.sterne)} ${t.titel}`, text: t.story, blatt: auftragsblatt(id, seat),
-    scenario: { id: `${id}-${seat}`, modus: 'katalog', budget: t.budget, hardware_katalog: KATALOG, inventar: {}, dosen: t.dosen(p), verbund: { task: id, seat }, ziele: t.ziele(p) } };
+  const preis = modus === 'fertig' ? Object.entries(t.aufbau).reduce((n, [k, q]) => n + q * (KATALOG.find((c) => c.item === k)?.preis ?? 0), 0) : 0;
+  const extra = modus === 'fertig' ? { start: aufbauIntents(t.aufbau) } : modus === 'fehler' ? { fehlersuche: { anzahl: FEHLER_ANZAHL }, inventar: { 'etikett-kabel': 1, 'etikett-geraet': 1 } } : {};
+  return { id, verbund: true, modus, kauf: modus === 'bauen' ? t.aufbau : {}, sterne: t.sterne, seat, tags: t.themen, title: `Verbund ${'★'.repeat(t.sterne)} ${t.titel}`, text: t.story, blatt: auftragsblatt(id, seat, modus),
+    scenario: { id: `${id}-${seat}`, modus: 'katalog', budget: t.budget - preis + (modus === 'fehler' ? FEHLER_GELD : 0), hardware_katalog: KATALOG, inventar: {}, dosen: t.dosen(p), verbund: { task: id, seat }, ziele: ziele(t, p, modus), ...extra } };
 }

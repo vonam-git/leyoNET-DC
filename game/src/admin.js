@@ -24,7 +24,7 @@ let poll = null;
 const ERR = { login: 'Bitte neu anmelden.', loginWrong: 'Anmeldung stimmt nicht.', locked: 'Zu viele Fehlversuche – in 15 Minuten wieder.', inviteUnknown: 'Diese Einladung gilt nicht (mehr).',
   codeWrong: 'Der Code stimmt nicht.', setupExpired: 'Zu lange gewartet – bitte neu beginnen.', exists: 'Gibt es schon.', tooMany: 'Zu viele Anfragen – kurz warten.', forbidden: 'Dafür fehlt die Berechtigung.',
   'invalid:password': 'Das Passwort braucht mindestens 12 Zeichen.', 'invalid:label': 'Bezeichnung: 1–30 Zeichen, z.B. INF22a.', 'invalid:until': 'Das Datum liegt in der Vergangenheit oder zu weit weg.',
-  'invalid:user': 'Kürzel: 2–20 Kleinbuchstaben, Ziffern, Punkt oder Strich.', classUnknown: 'Diese Klasse gibt es nicht mehr.', noTask: 'Keine Aufgabe freigegeben.', taskUnknown: 'Diese Aufgabe kennt der Server nicht – Server aktualisieren.', busy: 'Der Server ist ausgelastet – gleich nochmals versuchen.', offline: 'Der Server ist nicht erreichbar.' };
+  'invalid:user': 'Kürzel: 2–20 Kleinbuchstaben, Ziffern, Punkt oder Strich.', classUnknown: 'Diese Klasse gibt es nicht mehr.', noTask: 'Keine Aufgabe freigegeben.', noSolution: 'Fehlersuche braucht die Musterlösungen (loesungen.json) auf dem Server.', taskUnknown: 'Diese Aufgabe kennt der Server nicht – Server aktualisieren.', busy: 'Der Server ist ausgelastet – gleich nochmals versuchen.', offline: 'Der Server ist nicht erreichbar.' };
 ERR.levelLocked = 'Dieses Level ist nicht freigegeben.'; ERR.levelUnknown = 'Dieses Level gibt es nicht (mehr).'; ERR['invalid:custom'] = 'Höchstens 20 eigene Levels je Klasse.';
 ERR.attacksOff = 'Angriffe sind für diese Klasse ausgeschaltet (Einstellungen).';
 // Plan v5 G: Angriffe aus dem leyoNET-Kern, je eine STRIDE-Kategorie (Texte wie im Spiel, embedded-kern.js ATTACKS)
@@ -228,7 +228,7 @@ async function classView() {
   const table = el('div', {}, el('p', { class: 'muted' }, 'Wird geladen …'));
   const head = el('div');
   const m = msg();
-  const panel = verbundPanel({ el, button, sure, get, post, show, msg, errText, dialog, tasks: me.verbund ?? [], id });
+  const panel = verbundPanel({ el, button, sure, get, post, show, msg, errText, dialog, tasks: me.verbund ?? [], modi: me.modi ?? [], solutions: !!me.solutions, id });
   const root = frame(el('div', {}, head, m, panel, table));
   const levels = me.levels.filter((l) => l.goals);
   let c = null;
@@ -275,7 +275,7 @@ async function classView() {
         return el('label', { class: 'adm-check', title: x.id }, i, x.title);
       }));
     }).catch(() => {});
-    const lv = me.levels.map((l) => { const i = el('input', { type: 'checkbox', checked: open.has(l.id), onchange: () => { if (i.checked) open.add(l.id); else open.delete(l.id); settings({ levels: open.size === me.levels.length ? null : [...open] }, 'Gespeichert.'); } }); return el('label', { class: 'adm-check', title: l.title }, i, l.id); });
+    const lv = me.levels.map((l) => { const i = el('input', { type: 'checkbox', checked: open.has(l.id), onchange: () => { if (i.checked) open.add(l.id); else open.delete(l.id); settings({ levels: open.size === me.levels.length ? null : [...open] }, 'Gespeichert.'); } }); return el('label', { class: 'adm-check', title: l.buero ? `${l.title} (nur Desktop-App)` : l.title }, i, l.buero ? `${l.id} (Desktop)` : l.id); });
     head.replaceChildren(el('div', { class: 'adm-head' }, el('div', {}, el('button', { class: 'adm-back', onclick: () => { view = { name: 'klassen' }; render(); } }, '← Klassen'), el('h1', {}, c.label),
       el('p', { class: 'muted' }, `${stateText(c)} · Daten werden am ${day(c.deleted)} gelöscht`)), el('div', { class: 'adm-code' }, el('small', {}, 'Klassencode'), el('b', {}, c.code))),
     el('div', { class: 'row' }, button('Klassenstart', () => act(() => post(`classes/${id}/preset`, { preset: 'start' }), 'Die Klasse ist offen.')),

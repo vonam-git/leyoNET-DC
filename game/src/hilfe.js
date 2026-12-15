@@ -11,13 +11,14 @@ export const WILLKOMMEN = {
   schritte: ['Level wählen. Level 1 braucht nur zwei Notebooks und ein Kabel.', 'In den Raum klicken: Die Maus schaut jetzt um dich herum, mit {forward} {left} {back} {right} gehst du.',
     'Mit {shop} einkaufen, mit {use} oder Linksklick einbauen und einstecken.', 'Links oben stehen die Ziele. Esc öffnet jederzeit das Menü mit Speichern, Einstellungen und Hilfe.'],
   hinweis: 'Unten im Bild zeigt eine Leiste die wichtigsten Tasten. Sie lässt sich mit {hints} aus- und wieder einblenden. Was {use} gerade tun würde, steht immer beim Fadenkreuz.',
-  touch: 'Auf dem Tablet: links mit dem Daumen gehen, rechts wischen zum Umsehen, antippen zum Benutzen, Daumen ganz nach vorn = rennen. Knöpfe: Hüpfen, C ducken, R ausbauen, Q abbrechen (nur mit angefangenem Kabel), Tipp (nur in der Fehlersuche). In der Hand-Leiste unten antippen, was du in die Hand nehmen willst. Über das Teilen-Menü des Browsers «Zum Home-Bildschirm» installieren, dann läuft das Spiel auch offline. Ein Controller (Xbox, PlayStation) geht auch: siehe Hilfe → Controller.',
+  touch: 'Auf dem Tablet: links mit dem Daumen gehen, rechts wischen zum Umsehen, antippen zum Benutzen, Daumen ganz nach vorn = rennen. Knöpfe: Hüpfen, C ducken, R ausbauen, Q abbrechen (nur mit angefangenem Kabel), Tipp (Hinweis zum nächsten Ziel). In der Hand-Leiste unten antippen, was du in die Hand nehmen willst. Über das Teilen-Menü des Browsers «Zum Home-Bildschirm» installieren, dann läuft das Spiel auch offline. Ein Controller (Xbox, PlayStation) geht auch: siehe Hilfe → Controller.',
 };
 
 export const HILFE = {
   Start: [
     H('Worum geht es?'), P('Jedes Level gibt dir einen Raum, ein Budget und Ziele. Wenn alle Ziele abgehakt sind, ist das Level geschafft. Wie du dorthin kommst, ist dir überlassen.'),
     H('Bewegen'), P('{forward} {left} {back} {right} gehen, {run} rennen, {jump} springen, {crouch} ducken. Rechte Maustaste halten: zoomen. Esc gibt die Maus frei und öffnet das Menü.'),
+    H('Nicht weiter?'), P('{guide} öffnet die Anleitung zum Level mit Schritten (in den ersten fünf Levels), Kaufliste und Hinweisen. {clue} zeigt direkt einen Hinweis zum nächsten offenen Ziel, jeder weitere Druck einen genaueren.'),
     H('Selbst oder fertig aufgebaut?'), P('«Selbst aufbauen» beginnt im leeren Raum. Bei «Fertig aufgebaut» stehen die Geräte schon, du verkabelst und konfigurierst.'),
   ],
   Bauen: [
@@ -36,7 +37,8 @@ export const HILFE = {
     H('Zutritt'), P('Am Badge-Leser neben der Raumtür (E) stellst du ein, welcher Badge in den Raum und an welches Rack darf – nur so viel wie nötig (Least Privilege). Das Protokoll zeigt jede Benutzung. Rack-Türen: E öffnet und schliesst, R schliesst ab (beide Türen müssen zu sein). An einem abgeschlossenen Rack lässt sich nichts stecken oder ausbauen.'),
     H('Kabelweg im Rack'), P('Im Rack läuft ein Kabel nie durch die Geräte. Hinter der hinteren Schiene sitzt links und rechts eine senkrechte Kabelführung mit Fingern: Datenkabel gehen vom Port seitlich bzw. hinten heraus in diese Führung, darin auf die Höhe des Ziels und wieder hinaus. Stromkabel laufen nie in der Datenführung, sondern dahinter zur Steckdosenleiste ganz hinten. So lang muss ein Kabel mindestens sein – vom Switch vorne zum Server hinten rund 1,6 m (also 2 m), zwischen zwei Servern hinten rund 0,6 m (also 1 m). Die Vorschau zeigt die nötige Länge; ein zu kurzes Kabel lässt sich nicht stecken. Kabel zwischen zwei Geräten vorne hängen wie bisher vor dem Rack.'),
     H('Doppelboden'), P('Unter dem Boden liegen die Stromzuleitungen der Racks: von der Unterverteilung an der linken Wand durch Stromrinnen bis unter jedes Rack und durch die Bürstendurchführung zur Steckdosenleiste. Datenkabel zwischen Racks laufen oben durch den Dachschlitz in die Gitterrinne. Den Saugheber holst du an der Wand neben der Tür ({use}); damit hebst du eine ganze Bodenplatte an und setzt sie wieder ein. Eine offene Stelle ist ein Loch – nicht hineintreten. Unter Racks und Möbeln bleibt der Boden zu.'),
-    H('Gang und Büros'), P('Die Tür des Serverraums öffnest und schliesst du mit {use}. Dahinter liegt ein Gang mit vier Türen – Servicedesk, Büros, Besprechung und am Ende der Ostflügel –, die du ebenfalls mit {use} öffnest. '
+    H('Gang und Büros'), P('Den Bürotrakt (Levels 28–35) gibt es nur in der Desktop-App, im Browser sind diese Türen gesperrt. '
+      + 'Die Tür des Serverraums öffnest und schliesst du mit {use}. Dahinter liegt ein Gang mit vier Türen – Servicedesk, Büros, Besprechung und am Ende der Ostflügel –, die du ebenfalls mit {use} öffnest. '
       + 'Im Ostflügel gehen vom Gang Ost der Etagenverteiler, Druck/Kopie, das Büro der Leitung, das Grossraumbüro 2 (Plätze B7–B12) und der Empfang ab; der Haupteingang bleibt zu. '
       + 'Ausserhalb des Serverraums zeigt die Minikarte den ganzen Bürotrakt.'),
     H('Datendosen und Gebäude-Panel'), P('In den Büros sitzen beschriftete Datendosen im Brüstungskanal (B-01 … Büros, S-01 … Servicedesk, K-01 … Besprechung; im Ostflügel C-01 … Grossraumbüro 2, L-01 … Leitung, E-01 … Empfang, D-01 … Druck/Kopie). '

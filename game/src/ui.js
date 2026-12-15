@@ -13,6 +13,8 @@ import { logoEl } from './logo.js';
 import { ticketView } from './tickets.js';
 import { hausplanView } from './hausplan-ui.js';
 import { officeManifest, roomManifest } from './site.js';
+import { ANLEITUNG, kaufliste } from './anleitung.js';
+import { rich } from './menus.js';
 import { el } from './dom.js';
 import { coveragePlan } from './coverage.js'; // Plan v14 C6b
 
@@ -73,8 +75,8 @@ function terminal({ prompt = '> ', onLine, secret = () => false, onTab = null, t
 
 export class GameUI {
   /** kern(): aktueller Kern, state(): aktueller Kern-Zustand, level(): aktives Level, onClose(), onLevel(id) */
-  constructor({ kern, state, level, levels, onOpen, onClose, onLevel, selected, onSelectItem, levelOpen = () => true, codeOpen = () => true, onLocked = () => {}, onHome = null, settings, flash = null, featureBlock = () => null, featureOn = () => true }) {
-    Object.assign(this, { kern, state, level, levels, onOpen, onClose, onLevel, selected, onSelectItem, levelOpen, codeOpen, onLocked, onHome, settings, flash, featureBlock, featureOn });
+  constructor({ kern, state, level, levels, onOpen, onClose, onLevel, selected, onSelectItem, levelOpen = () => true, codeOpen = () => true, onLocked = () => {}, onHome = null, guide = null, settings, flash = null, versionBlock = () => null, featureBlock = () => null, featureOn = () => true }) {
+    Object.assign(this, { kern, state, level, levels, onOpen, onClose, onLevel, selected, onSelectItem, levelOpen, codeOpen, onLocked, onHome, guide, settings, flash, versionBlock, featureBlock, featureOn });
     this.overlay = null;
     this.screens = new Map(); // GLB-Node -> { mesh, canvas, tex }
   }
@@ -92,6 +94,7 @@ export class GameUI {
     if (!this.overlay) return;
     this.overlay.remove();
     this.overlay = null;
+    this.openedBy = null; // Taste, die das Fenster geoeffnet hat (dieselbe schliesst es)
     this._renderPlan = null;
     this.onceClosed?.();
     this.onceClosed = null;
@@ -1260,9 +1263,55 @@ export class GameUI {
     if (this.overlay?.querySelector('.card.pick')) this._renderInv?.();
     else if (this.overlay && this._renderShop && this.overlay.querySelector('.shop-grid')) this._renderShop();
     this._renderPlan?.();
+    if (this._guide?.isConnected) this._guide.render();
     if (this._ops?.isConnected) this._ops.render(); // Helpdesk / Monitoring live
     if (this._access?.isConnected) this._access.render(); // Zutritt live
     this.drawScreens();
+  }
+
+  // ---------- Anleitung zum Level (User 2026-12-15): Schritte, Kaufliste, Hinweise ----------
+  _kauftabelle(rows) {
+    const sum = rows.reduce((n, r) => n + r.need * r.preis, 0);
+    return el('table', { class: 'kaufliste' }, el('thead', {}, el('tr', {}, ...['', 'Artikel', 'Stück', 'Preis'].map((h) => el('th', {}, h)))),
+      el('tbody', {}, ...rows.map((r) => el('tr', { class: r.have >= r.need ? 'done' : '' }, el('td', {}, r.have >= r.need ? '✓' : '○'), el('td', {}, r.name),
+        el('td', {}, `${r.have} / ${r.need}`), el('td', {}, `CHF ${(r.need * r.preis).toFixed(2)}`))),
+      el('tr', {}, el('td', {}), el('td', {}, el('b', {}, 'Zusammen')), el('td', {}), el('td', {}, el('b', {}, `CHF ${sum.toFixed(2)}`)))));
+  }
+
+  openGuide(tab = null) {
+    const live = (draw) => () => { const box = el('div', { class: 'ui-doc guide' }); box.render = () => box.replaceChildren(...draw()); box.render(); this._guide = box; return box; };
+    const t = (text) => rich(this.settings, text);
+    const lv = this.level();
+    const a = ANLEITUNG[lv.id];
+    const tabs = {
+      Anleitung: live(() => {
+        const g = this.guide();
+        if (!a) return [el('p', {}, this.settings.legacy(lv.text)), ...(lv.verbund ? [el('p', { class: 'muted' }, ...t('Adressen und Vorgehen stehen auf dem Auftragsblatt ({verbund}).'))] : [])];
+        const k = g.schritte.indexOf(false);
+        return [el('p', { class: 'lead' }, a.idee), el('ol', { class: 'steps' }, ...a.schritte.map((s, i) => el('li', { class: g.schritte[i] ? 'done' : i === k ? 'now' : '' }, ...t(s.t), ...(s.cli ? [el('pre', {}, s.cli.join('\n'))] : [])))),
+          el('p', { class: 'merke' }, el('b', {}, 'Merke: '), a.merke)];
+      }),
+      Kaufliste: live(() => {
+        const { kauf } = this.guide();
+        if (!kauf.length) return [el('p', {}, 'Für dieses Level gibt es keine feste Kaufliste: Das meiste steht schon, oder du entscheidest selbst.')];
+        const ok = kauf.every((r) => r.have >= r.need);
+        return [el('p', {}, ok ? 'Alles gekauft.' : 'Das brauchst du mindestens. Ein längeres Kabel derselben Art zählt auch.'), this._kauftabelle(kauf),
+          ...(lv.verbund ? [el('p', { class: 'muted' }, 'Dazu kommen Patch- und Stromkabel und ein Konsolkabel.')] : []),
+          el('div', { class: 'row' }, el('button', { class: 'btn', onclick: () => { this.openShop('Shop'); } }, 'Shop öffnen'))];
+      }),
+      Hinweise: live(() => {
+        const g = this.guide();
+        if (!g.hinweis) return [el('p', {}, lv.scenario.ziele?.length ? 'Alle Ziele sind erreicht.' : 'Freies Bauen: hier gibt es keine Ziele und keine Hinweise.')];
+        if (!g.hinweiseAn) return [el('p', {}, 'Hinweise sind im Funktionsprofil ausgeschaltet.')];
+        const { ziel, texte, n } = g.hinweis;
+        return [el('p', {}, 'Nächstes Ziel: ', el('b', {}, ziel.text)), el('ol', {}, ...texte.slice(0, n).map((x) => el('li', {}, ...t(x)))),
+          n < texte.length ? el('div', { class: 'row' }, el('button', { class: 'btn', onclick: () => { g.mehr(); this._guide.render(); } }, n ? 'Noch ein Hinweis' : 'Hinweis zeigen'))
+            : el('p', { class: 'muted' }, ...t('Mehr Hinweise gibt es zu diesem Ziel nicht. Der Netzplan ({plan}) zeigt, was wirklich verbunden ist.'))];
+      }),
+    };
+    const w = this._win(lv.title.replace(/^Level \d+ - /, ''), tabs, { icon: lv.id.replace(/^L/, '').slice(0, 2), sub: 'Anleitung, Kaufliste und Hinweise' });
+    this._show(w.win);
+    w.select(tab ?? 'Anleitung');
   }
 
   // ---------- Netzplan (Plan v4 C) ----------
@@ -1438,6 +1487,7 @@ export class GameUI {
           ...(actions.timer ? [timerBtn()] : []),
           ...(actions.profile ? [btn('Profil', (() => { const p = actions.profile(); return `${p.rank.name} · ${p.xp} XP · Abzeichen und Zertifikate`; })(), () => w.select('Profil'))] : []),
           btn('Einstellungen', 'Tasten, Grafik, Anzeige', () => actions.settings()),
+          ...(lv ? [btn('Anleitung zum Level', 'Schritte, Kaufliste und Hinweise', () => this.openGuide())] : []),
           btn('Hilfe', 'kurze Anleitungen', () => actions.help()),
           btn('Netzplan', 'Geräte und Verbindungen als Plan', () => actions.plan?.()),
           ...(actions.team ? [btn('Team', actions.team.team.active ? `Team ${actions.team.team.me.code} · ${actions.team.team.members.length} von 4` : 'zu zweit bis zu viert im selben Rechenzentrum', () => w.select('Team'))] : []),
@@ -1487,11 +1537,11 @@ export class GameUI {
     const won = loadWon();
     const grid = el('div', { class: 'level-grid' });
     this.levels.forEach((l, k) => {
-      const card = el('button', { class: `level ${won.has(l.id) ? 'won' : ''}`, onclick: () => this.chooseStart(l), ...(this.levelOpen(l.id) ? this.featureBlock(l) ? { disabled: '', title: this.featureBlock(l) } : {} : { disabled: '', title: 'für deine Klasse noch nicht offen' }) },
+      const card = el('button', { class: `level ${won.has(l.id) ? 'won' : ''}`, onclick: () => this.chooseStart(l), ...(this.levelOpen(l.id) ? this.versionBlock(l) ?? this.featureBlock(l) ? { disabled: '', title: this.versionBlock(l) ?? this.featureBlock(l) } : {} : { disabled: '', title: 'für deine Klasse noch nicht offen' }) },
         el('div', { class: 'top' }, el('div', { class: 'num' }, won.has(l.id) ? '✓' : String(k + 1)),
           el('div', { class: 'title' }, l.title.replace(/^Level \d+ - /, ''))),
         el('div', { class: 'desc' }, this.settings.legacy(l.text)),
-        el('div', { class: 'tags' }, ...(this.codeOpen(l) ? [] : [el('span', { class: 'lock' }, '🔒 mit Zugangscode')]), ...(this.featureBlock(l) ? [el('span', { class: 'lock' }, '⊘ im Profil aus')] : []), ...(l.tags ?? []).map((t) => el('span', {}, t))));
+        el('div', { class: 'tags' }, ...(this.codeOpen(l) ? [] : [el('span', { class: 'lock' }, '🔒 mit Zugangscode')]), ...(this.versionBlock(l) ? [el('span', { class: 'lock' }, '🚧 im Bau · nur Desktop-App')] : this.featureBlock(l) ? [el('span', { class: 'lock' }, '⊘ im Profil aus')] : []), ...(l.tags ?? []).map((t) => el('span', {}, t))));
       grid.append(card);
     });
     const hero = el('div', { class: 'menu-hero' }, logoEl(), el('p', {}, 'Serverraum bauen, verkabeln und konfigurieren – mit dem leyoNET-Simulationskern.'));
@@ -1503,6 +1553,7 @@ export class GameUI {
   /** Plan v4 E: selbst aufbauen oder mit gestelltem Aufbau starten (nur Levels mit Bauplan) */
   chooseStart(level) {
     if (!this.levelOpen(level.id)) { toast('Dieses Level ist für deine Klasse noch nicht offen.', 'err'); return; }
+    if (this.versionBlock(level)) { toast(this.versionBlock(level), 'err'); return; }
     if (this.featureBlock(level)) { toast(`${this.featureBlock(level)} (Einstellungen → Funktionen).`, 'err'); return; }
     if (!this.codeOpen(level)) { this.onLocked(level); return; }
     const go = (ready) => { this.close(); this.onLevel(level.id, ready); };
@@ -1510,9 +1561,11 @@ export class GameUI {
     const btn = (label, sub, ready, primary) => el('button', { class: `menu-btn ${primary ? 'primary' : ''}`, onclick: () => go(ready) }, el('b', {}, label), el('span', {}, sub));
     const num = level.id.replace(/^L/, '');
     const w = this._win(level.title.replace(/^Level \d+ - /, ''), { Start: () => el('div', { class: 'ui-doc' }, el('p', {}, this.settings.legacy(level.text)),
+      ...(ANLEITUNG[level.id] ? [el('p', { class: 'muted' }, ...rich(this.settings, 'Schritt für Schritt: {guide} öffnet im Level die Anleitung mit Kaufliste und Hinweisen.'))] : []),
       el('div', { class: 'menu-grid' },
         btn('Selbst aufbauen', 'Leerer Raum: einkaufen, einbauen, verkabeln', false, true),
-        btn('Fertig aufgebaut', 'Geräte stehen schon, Kabel liegen im Inventar', true, false))) },
+        btn('Fertig aufgebaut', 'Geräte stehen schon, Kabel liegen im Inventar', true, false)),
+      ...(kaufliste(level).length ? [el('details', {}, el('summary', {}, 'Kaufliste ansehen'), this._kauftabelle(kaufliste(level)))] : [])) },
       { icon: num, sub: 'Wie möchtest du starten?', onBack: () => this.openLevels(), backLabel: 'Level wählen' });
     this._show(w.win);
     w.select('Start');
@@ -1644,6 +1697,7 @@ export class GameUI {
     const again = el('button', { class: 'btn secondary', onclick: () => { if (!sure) { sure = true; again.textContent = 'Wirklich alles verwerfen?'; return; } go(true); } }, 'Neu beginnen');
     const w = this._win('Verbundaufgabe', { Start: () => el('div', { class: 'ui-doc vb' }, el('div', { class: 'vb-stars', 'aria-label': `${v.sterne} Sterne` }, '★'.repeat(v.sterne), el('span', {}, '★'.repeat(5 - v.sterne))), el('h2', {}, v.titel),
       el('p', {}, `Deine Klasse baut gemeinsam einen Verbund aus Rechenzentren. Du baust einen Standort, schliesst ihn an und die Lehrperson nimmt ihn ab. Richtzeit ${v.dauer} Minuten.`),
+      ...(v.modus === 'fertig' ? [el('p', {}, el('b', {}, 'Fertig aufgebaut: '), 'Die Geräte stehen schon im Rack, du verkabelst und konfigurierst.')] : v.modus === 'fehler' ? [el('p', {}, el('b', {}, 'Fehlersuche: '), 'Der Standort ist fertig gebaut, aber es stecken Fehler darin. Finde und behebe sie.')] : []),
       el('p', {}, v.running ? 'Du hast schon begonnen – dein Stand liegt auf dem Server.' : 'Dein aktuelles Level wird verlassen.'),
       el('div', { class: 'row' }, el('button', { class: 'btn', onclick: () => go(false) }, v.running ? 'Weiterbauen' : 'Beginnen'), ...(v.running ? [again] : [])), msg) }, { icon: 'ly', sub: v.seat ? `Platz ${v.seat}` : 'freigegeben von deiner Lehrperson' });
     this._show(w.win);

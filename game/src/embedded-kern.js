@@ -1176,6 +1176,11 @@ export class EmbeddedKern extends LocalKern {
         const n = this.tickets.filter((t) => t.solved !== null && (!g.kind || t.kind === g.kind) && (!g.how || t.how === g.how)).length;
         return { id: g.id, text: g.text, done: n >= g.min, progress: `${Math.min(n, g.min)}/${g.min}` };
       }
+      if (g.typ === 'fehler') { // Verbundaufgabe im Modus «Fehlersuche»
+        const fs = this.puzzle?.faults ?? [];
+        const ok = fs.filter((f) => puzzleFixed(this, f)).length;
+        return { id: g.id, text: g.text, done: fs.length > 0 && ok === fs.length, progress: `${ok} von ${fs.length}` };
+      }
       if (g.typ === 'verdient') {
         const b = this.betrieb;
         const sum = b ? b.income - b.penalty + b.bonus : 0;

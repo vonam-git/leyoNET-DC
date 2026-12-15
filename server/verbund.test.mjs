@@ -169,3 +169,49 @@ test('Datenschutz: keine Protokolle, keine Netze auf der Platte; CSV mit Abnahme
   assert.ok(text.includes('verbund.abnahme'));
   assert.match((await get(`/api/admin/classes/${cls.id}/csv`, lp)).text, /V2 Abnahme[\s\S]*8\/8/);
 });
+
+test('Modus beim Freigeben: selbst bauen, fertig aufgebaut, Fehlersuche', async () => {
+  const c2 = (await post('/api/admin/classes', { label: 'INF22b', until: '2027-01-31' }, lp)).json;
+  const u = `/api/admin/classes/${c2.id}/verbund`;
+  const p = (await post('/api/join', { code: c2.code })).json;
+  assert.equal((await post(u, { action: 'open', task: 'V1' }, lp)).json.verbund.modus, 'bauen', 'ohne Angabe wie bisher');
+  assert.equal((await post(u, { action: 'open', task: 'V1', modus: 'quatsch' }, lp)).status, 400);
+  assert.equal((await post(u, { action: 'open', task: 'V1', modus: 'fertig' }, lp)).json.verbund.modus, 'fertig');
+  const r = (await post('/api/verbund/start', {}, p.token)).json;
+  assert.deepEqual([r.modus, r.intents.length, r.vorgabe], ['fertig', 0, 0]);
+  assert.equal((await post('/api/beat', {}, p.token)).json.verbund.modus, 'fertig');
+});
+
+test('Fehlersuche ohne Musterlösungen auf dem Server: abgelehnt', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dc-verbund-ohne-'));
+  const a2 = createApp({ dataDir: dir, loesungen: path.join(dir, 'fehlt.json'), now: () => clock, env: { DC_ADMIN_INVITE: INVITE } });
+  await new Promise((r) => a2.server.listen(0, '127.0.0.1', r));
+  const b2 = `http://127.0.0.1:${a2.server.address().port}`;
+  const req = async (p, body, token) => { const r = await fetch(b2 + p, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) }); return { status: r.status, json: await r.json() }; };
+  try {
+    const act = (await req('/api/admin/activate', { invite: INVITE, password: 'ein langes Passwort' })).json;
+    const t = (await req('/api/admin/confirm', { pending: act.pending, code: hotp(unb32(act.secret), Math.floor(clock / 30_000)) })).json.token;
+    const c = (await req('/api/admin/classes', { label: 'INF22c', until: '2027-01-31' }, t)).json;
+    const r = await req(`/api/admin/classes/${c.id}/verbund`, { action: 'open', task: 'V1', modus: 'fehler' }, t);
+    assert.deepEqual([r.status, r.json.error], [409, 'noSolution']);
+    assert.equal((await req(`/api/admin/classes/${c.id}/verbund`, { action: 'open', task: 'V1', modus: 'fertig' }, t)).status, 200);
+  } finally { a2.server.close(); a2.server.closeAllConnections(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('Fehlersuche: der Server gibt den Standort mit Fehlern vor, Abnahme erst nach dem Beheben', { skip }, async () => {
+  const c2 = (await post('/api/admin/classes', { label: 'INF22d', until: '2027-01-31' }, lp)).json;
+  const u = `/api/admin/classes/${c2.id}/verbund`;
+  const p = (await post('/api/join', { code: c2.code })).json;
+  await post(u, { action: 'open', task: 'V2', modus: 'fehler' }, lp);
+  const r = (await post('/api/verbund/start', {}, p.token)).json;
+  assert.ok(r.vorgabe > 10 && r.intents.length === r.vorgabe);
+  assert.equal(r.intents.at(-1).action, 'puzzle');
+  const again = (await post('/api/verbund/start', { fresh: true }, p.token)).json;
+  assert.notEqual(again.run, r.run);
+  assert.deepEqual(again.intents, r.intents, 'neu begonnen: gleiche Fehler');
+  assert.equal((await post('/api/verbund/sync', { run: again.run, from: r.vorgabe, intents: [] }, p.token)).json.have, r.vorgabe);
+  clock += 61_000;
+  const v = await abnahme(u, lp);
+  assert.equal(v.ziele.length, 9, 'ein Ziel mehr als beim Bauen');
+  assert.deepEqual([v.rows[0].result.passed, v.rows[0].result.total, v.rows[0].result.missing.includes('fs')], [false, 9, true]);
+});

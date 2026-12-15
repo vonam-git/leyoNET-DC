@@ -49,7 +49,7 @@ export function openWelcome(ui, { settings, levels, open, openSettings, openHelp
 // ---------- Hilfe ----------
 export function openHelp(ui, settings, { onBack = null, tab = 'Start' } = {}) {
   const page = (blocks) => el('div', { class: 'ui-doc' }, ...blocks.map((b) => (b.h ? el('h3', {}, b.h) : el('p', {}, ...rich(settings, b.p)))));
-  const keys = () => el('div', { class: 'ui-doc' }, keyTable(settings), el('p', {}, 'Fest belegt: Maus umsehen, Linksklick benutzen, rechte Maustaste zoomen, 1–9 und Mausrad Hand, Esc Menü.'));
+  const keys = () => el('div', { class: 'ui-doc' }, keyTable(settings), el('p', {}, 'Fest belegt: Maus umsehen, Linksklick benutzen, rechte Maustaste zoomen, 1–9 und Mausrad Hand, Esc Menü (nochmals Esc: zurück ins Spiel), Alt+Shift+G CHF 1000 dazu.'));
   const w = ui._win('Hilfe', { ...Object.fromEntries(Object.entries(HILFE).map(([k, v]) => [k, () => page(v)])), Tasten: keys }, { icon: '?', sub: 'Kurze Anleitungen', onBack });
   ui._show(w.win);
   w.select(tab);
@@ -69,7 +69,7 @@ export function openSettings(ui, settings, { onBack = null, stats, aaNow, timer 
       const groups = [...new Set(ACTIONS.map((a) => a.group))];
       box.replaceChildren(el('p', {}, 'Auf eine Taste klicken und die neue Taste drücken. Ist sie schon vergeben, tauschen die beiden Aktionen ihre Tasten. Esc bricht ab.'), msg,
         ...groups.flatMap((g) => [el('h3', {}, g), el('div', { class: 'keys-list' }, ...ACTIONS.filter((a) => a.group === g).map(row))]),
-        el('p', { class: 'muted' }, 'Fest belegt: Linksklick benutzen, rechte Maustaste zoomen, 1–9 und Mausrad Hand, Esc Menü.'),
+        el('p', { class: 'muted' }, 'Fest belegt: Linksklick benutzen, rechte Maustaste zoomen, 1–9 und Mausrad Hand, Esc Menü (nochmals Esc: zurück ins Spiel), Alt+Shift+G CHF 1000 dazu.'),
         el('div', { class: 'row' }, el('button', { class: 'btn secondary', onclick: () => { settings.resetKeys(); say('Alle Tasten stehen wieder auf Standard.'); render(); } }, 'Standard wiederherstellen')));
     };
     const say = (t, err = false) => { msg.className = `ui-msg ${err ? 'err' : 'ok'}`; msg.textContent = t; };
