@@ -8,6 +8,7 @@ leyoNET (`vendor/leyonet/docs/verbund.md`, `federation.ts`).
 
 1. Admin-Board: Klasse eröffnen. Der **Klassencode** ist der Session-Code; die Lernenden geben ihn im Spiel ein (Esc → Klasse).
 2. In der Klasse eine Aufgabe **freigeben**. Alle sehen sie innert 15 s im Spiel: Taste **J** (oder Esc-Menü).
+   Vorher wählen, womit die Klasse beginnt (**Modus**, siehe unten).
 3. Der Server vergibt den **Platz** (1–60, bleibt je Klasse gleich). Das Auftragsblatt (J) zeigt die Adressen dieses Platzes.
 4. Bauen: Rack, Geräte, Kabel, Konfiguration. **Übergabe = Dose 24 am Patchpanel PP1**: Router oder Firewall dort anstecken.
 5. **Dashboard** (Beamer): Karte, Kacheln, Anforderungs-Matrix, Ticker. Klick auf einen Standort: Ziele, Netzplan, Auftragsblatt, Musterlösung.
@@ -25,10 +26,22 @@ leyoNET (`vendor/leyonet/docs/verbund.md`, `federation.ts`).
 
 Richtzeiten sind geschätzt, nicht im Unterricht erprobt. 
 
+## Modus (beim Freigeben wählbar)
+
+| Modus | Womit die Klasse beginnt |
+|---|---|
+| `bauen` Selbst bauen | leerer Raum: einkaufen, einbauen, verkabeln, konfigurieren (wie bisher) |
+| `fertig` Fertig aufgebaut | Rack und Geräte stehen; verkabeln und konfigurieren. Der Preis der Geräte ist vom Budget abgezogen |
+| `fehler` Fehlersuche | fertiger, konfigurierter Standort mit eingebauten Fehlern (2–3); zusätzliches Ziel «Alle eingebauten Fehler gefunden und behoben» |
+
+Die Fehlersuche baut den Standort aus der Musterlösung auf und geht darum nur, wenn `loesungen.json` auf dem Server liegt. Die Konfiguration
+des eigenen Platzes ist damit im Spiel sichtbar: Dieselbe Aufgabe danach noch selbst bauen zu lassen, ist nur beschränkt sinnvoll. Gleicher
+Platz und gleiche Runde ergeben gleiche Fehler, auch nach «Neu beginnen».
+
 ## Musterlösungen (nicht öffentlich)
 
 Sie stehen nicht im Repo, sondern in `loesungen.json` (Vorlage mit Platzhaltern je Platz, Format: `game/src/loesungen.js`):
-- **Server:** nach `DATA_DIR/loesungen.json` legen (oder Pfad in `DC_LOESUNGEN`), kein Neustart nötig. Ohne Datei läuft alles, das Admin-Board zeigt nur keine Lösung.
+- **Server:** nach `DATA_DIR/loesungen.json` legen (oder Pfad in `DC_LOESUNGEN`), kein Neustart nötig. Ohne Datei zeigt das Admin-Board keine Lösung und der Modus «Fehlersuche» ist gesperrt.
 - **Tests:** lokal `privat/loesungen.json`, auf GitHub das Secret `DC_LOESUNGEN`. Ohne Datei werden die Prüfungen übersprungen, die eine brauchen.
 
 ## Adressen je Platz n
@@ -54,10 +67,10 @@ Läuft das Spiel beim Server-Neustart weiter, lädt es sein Protokoll selbst wie
 
 | | |
 |---|---|
-| `POST verbund/start { fresh }` | beginnen / weiterbauen → `{ run, task, seat, intents, partner }` |
+| `POST verbund/start { fresh }` | beginnen / weiterbauen → `{ run, task, modus, seat, intents, vorgabe, partner }`; `vorgabe` = Anzahl Absichten, die der Server vorgegeben hat |
 | `POST verbund/sync { run, from, intents }` | Protokoll nachführen; Lücke → `{ have, resync }` |
 | `POST verbund/check` | Selbsttest (gleicher Test wie die Abnahme, 6/min) |
-| `GET/POST admin/classes/:id/verbund` | Dashboard-Daten · `open`, `close`, `reopen`, `end` |
+| `GET/POST admin/classes/:id/verbund` | Dashboard-Daten · `open { task, modus }`, `close`, `reopen`, `end` |
 | `POST …/verbund/abnahme` | Abnahme im Hintergrund (Antwort sofort, Stand über GET) |
 | `GET …/verbund/:pid` | ein Standort: Netzplan, Blatt, Musterlösung |
 

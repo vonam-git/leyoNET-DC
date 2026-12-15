@@ -1,4 +1,12 @@
-# Status - Stand 2026-12-10 (Plan v15 Entwurf)
+# Status - Stand 2026-12-15 (Web-Umbau)
+
+- 2026-12-15: Web-Umbau auf develop (User-Liste): Buerotrakt + L28-L35/SBB nur Desktop-App (`BUERO_OFFEN` in desktop.js, im Dev-Server
+  `?buero=1`), Bauzaun vor den Gang-Tueren, Ladeanzeige mit Restzeit, Esc/B schliessen, Schriftzug kleiner/farbig, Anleitung + Kaufliste +
+  Hinweise (anleitung.js, Tasten F und G), Geld-Taste Alt+Shift+G (Absicht `cash`, Server ignoriert sie), Verbund-Modi bauen/fertig/fehler
+  (docs/VERBUND.md). Neuer Test scripts/check-anleitung.ts.
+  ABWEICHUNG von CLAUDE.md «kein Level darf etwas voraussetzen, das nur in HD geht»: Buero-Levels setzen jetzt die Desktop-App voraus (User).
+  OFFEN: loesungen.json auf dem Server pruefen (sonst ist «Fehlersuche» gesperrt), Entscheid Repo privat, PR develop -> main (User),
+  danach Performance-Messrunde und H1.
 
 - 2026-12-10 Mittag: Release 2.1.0 veroeffentlicht (Tag v2.1.0 auf ad7429b = PR #26, mit Boden-Fix und Verbund-Fix).
   GitHub-Release mit Web/Server/Quelltext und Desktop-Installern (Windows exe/msi, Linux deb/AppImage; von Hand
