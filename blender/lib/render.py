@@ -179,7 +179,9 @@ def render_turntable(name, objs, frames=24, res=(720, 960), samples=24, lens=50,
     pivot.keyframe_insert("rotation_euler", index=2, frame=1)
     pivot.rotation_euler = (0, 0, 2 * math.pi)
     pivot.keyframe_insert("rotation_euler", index=2, frame=frames + 1)
-    for fc in pivot.animation_data.action.fcurves:
+    act = pivot.animation_data.action          # Blender 5.x: Kurven liegen je Ebene/Streifen in Channelbags
+    curves = act.fcurves if hasattr(act, "fcurves") else [c for la in act.layers for st in la.strips for bag in st.channelbags for c in bag.fcurves]
+    for fc in curves:
         for kp in fc.keyframe_points:
             kp.interpolation = "LINEAR"
     for o in hide:

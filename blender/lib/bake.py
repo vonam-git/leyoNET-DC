@@ -291,16 +291,27 @@ def _denoise(img, exr_path):
     sc.collection.objects.link(cam)
     sc.camera = cam
     sc.view_settings.view_transform = "Standard"
-    sc.use_nodes = True
-    nt = sc.node_tree
-    nt.nodes.clear()
+    if hasattr(sc, "compositing_node_group"):          # Blender 5.x: Compositor ist eine Node-Gruppe
+        nt = bpy.data.node_groups.new("_lm_denoise", "CompositorNodeTree")
+        nt.interface.new_socket("Image", in_out="OUTPUT", socket_type="NodeSocketColor")
+        sc.compositing_node_group = nt
+        comp = nt.nodes.new("NodeGroupOutput")
+    else:                                              # Blender 4.x
+        sc.use_nodes = True
+        nt = sc.node_tree
+        nt.nodes.clear()
+        comp = nt.nodes.new("CompositorNodeComposite")
     src = nt.nodes.new("CompositorNodeImage")
     src.image = img
     dn = nt.nodes.new("CompositorNodeDenoise")
-    dn.use_hdr = True
-    if hasattr(dn, "prefilter"):
+    if "HDR" in dn.inputs:
+        dn.inputs["HDR"].default_value = True
+    else:
+        dn.use_hdr = True
+    if "Prefilter" in dn.inputs:
+        dn.inputs["Prefilter"].default_value = "Accurate"
+    elif hasattr(dn, "prefilter"):
         dn.prefilter = "ACCURATE"
-    comp = nt.nodes.new("CompositorNodeComposite")
     nt.links.new(src.outputs["Image"], dn.inputs["Image"])
     nt.links.new(dn.outputs["Image"], comp.inputs["Image"])
     sc.render.image_settings.file_format = "OPEN_EXR"
@@ -309,6 +320,8 @@ def _denoise(img, exr_path):
     bpy.ops.render.render(write_still=True, scene=sc.name)
     bpy.data.objects.remove(cam)
     bpy.data.scenes.remove(sc)
+    if nt.users == 0 and nt.name in bpy.data.node_groups:
+        bpy.data.node_groups.remove(nt)
     if bpy.context.window:
         bpy.context.window.scene = main
     return bpy.data.images.load(str(exr_path), check_existing=False)

@@ -31,6 +31,7 @@ import { FAULT_FEATURE, FEATURE_BY_ID, effective, levelMissing } from './feature
 import { verbundLevel } from './verbund.js';
 import { LEVELS, levelById, readyScenario, setCustomLevels } from './levels.js';
 import { awardsFor } from './awards.js';
+import { assetUrl, sharpen } from './hd.js';
 import { AutoAufloesung, depthPrepass } from './leistung.js';
 import { hinweise, kaufliste, schrittStand } from './anleitung.js';
 import { cableGrade } from './ordnung.js';
@@ -689,7 +690,8 @@ let snapCamera = true; // erster Frame (und nach Spawn): Kamera direkt aufs Ziel
 // eslint-disable-next-line no-undef -- vite.config.js (define)
 const laden = ladeanzeige(__GLB_BYTES__);
 async function loadRoom() {
-  const [gltf, kitGltf] = await Promise.all([loader.loadAsync(roomUrl, laden.on('raum')), loader.loadAsync(kitUrl, laden.on('bausatz'))]);
+  const raum = await assetUrl('room_v3', roomUrl); // ?hd=1 im Dev-Server
+  const [gltf, kitGltf] = await Promise.all([loader.loadAsync(raum.url, laden.on('raum')), loader.loadAsync(kitUrl, laden.on('bausatz'))]);
   laden.prepare();
   scene.add(gltf.scene);
   room = prepareRoom(gltf.scene); // Kollider / Kamera-Blocker VOR dem Buendeln (Originale)
@@ -741,6 +743,8 @@ async function loadRoom() {
   room.aussen = new Aussen({ scene, root: gltf.scene, uf: roomManifest.underfloor });
   room.aussen.dayMinutes = settings.dayMinutes;
   room.boden = roomManifest.underfloor ? new Boden({ scene, uf: roomManifest.underfloor, root: gltf.scene }) : null;
+  if (raum.hd) sharpen(gltf.scene, renderer.capabilities.getMaxAnisotropy());
+  room.hd = raum.hd;
   room.static = batchRoom(gltf.scene); // Raum: statisch, einmal gebuendelt
   room.boden?.patch(room.static.merged.map((m) => m.material));
   const tueren = [];
