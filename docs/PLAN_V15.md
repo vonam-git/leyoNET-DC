@@ -5,7 +5,7 @@ allem, dann aber separat eine Download-Version mit Multiplayer-Mode und allem, w
 wird?» Antwort darauf (User 2026-12-10): «Alles auf einer Version, dann einfach HD-Update finde ich gut, gerne Testraum
 machen. HD-Assets privat halten, in einem privaten Repo.»
 
-**Status: Grundsatz entschieden (User 2026-12-10), H1 Testraum gebaut und gemessen (2026-12-16). Offen: Entscheide unten.**
+**Status: H1 Testraum, H2 Grafikstufe «HD» und HD-Bausatz (Geräte, Rack, Kabel) gebaut, HD-Grenzen bestätigt (User 2026-12-16). Offen: Test auf Windows, dann Tauri und Verteilung (H4).**
 
 ## Grundsatz
 
@@ -94,6 +94,18 @@ glatt mit wenigen Schlitzen. Punkt 2 und 3 gehören in den HD-Bausatz, am Testra
 - HD-Effekte: Echtzeit-Schatten der Sonne aussen, SSAO, höhere Pixeldichte, Anisotropie 16
 - Test `check-assets.mjs`: jedes HD-GLB hat dieselben Node-Namen (`*_led_p<nn>`, Slots) wie das Web-GLB
 
+#### Ergebnis H2 (2026-12-16)
+
+- **Grafikstufe «HD»** in den Einstellungen, nur sichtbar, wenn der Build das HD-Paket enthält; Wechsel = neu laden (Knopf). Laden: `game/src/hd.js`
+- **HD-Bausatz** (`blender/tasks_hd/kit_hd.py`): führt `blender/tasks/kit.py` unverändert aus und tauscht nur die Bauteile (`hd_lib.py`). Alle
+  35 Vorlagen: echte Öffnungen statt gemalter Flächen, RJ45 mit Kontakten, SFP-Käfige, C13/C14, Lüfter mit Gitter, gelochte
+  Rack-Schienen, Kreuzschlitzschrauben, Typenschilder und Aufkleber (`druck.py`, erfundene Angaben). 130 000 Dreiecke, 34.7 MB.
+- **Kabel** in HD rund, mit echten Steckern (RJ45 mit Rastnase, LC-Duplex, Kaltgerät) und Knickschutz (`cables.js`, nur Aussehen)
+- Klickflächen der Ports sind in HD unsichtbar, treffen aber weiterhin. Test `game/scripts/check-hd.mjs`: Nodes, Lage, Manifeste, Dateigrösse
+- Gemessen (Intel HD P530, 1600 × 900, Level 18, automatische Auflösung): Web 60 FPS, HD 42 FPS; spielbar nach 5.8 s / 9.0 s (lokal);
+  Zeichenaufrufe 146 / 267, Dreiecke 193 000 / 776 000. Nicht gemessen: acht volle Racks (Demo), Desktop-GPU, Windows.
+- Nicht umgesetzt: Echtzeit-Schatten und SSAO (erst nach der Messung auf einer Desktop-GPU), Büro und Aussenwelt in HD
+
 ### H3 – Privates Repo (Grundstruktur erledigt 2026-12-10)
 - Stand: Repo angelegt (User), geklont nach `~/KI_Workspace/leyonet-dc-hd`, Grundstruktur gepusht (README, LICENSE-HD,
   .gitattributes für LFS, Ordner). Im öffentlichen Repo sind `assets/hd` und `blender/tasks_hd` lokale Symlinks dorthin
@@ -102,8 +114,9 @@ glatt mit wenigen Schlitzen. Punkt 2 und 3 gehören in den HD-Bausatz, am Testra
   (alle Rechte vorbehalten), `README` mit Bauanleitung
 - Im öffentlichen Repo nur der Hinweis in docs/DESKTOP.md und der Loader; **kein Submodul** (öffentliche Klone würden
   beim Submodul-Abruf scheitern)
-- `desktop.yml`: Wenn das Secret `HD_ASSETS_TOKEN` (fein-granularer Token, nur Lesen auf das HD-Repo) gesetzt ist,
-  das HD-Repo auschecken und `assets/hd/` in die App packen; sonst normaler Build ohne HD (Forks bleiben baubar)
+- App mit HD: Workflow `desktop-hd.yml` im **privaten** Repo (Actions → Desktop HD → Run workflow) holt das öffentliche Repo dazu und baut
+  mit `HD_ASSETS=1`. Geändert gegenüber dem ersten Plan (Token im öffentlichen Repo): Artefakte eines öffentlichen Repos kann jedes
+  GitHub-Konto herunterladen, damit wären die HD-Assets öffentlich. `desktop.yml` baut weiterhin ohne HD.
 
 ### H4 – Verteilung «HD-Update» (Entscheid offen)
 - Variante A: HD direkt im Installer (grösser, einfach)
@@ -118,6 +131,5 @@ Sprach-/Textchat, Team gegen Team. Für Web und App gleich.
 
 | Frage | Optionen | Wann |
 |---|---|---|
-| HD-Grenzen endgültig | H1 hält alle ein (88 von 100 MB, 366k von 1.5M, Gerät 20k von 150k): Vorschlag so bestätigen | jetzt |
 | Tauri oder Electron | Tauri bleibt, wenn HD in WebView2/WebKitGTK flüssig läuft; auf Windows noch zu messen | nach Messung auf Windows |
 | Verteilung | A / B / C (H4) | vor H4 |

@@ -1,6 +1,6 @@
 // Willkommen, Einstellungen, Hilfe, Spielstaende, Zugangscode (2026-11-24). Fenster im Stil von ui.js.
 import { el } from './ui.js';
-import { ACTIONS, QUALITY, assignable } from './settings.js';
+import { ACTIONS, QUALITY, assignable, qualities } from './settings.js';
 import { FREI, HILFE, WILLKOMMEN } from './hilfe.js';
 import { DOWNLOADS, LINKS, VERSION } from './info.js';
 import { logoEl } from './logo.js';
@@ -71,7 +71,7 @@ const keyTable = (settings) => el('table', {}, el('tbody', {}, ...ACTIONS.map((a
 
 // ---------- Einstellungen ----------
 /** stats(): { fps, ms, width, height, calls } ; aaNow: Kantenglaettung dieser Sitzung */
-export function openSettings(ui, settings, { onBack = null, stats, aaNow, timer = null, tripForce = null, tab = 'Tasten', features = null } = {}) {
+export function openSettings(ui, settings, { onBack = null, stats, aaNow, hdNow = false, timer = null, tripForce = null, tab = 'Tasten', features = null } = {}) {
   let capture = null; // laufende Tastenwahl
   const stop = () => { if (capture) { removeEventListener('keydown', capture, true); capture = null; } };
   const keysTab = () => {
@@ -114,13 +114,17 @@ export function openSettings(ui, settings, { onBack = null, stats, aaNow, timer 
     stop();
     const live = el('div', { class: 'fps-live' });
     const note = el('div', { class: 'ui-msg' });
+    const again = el('button', { type: 'button' }, 'Jetzt neu laden');
+    again.addEventListener('click', () => location.reload());
     const draw = () => {
       const s = stats();
       live.replaceChildren(el('b', {}, `${Math.round(s.fps)} FPS`), el('span', {}, `${s.ms.toFixed(1)} ms je Bild · ${s.width} × ${s.height} Bildpunkte · ${s.calls} Zeichenaufrufe`));
       const need = QUALITY[settings.quality].aa !== aaNow;
-      note.textContent = need ? `Die Kantenglättung wird beim nächsten Laden der Seite ${aaNow ? 'aus' : 'ein'}geschaltet, der Rest gilt sofort. Vorher speichern!` : '';
+      const hd = settings.quality === 'hd';
+      again.hidden = hd === hdNow && !need;
+      note.textContent = hd !== hdNow ? `Die ${hd ? 'HD-Grafik' : 'normale Grafik'} erscheint nach dem Neuladen. Vorher speichern!` : need ? `Die Kantenglättung wird beim nächsten Laden der Seite ${aaNow ? 'aus' : 'ein'}geschaltet, der Rest gilt sofort. Vorher speichern!` : '';
     };
-    const opts = Object.entries(QUALITY).map(([k, q]) => {
+    const opts = qualities().map(([k, q]) => {
       const i = el('input', { type: 'radio', name: 'quality', value: k });
       i.checked = settings.quality === k;
       i.addEventListener('change', () => { settings.set('quality', k); draw(); });
@@ -130,7 +134,7 @@ export function openSettings(ui, settings, { onBack = null, stats, aaNow, timer 
     const t = setInterval(() => { if (live.isConnected) draw(); else clearInterval(t); }, 500);
     return el('div', { class: 'ui-doc' }, el('h3', {}, 'Jetzt gerade'), live,
       el('p', { class: 'muted' }, 'FPS = Bilder pro Sekunde. Ab 30 spielt es sich angenehm, 60 ist sehr flüssig.'),
-      el('h3', {}, 'Qualität'), ...opts, note,
+      el('h3', {}, 'Qualität'), ...opts, note, again,
       toggle('Auflösung automatisch anpassen', 'Läuft das Spiel unter 48 FPS, zeichnet es etwas weniger Bildpunkte (höchstens bis 70 %). Die Menüs bleiben scharf.', settings.autoRes, (v) => settings.set('autoRes', v)),
       el('h3', {}, 'Anzeige'), toggle('FPS im Spiel anzeigen', 'Kleine Zahl unten links, auch während des Spielens.', settings.fps, (v) => settings.set('fps', v)),
       ...(tripForce === true

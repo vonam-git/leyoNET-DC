@@ -32,6 +32,45 @@ const OUT_STEPS = Array.from({ length: 16 }, (_, k) => k * 0.02); // 0 .. 0.30 m
 const TIE_PITCH = 0.3;
 const TIE_END = 0.08;
 
+/**
+ * Feiner Stecker (HD) im Steckerraum von PLUG: x = Breite, y = Hoehe, +z = vom Geraet weg. Die Farbe steckt in Vertexfarben (_colored laesst
+ * vorhandene stehen): Kupfer = klarer RJ45 mit Rastnase und Kontakten, SFP = LC-Duplex, Strom = schwarzer Kaltgeraetestecker.
+ */
+export function finePlug(p) {
+  const box = (w, h, d, x, y, z, hex) => paint(new THREE.BoxGeometry(w, h, d).translate(x, y, z), hex);
+  const boot = (r0, r1, len, z, hex) => paint(new THREE.CylinderGeometry(r1, r0, len, 14).rotateX(Math.PI / 2).translate(0, 0, z), hex);
+  const d = PLUG.d, back = d / 2;
+  if (p.cls === 'power') {
+    return mergeGeometries([box(0.0150, 0.0105, d, 0, 0, 0, 0x17181a), box(0.0120, 0.0085, 0.008, 0, 0, back + 0.004, 0x17181a), boot(0.0046, 0.0035, 0.014, back + 0.014, 0x202124)]);
+  }
+  if (p.cls === 'sfp') {
+    const one = (x) => [box(0.0045, 0.0058, d, x, 0, 0, 0x2c7fb8), box(0.0026, 0.0009, d * 0.55, x, 0.0036, 0.002, 0x2c7fb8), box(0.0030, 0.0040, 0.006, x, 0, back + 0.003, 0xe8ebee)];
+    return mergeGeometries([...one(-0.0031), ...one(0.0031), boot(0.0042, 0.0034, 0.012, back + 0.011, 0xe8ebee)]);
+  }
+  const n = /switch\w*_port_(\d+)$/.exec(p.name ?? '')?.[1]; // Rastnase: untere Reihe am Switch unten, sonst oben
+  const up = n && n <= 24 && n % 2 === 0 ? -1 : 1;
+  const parts = [box(0.0112, 0.0078, d, 0, 0, 0, 0xc3cbd2), box(0.0040, 0.0010, d * 0.62, 0, up * (PLUG.h / 2 + 0.0009), 0.001, 0xd5dbe0),
+    box(0.0092, 0.0012, 0.0050, 0, -up * (PLUG.h / 2 + 0.0001), -d / 2 + 0.0034, 0xb88a2c), boot(0.0044, 0.0034, 0.016, back + 0.008, 0x3a3f45)];
+  return mergeGeometries(parts);
+}
+/** Lage des feinen Steckers: aufrecht (die Spalten der Port-Matrix sind nach Groesse sortiert, nicht nach oben); Strom dreht mit der Dose */
+export function plugMatrix(p) {
+  const z = p.normal.clone().normalize();
+  let y = Math.abs(z.y) > 0.9 ? new THREE.Vector3(0, 0, -1) : new THREE.Vector3(0, 1, 0);
+  let x = new THREE.Vector3().crossVectors(y, z).normalize();
+  y = new THREE.Vector3().crossVectors(z, x);
+  const span = (axis) => [0, 1].reduce((s, i) => s + Math.abs(new THREE.Vector3().setFromMatrixColumn(p.basis, i).dot(axis)), 0);
+  if (p.cls === 'power' && span(y) > span(x)) [x, y] = [y, x.negate()];
+  // Kupfer steckt 10 mm in der echten Buchse; SFP sitzt im Modul, Strom in der Dose
+  return new THREE.Matrix4().makeBasis(x, y, z).setPosition(p.pos.clone().addScaledVector(z, PLUG.d / 2 - (p.cls === 'sfp' ? 0.002 : 0.010)));
+}
+function paint(g, hex) {
+  const c = new THREE.Color(hex), n = g.attributes.position.count, a = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) c.toArray(a, i * 3);
+  g.setAttribute('color', new THREE.BufferAttribute(a, 3));
+  return g;
+}
+
 function curveFor(pA, nA, pB, nB, sag, extraOut = 0) {
   const up = new THREE.Vector3(0, 1, 0);
   const a1 = pA.clone().addScaledVector(nA, STRAIGHT * 0.5);
@@ -719,7 +758,11 @@ export class CableManager {
     this.preview.visible = false;
   }
 
+  /** Grafikstufe HD: runde Kabel, Stecker mit Rastnase und Knickschutz (nur Aussehen) */
+  setFine(on) { this.fine = on; }
+
   _plug(p) {
+    if (this.fine) return finePlug(p).applyMatrix4(plugMatrix(p));
     const g = new THREE.BoxGeometry(PLUG.w, PLUG.h, PLUG.d);
     const basis = new THREE.Matrix4();
     const x = new THREE.Vector3().setFromMatrixColumn(p.basis, 0).normalize();
@@ -729,10 +772,11 @@ export class CableManager {
   }
 
   _tube(curve) {
-    return new THREE.TubeGeometry(curve, 64, RADIUS, 6, false);
+    return this.fine ? new THREE.TubeGeometry(curve, 96, RADIUS, 12, false) : new THREE.TubeGeometry(curve, 64, RADIUS, 6, false);
   }
 
   _colored(g, hex) {
+    if (g.attributes.color) return g; // feiner Stecker bringt seine Farben mit
     const c = new THREE.Color(hex);
     const n = g.attributes.position.count;
     const arr = new Float32Array(n * 3);
@@ -917,7 +961,7 @@ export class CableManager {
 
   _ties(curve) {
     return tiePositions(curve).map(({ point, tangent }) => {
-      const g = new THREE.CylinderGeometry(RADIUS + 0.0013, RADIUS + 0.0013, 0.008, 10);
+      const g = new THREE.CylinderGeometry(RADIUS + 0.0013, RADIUS + 0.0013, 0.008, this.fine ? 16 : 10);
       const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), tangent);
       return g.applyMatrix4(new THREE.Matrix4().compose(point, q, new THREE.Vector3(1, 1, 1)));
     });

@@ -1,4 +1,9 @@
-# Status - Stand 2026-12-16 (HD-Testraum)
+# Status - Stand 2026-12-16 (HD-Geraete und Grafikstufe)
+
+- 2026-12-16: H2 fertig: Grafikstufe «HD» (nur mit HD-Paket), HD-Bausatz (35 Vorlagen, 34.7 MB), feine Kabel und Stecker, Test check-hd.mjs.
+  HD-Grenzen bestaetigt (User). App mit HD wird im PRIVATEN Repo gebaut (desktop-hd.yml), nie im oeffentlichen (Artefakte waeren oeffentlich).
+  OFFEN: Test auf Windows (User), danach Tauri und Verteilung entscheiden; Schatten/SSAO; Buero in HD.
+  Nach dem Umzug: desktop/src-tauri/target ist unbrauchbar (Ausfuehrrechte fehlen) -> loeschen oder CARGO_TARGET_DIR setzen; xvfb fehlt.
 
 - 2026-12-16: H1 HD-Testraum gebaut und gemessen (docs/PLAN_V15.md «Ergebnis H1»): 88 MB, 46 FPS auf Intel P530 (Web 60), Nodes/Manifest gleich.
   Lohnt sich vor allem bei Geraeten, weniger beim Raum. Ansehen: Dev-Server mit `?hd=1`.

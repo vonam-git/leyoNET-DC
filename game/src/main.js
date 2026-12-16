@@ -32,7 +32,7 @@ import { verbundLevel } from './verbund.js';
 import { kannUeben, uebungLevel } from './uebung.js';
 import { LEVELS, levelById, readyScenario, setCustomLevels } from './levels.js';
 import { awardsFor } from './awards.js';
-import { assetUrl, sharpen } from './hd.js';
+import { assetUrl, HD_BYTES, hdWanted, sharpen } from './hd.js';
 import { AutoAufloesung, depthPrepass } from './leistung.js';
 import { hinweise, kaufliste, schrittStand } from './anleitung.js';
 import { cableGrade } from './ordnung.js';
@@ -105,6 +105,7 @@ if (!hasWebGL2()) {
   throw new Error('kein WebGL2');
 }
 const aaNow = QUALITY[settings.quality].aa; // nur beim Erzeugen waehlbar
+const hdNow = hdWanted(settings.quality); // Plan v15: HD-Satz wird beim Start gewaehlt, Wechsel = neu laden
 const renderer = new THREE.WebGLRenderer({ antialias: aaNow, powerPreference: 'high-performance' });
 if (!import.meta.env.DEV) renderer.debug.checkShaderErrors = false; // Protokoll lesen haelt das erste Bild je Shader ~60 ms an
 const autoRes = new AutoAufloesung();
@@ -431,7 +432,7 @@ navigator.keyboard?.getLayoutMap?.().then((m) => { settings.layout = m; applySet
 const showWelcome = () => openUi(() => openWelcome(ui, { settings, levels: () => ui.openLevels(), open: () => showSaves(showWelcome), openSettings: () => showSettings(showWelcome), openHelp: () => openHelp(ui, settings, { onBack: showWelcome }) }));
 function showSettings(onBack) {
   const st = classTrip();
-  openSettings(ui, settings, { onBack, aaNow, timer, features: { get: features, classSet: () => (classroom.joined ? classroom.info.settings?.features ?? null : null) }, tripForce: st === 'ein' ? true : st === 'aus' ? false : null, stats: () => ({ fps: live.fps, ms: live.ms, width: renderer.domElement.width, height: renderer.domElement.height, calls: renderer.info.render.calls }) });
+  openSettings(ui, settings, { onBack, aaNow, hdNow, timer, features: { get: features, classSet: () => (classroom.joined ? classroom.info.settings?.features ?? null : null) }, tripForce: st === 'ein' ? true : st === 'aus' ? false : null, stats: () => ({ fps: live.fps, ms: live.ms, width: renderer.domElement.width, height: renderer.domElement.height, calls: renderer.info.render.calls }) });
 }
 function askCode(level, onOk, onBack) { openUnlock(ui, { unlock, title: level.title, onOk, onBack }); }
 
@@ -691,14 +692,20 @@ let room = null; // { colliders, cameraBlockers, spawn, ... }
 let snapCamera = true; // erster Frame (und nach Spawn): Kamera direkt aufs Ziel, nicht lerpen
 
 // eslint-disable-next-line no-undef -- vite.config.js (define)
-const laden = ladeanzeige({ raum: __GLB_BYTES__.raum });
+const startBytes = { ...__GLB_BYTES__, ...(hdNow ? HD_BYTES : {}) }; // eslint-disable-line no-undef
+const laden = ladeanzeige({ raum: startBytes.raum });
 // Web-Start (User 2026-12-15): Raum und Startmenue erscheinen nach der halben Datenmenge. Der Bausatz (alle Geraete) kommt dahinter;
 // nur der Levelstart wartet auf ihn. Solange room.bereit fehlt, zeichnet das Spiel nur und nimmt im Raum keine Bedienung an.
 let kitShare = 0;
 let kitFile = null; // Promise des geladenen kit.glb
 let kitDone = null; // Promise: Bausatz aufgebaut
 function loadKit() {
-  kitFile ??= loader.loadAsync(kitUrl, (e) => { kitShare = Math.min(1, e.loaded / __GLB_BYTES__.bausatz); }); // eslint-disable-line no-undef
+  kitFile ??= assetUrl('kit', kitUrl, hdNow).then(async (k) => {
+    const gltf = await loader.loadAsync(k.url, (e) => { kitShare = Math.min(1, e.loaded / startBytes.bausatz); });
+    if (k.hd) sharpen(gltf.scene, renderer.capabilities.getMaxAnisotropy());
+    room.kitHd = k.hd;
+    return gltf;
+  });
   kitFile.catch(() => {}); // Meldung in kitReady
   return kitFile;
 }
@@ -739,10 +746,10 @@ async function waitForKit() {
 }
 
 async function loadRoom() {
-  const raum = await assetUrl('room_v3', roomUrl); // ?hd=1 im Dev-Server
+  const raum = await assetUrl('room_v3', roomUrl, hdNow);
   const on = laden.on('raum');
   // Bausatz anfordern, sobald der Raum uebertragen ist: Waehrend der Raum entpackt wird, soll die Leitung nicht stillstehen
-  const gltf = await loader.loadAsync(raum.url, (e) => { on(e); if (e.loaded >= (e.total || __GLB_BYTES__.raum)) loadKit(); }); // eslint-disable-line no-undef
+  const gltf = await loader.loadAsync(raum.url, (e) => { on(e); if (e.loaded >= (e.total || startBytes.raum)) loadKit(); });
   laden.prepare();
   loadKit();
   scene.add(gltf.scene);
@@ -813,6 +820,7 @@ async function loadRoom() {
   room.doorBox = doorBox;
   room.cables = new CableManager({ scene, batch: room.static, getHand, hulls: [], supports: room.supports,
     physics, fixed: room.cableFixed });
+  room.cables.setFine(hdNow); // Plan v15: runde Kabel, echte Stecker
   ui = new GameUI({
     kern: () => room.kern, state: () => room.kernState, level: () => currentLevel, levels: LEVELS, flash: (t, ms, k) => flash(t, ms, k),
     // jedes Fenster gibt die Maus frei (Pointer-Lock leitet sonst Klicks an die 3D-Flaeche) und stoppt Bewegung
@@ -860,6 +868,7 @@ function rebuildDevices(placed) {
   room.labels?.removeFromParent();
   room.interact?.dispose();
   room.batch = batchRoom(root, new Set(fresh.map((p) => p.node)));
+  if (room.kitHd && room.batch.ports) room.batch.ports.visible = false; // HD: echte Buchsen; die Klickflaeche (Raycast) bleibt
   for (const p of fresh) {
     const o = root.getObjectByName(p.node);
     if (!o) continue;

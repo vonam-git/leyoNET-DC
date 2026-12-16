@@ -1,5 +1,6 @@
 // Einstellungen (Plan 2026-11-24): Tastenbelegung, Grafik, Anzeige. Nur im Browser dieses Spielers (localStorage, «leyonet-dc.settings»).
 // Ohne DOM, damit scripts/check-settings.mjs es pruefen kann. Alle Texte im Spiel holen ihre Tasten von hier (key / legacy / fill).
+import { HD_DA } from './hd.js';
 import { cleanProfile } from './features.js';
 
 const KEY = 'leyonet-dc.settings';
@@ -40,7 +41,10 @@ export const QUALITY = {
   niedrig: { cap: 1, ratio: 0.7, aa: false, label: 'Niedrig', help: 'Für schwache Geräte: weniger Bildpunkte, keine Kantenglättung. Schrift im Raum ist etwas unschärfer.' },
   mittel: { cap: 1, ratio: 1, aa: true, label: 'Mittel', help: 'Ein Bildpunkt je Bildschirmpunkt.' },
   hoch: { cap: 1.5, ratio: 1, aa: true, label: 'Hoch', help: 'Schärfer auf hochauflösenden Bildschirmen. Braucht eine gute Grafikkarte.' },
+  hd: { cap: 2, ratio: 1, aa: true, label: 'HD', help: 'Geräte, Rack, Kabel und Raum in feinster Ausführung. Für Desktop-Grafikkarten; das Laden dauert länger.' },
 };
+/** Stufen, die es in dieser Version gibt: «HD» nur mit dem HD-Paket der Desktop-App */
+export const qualities = (hd = HD_DA) => Object.entries(QUALITY).filter(([k]) => k !== 'hd' || hd);
 export const pixelRatio = (quality, dpr) => Math.min(dpr || 1, QUALITY[quality].cap) * QUALITY[quality].ratio;
 
 /** linke und rechte Umschalttaste gelten als dieselbe Taste */
@@ -67,7 +71,7 @@ export class Settings {
     this.autoRes = s?.autoRes !== false; // Aufloesung bei wenig FPS selbst senken (Standard an)
     this.trip = s?.trip !== false; // Plan v7: Stolperfallen anzeigen (Standard an; die Klasse kann es vorgeben)
     this.volume = Number.isFinite(s?.volume) ? Math.min(1, Math.max(0, s.volume)) : 0.6; // Klang (0 = aus)
-    this.quality = Object.hasOwn(QUALITY, s?.quality ?? '') ? s.quality : 'hoch';
+    this.quality = qualities().some(([k]) => k === s?.quality) ? s.quality : 'hoch';
     this.dayMinutes = [12, 24, 48, 0].includes(s?.dayMinutes) ? s.dayMinutes : 24; // Aussenwelt: Echtzeit-Minuten je Tag, 0 = immer Tag
     this.features = null; // Plan v14 C2: eigenes Funktionsprofil { profile, custom } (null = Standard, alles an)
     try { if (s?.features) this.features = cleanProfile(s.features); } catch { /* kaputt: Standard */ }

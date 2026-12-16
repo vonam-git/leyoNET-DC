@@ -4,7 +4,7 @@ import { EmbeddedKern } from '../src/embedded-kern.js';
 import { LEVELS, readyScenario } from '../src/levels.js';
 import { reduceState } from '../src/kern.js';
 import { buildSave, checkSave, compareMark, parseSave, saveName, saveSize } from '../src/saves.js';
-import { ACTIONS, assignable, pixelRatio, Settings } from '../src/settings.js';
+import { ACTIONS, assignable, pixelRatio, qualities, Settings } from '../src/settings.js';
 import { derive, needsCode, Unlock } from '../src/freischaltung.js';
 import { HILFE, WILLKOMMEN } from '../src/hilfe.js';
 
@@ -66,6 +66,8 @@ check('bleibt gespeichert', new Settings(store as any).key('shop') === 'F');
 check('Texte folgen der Belegung', s.legacy('Shop (B), E/Klick, Taste J, R baut wieder aus') === 'Shop (F), B/Klick, Taste J, R baut wieder aus' && s.fill('{shop} {x}') === 'F {x}', s.legacy('Shop (B), E/Klick'));
 check('doppelte Belegung im Speicher -> Standard', new Settings(mem({ 'leyonet-dc.settings': '{"keys":{"use":"KeyW"}}' }) as any).key('use') === 'E');
 check('kaputter Speicher -> Standard', new Settings(mem({ 'leyonet-dc.settings': '{' }) as any).quality === 'hoch' && new Settings(null as any).key('use') === 'E');
+check('HD nur mit HD-Paket waehlbar', !qualities(false).some(([k]) => k === 'hd') && qualities(true).some(([k]) => k === 'hd')
+  && new Settings(mem({ 'leyonet-dc.settings': '{"quality":"hd"}' }) as any).quality === 'hoch');
 check('niedrig rechnet weniger Bildpunkte', pixelRatio('niedrig', 2) < pixelRatio('mittel', 2) && pixelRatio('mittel', 2) < pixelRatio('hoch', 2));
 const texts = JSON.stringify([WILLKOMMEN, HILFE]);
 const tokens = [...texts.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).filter((t) => !ACTIONS.some((x) => x.id === t));

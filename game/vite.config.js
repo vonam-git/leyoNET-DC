@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
@@ -13,7 +13,7 @@ const logoHtml = { name: 'leyonet-logo', transformIndexHtml: (html) => html.repl
 // Offline (Plan v10 P1): nach dem Build sw.js aus src/sw-template.js erzeugen - Dateiliste = alles in dist ausser
 // Admin-Seite und Server-Konfiguration; Version = Pruefsumme der Dateien (neuer Build -> neuer Cache).
 // Buerotrakt (office_*.glb): im Web gesperrt, also auch nicht vorladen (User 2026-12-15); die Desktop-App liest ihn direkt aus dist.
-const SKIP = /^(\.htaccess|sw\.js|admin\.html|assets\/admin-[^/]+|assets\/office_[^/]+\.glb|decoders\/.*\.md|decoders\/draco\/draco_encoder\.js)$/;
+const SKIP = /^(hd\/.*|\.htaccess|sw\.js|admin\.html|assets\/admin-[^/]+|assets\/office_[^/]+\.glb|decoders\/.*\.md|decoders\/draco\/draco_encoder\.js)$/;
 const offline = {
   name: 'offline',
   apply: 'build',
@@ -34,15 +34,26 @@ const LEYONET_CORE = fileURLToPath(new URL('../vendor/leyonet/src/core/index.ts'
 // Groesse der Start-GLBs fuer die Restzeit im Ladeschirm (Content-Length fehlt bei komprimierter Auslieferung)
 const glbBytes = (f) => statSync(fileURLToPath(new URL(`../assets/out/${f}`, import.meta.url))).size;
 
-// HD-Satz (privates Repo, Symlink assets/hd): nur der Dev-Server kennt den Ort, im Build bleibt er leer
+// HD-Satz (privates Repo, Symlink assets/hd): Der Dev-Server kennt den Ort. Im Build bleibt er leer, ausser mit HD_ASSETS=1
+// (Desktop-App mit HD, gebaut im privaten Repo). So ein dist gehoert NIE auf eine oeffentliche Website.
 const HD = fileURLToPath(new URL('../assets/hd', import.meta.url));
 const hdDir = existsSync(HD) ? realpathSync(HD) : '';
+const HD_FILES = { raum: 'room_v3.glb', bausatz: 'kit.glb' };
+const hdBuild = process.env.HD_ASSETS === '1';
+if (hdBuild) for (const f of Object.values(HD_FILES)) if (!existsSync(join(hdDir, f))) throw new Error(`HD_ASSETS=1, aber assets/hd/${f} fehlt`);
+const hdBytes = Object.fromEntries(Object.entries(HD_FILES).filter(([, f]) => existsSync(join(hdDir || HD, f))).map(([k, f]) => [k, statSync(join(hdDir, f)).size]));
+const hdCopy = { name: 'hd', apply: 'build', closeBundle() {
+  if (!hdBuild) return;
+  const out = fileURLToPath(new URL('./dist/hd/', import.meta.url));
+  mkdirSync(out, { recursive: true });
+  for (const f of Object.values(HD_FILES)) copyFileSync(join(hdDir, f), join(out, f));
+} };
 
 export default defineConfig(({ command }) => ({
-  define: { __HD_DIR__: JSON.stringify(command === 'serve' ? hdDir : ''), __GLB_BYTES__: JSON.stringify({ raum: glbBytes('room_v3.glb'), bausatz: glbBytes('kit.glb') }) },
+  define: { __HD_BASE__: JSON.stringify(command === 'serve' ? (hdDir && `/@fs${hdDir}`) : hdBuild ? './hd' : ''), __HD_BYTES__: JSON.stringify(command === 'serve' || hdBuild ? hdBytes : {}), __GLB_BYTES__: JSON.stringify({ raum: glbBytes('room_v3.glb'), bausatz: glbBytes('kit.glb') }) },
   // relativ: laeuft auf dev-dc.leyonet.ch/, dc.leyonet.ch/ oder in einem Unterordner gleich
   base: './',
-  plugins: [logoHtml, offline],
+  plugins: [logoHtml, offline, hdCopy],
   // GLBs liegen in ../assets/out und werden per `?url` importiert (Hash-Namen im Build).
   assetsInclude: ['**/*.glb'],
   resolve: { alias: { '@leyonet/core': LEYONET_CORE } },
