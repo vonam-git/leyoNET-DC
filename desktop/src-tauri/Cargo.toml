@@ -1,6 +1,6 @@
 [package]
 name = "leyonet-dc"
-version = "2.2.0"
+version = "2.2.1"
 description = "leyoNET DC – 3D-Rechenzentrum für den Informatik-Unterricht"
 authors = ["Mark v. A."]
 license = "AGPL-3.0-or-later"

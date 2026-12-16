@@ -34,6 +34,12 @@ CI: `.github/workflows/desktop.yml` baut Windows (NSIS `.exe`, `.msi`) und Linux
 hängt es die Installer mit festen Namen (`leyoNET-DC-Windows-Setup.exe` …) an den Release-Entwurf aus `release.yml`;
 von Hand gestartet nur als Artefakte des Laufs.
 
+## Mit HD-Grafik (privat)
+
+Nur mit dem privaten HD-Satz (`assets/hd`, Plan v15): `HD_ASSETS=1 npx tauri build --bundles deb`. Für Windows der Workflow
+«Desktop HD» im privaten Repo. Danach Einstellungen → Grafik → «HD» → «Jetzt neu laden». Ein so gebautes `game/dist` gehört nie auf
+eine öffentliche Website. Ohne `HD_ASSETS=1` ist kein HD im Build und die Stufe erscheint nicht.
+
 ## Nicht signiert
 
 Die Installer sind nicht signiert (User 2026-12-09). Windows SmartScreen meldet «Unbekannter Herausgeber»:

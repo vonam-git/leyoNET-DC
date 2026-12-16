@@ -3,10 +3,11 @@
 // uebernommen (User-Entscheid 2026-11-20). Angaben vom User (2026-11-24) -
 // hier werden KEINE Adressdaten erfunden. Der DC-Abschnitt beschreibt nur, was dieses Spiel wirklich speichert.
 
-export const VERSION = '2.2.0';
+export const VERSION = '2.2.1';
 
 /** Versionsliste (neueste zuerst) */
 export const CHANGES = [
+  { v: '2.2.1', date: '2026-12-16', items: ['Linux-App: Wände, Boden und Geräte erscheinen nicht mehr schwarz, weiss oder ohne Textur', 'leyoNET-Kern aktualisiert'] },
   { v: '2.2.0', date: '2026-12-15', items: ['Anleitung zum Level (Taste F) mit Schritten (Levels 1–11), Kaufliste und Hinweisen; Taste G zeigt einen Hinweis zum nächsten offenen Ziel',
     'Verbundaufgaben: Die Lehrperson wählt «Selbst bauen», «Fertig aufgebaut» oder «Fehlersuche» mit Anzahl und Art der Fehler',
     'Fehlersuche üben: nach einem geschafften Level im eigenen Aufbau zufällige Fehler finden',

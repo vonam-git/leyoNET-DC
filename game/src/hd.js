@@ -1,12 +1,22 @@
-// HD-Stufe, Testschalter (Plan v15 H1): ?hd=1 laedt im Dev-Server assets/hd/<name>.glb statt der Web-Fassung, wenn die Datei da ist.
-// Der HD-Satz ist privat: im Build ist __HD_DIR__ leer, es kommt nichts davon ins dist. Der Loader fuer Spieler folgt in H2.
-const DIR = import.meta.env?.DEV ? __HD_DIR__ : '';
-const WANTED = !!DIR && new URLSearchParams(location.search).get('hd') === '1';
+// HD-Stufe (Plan v15 H2): zusaetzlicher, privater Asset-Satz mit denselben Nodes und Manifesten wie im Web.
+// __HD_BASE__ ist leer, solange der Satz fehlt (jeder oeffentliche Build). Dev-Server: Ordner assets/hd, Build mit HD_ASSETS=1: ./hd
+const BASE = typeof __HD_BASE__ === 'undefined' ? '' : __HD_BASE__; // eslint-disable-line no-undef
+export const HD_BYTES = typeof __HD_BYTES__ === 'undefined' ? {} : __HD_BYTES__; // eslint-disable-line no-undef
+/** HD-Paket dabei? Nur dann erscheint die Grafikstufe «HD». */
+export const HD_DA = !!BASE;
 
-/** Adresse eines GLB: HD, sonst Web. Gleiche Nodes und gleiches Manifest in beiden Stufen (CLAUDE.md «HD-Stufe»). */
-export async function assetUrl(name, webUrl) {
-  if (!WANTED) return { url: webUrl, hd: false };
-  const url = `/@fs${DIR}/${name}.glb`;
+/** Laedt diese Sitzung HD? Grafikstufe «HD» oder im Dev-Server ?hd=1 (?hd=0 schaltet aus) */
+export function hdWanted(quality, query = typeof location === 'undefined' ? '' : location.search) {
+  if (!HD_DA) return false;
+  const q = import.meta.env?.DEV ? new URLSearchParams(query).get('hd') : null;
+  return q ? q === '1' : quality === 'hd';
+}
+
+/** Adresse eines GLB: HD, sonst Web. */
+export async function assetUrl(name, webUrl, wanted) {
+  if (!wanted) return { url: webUrl, hd: false };
+  const url = `${BASE}/${name}.glb`;
+  if (!import.meta.env?.DEV) return { url, hd: true }; // der Build hat die Dateien geprueft; Tauri wuerde fuer HEAD alles entpacken
   const r = await fetch(url, { method: 'HEAD' }).catch(() => null);
   const ok = !!r?.ok && !/html/.test(r.headers.get('content-type') ?? '');
   if (!ok) console.warn(`[hd] ${url} fehlt, Web-Fassung`);
