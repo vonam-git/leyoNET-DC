@@ -1,5 +1,15 @@
 # Status - Stand 2026-12-16 (HD-Geraete und Grafikstufe)
 
+## Offene Aufgaben (User 2026-12-16, nach dem HD-Test auf Windows; frühestens nächste Woche)
+
+- [ ] HD ruckelt auf Windows: Grafik stimmt, aber beim Bewegen schwankt die Anzeige zwischen 20 und 60 FPS, dazu ab und zu Stocken.
+      Ursache offen. Zuerst messen: Grafikkarte erfragen, Vergleich mit «Hoch»; Verdacht: Umschalten der automatischen Auflösung,
+      Hochladen der Texturen/Shader beim ersten Blick, Zeichenaufrufe (HD 267, Web 146)
+- [ ] Papierkorb steht in einem Möbel (Büro): Platz korrigieren, Test auf Überschneidung mit Möbeln ergänzen
+- [ ] Netzwerkschrank an der Wand (Wandschrank 12 HE, Etagenverteiler): Tür soll sich schliessen lassen
+- [ ] Desktop-App: Möglichkeit zum Beenden (z. B. «Spiel beenden» im Menü, Rückfrage bei ungespeichertem Stand). Die Tauri-Hülle hat
+      heute keine Rechte (capabilities leer), dafür braucht es das Recht zum Schliessen des Fensters
+
 - 2026-12-16: H2 fertig: Grafikstufe «HD» (nur mit HD-Paket), HD-Bausatz (35 Vorlagen, 34.7 MB), feine Kabel und Stecker, Test check-hd.mjs.
   HD-Grenzen bestaetigt (User). App mit HD wird im PRIVATEN Repo gebaut (desktop-hd.yml), nie im oeffentlichen (Artefakte waeren oeffentlich).
   FEHLER in v2.2.0 (Linux-App, WebKitGTK): Texturen schwarz/weiss, weil ASTC gemeldet, aber falsch dargestellt wird. Behoben (main.js: BC7 vor ASTC),
