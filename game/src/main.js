@@ -24,13 +24,16 @@ import { addPortLabels, cableFlags, deviceLabels, disposeDeviceLabels } from './
 import * as leyonet from '@leyonet/core'; // Simulationskern (vendor/leyonet, AGPL-3.0-or-later)
 import { CASH_CHF, RoomManifest, defaultCableLabel, defaultLabel, reduceState } from './kern.js';
 import { ATTACKS, EmbeddedKern, FAULTS } from './embedded-kern.js';
-import { BUERO_OFFEN, BUERO_TEXT, DESKTOP, apiBase, apiFetch, hasWebGL2, versionBlock } from './desktop.js'; // Plan v14 C8
+import { BUERO_OFFEN, DESKTOP, apiBase, apiFetch, hasWebGL2, versionBlock } from './desktop.js'; // Plan v14 C8
 import { Papierkorb } from './papierkorb.js'; // Easteregg
 import { Baustelle } from './baustelle.js'; // Hausplan: Leiter + offene Deckenplatte beim Elektriker
 import { FAULT_FEATURE, FEATURE_BY_ID, effective, levelMissing } from './features.js'; // Plan v14 C2 // leyoNET-Simulationskern (vendor/leyonet)
 import { verbundLevel } from './verbund.js';
+import { kannUeben, uebungLevel } from './uebung.js';
 import { LEVELS, levelById, readyScenario, setCustomLevels } from './levels.js';
 import { awardsFor } from './awards.js';
+import { assetUrl, sharpen } from './hd.js';
+import { AutoAufloesung, depthPrepass } from './leistung.js';
 import { hinweise, kaufliste, schrittStand } from './anleitung.js';
 import { cableGrade } from './ordnung.js';
 import { loadLocal, profileOf, recordRun } from './profile.js';
@@ -51,7 +54,7 @@ import { VERSION } from './info.js';
 import { ACTIONS, normCode, pixelRatio, QUALITY, Settings } from './settings.js';
 import { buildSave, checkSave, compareMark, MAX_FILE, parseSave, saveName, saveSize, sizeText } from './saves.js';
 import { Unlock } from './freischaltung.js';
-import { openHelp, openSaves, openSettings, openUnlock, openWelcome } from './menus.js';
+import { openDownload, openHelp, openSaves, openSettings, openUnlock, openWelcome } from './menus.js';
 import { Sound } from './sound.js';
 import { ZutrittView } from './zutritt.js';
 import { Boden, LIFT_REACH } from './boden.js';
@@ -103,7 +106,10 @@ if (!hasWebGL2()) {
 }
 const aaNow = QUALITY[settings.quality].aa; // nur beim Erzeugen waehlbar
 const renderer = new THREE.WebGLRenderer({ antialias: aaNow, powerPreference: 'high-performance' });
-renderer.setPixelRatio(pixelRatio(settings.quality, window.devicePixelRatio));
+if (!import.meta.env.DEV) renderer.debug.checkShaderErrors = false; // Protokoll lesen haelt das erste Bild je Shader ~60 ms an
+const autoRes = new AutoAufloesung();
+const applyRatio = () => renderer.setPixelRatio(pixelRatio(settings.quality, window.devicePixelRatio) * (settings.autoRes ? autoRes.scale : 1));
+applyRatio();
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -187,7 +193,7 @@ addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.altKey || e.metaKey) return; // Browser-Befehle (Strg+R usw.) sind keine Spieltasten
   const act = settings.actionOf(e.code);
   if (act) e.preventDefault(); // Zeichen nicht ins neu fokussierte Eingabefeld tippen, Leertaste/Pfeile nicht scrollen
-  if (!ui) return; // Raum laedt noch
+  if (!ui || !room?.bereit) return; // Raum oder Geraete laden noch
   if (act && WINDOW_ACTIONS[act]) { WINDOW_ACTIONS[act](); if (ui.open) ui.openedBy = act; return; }
   lockPointer(); // nach Esc gibt der Browser die Maus erst beim naechsten Tastendruck wieder her
   keys.add(normCode(e.code));
@@ -229,7 +235,7 @@ const WINDOW_ACTIONS = {
   hints: () => { settings.set('hints', !settings.hints); flash(settings.hints ? 'Tastenhinweise ein' : `Tastenhinweise aus – ${settings.key('hints')} blendet sie wieder ein`, 2200); },
 };
 addEventListener('wheel', (e) => {
-  if (ui?.open || !hotbarItems.length) return;
+  if (ui?.open || !hotbarItems.length || !room?.bereit) return;
   const k = hotbarItems.indexOf(room.cables.selected ?? null);
   selectSlot((k + (e.deltaY > 0 ? 1 : -1) + hotbarItems.length) % hotbarItems.length);
 }, { passive: true });
@@ -329,7 +335,7 @@ function openMenu() {
     openVerbund: () => openVerbund(),
     team: { team, open: openTeam, join: joinTeam, leave: leaveTeam, list: () => team.list(), canList: () => classroom.joined, level: () => currentLevel },
     // Plan v10 E1: Aufbau dieses Laufs fuer den Level-Editor merken (nur auf diesem Geraet, das Admin-Board liest ihn)
-    startzustand: currentLevel && !currentLevel.verbund ? () => {
+    startzustand: currentLevel && !currentLevel.verbund && !currentLevel.uebung ? () => {
       const intents = classroom.log.filter((i) => i.action !== 'hello');
       try { localStorage.setItem('leyonet-dc.startzustand', JSON.stringify({ level: currentLevel.id, ready: currentReady, title: currentLevel.title, intents, at: Date.now() })); } catch { return 'Konnte nicht gemerkt werden (Speicher voll oder gesperrt).'; }
       return `Gemerkt: ${intents.length} Schritte aus «${currentLevel.title.replace(/^Level \d+ - /, '')}». Im Admin-Board unter Levels «Startzustand aus dem Spiel» wählen.`;
@@ -395,8 +401,10 @@ const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const cap = (id) => `<kbd>${esc(settings.key(id))}</kbd>`;
 let lastPrompt = null;
 // ---------- Willkommen, Einstellungen, Spielstaende, Zugangscode ----------
+let lastQuality = `${settings.quality}${settings.autoRes}`;
 function applySettings() {
-  renderer.setPixelRatio(pixelRatio(settings.quality, window.devicePixelRatio));
+  if (lastQuality !== `${settings.quality}${settings.autoRes}`) { lastQuality = `${settings.quality}${settings.autoRes}`; autoRes.reset(); }
+  applyRatio();
   sound?.setVolume(settings.volume);
   if (room?.aussen) room.aussen.dayMinutes = settings.dayMinutes;
   document.getElementById('hud').hidden = !settings.hints;
@@ -444,6 +452,7 @@ function downloadSave(save) {
 }
 /** Speichern: mit Klasse auf dem Server; zu gross / voll / nicht erreichbar / ohne Klasse -> Datei */
 async function storeSave() {
+  if (currentLevel.uebung) return { text: 'Die Übung lässt sich nicht speichern – der Stand des Levels davor bleibt, wie er ist.' };
   const save = makeSave();
   const size = saveSize(save);
   const asFile = (why) => ({ text: `${why}Als Datei gespeichert: ${downloadSave(save)} (${sizeText(size)}).` });
@@ -464,6 +473,7 @@ async function loadSave(save, run = null) {
   ui.close();
   try {
     await startSession(save.level, save.ready, null, { save, run });
+    if (!room.bereit) return; // Geraete nicht geladen
     const b = room.bounds;
     if (save.player && player) {
       const [x, z, y, p] = save.player;
@@ -519,7 +529,7 @@ const timer = new SpeedTimer(document.getElementById('timer'));
 const lockEl = document.getElementById('classlock');
 const classroom = new Classroom({
   base: apiBase(), fetchFn: apiFetch, // Plan v14 C8: in der Desktop-App die eingetragene Server-Adresse
-  getState: () => ({ level: currentLevel?.id ?? null, goals: room?.kernState?.goals ?? [], kern: room?.kernState,
+  getState: () => ({ level: currentLevel?.id ?? null, goals: room?.kernState?.goals ?? [], kern: room?.kernState, hints: hintCount,
     attack: liveAttack ? { kind: liveAttack.kind, effect: attackStatus?.effect ?? 'noTarget', auto: liveAttack.auto } : null }),
   onChange: () => {
     // Plan v10 E2: freigegebene eigene Levels der Klasse (Probelauf der Lehrperson bleibt)
@@ -558,7 +568,7 @@ function teamHtml() {
 }
 /** Team fuer das laufende Level oeffnen: der bisherige Stand geht mit */
 async function openTeam() {
-  if (!currentLevel || currentLevel.verbund) return 'Teams gibt es in den Levels, nicht in Verbundaufgaben.';
+  if (!currentLevel || currentLevel.verbund || currentLevel.uebung) return 'Teams gibt es in den Levels, nicht in Verbundaufgaben und Übungen.';
   try { await team.open(currentLevel.id, currentReady, [...classroom.log]); } catch (e) { return teamError(e.message); }
   teamDetach = team.attach(room.kern);
   if (classroom.joined && currentLevel.scenario.ziele?.length && !currentLevel.probe) classroom.startRun(currentLevel.id, currentReady, true);
@@ -681,10 +691,60 @@ let room = null; // { colliders, cameraBlockers, spawn, ... }
 let snapCamera = true; // erster Frame (und nach Spawn): Kamera direkt aufs Ziel, nicht lerpen
 
 // eslint-disable-next-line no-undef -- vite.config.js (define)
-const laden = ladeanzeige(__GLB_BYTES__);
+const laden = ladeanzeige({ raum: __GLB_BYTES__.raum });
+// Web-Start (User 2026-12-15): Raum und Startmenue erscheinen nach der halben Datenmenge. Der Bausatz (alle Geraete) kommt dahinter;
+// nur der Levelstart wartet auf ihn. Solange room.bereit fehlt, zeichnet das Spiel nur und nimmt im Raum keine Bedienung an.
+let kitShare = 0;
+let kitFile = null; // Promise des geladenen kit.glb
+let kitDone = null; // Promise: Bausatz aufgebaut
+function loadKit() {
+  kitFile ??= loader.loadAsync(kitUrl, (e) => { kitShare = Math.min(1, e.loaded / __GLB_BYTES__.bausatz); }); // eslint-disable-line no-undef
+  kitFile.catch(() => {}); // Meldung in kitReady
+  return kitFile;
+}
+/** Bausatz fertig aufgebaut; nach einem Abbruch (Netz weg) laedt der naechste Aufruf neu */
+function kitReady() {
+  kitDone ??= buildKit().catch((e) => { kitFile = null; kitDone = null; kitShare = 0; throw e; });
+  return kitDone;
+}
+async function buildKit() {
+  const kitGltf = await loadKit();
+  const { doorBox } = room;
+  room.kitScene = kitGltf.scene; // nur fuer warmShaders
+  room.placement = new Placement({ scene, kitScene: kitGltf.scene, kit: kitJson, slots: SITE.slots, trays: roomManifest.trays ?? null, underfloor: roomManifest.underfloor ?? null });
+  room.zutritt = new ZutrittView({ scene, placement: room.placement, doorBox, bounds: room.bounds });
+  // Plan v5 H: physische Vorfaelle im Raum (Stick, Loescher, Brand)
+  room.incidents = new Incidents({ scene, placement: room.placement, nodeOf: (id) => room.cables?.manifest?.byId.get(id)?.node,
+    tableSlot: (roomManifest.slots ?? []).find((x) => x.node === 'slot_nb_1') ?? { pos: [5.5, 0.74, -4.67] },
+    send: (i) => room.kern.send(i), flash });
+  // Easteregg: Papierkorb und Papierkugeln im Grossraumbuero (nur lokal)
+  room.papier = room.office ? new Papierkorb({ scene, placement: room.placement, rooms: officeManifest.office.rooms, flash }) : null;
+  room.baustelle = room.office ? new Baustelle({ scene, placement: room.placement, rooms: officeManifest.office.rooms }) : null;
+  rebuildDevices([]);
+  await warmShaders(true);
+  room.bereit = true;
+  snapCamera = true;
+}
+/** Levelstart: auf den Bausatz warten und zeigen, wie weit er ist. false = nicht geladen */
+async function waitForKit() {
+  if (room.bereit) return true;
+  const show = () => flash(kitShare < 1 ? `Geräte werden geladen … ${Math.round(kitShare * 100)} %` : 'Geräte werden vorbereitet …', 1500);
+  show();
+  const t = setInterval(show, 400);
+  try { await kitReady(); return true; } catch (e) {
+    console.error('[kit] Laden fehlgeschlagen', e);
+    flash('Die Geräte konnten nicht geladen werden. Prüfe die Verbindung und starte das Level nochmals.', 8000, 'err');
+    return false;
+  } finally { clearInterval(t); }
+}
+
 async function loadRoom() {
-  const [gltf, kitGltf] = await Promise.all([loader.loadAsync(roomUrl, laden.on('raum')), loader.loadAsync(kitUrl, laden.on('bausatz'))]);
+  const raum = await assetUrl('room_v3', roomUrl); // ?hd=1 im Dev-Server
+  const on = laden.on('raum');
+  // Bausatz anfordern, sobald der Raum uebertragen ist: Waehrend der Raum entpackt wird, soll die Leitung nicht stillstehen
+  const gltf = await loader.loadAsync(raum.url, (e) => { on(e); if (e.loaded >= (e.total || __GLB_BYTES__.raum)) loadKit(); }); // eslint-disable-line no-undef
   laden.prepare();
+  loadKit();
   scene.add(gltf.scene);
   room = prepareRoom(gltf.scene); // Kollider / Kamera-Blocker VOR dem Buendeln (Originale)
   room.baseColliders = room.colliders;
@@ -735,8 +795,14 @@ async function loadRoom() {
   room.aussen = new Aussen({ scene, root: gltf.scene, uf: roomManifest.underfloor });
   room.aussen.dayMinutes = settings.dayMinutes;
   room.boden = roomManifest.underfloor ? new Boden({ scene, uf: roomManifest.underfloor, root: gltf.scene }) : null;
+  if (raum.hd) sharpen(gltf.scene, renderer.capabilities.getMaxAnisotropy());
+  room.hd = raum.hd;
   room.static = batchRoom(gltf.scene); // Raum: statisch, einmal gebuendelt
   room.boden?.patch(room.static.merged.map((m) => m.material));
+  const tueren = [];
+  scene.traverse((o) => o.isMesh && /^corridor_/.test(o.name) && !room.static.merged.includes(o) && tueren.push(o));
+  room.vorab = depthPrepass([...room.static.merged, ...tueren]);
+  room.boden?.patch(room.vorab.holed); // offene Bodenplatten auch dort aussparen
   scene.remove(ground, grid);
   scene.fog = null;
   room.aussen.attach(scene);
@@ -744,16 +810,7 @@ async function loadRoom() {
   sun.intensity = 0;
   log(`[room] ${room.colliders.length} Kollider, Lightmaps ${room.stats.lightmapped} Materialien,`,
     `${roomManifest.slots?.length ?? 0} Slots`, JSON.stringify(room.static.stats));
-  room.kitScene = kitGltf.scene; // nur fuer warmShaders
-  room.placement = new Placement({ scene, kitScene: kitGltf.scene, kit: kitJson, slots: SITE.slots, trays: roomManifest.trays ?? null, underfloor: roomManifest.underfloor ?? null });
-  room.zutritt = new ZutrittView({ scene, placement: room.placement, doorBox, bounds: room.bounds });
-  // Plan v5 H: physische Vorfaelle im Raum (Stick, Loescher, Brand)
-  room.incidents = new Incidents({ scene, placement: room.placement, nodeOf: (id) => room.cables?.manifest?.byId.get(id)?.node,
-    tableSlot: (roomManifest.slots ?? []).find((x) => x.node === 'slot_nb_1') ?? { pos: [5.5, 0.74, -4.67] },
-    send: (i) => room.kern.send(i), flash });
-  // Easteregg: Papierkorb und Papierkugeln im Grossraumbuero (nur lokal)
-  room.papier = room.office ? new Papierkorb({ scene, placement: room.placement, rooms: officeManifest.office.rooms, flash }) : null;
-  room.baustelle = room.office ? new Baustelle({ scene, placement: room.placement, rooms: officeManifest.office.rooms }) : null;
+  room.doorBox = doorBox;
   room.cables = new CableManager({ scene, batch: room.static, getHand, hulls: [], supports: room.supports,
     physics, fixed: room.cableFixed });
   ui = new GameUI({
@@ -767,6 +824,7 @@ async function loadRoom() {
     levelOpen: (id) => classroom.levelOpen(id),
     featureBlock: (level) => featureBlock(level),
     versionBlock,
+    onVersionBlock: () => openDownload(ui, { onBack: () => ui.openLevels() }),
     featureOn: (id) => featureOn(id), // Plan v14 C3b
     codeOpen: (level) => unlock.open(level),
     onHome: () => showWelcome(),
@@ -776,7 +834,6 @@ async function loadRoom() {
   });
   applySettings();
   classroom.init();
-  rebuildDevices([]);
   // Level-Start erst, wenn Kabel, Oberflaeche und Interaktion stehen (?level=L1 ueberspringt das Menue)
   const params = new URLSearchParams(location.search);
   let want = params.get('level');
@@ -885,6 +942,7 @@ const goalsEl = document.getElementById('goals');
 
 // ---------- Hinweise und Kaufliste (User 2026-12-15) ----------
 const NUDGE_MS = 4 * 60_000; // so lange kein neues Ziel -> auf die Hinweise aufmerksam machen
+let hintCount = 0; // Hinweise in diesem Level (die Lehrperson sieht die Zahl)
 let clue = { key: null, n: 0 }; // gezeigte Hinweise zum aktuellen Ziel
 let progress = { done: 0, at: 0, nudged: null };
 const guideOpts = () => ({ bought: room?.kern?.bought ?? {}, ready: currentReady });
@@ -897,6 +955,7 @@ function clueNow() {
 function moreClue() {
   const h = clueNow();
   if (!h) return null;
+  if (clue.n < h.texte.length) hintCount++;
   clue.n = Math.min(clue.n + 1, h.texte.length);
   renderGoals(room.kernState);
   return clueNow();
@@ -933,7 +992,7 @@ function askClue() {
     flash(h ? `Hinweis ${h.n} von ${h.texte.length}: ${settings.fill(h.texte[h.n - 1])}` : currentLevel.scenario.ziele?.length ? 'Alle Ziele sind erreicht.' : 'Freies Bauen: hier gibt es keine Ziele.', h ? 12_000 : 2600);
     return;
   }
-  room.kern.send({ action: 'hint' }).then((r) => flash(r.type === 'ack' ? `Hinweis: ${r.hint}` : r.reason, r.type === 'ack' ? 9000 : 3000, r.type === 'ack' ? '' : 'ok'));
+  room.kern.send({ action: 'hint' }).then((r) => { if (r.type === 'ack') hintCount++; return r; }).then((r) => flash(r.type === 'ack' ? `Hinweis: ${r.hint}` : r.reason, r.type === 'ack' ? 9000 : 3000, r.type === 'ack' ? '' : 'ok'));
 }
 
 /** Plan v9: Fehlersuche im Ziel-Panel - offene Fehler, bisherige Hinweise, Taste G */
@@ -970,6 +1029,11 @@ function renderGoals(st) {
   if (goals.length && done === goals.length && !room.celebrated) {
     room.celebrated = true;
     if (currentLevel.verbund) { flash('Alle Ziele erfüllt – bereit für die Abnahme!', 5000, 'ok'); return; }
+    if (currentLevel.uebung) {
+      const n = room.kernState.puzzle?.count ?? 0, h = hintCount, again = uebungBase;
+      setTimeout(() => openUi(() => ui.showUebungDone(currentLevel, n, h, () => startUebung(again))), 600);
+      return;
+    }
     const run = timer.stop();
     // Plan v8: Abzeichen aus dem Kern-Endzustand; in der Klasse zaehlt das Nachspiel des Servers
     const kern = room.kern;
@@ -985,9 +1049,21 @@ function renderGoals(st) {
     const awards = classroom.joined || !featureOn('game.abzeichen') ? null : { badges, fresh: rec.fresh, xp: rec.xp, before: profileOf(local), after: profileOf(rec.results) };
     const next = LEVELS.slice(LEVELS.indexOf(currentLevel) + 1).find((l) => !versionBlock(l)); // im Web: Buero-Levels ueberspringen
     const bonus = autoAttack(run); // Plan v5 G: schnell fertig -> das Rechenzentrum wird angegriffen
+    const base = { level: currentLevel, ready: currentReady, intents: classroom.log.filter((i) => i.action !== 'hello') };
+    const ueben = kannUeben(currentLevel) && !team.active && featureOn('ops.fehlersuche') ? () => startUebung(base) : null;
     const grade = typeof kern?.rejects === 'number' ? cableGrade(kern) : null; // Plan v10 B3
-    setTimeout(() => openUi(() => ui.showDone(currentLevel, next, timer.enabled ? run : null, verdict, bonus, awards, grade)), 600);
+    setTimeout(() => openUi(() => ui.showDone(currentLevel, next, timer.enabled ? run : null, verdict, bonus, awards, grade, ueben)), 600);
   }
+}
+
+// ---------- Fehlersuche allein ueben ----------
+let uebungBase = null; // { level, ready, intents } des geschafften Laufs
+async function startUebung(base) {
+  uebungBase = base;
+  ui.close();
+  await startSession(uebungLevel(base.level), base.ready, null, null, { uebung: base.intents });
+  if (!room.kernState?.puzzle?.count) { flash('In diesem Aufbau gibt es keine passende Stelle für Fehler. Nimm ein grösseres Level.', 6000, 'err'); await startSession(base.level.id, base.ready); return; }
+  flash('Alles steht wie eben gebaut – aber jetzt stecken Fehler darin. Finde sie!', 6000);
 }
 
 // ---------- Angriffe (Plan v5 F/G) ----------
@@ -1169,27 +1245,34 @@ function openVerbund(askAgain = false) {
     let r;
     try { r = await classroom.startVerbund(fresh); } catch (e) { return errorText(e.message); }
     ui.close();
-    await startSession(verbundLevel(r.task, r.seat, r.modus), false, r);
+    await startSession(verbundLevel(r.task, r.seat, r.modus, r.fehler ?? null), false, r);
+    if (!room.bereit) return null;
     openUi(() => ui.openAuftrag(currentLevel, { check: () => classroom.checkVerbund(), result: verbundInfo()?.result ?? null, partner: r.partner }));
     classroom.refresh();
     return null;
   }));
 }
 
+let startWish = null;
 /** Sitzung mit dem Kern: hello -> Manifest pruefen (E1) -> Zustand + Deltas rendern (E3). */
 // verbund: { intents, partner } vom Server; load: { save, run } Spielstand (run = Lauf des Servers oder null)
 async function startSession(levelId, ready = false, verbund = null, load = null, opts = {}) {
+  if (!room.bereit) {
+    const mine = (startWish = {}); // waehrend des Wartens ein anderes Level gewaehlt: nur das letzte starten
+    if (!(await waitForKit())) { if (mine === startWish) showWelcome(); return; }
+    if (mine !== startWish) return;
+  }
   // Plan v6: anderes Level als das Team -> Team verlassen; Beitritt bringt das Protokoll des Teams mit
   if (!opts.team && team.active) await leaveTeam();
   teamDetach?.();
   teamDetach = null;
-  const intents = opts.team ?? verbund?.intents ?? load?.save.intents ?? [];
+  const intents = opts.team ?? opts.uebung ?? verbund?.intents ?? load?.save.intents ?? [];
   room.kern?.stopGoals?.();
   room.boden?.reset(); // offene Bodenplatten schliessen, Saugheber zurueck an die Wand
   room.gang?.reset();
   if (room.placement) updateColliders();
   if (!verbund) classroom.leaveVerbund();
-  currentLevel = verbund ? levelId : levelById(levelId);
+  currentLevel = verbund || opts.uebung ? levelId : levelById(levelId);
   currentReady = !!ready;
   const scenario = ready ? readyScenario(currentLevel) : currentLevel.scenario; // Plan v4 E
   room.kern = new EmbeddedKern({ manifest: SITE, scenario, kit: kitJson });
@@ -1205,6 +1288,7 @@ async function startSession(levelId, ready = false, verbund = null, load = null,
   room.kernState = null;
   room.celebrated = false;
   clue = { key: null, n: 0 };
+  hintCount = 0;
   progress = { done: 0, at: performance.now(), nudged: null };
   timer.reset();
   room.incidents?.reset();
@@ -1279,8 +1363,8 @@ async function startSession(levelId, ready = false, verbund = null, load = null,
   }
   // Plan v13 B2: Buerotrakt im Hintergrund nachladen (Levelstart zuerst, dann ~5 MB)
   setTimeout(() => ensureOffice().catch((e) => log('[office] laden fehlgeschlagen', e)), 4000);
-  if (currentLevel.scenario.ziele?.length && classroom.joined && !verbund && !load && !currentLevel.probe) classroom.startRun(currentLevel.id, !!ready, !!opts.team).then((e) => e && flash(e, 5000, 'err'));
-  if (currentLevel.scenario.ziele?.length && !verbund) timer.start(levelKey(currentLevel.id, ready), load ? { ms: load.save.ms, counts: false } : {});
+  if (currentLevel.scenario.ziele?.length && classroom.joined && !verbund && !load && !currentLevel.probe && !currentLevel.uebung) classroom.startRun(currentLevel.id, !!ready, !!opts.team).then((e) => e && flash(e, 5000, 'err'));
+  if (currentLevel.scenario.ziele?.length && !verbund && !currentLevel.uebung) timer.start(levelKey(currentLevel.id, ready), load ? { ms: load.save.ms, counts: false } : {});
   log(`[kern] hello ok (${currentLevel.id}): ${res.manifest.devices.length} Geraete, Modus ${res.modus}, `
     + `${missing.length ? `${missing.length} FEHLENDE Nodes` : 'Manifest ok'}`);
 }
@@ -1377,6 +1461,7 @@ function usePort() {
 
 /** E: Port (Kabel) hat Vorrang, sonst Notebook-Display -> Notebook-Fenster. */
 function useTarget() {
+  if (!room?.bereit) return;
   if (!room?.interact) return;
   if (room.papier?.held) { room.papier.throw(camera); return; } // Easteregg: Papierkugel werfen
   // Plan v3: Hardware in der Hand -> einbauen (Rack-Platz, HE im Rack, Tisch-Platz)
@@ -1436,6 +1521,7 @@ function useTarget() {
 
 /** R: SFP-Modul aus dem anvisierten Einschub zurueck ins Inventar */
 function removeSfp() {
+  if (!room?.bereit) return;
   const ev = room?.cables?.removeSfp(room.interact?.hover);
   if (ev) {
     room.kern.send(ev.intent).then((res) => flash(res.type === 'reject' ? res.reason : 'SFP-Modul entfernt'));
@@ -1634,7 +1720,7 @@ function toggleGarden() {
   room.aussen.setStatueLights(on);
   sound.plug();
   const night = room.aussen.sunElevation < 0.05;
-  flash(on ? (night ? 'Die Buchstaben draussen leuchten – schau durch die Glasfront hinaus.' : 'Buchstaben-Beleuchtung an – richtig schön wird sie in der Nacht.') : 'Buchstaben-Beleuchtung aus.', 2600, on ? 'ok' : '');
+  flash(on ? (night ? 'Die Buchstaben draussen leuchten – schau durch die Glasfront hinaus.' : 'Buchstaben-Beleuchtung an – sie leuchtet, sobald es dunkel wird.') : 'Buchstaben-Beleuchtung aus.', 2600, on ? 'ok' : '');
 }
 function gangDoorHover() {
   const h = room?.interact?.lastHit;
@@ -1656,13 +1742,14 @@ function ensureOffice() {
       if (room.cables) room.cables.supports = [...room.cables.supports, ...o.supports]; // Plan v13 B3: Kabel liegen auf den Bueroschreibtischen auf
       updateColliders();
       room.interact?.setOccluders(occluders());
+      depthPrepass(o.batch.merged);
       log('[office]', o.colliders.length, 'Kollider, Lightmaps', JSON.stringify(o.stats), JSON.stringify(o.batch.stats));
     }
     return o;
   });
 }
 async function useOfficeDoor(d) {
-  if (!BUERO_OFFEN) { flash(BUERO_TEXT, 3000); return; }
+  if (!BUERO_OFFEN) { openUi(() => openDownload(ui)); return; }
   if (!room.office?.ready) {
     flash(`${d.label}: Bürotrakt wird geladen …`, 2000);
     try { await ensureOffice(); } catch { flash('Der Bürotrakt konnte nicht geladen werden.', 3000, 'err'); return; }
@@ -1900,7 +1987,7 @@ function updatePrompt() {
       : seated ? 'Am Tisch — Bildschirm anvisieren: {use} benutzen · {left}{right} rollen · {forward}{back} oder E: aufstehen'
       : gardenHover() ? `Schalter «Garten» — E: Beleuchtung der Statue ${room.aussen?.lightsOn ? 'aus' : 'ein'}`
       : gangDoorHover() ? `Tür ${room.gang.open ? '' : 'zum Gang '}— E: ${room.gang.open ? 'schliessen' : 'öffnen'}`
-      : officeHover() && !BUERO_OFFEN ? `${officeHover().label} – im Bau, nur in der Desktop-App`
+      : officeHover() && !BUERO_OFFEN ? `${officeHover().label} – im Bau. E: Desktop-App ansehen`
       : officeHover() ? `Tür «${officeHover().label}» — E: ${officeHover().open ? 'schliessen' : 'öffnen'}`
       : lifterHover() ? (room.boden.held ? 'Halterung — E: Saugheber zurückhängen' : 'Saugheber für Bodenplatten — E: nehmen')
       : floorTileHover() ? floorTilePrompt(floorTileHover())
@@ -1942,10 +2029,11 @@ function triggerAction(state) {
  * (Levelstart: ~2.4 s im Software-Rendering). Mit KHR_parallel_shader_compile blockiert das nicht.
  * Bausatz-Vorlagen gleich mit (Licht/Umgebung der Szene), damit auch der erste Geraete-Einbau nicht ruckelt.
  */
-async function warmShaders() {
+/** kit: nur der nachgeladene Bausatz (der Raum ist schon warm) */
+async function warmShaders(kit = false) {
   const t0 = performance.now();
   try {
-    const roots = [[scene, camera], ...(room?.kitScene ? [[room.kitScene, camera, scene]] : [])];
+    const roots = kit ? [[room.kitScene, camera, scene]] : [[scene, camera]];
     if (renderer.extensions.has('KHR_parallel_shader_compile')) {
       await Promise.race([
         Promise.all(roots.map((a) => renderer.compileAsync(...a))),
@@ -1954,7 +2042,7 @@ async function warmShaders() {
     } else roots.forEach((a) => renderer.compile(...a)); // ohne Erweiterung: synchron, aber noch hinter dem Ladeschirm
     // Texturen gleich mit auf die GPU (sonst beim ersten Bild: KTX2-Upload aller Raum-Texturen auf einmal)
     const seen = new Set();
-    for (const root of [scene, room?.kitScene]) {
+    for (const root of kit ? [room.kitScene] : [scene]) {
       root?.traverse((o) => {
         for (const m of [].concat(o.material ?? [])) {
           for (const v of Object.values(m)) if (v?.isTexture && !seen.has(v)) { seen.add(v); renderer.initTexture(v); }
@@ -1965,6 +2053,20 @@ async function warmShaders() {
     console.warn('[shader] Vorkompilieren fehlgeschlagen', err);
   }
   log(`[shader] ${renderer.info.programs.length} Programme vorkompiliert in ${(performance.now() - t0).toFixed(0)} ms`);
+}
+
+/** Hinter dem Ladeschirm einmal rundum zeichnen: sonst ruckelt das erste Umdrehen (Geometrie und Shader kommen erst dann auf die GPU) */
+function warmViews() {
+  const t0 = performance.now();
+  const { x, z } = room?.spawn ?? { x: 0, z: 0 };
+  for (let k = 0; k < 6; k++) {
+    camera.position.set(x, 1.6, z);
+    camera.rotation.set(k % 2 ? -0.5 : 0.1, (k * Math.PI) / 3, 0, 'YXZ');
+    camera.updateMatrixWorld();
+    renderer.render(scene, camera);
+  }
+  snapCamera = true;
+  log(`[bilder] 6 Blickrichtungen in ${(performance.now() - t0).toFixed(0)} ms`);
 }
 
 async function loadCharacter() {
@@ -1980,7 +2082,9 @@ async function loadCharacter() {
       snapCamera = true;
     }
     await warmShaders();
+    warmViews();
     laden.done();
+    kitReady().catch((e) => console.error('[kit] Laden fehlgeschlagen', e));
     return;
   }
   // Figur liegt nur lokal (Mixamo: keine Weitergabe als Datei), der Build geht auch ohne sie
@@ -2006,7 +2110,9 @@ async function loadCharacter() {
     gltf.animations.map((a) => a.name).join(', '),
   );
   await warmShaders();
+  warmViews();
   laden.done();
+  await kitReady();
 }
 
 // ---------- Update ----------
@@ -2248,13 +2354,22 @@ let fpsStart = performance.now();
 let renderMs = 0;
 const fpsEl = document.getElementById('fps');
 const live = { fps: 0, ms: 0, frames: 0, t0: performance.now() }; // Anzeige: Mittel ueber eine halbe Sekunde
+const second = { n: 0, t: performance.now() };
 function trackFps() {
   fpsFrames++;
   live.frames++;
+  second.n++;
   const lt = performance.now() - live.t0;
   if (lt >= 500) {
     Object.assign(live, { fps: (live.frames * 1000) / lt, ms: lt / live.frames, frames: 0, t0: performance.now() });
     if (settings.fps) fpsEl.textContent = `${Math.round(live.fps)} FPS`;
+  }
+  if (performance.now() - second.t >= 1000) {
+    const dt = performance.now() - second.t;
+    // nur im Spiel und ohne Pause dazwischen (Tab im Hintergrund, Level-Aufbau)
+    if (settings.autoRes && currentLevel && !document.hidden && dt < 1500 && autoRes.second((second.n * 1000) / dt)) { applyRatio(); log(`[aufloesung] ${autoRes.scale}`); }
+    second.n = 0;
+    second.t = performance.now();
   }
   const t = performance.now() - fpsStart;
   if (t >= 10000) {
@@ -2272,6 +2387,13 @@ renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.1);
   coolingView.tick(dt, player?.position);
   gamepad.poll(dt);
+  if (room && !room.bereit) { // Bausatz laedt noch: nur das Bild
+    room.aussen?.update(dt);
+    updateCamera(dt);
+    room.vorab?.setHoles(false);
+    renderer.render(scene, camera);
+    return;
+  }
   room?.incidents?.tick(dt);
   room?.papier?.tick(dt, camera);
   avatars.tick(dt);
@@ -2289,6 +2411,7 @@ renderer.setAnimationLoop(() => {
   updatePrompt();
   moveMapArrow();
   timer.tick();
+  if (room?.boden) room.vorab?.setHoles(room.boden.uHoleN.value > 0);
   const t0 = performance.now();
   renderer.render(scene, camera);
   renderMs += performance.now() - t0;
@@ -2298,7 +2421,7 @@ renderer.setAnimationLoop(() => {
 addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
-  renderer.setPixelRatio(pixelRatio(settings.quality, window.devicePixelRatio));
+  applyRatio();
   renderer.setSize(window.innerWidth, window.innerHeight);
   drawMap();
 });

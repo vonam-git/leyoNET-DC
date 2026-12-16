@@ -32,7 +32,7 @@ Richtzeiten sind geschätzt, nicht im Unterricht erprobt.
 |---|---|
 | `bauen` Selbst bauen | leerer Raum: einkaufen, einbauen, verkabeln, konfigurieren (wie bisher) |
 | `fertig` Fertig aufgebaut | Rack und Geräte stehen; verkabeln und konfigurieren. Der Preis der Geräte ist vom Budget abgezogen |
-| `fehler` Fehlersuche | fertiger, konfigurierter Standort mit eingebauten Fehlern (2–3); zusätzliches Ziel «Alle eingebauten Fehler gefunden und behoben» |
+| `fehler` Fehlersuche | fertiger, konfigurierter Standort mit eingebauten Fehlern; die Lehrperson wählt Anzahl (1–6) und Arten (Kabel und Strom, Konfiguration, Beschriftung). Passt davon am kleinen Standort nichts, kommt einer aus einer anderen Gruppe. Zusätzliches Ziel «Alle eingebauten Fehler gefunden und behoben» |
 
 Die Fehlersuche baut den Standort aus der Musterlösung auf und geht darum nur, wenn `loesungen.json` auf dem Server liegt. Die Konfiguration
 des eigenen Platzes ist damit im Spiel sichtbar: Dieselbe Aufgabe danach noch selbst bauen zu lassen, ist nur beschränkt sinnvoll. Gleicher

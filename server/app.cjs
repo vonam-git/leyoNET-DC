@@ -461,7 +461,7 @@ function createApp(opts = {}) {
   const partnerOf = (c, p) => { const n = kern().partnerSeat(p.seat); return Object.entries(c.players).find(([, x]) => x.seat === n) ?? null; };
   const RANK = { offline: 0, connected: 1, online: 2, services: 3 };
   const vbVerify = async (c, pid, v, extra) => {
-    try { return await verify({ kind: 'verbund', modus: vbModus(c), task: v.task, seat: c.players[pid].seat, ...extra }); } catch (e) { if (e.status === 503) throw e; return { goals: [], level: 'offline', uplink: null, topology: null, plan: null, failed: true }; }
+    try { return await verify({ kind: 'verbund', modus: vbModus(c), fehler: c.verbund?.fehler ?? null, task: v.task, seat: c.players[pid].seat, ...extra }); } catch (e) { if (e.status === 503) throw e; return { goals: [], level: 'offline', uplink: null, topology: null, plan: null, failed: true }; }
   };
   const vbStale = (v) => !v.site || v.site.n !== v.log.length;
   /** Erster Durchgang: nur Netz und Stufe eines Platzes */
@@ -639,6 +639,8 @@ function createApp(opts = {}) {
       l.done = int(b.done, 0, l.total, 'done');
     }
     if (b.level !== undefined) l.level = str(b.level, LEVEL, 'level');
+    if (b.hints !== undefined) l.hints = int(b.hints, 0, 999, 'hints'); // Hinweise und offenes Ziel: nur im Arbeitsspeicher, nur fuers Admin-Board
+    if (b.goal !== undefined) l.goal = b.goal === null ? null : str(b.goal, /^[A-Za-z0-9_-]{1,24}$/, 'goal');
     if (l.observe > now() && b.plan && typeof b.plan === 'object') { l.plan = b.plan; l.planAt = now(); }
     // Plan v5 G: laufender Angriff im Spiel (geschickt oder automatisch) und ob er wirkt - nur Anzeige im Admin-Board
     if (b.attack === null) l.attackState = null;
@@ -732,7 +734,7 @@ function createApp(opts = {}) {
     }
     l.seen = now();
     l.level = task;
-    return { run: v.run, task, modus: vbModus(c), seat: vbSeat(c, p), intents: v.log, vorgabe: v.vorgabe ?? 0, partner: v.partner };
+    return { run: v.run, task, modus: vbModus(c), fehler: c.verbund.fehler ?? null, seat: vbSeat(c, p), intents: v.log, vorgabe: v.vorgabe ?? 0, partner: v.partner };
   });
   on('POST', '/api/verbund/sync', (req, b) => {
     const { c, p, pid } = player(req);
@@ -948,7 +950,7 @@ function createApp(opts = {}) {
     return issue(a);
   });
   on('POST', '/api/admin/logout', (req) => { sessions.delete(sha(bearer(req))); return { ok: true }; });
-  on('GET', '/api/admin/me', (req) => { const a = account(req); return { user: a.user, role: a.role, recovery: a.mfa.recovery.length, levels: levels(), verbund: vbTasks(), modi: kern()?.MODI ?? [], solutions: !!loesungen() }; });
+  on('GET', '/api/admin/me', (req) => { const a = account(req); return { user: a.user, role: a.role, recovery: a.mfa.recovery.length, levels: levels(), verbund: vbTasks(), modi: kern()?.MODI ?? [], fehlerArten: (kern()?.FEHLER_ARTEN ?? []).map(({ id, name }) => ({ id, name })), fehlerMax: kern()?.FEHLER_MAX ?? 0, solutions: !!loesungen() }; });
 
   // ---------- Admin-Board: Klassen ----------
   const own = (a, id) => { const c = classes.get(id); if (!c || (a.role !== 'admin' && c.owner !== a.id)) throw err(404, 'classUnknown'); return c; };
@@ -1008,7 +1010,7 @@ function createApp(opts = {}) {
     return { ...classRow(c), table: Object.entries(c.players).map(([pid, p]) => {
       const l = live.get(pid);
       return { id: pid, name: p.name, locked: !!p.locked, online: online(pid), day: p.day, results: p.results, verbundResults: vbPublic(p),
-        level: l?.level ?? null, ready: !!l?.ready, done: l?.done ?? 0, total: l?.total ?? 0, since: l?.run ? now() - l.run.start : null,
+        level: l?.level ?? null, ready: !!l?.ready, done: l?.done ?? 0, total: l?.total ?? 0, hints: l?.hints ?? 0, goal: l?.goal ?? null, since: l?.run ? now() - l.run.start : null,
         attack: l?.attack?.kind ?? null, attackState: online(pid) ? l?.attackState ?? null : null };
     }).sort((x, y) => x.name.localeCompare(y.name, 'de')) };
   });
@@ -1144,7 +1146,14 @@ function createApp(opts = {}) {
       if (!vbTasks().some((t) => t.id === task)) throw err(404, 'taskUnknown');
       const modus = str(b.modus ?? 'bauen', /^(bauen|fertig|fehler)$/, 'modus');
       if (modus === 'fehler' && !loesungen()) throw err(409, 'noSolution');
-      c.verbund = { task, modus, open: true, round: (c.verbund?.round ?? 0) + 1, since: now() };
+      let fehler = null; // Anzahl und Arten der Fehler
+      if (modus === 'fehler' && b.fehler !== undefined) {
+        if (!b.fehler || typeof b.fehler !== 'object') throw err(400, 'invalid:fehler');
+        const arten = b.fehler.arten ?? [], known = kern().FEHLER_ARTEN.map((x) => x.id);
+        if (!Array.isArray(arten) || arten.some((x) => !known.includes(x))) throw err(400, 'invalid:arten');
+        fehler = { anzahl: int(b.fehler.anzahl, 1, kern().FEHLER_MAX, 'anzahl'), arten: new Set(arten).size === known.length ? [] : [...new Set(arten)] }; // alle = wie ohne Angabe
+      }
+      c.verbund = { task, modus, ...(fehler ? { fehler } : {}), open: true, round: (c.verbund?.round ?? 0) + 1, since: now() };
       vbRuns.delete(c.id);
     } else if (!c.verbund) throw err(409, 'noTask');
     else if (action === 'end') { for (const pid of Object.keys(c.players)) if (live.has(pid)) live.get(pid).vb = null; c.verbund = null; vbRuns.delete(c.id); }

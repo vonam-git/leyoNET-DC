@@ -1,10 +1,22 @@
-# Status - Stand 2026-12-15 (Web-Umbau)
+# Status - Stand 2026-12-16 (HD-Testraum)
+
+- 2026-12-16: H1 HD-Testraum gebaut und gemessen (docs/PLAN_V15.md «Ergebnis H1»): 88 MB, 46 FPS auf Intel P530 (Web 60), Nodes/Manifest gleich.
+  Lohnt sich vor allem bei Geraeten, weniger beim Raum. Ansehen: Dev-Server mit `?hd=1`.
+  WERKZEUGE nach dem Umzug: Blender = `/snap/bin/blender` (offiziell, 5.3.1). Das Ubuntu-Paket `blender` 5.0.1 hat weder numpy noch
+  OpenImageDenoise: Lightmaps blieben verrauscht, bake.py bricht dort jetzt ab. KTX-Software 4.4.2 neu in ~/.local/opt.
+  ACHTUNG Web-Neubau room_v3: `cable_trays` kommt mit dem neuen Blender auf 68 712 Tris (Grenze 50k) -> vor dem naechsten Bau vereinfachen.
+  OFFEN: Entscheide v15 (HD-Grenzen, Tauri auf Windows messen, Verteilung), H2, PR #28 mergen + Tag v2.2.0 (User), loesungen.json auf dem Server.
 
 - 2026-12-15: Web-Umbau auf develop (User-Liste): Buerotrakt + L28-L35/SBB nur Desktop-App (`BUERO_OFFEN` in desktop.js, im Dev-Server
   `?buero=1`), Bauzaun vor den Gang-Tueren, Ladeanzeige mit Restzeit, Esc/B schliessen, Schriftzug kleiner/farbig, Anleitung + Kaufliste +
   Hinweise (anleitung.js, Tasten F und G), Geld-Taste Alt+Shift+G (Absicht `cash`, Server ignoriert sie), Verbund-Modi bauen/fertig/fehler
   (docs/VERBUND.md). Neuer Test scripts/check-anleitung.ts.
   ABWEICHUNG von CLAUDE.md «kein Level darf etwas voraussetzen, das nur in HD geht»: Buero-Levels setzen jetzt die Desktop-App voraus (User).
+  Danach (gleicher Tag): Performance-Messrunde (docs/PERFORMANCE.md; Intel P530 Full HD 30 -> 56 FPS), Download-Fenster, Schriftzug warm +
+  Nachtleuchten. PR #27 gemergt ohne Versionssprung, PR #28 = Release 2.2.0 (User merged, danach Tag v2.2.0).
+  Abend: Anleitungen L6-L11, Fehlersuche allein ueben (uebung.js, ohne Wertung, nicht speicherbar), Anzahl/Arten der Fehler je Verbundaufgabe
+  (`c.verbund.fehler`), Hinweise + offenes Ziel im Lebenszeichen (nur Arbeitsspeicher, Admin-Board), Raum vor Bausatz laden
+  (main.js loadKit/kitReady, `room.bereit`), HD-Schalter `?hd=1` (hd.js, nur Dev-Server).
   OFFEN: loesungen.json auf dem Server pruefen (sonst ist «Fehlersuche» gesperrt), Entscheid Repo privat, PR develop -> main (User),
   danach Performance-Messrunde und H1.
 

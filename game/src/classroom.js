@@ -215,7 +215,7 @@ export class Classroom {
     const s = this.getState();
     const goals = s.goals ?? [];
     try {
-      this.info = await this._call('POST', 'beat', { ...(s.level ? { level: s.level } : {}), done: goals.filter((g) => g.done).length, total: goals.length,
+      this.info = await this._call('POST', 'beat', { ...(s.level ? { level: s.level } : {}), done: goals.filter((g) => g.done).length, total: goals.length, hints: s.hints ?? 0, goal: goals.find((g) => !g.done)?.id ?? null,
         ...(this.info.observe ? { plan: slimPlan(s.kern) } : {}) });
       this.onChange();
       if (this.vb && this.log.length > this.vb.sent) this._syncSoon();

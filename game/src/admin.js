@@ -228,7 +228,7 @@ async function classView() {
   const table = el('div', {}, el('p', { class: 'muted' }, 'Wird geladen …'));
   const head = el('div');
   const m = msg();
-  const panel = verbundPanel({ el, button, sure, get, post, show, msg, errText, dialog, tasks: me.verbund ?? [], modi: me.modi ?? [], solutions: !!me.solutions, id });
+  const panel = verbundPanel({ el, button, sure, get, post, show, msg, errText, dialog, tasks: me.verbund ?? [], modi: me.modi ?? [], solutions: !!me.solutions, fehlerArten: me.fehlerArten ?? [], fehlerMax: me.fehlerMax ?? 0, id });
   const root = frame(el('div', {}, head, m, panel, table));
   const levels = me.levels.filter((l) => l.goals);
   let c = null;
@@ -292,6 +292,7 @@ async function classView() {
     el('div', { class: 'row adm-attack' }, el('span', { class: 'muted' }, 'Störung (Ticket):'), fkind,
       button('An alle online schicken', () => act(async () => { const r = await post(`classes/${id}/fault`, { kind: fkind.value }); show(m, `Störung an ${r.count} Personen geschickt. Sie erscheint als Ticket im Helpdesk (bis 15 s).`, true); }), 'secondary')));
   };
+  const goalText = (lv, g) => (g === 'fs' ? 'Fehlersuche üben' : me.levels.find((l) => l.id === lv)?.ziele?.find((z) => z.id === g)?.text ?? `Ziel ${g}`);
   const drawTable = () => {
     if (!c.table.length) { table.replaceChildren(el('p', {}, 'Noch niemand beigetreten. Im Spiel: Esc → Klasse → Code ', el('code', {}, c.code), ' eingeben.')); return; }
     // schnellste bestaetigte Zeit je Level: Heatmap von dort aus
@@ -307,10 +308,20 @@ async function classView() {
         now && p.total ? el('small', {}, `${p.done}/${p.total}`) : null, r ? (r.best ? formatTime(r.best) : '✓') : '',
         bs.length ? el('span', { class: 'adm-badges' }, bs.map((b) => b.icon).join('')) : null);
     };
-    table.replaceChildren(el('div', { class: 'adm-scroll' }, el('table', { class: 'adm-table' }, el('thead', {}, el('tr', {}, ['', 'Pseudonym', 'Rang', 'Status', 'Angriff', ...keys, 'zuletzt', ''].map((h) => el('th', {}, h)))),
+    // Woran haengt die Klasse? Offenes Ziel der Personen, die gerade spielen (nur Live-Stand, wird nicht gespeichert)
+    const stuck = new Map();
+    for (const p of c.table) if (p.online && p.level && p.goal && !/^V\d$/.test(p.level)) {
+      const k = `${p.level} ${p.goal}`, s = stuck.get(k) ?? { level: p.level, goal: p.goal, names: [], hints: 0 };
+      s.names.push(p.name); s.hints += p.hints ?? 0; stuck.set(k, s);
+    }
+    const top = [...stuck.values()].sort((a, b) => b.names.length - a.names.length || b.hints - a.hints).slice(0, 5);
+    table.replaceChildren(top.length ? el('div', { class: 'adm-stuck' }, el('h3', {}, 'Woran die Klasse gerade arbeitet'), el('ul', {}, top.map((s) => el('li', { title: s.names.join(', ') },
+      el('b', {}, `${s.names.length} × ${s.level}`), ` ${goalText(s.level, s.goal)}`, s.hints ? el('span', { class: 'muted' }, ` · ${s.hints} ${s.hints === 1 ? 'Hinweis' : 'Hinweise'} geholt`) : '')))) : '',
+    el('div', { class: 'adm-scroll' }, el('table', { class: 'adm-table' }, el('thead', {}, el('tr', {}, ['', 'Pseudonym', 'Rang', 'Status', 'Hinweise', 'Angriff', ...keys, 'zuletzt', ''].map((h) => el('th', {}, h)))),
       el('tbody', {}, c.table.map((p) => el('tr', { class: p.locked ? 'locked' : '' },
         el('td', {}, el('i', { class: `dot ${p.online ? 'on' : ''}`, title: p.online ? 'online' : 'nicht online' })), el('td', {}, el('b', {}, p.name)), rankCell(p),
         el('td', {}, p.locked ? 'gesperrt' : p.online ? (p.level ? `${p.level}${p.ready ? ' (fertig aufgebaut)' : ''}${p.since !== null ? ` · ${formatTime(p.since).replace(/\.\d$/, '')}` : ''}` : 'im Menü') : '–'),
+        el('td', { title: p.online && p.level && p.goal ? `Offenes Ziel: ${goalText(p.level, p.goal)}` : null }, p.online && p.level && p.hints ? String(p.hints) : '–'),
         attackCell(p), ...keys.map((k) => cell(p, k)), el('td', {}, day(p.day)), el('td', {}, el('button', { class: 'adm-more', 'aria-label': `Aktionen für ${p.name}`, onclick: () => playerDialog(p) }, '⋯'))))))),
     el('p', { class: 'muted' }, `${c.table.filter((p) => p.online).length} von ${c.table.length} online. Zeiten sind vom Server geprüft; dunkler = näher an der Bestzeit. «+» = fertig aufgebaut gestartet. Die Zahl x/y zeigt den laufenden Versuch. Symbole = Abzeichen (Maus darüber: Namen).`));
   };

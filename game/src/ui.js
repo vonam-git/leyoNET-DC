@@ -75,8 +75,8 @@ function terminal({ prompt = '> ', onLine, secret = () => false, onTab = null, t
 
 export class GameUI {
   /** kern(): aktueller Kern, state(): aktueller Kern-Zustand, level(): aktives Level, onClose(), onLevel(id) */
-  constructor({ kern, state, level, levels, onOpen, onClose, onLevel, selected, onSelectItem, levelOpen = () => true, codeOpen = () => true, onLocked = () => {}, onHome = null, guide = null, settings, flash = null, versionBlock = () => null, featureBlock = () => null, featureOn = () => true }) {
-    Object.assign(this, { kern, state, level, levels, onOpen, onClose, onLevel, selected, onSelectItem, levelOpen, codeOpen, onLocked, onHome, guide, settings, flash, versionBlock, featureBlock, featureOn });
+  constructor({ kern, state, level, levels, onOpen, onClose, onLevel, selected, onSelectItem, levelOpen = () => true, codeOpen = () => true, onLocked = () => {}, onHome = null, guide = null, settings, flash = null, versionBlock = () => null, onVersionBlock = null, featureBlock = () => null, featureOn = () => true }) {
+    Object.assign(this, { kern, state, level, levels, onOpen, onClose, onLevel, selected, onSelectItem, levelOpen, codeOpen, onLocked, onHome, guide, settings, flash, versionBlock, onVersionBlock, featureBlock, featureOn });
     this.overlay = null;
     this.screens = new Map(); // GLB-Node -> { mesh, canvas, tex }
   }
@@ -1537,7 +1537,7 @@ export class GameUI {
     const won = loadWon();
     const grid = el('div', { class: 'level-grid' });
     this.levels.forEach((l, k) => {
-      const card = el('button', { class: `level ${won.has(l.id) ? 'won' : ''}`, onclick: () => this.chooseStart(l), ...(this.levelOpen(l.id) ? this.versionBlock(l) ?? this.featureBlock(l) ? { disabled: '', title: this.versionBlock(l) ?? this.featureBlock(l) } : {} : { disabled: '', title: 'für deine Klasse noch nicht offen' }) },
+      const card = el('button', { class: `level ${won.has(l.id) ? 'won' : ''}`, onclick: () => this.chooseStart(l), ...(this.levelOpen(l.id) ? this.versionBlock(l) ? { title: this.versionBlock(l) } : this.featureBlock(l) ? { disabled: '', title: this.versionBlock(l) ?? this.featureBlock(l) } : {} : { disabled: '', title: 'für deine Klasse noch nicht offen' }) },
         el('div', { class: 'top' }, el('div', { class: 'num' }, won.has(l.id) ? '✓' : String(k + 1)),
           el('div', { class: 'title' }, l.title.replace(/^Level \d+ - /, ''))),
         el('div', { class: 'desc' }, this.settings.legacy(l.text)),
@@ -1553,7 +1553,7 @@ export class GameUI {
   /** Plan v4 E: selbst aufbauen oder mit gestelltem Aufbau starten (nur Levels mit Bauplan) */
   chooseStart(level) {
     if (!this.levelOpen(level.id)) { toast('Dieses Level ist für deine Klasse noch nicht offen.', 'err'); return; }
-    if (this.versionBlock(level)) { toast(this.versionBlock(level), 'err'); return; }
+    if (this.versionBlock(level)) { if (this.onVersionBlock) this.onVersionBlock(); else toast(this.versionBlock(level), 'err'); return; }
     if (this.featureBlock(level)) { toast(`${this.featureBlock(level)} (Einstellungen → Funktionen).`, 'err'); return; }
     if (!this.codeOpen(level)) { this.onLocked(level); return; }
     const go = (ready) => { this.close(); this.onLevel(level.id, ready); };
@@ -1665,7 +1665,7 @@ export class GameUI {
       if (!c?.server) { box.replaceChildren(el('h3', {}, 'Klasse'), p('Hier läuft kein Klassen-Server. Du spielst für dich, dein Fortschritt bleibt auf diesem Gerät.')); return; }
       if (!c.joined) {
         box.replaceChildren(el('h3', {}, 'Klasse beitreten'),
-          p('Du bekommst ein zufälliges Pseudonym – bitte keinen Namen eingeben. Gespeichert werden Pseudonym, geschaffte Levels und Zeiten; deine Lehrperson sieht sie und kann live zuschauen (das Spiel zeigt es dann an).'),
+          p('Du bekommst ein zufälliges Pseudonym – bitte keinen Namen eingeben. Gespeichert werden Pseudonym, geschaffte Levels und Zeiten; deine Lehrperson sieht sie, dazu dein offenes Ziel und die Zahl deiner Hinweise, und kann live zuschauen (das Spiel zeigt es dann an).'),
           codeField('Klassencode', 'Beitreten', (v) => c.join(v)), el('h3', {}, 'Auf einem anderen Gerät weiterspielen'), codeField('Dein eigener Code', 'Weiterspielen', (v) => c.resume(v)), msg);
         return;
       }
@@ -1754,7 +1754,7 @@ export class GameUI {
 
   /** "Level geschafft"-Dialog */
   /** awards (Plan v8): { badges, fresh, xp, before, after } allein; in der Klasse kommt es mit dem Urteil des Servers */
-  showDone(level, next, run = null, verdict = null, bonus = null, awards = null, grade = null) {
+  showDone(level, next, run = null, verdict = null, bonus = null, awards = null, grade = null, ueben = null) {
     markWon(level.id);
     const box = el('div', { class: 'ui-win done-box', style: 'height:auto' },
       el('div', { class: 'check' }), el('h2', {}, 'Level geschafft!'), el('p', {}, level.title),
@@ -1768,9 +1768,17 @@ export class GameUI {
         el('span', {}, `Das ging schnell! Bleib im Level und wehre den Angriff ab. Tipp: ${bonus.defense}.`))] : []),
       el('div', { class: 'actions' },
         el('button', { class: `btn ${bonus ? '' : 'secondary'}`, onclick: () => this.close() }, bonus ? 'Angriff abwehren' : 'Weiterspielen'),
+        ueben ? el('button', { class: 'btn secondary', title: 'Dein fertiger Aufbau mit zufälligen Fehlern, ohne Wertung', onclick: ueben }, 'Fehlersuche üben') : '',
         next ? el('button', { class: 'btn', onclick: () => this.chooseStart(next) }, `Weiter: ${next.title.replace(/^Level \d+ - /, '')}`)
           : el('button', { class: 'btn', onclick: () => this.openLevels() }, 'Level-Übersicht')));
     this._show(box);
+  }
+
+  /** Uebung «Fehlersuche» geschafft: ohne Wertung, gleich nochmals mit neuen Fehlern */
+  showUebungDone(level, n, hints, again) {
+    this._show(el('div', { class: 'ui-win done-box', style: 'height:auto' }, el('div', { class: 'check' }), el('h2', {}, 'Alle Fehler behoben!'), el('p', {}, level.title),
+      el('p', {}, `${n} Fehler gefunden, ${hints === 0 ? 'ganz ohne Hinweis' : hints === 1 ? 'mit einem Hinweis' : `mit ${hints} Hinweisen`}.`),
+      el('div', { class: 'actions' }, el('button', { class: 'btn secondary', onclick: () => this.openLevels() }, 'Level-Übersicht'), el('button', { class: 'btn', onclick: again }, 'Neue Fehler'))));
   }
 
   // ---------- Notebook-Displays im Raum ----------

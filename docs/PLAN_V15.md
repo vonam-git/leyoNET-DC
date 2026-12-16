@@ -5,7 +5,7 @@ allem, dann aber separat eine Download-Version mit Multiplayer-Mode und allem, w
 wird?» Antwort darauf (User 2026-12-10): «Alles auf einer Version, dann einfach HD-Update finde ich gut, gerne Testraum
 machen. HD-Assets privat halten, in einem privaten Repo.»
 
-**Status: Grundsatz entschieden (User 2026-12-10). Offen: H1 Testraum, danach Entscheide unten.**
+**Status: Grundsatz entschieden (User 2026-12-10), H1 Testraum gebaut und gemessen (2026-12-16). Offen: Entscheide unten.**
 
 ## Grundsatz
 
@@ -47,9 +47,9 @@ Heute ist keiner erreicht (Erstaufruf Web ~17.5 MB, room_v3 10.7 MB). Die HD-Stu
 - CLAUDE.md: Abschnitt «HD-Stufe» (Grenzen, Ablage, privates Repo), KONZEPT Kap. 3 ergänzt.
 - STATUS.md: offene Aufgaben.
 
-### H1 – Testraum HD (nächster Schritt, nach Go)
+### H1 – Testraum HD (gebaut 2026-12-16, Ergebnis unten)
 - Task im privaten Repo `blender/tasks_hd/room_v3_hd.py`, nutzt `blender/lib` aus dem öffentlichen Repo (Pfad per
-  Umgebungsvariable `LEYONET_DC=/home/kiadmin/leyonet-dc-public`):
+  Umgebungsvariable `LEYONET_DC=~/KI_Workspace/leyonet-dc-public`):
   - Texturen 2K (Normals 2K statt 512/1K), ORM 2K, Lightmap 4096, Cycles 256 Samples
   - Bevel Raum 3 → 5 Segmente, Kabelkurven feiner
   - ein Gerät in HD zum Vergleich (Server 1 HE): echte Schrauben/Lüftungsschlitze als Geometrie statt nur Normal
@@ -59,6 +59,34 @@ Heute ist keiner erreicht (Erstaufruf Web ~17.5 MB, room_v3 10.7 MB). Die HD-Stu
   Linux), Render-Vergleich Web vs. HD (Front + Turntable) gegen docs/refs/
 - Spiel: Schalter zum Test `?hd=1` lädt `assets/hd/<name>.glb` statt `assets/out/<name>.glb`, wenn vorhanden
 
+#### Ergebnis H1
+
+Gemessen im Dev-Server mit Chromium (headless, Vsync), Intel HD P530, 1920 × 1080, Level 12. **Nicht** gemessen: Desktop-GPU, Windows,
+Tauri (WebView2/WebKitGTK).
+
+| Raum `room_v3` | Web | HD |
+|---|---|---|
+| Datei | 10.7 MB | 88 MB (Grenze 100) |
+| Dreiecke Raum (Blender-Report) | – | 365 796 (Grenze 1.5M) |
+| Dreiecke ganze Szene im Spiel | 127 000 | 394 000 |
+| Erstes Bild, Datei lokal | 4.6 s | 7.0 s |
+| FPS, automatische Auflösung (beide auf 70 %) | 60 | 46 |
+| ms je Bild bei 100 %: Tisch / Gang / Wand / Boden | 21 / 14 / 14 / 13 | 30 / 15 / 17 / 15 |
+
+Nodes (67) und Manifest sind gleich wie in der Web-Stufe. Vergleichsgerät `server_1u`: 20 153 statt 412 Dreiecke, 3.4 MB, 20 Nodes, Ports und
+LEDs wie im Bausatz. Es ist noch nicht im Spiel (kommt mit H2).
+
+- **Raum:** sauberer (Fugen durchgehend, Beton feiner, Lochblech ohne Streifen), aus normaler Distanz aber kein grosser Sprung.
+- **Gerät:** aus der Nähe klar besser: Schlitze und Buchsen mit Tiefe, Kontakte, Kreuzschlitz statt verpixelter Fläche.
+- **Empfehlung:** HD zuerst für Geräte, Rack und Kabel (dort schaut man aus 30 cm hin); Raum nur Lightmap, Boden und Wände.
+- Abweichungen vom Plan: 64 statt 256 Samples (entrauscht, sonst rund 2.5 h mehr Rechenzeit); ORM bleibt ETC1S; Farbvarianten für
+  Kleinteile, Wiese und Pflaster 1K (sonst 122 MB).
+- Für H2: Die Klickflächen `*_port_*` sind schwarz und sitzen vor der Öffnung. In HD müssen sie unsichtbar sein.
+
+Vergleich mit `docs/refs/`: (1) In den Fotos sind die Racks voll und dicht verkabelt, unser Raum ist leer (Spielstart, gewollt). (2) Echte
+Geräte tragen Aufkleber, Inventarnummern und Griffe, unsere sind blank. (3) Echte Fronten sind Lochblech und dunkler Pulverlack, unsere
+glatt mit wenigen Schlitzen. Punkt 2 und 3 gehören in den HD-Bausatz, am Testraum wurde dazu nichts geändert.
+
 ### H2 – Loader und Grafikstufe «HD»
 - Neue Qualitätsstufe `hd` in `settings.js` (QUALITY), nur sichtbar, wenn `DESKTOP` und das HD-Paket gefunden wird
 - Asset-Auflösung an einer Stelle (`assets.js`): Name → HD-Pfad oder Web-Pfad; Manifeste (`*.manifest.json`) bleiben
@@ -67,7 +95,7 @@ Heute ist keiner erreicht (Erstaufruf Web ~17.5 MB, room_v3 10.7 MB). Die HD-Stu
 - Test `check-assets.mjs`: jedes HD-GLB hat dieselben Node-Namen (`*_led_p<nn>`, Slots) wie das Web-GLB
 
 ### H3 – Privates Repo (Grundstruktur erledigt 2026-12-10)
-- Stand: Repo angelegt (User), geklont nach `/home/kiadmin/leyonet-dc-hd`, Grundstruktur gepusht (README, LICENSE-HD,
+- Stand: Repo angelegt (User), geklont nach `~/KI_Workspace/leyonet-dc-hd`, Grundstruktur gepusht (README, LICENSE-HD,
   .gitattributes für LFS, Ordner). Im öffentlichen Repo sind `assets/hd` und `blender/tasks_hd` lokale Symlinks dorthin
   (.gitignore ohne `/` am Ende). Git LFS lokal noch nicht installiert – vor dem ersten GLB-Commit nötig.
 - `vonam-git/leyoNET-DC-hd` (privat, Git LFS für GLBs über 50 MB): `blender/tasks_hd/`, `assets/hd/`, `LICENSE-HD`
@@ -90,6 +118,6 @@ Sprach-/Textchat, Team gegen Team. Für Web und App gleich.
 
 | Frage | Optionen | Wann |
 |---|---|---|
-| HD-Grenzen endgültig | Vorschlag in CLAUDE.md, nach H1-Messung anpassen | nach H1 |
-| Tauri oder Electron | Tauri bleibt, wenn HD in WebView2/WebKitGTK flüssig läuft | nach H1 |
+| HD-Grenzen endgültig | H1 hält alle ein (88 von 100 MB, 366k von 1.5M, Gerät 20k von 150k): Vorschlag so bestätigen | jetzt |
+| Tauri oder Electron | Tauri bleibt, wenn HD in WebView2/WebKitGTK flüssig läuft; auf Windows noch zu messen | nach Messung auf Windows |
 | Verteilung | A / B / C (H4) | vor H4 |

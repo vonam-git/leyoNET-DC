@@ -2043,7 +2043,7 @@ export class EmbeddedKern extends LocalKern {
       if (this.puzzle) return reject('rule', 'die Fehler sind schon verteilt');
       const seed = Number(intent.seed) >>> 0;
       const before = this._leds();
-      const { faults, add } = rollPuzzle(this, seed, n);
+      const { faults, add } = rollPuzzle(this, seed, n, this.scenario.fehlersuche.arten ?? null);
       this.puzzle = { seed, faults, hints: [] };
       this._delta(before, add, []);
       return { type: 'ack', seq, rev: this.rev, count: faults.length };

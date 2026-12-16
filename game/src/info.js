@@ -3,10 +3,16 @@
 // uebernommen (User-Entscheid 2026-11-20). Angaben vom User (2026-11-24) -
 // hier werden KEINE Adressdaten erfunden. Der DC-Abschnitt beschreibt nur, was dieses Spiel wirklich speichert.
 
-export const VERSION = '2.1.0';
+export const VERSION = '2.2.0';
 
 /** Versionsliste (neueste zuerst) */
 export const CHANGES = [
+  { v: '2.2.0', date: '2026-12-15', items: ['Anleitung zum Level (Taste F) mit Schritten (Levels 1–11), Kaufliste und Hinweisen; Taste G zeigt einen Hinweis zum nächsten offenen Ziel',
+    'Verbundaufgaben: Die Lehrperson wählt «Selbst bauen», «Fertig aufgebaut» oder «Fehlersuche» mit Anzahl und Art der Fehler',
+    'Fehlersuche üben: nach einem geschafften Level im eigenen Aufbau zufällige Fehler finden',
+    'Schnellerer Start, Ladeanzeige mit Restzeit; Esc führt ins Menü und zurück, Fenster schliessen mit ihrer eigenen Taste',
+    'Flüssiger auf schwacher Grafik, Auflösung passt sich selbst an',
+    'Bürotrakt und Levels 28–35 gibt es nur noch in der Desktop-App (Download an den gesperrten Türen)'] },
   { v: '2.1.0', date: '2026-12-09', items: ['Ticketsystem (Taste U) mit Priorität, Kategorie, meldender Person, Notizen und Rückfragen; Funktionsprofile Stufe 1–5 für Lehrpersonen',
     'Ostflügel: Gang Ost, Etagenverteiler, Druck/Kopie, Büro der Leitung, Grossraumbüro 2 und Empfang; Hausinstallationsplan (Taste P) mit Elektriker, Offerte und Messprotokoll',
     'Telefonie: IP-Telefone mit Strom über das Kabel (PoE), Telefonanlage, QoS für Sprache; WLAN mit Decken-Access-Points, WLAN-Controller, Funkabdeckung (Taste V) und Handy mit Roaming (Taste O)',
@@ -71,6 +77,13 @@ export const CHANGES = [
   { v: '0.0.1', date: '2026-11-19', items: ['Serverraum mit Rack im Browser', 'Ports anwählen und Kabel stecken'] },
 ];
 
+/** Installer der Desktop-App: feste Namen im neuesten GitHub-Release (desktop.yml) */
+const DL = 'https://github.com/vonam-git/leyoNET-DC/releases/latest/download/';
+export const DOWNLOADS = [
+  { id: 'win', name: 'Windows', text: 'Installer (.exe)', url: `${DL}leyoNET-DC-Windows-Setup.exe` },
+  { id: 'deb', name: 'Linux (Debian, Ubuntu)', text: 'Paket (.deb)', url: `${DL}leyoNET-DC-Linux.deb` },
+  { id: 'app', name: 'Linux (andere)', text: 'AppImage, ohne Installation', url: `${DL}leyoNET-DC-Linux.AppImage` },
+];
 export const LINKS = {
   entwickler: 'https://vonam.ch', projekt: 'https://leyonet.ch', patreon: 'https://patreon.com/leyonet', quelltext: 'https://github.com/vonam-git/leyoNET-DC',
 };
@@ -140,7 +153,7 @@ export const DATENSCHUTZ = [
     + 'Pseudonym, Klassenbezeichnung, bestätigte Levels mit Bestzeit, Anzahl, Datum und Abzeichen sowie Prüfsummen der Zugangscodes. Welche Person hinter einem '
     + 'Pseudonym steckt, weiss nur die Lehrperson; der Server erfährt es nicht. Zum Bestätigen schickt das Spiel die Spielschritte eines Levels an den '
     + 'Server; er prüft sie und behält sie nicht (ausser in einem Spielstand, den du selbst speicherst). Bitte in der Simulation keine echten Passwörter verwenden.'),
-  P('Die Lehrperson sieht, wer online ist, welches Level läuft und wie viele Ziele erreicht sind, und kann deinen Netzplan live ansehen. Das Spiel zeigt '
+  P('Die Lehrperson sieht, wer online ist, welches Level läuft, wie viele Ziele erreicht sind, welches Ziel gerade offen ist und wie viele Hinweise du geholt hast, und kann deinen Netzplan live ansehen. Das Spiel zeigt '
     + 'an, solange jemand zuschaut. Der Live-Stand liegt nur im Arbeitsspeicher.'),
   P('Statistik: Der Server zählt, wie oft das Spiel geladen wird, wie viele beitreten, wie viele Levels und Abnahmen bestanden werden und wie viele gleichzeitig '
     + 'online sind. Das sind reine Zahlen je Tag (400 Tage) ohne Bezug zu einer Person; auch wer ohne Klasse spielt, wird nur so mitgezählt.'),
@@ -155,7 +168,7 @@ export const DATENSCHUTZ = [
   P('Löschung: jederzeit selbst mit «Klasse verlassen und Daten löschen», sonst automatisch drei Monate nach dem eingestellten Semesterende. Das '
     + 'Protokoll der Lehrpersonen-Aktionen (Konto, Aktion, Klasse oder Pseudonym) wird nach zwei Jahren gelöscht.'),
   H('Links'),
-  P('Erst ein Klick auf «Quelltext» verbindet den Browser mit GitHub (GitHub Inc., USA), ein Klick auf «Unterstützen» oder «Projekt unterstützen» mit Patreon '
+  P('Erst ein Klick auf «Quelltext» oder auf einen Download der Desktop-App verbindet den Browser mit GitHub (GitHub Inc., USA), ein Klick auf «Unterstützen» oder «Projekt unterstützen» mit Patreon '
     + '(Patreon Inc., USA) und ein Klick auf «vonam.ch» oder «leyonet.ch» mit diesen Seiten. Die angeklickte Seite erhält dabei technisch '
     + 'bedingt die IP-Adresse und die Browserkennung, und es gelten ihre eigenen Datenschutzbestimmungen. Eingebunden wird nichts davon.'),
 ];

@@ -117,6 +117,15 @@ const KINDS = {
   },
 };
 
+/** Gruppen, aus denen die Lehrperson waehlt (User 2026-12-15) */
+export const FEHLER_ARTEN = [
+  { id: 'kabel', name: 'Kabel und Strom', kinds: ['cable', 'power', 'loop'] },
+  { id: 'konfig', name: 'Konfiguration', kinds: ['ip', 'shutdown', 'web'] },
+  { id: 'doku', name: 'Beschriftung', kinds: ['swap', 'flag'] },
+];
+export const FEHLER_MAX = 6;
+const kindsOf = (arten) => FEHLER_ARTEN.filter((g) => arten.includes(g.id)).flatMap((g) => g.kinds);
+
 function isData(k, l) { return DATA_CABLE.has(k.catalog.get(l.item)?.typ ?? 'patchkabel') && !l.defekt; }
 function name(k, node) { return up(k.placed.find((p) => p.node === node)?.ids?.[0] ?? node); }
 function hostIf(k, id) { return core.getDevice(k.t, k.coreId.get(id))?.interfaces?.[0] ?? null; }
@@ -125,9 +134,11 @@ function must(r) { if (!r.ok) throw new Error(`fehlersuche: ${r.error?.code}`); 
 
 /**
  * Fehler verteilen: n Stueck (1–2 Dokumentation, Rest Netz), jede Art hoechstens einmal, nie zweimal dasselbe Geraet/Kabel.
+ * arten (Gruppen aus FEHLER_ARTEN): nur diese Fehler, dann darf eine Art mehrmals vorkommen. Ohne Angabe bleibt die Verteilung
+ * genau wie frueher, sonst spielen alte Protokolle und Spielstaende anders nach.
  * Rueckgabe { faults: [{ kind, t }], add: [neue Links] }.
  */
-export function rollPuzzle(k, seed, n = 4) {
+export function rollPuzzle(k, seed, n = 4, arten = null) {
   const r = rng(seed);
   const docN = Math.min(2, Math.max(1, 1 + Math.floor(r() * 2)));
   const docs = shuffle(r, Object.keys(KINDS).filter((x) => KINDS[x].doc));
@@ -147,6 +158,18 @@ export function rollPuzzle(k, seed, n = 4) {
     faults.push({ kind, t, shown: 0 });
     return true;
   };
+  if (arten?.length) {
+    const kinds = shuffle(r, kindsOf(arten));
+    const late = (a, b) => (a === 'loop') - (b === 'loop');
+    for (const kind of kinds.slice(0, n).sort(late)) tryKind(kind);
+    for (let more = true; more && faults.length < n;) {
+      more = false;
+      for (const kind of kinds) if (faults.length < n && !(kind === 'loop' && faults.some((f) => f.kind === 'loop')) && tryKind(kind, true)) more = true;
+    }
+    // passt am Standort nichts davon (★ hat keine Switch-Ports mit Konfiguration): lieber ein anderer Fehler als ein unloesbares Ziel
+    for (const kind of [...nets, ...docs]) if (!faults.length) tryKind(kind);
+    return { faults, add };
+  }
   // erst die Arten waehlen, dann anwenden: die Schleife zuletzt (sie braucht freie Ports, andere Fehler entfernen Kabel)
   const wantNet = nets.slice(0, n - docN).sort((a, b) => (a === 'loop') - (b === 'loop'));
   const spare = nets.slice(n - docN);

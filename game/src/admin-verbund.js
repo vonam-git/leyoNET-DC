@@ -26,8 +26,9 @@ function svg(tag, attrs = {}, ...kids) {
 
 /** Abschnitt in der Klassenansicht. ctx: { el, button, sure, get, post, dialog, show, msg, errText, tasks, id } */
 export function verbundPanel(ctx) {
-  const { el, button, sure, get, post, show, errText, tasks, modi = [], solutions = false, id } = ctx;
+  const { el, button, sure, get, post, show, errText, tasks, modi = [], solutions = false, fehlerArten = [], fehlerMax = 0, id } = ctx;
   let modus = 'bauen'; // Auswahl fuer die naechste Freigabe
+  const fehler = { anzahl: 3, arten: new Set(fehlerArten.map((x) => x.id)) }; // Fehlersuche: wie viele, welche
   const root = el('section', { class: 'vbp' });
   const m = ctx.msg();
   let v = null;
@@ -37,7 +38,7 @@ export function verbundPanel(ctx) {
     const raw = cur && tasks.find((x) => x.id === cur.task);
     const t = raw ? { ...raw, goals: v.ziele?.length ? v.ziele : raw.goals } : raw; // Fehlersuche hat ein Ziel mehr
     const modusName = (k) => modi.find((x) => x.id === k)?.name ?? 'Selbst bauen';
-    const freigeben = (x) => act({ action: 'open', task: x.id, modus }, `Freigegeben: ${x.titel} (${modusName(modus)})`);
+    const freigeben = (x) => act({ action: 'open', task: x.id, modus, ...(modus === 'fehler' && fehlerMax ? { fehler: { anzahl: fehler.anzahl, arten: [...fehler.arten] } } : {}) }, `Freigegeben: ${x.titel} (${modusName(modus)})`);
     const done = v?.rows.filter((r) => r.level === 'done').length ?? 0;
     root.replaceChildren(el('h2', {}, 'Verbundaufgabe'),
       t ? el('div', { class: `vbp-now ${cur.open ? 'open' : ''}` }, el('div', {}, el('span', { class: 'vb-stars' }, stars(t.sterne)), el('b', {}, t.titel), el('span', { class: 'muted' }, `${modusName(cur.modus)} · ${cur.open ? 'freigegeben' : 'geschlossen'} · ${v.rows.length} Plätze · ${done} fertig${cur.abnahme ? ` · Abnahme ${clock(cur.abnahme)}` : ''}`)),
@@ -46,8 +47,13 @@ export function verbundPanel(ctx) {
       modi.length ? el('div', { class: 'row vbp-modus' }, el('span', { class: 'muted' }, 'Beim Freigeben beginnt die Klasse mit:'), modi.map((x) => {
         const off = x.id === 'fehler' && !solutions;
         return el('label', { class: 'adm-check', title: off ? 'Braucht die Musterlösungen (loesungen.json) auf dem Server.' : x.text },
-          el('input', { type: 'radio', name: 'vbp-modus', checked: modus === x.id, disabled: off, onchange: () => { modus = x.id; } }), x.name);
+          el('input', { type: 'radio', name: 'vbp-modus', checked: modus === x.id, disabled: off, onchange: () => { modus = x.id; draw(); } }), x.name);
       })) : null,
+      modus === 'fehler' && fehlerMax ? el('div', { class: 'row vbp-modus' }, el('label', { class: 'adm-check' }, 'Anzahl Fehler',
+        el('select', { onchange: (e) => { fehler.anzahl = Number(e.target.value); } }, Array.from({ length: fehlerMax }, (_, i) => el('option', { value: i + 1, selected: fehler.anzahl === i + 1 }, String(i + 1))))),
+      fehlerArten.map((a) => el('label', { class: 'adm-check' }, el('input', { type: 'checkbox', checked: fehler.arten.has(a.id),
+        onchange: (e) => { if (e.target.checked) fehler.arten.add(a.id); else if (fehler.arten.size > 1) fehler.arten.delete(a.id); else e.target.checked = true; } }), a.name)),
+      el('span', { class: 'muted' }, 'Kleine Standorte (★) haben weniger passende Stellen: Dann sind es weniger Fehler, oder es kommt einer aus einer anderen Gruppe.')) : null,
       el('div', { class: 'vbp-cards' }, tasks.map((x) => el('article', { class: `vbp-card ${t?.id === x.id ? 'on' : ''}` }, el('div', { class: 'vb-stars' }, stars(x.sterne), el('span', {}, stars(5 - x.sterne))), el('h3', {}, x.titel), el('p', {}, x.story),
         el('p', { class: 'muted' }, `${x.dauer} min · ${x.goals.length} Ziele · ${x.themen.join(', ')}`),
         t?.id === x.id ? el('span', { class: 'muted' }, 'läuft') : cur ? sure('Freigeben', 'Laufende Aufgabe ersetzen?', () => freigeben(x)) : button('Freigeben', () => freigeben(x)), el('details', {}, el('summary', {}, 'Ziele'), el('ul', {}, x.goals.map((g) => el('li', {}, g.text, g.gemeinsam ? ' (gemeinsam)' : ''))), el('p', { class: 'muted' }, `Material: ${x.bedarf}. Adressen im Beispiel: Platz 1.`))))), m);

@@ -18,7 +18,7 @@ export const HILFE = {
   Start: [
     H('Worum geht es?'), P('Jedes Level gibt dir einen Raum, ein Budget und Ziele. Wenn alle Ziele abgehakt sind, ist das Level geschafft. Wie du dorthin kommst, ist dir überlassen.'),
     H('Bewegen'), P('{forward} {left} {back} {right} gehen, {run} rennen, {jump} springen, {crouch} ducken. Rechte Maustaste halten: zoomen. Esc gibt die Maus frei und öffnet das Menü.'),
-    H('Nicht weiter?'), P('{guide} öffnet die Anleitung zum Level mit Schritten (in den ersten fünf Levels), Kaufliste und Hinweisen. {clue} zeigt direkt einen Hinweis zum nächsten offenen Ziel, jeder weitere Druck einen genaueren.'),
+    H('Nicht weiter?'), P('{guide} öffnet die Anleitung zum Level mit Schritten (in den ersten elf Levels), Kaufliste und Hinweisen. {clue} zeigt direkt einen Hinweis zum nächsten offenen Ziel, jeder weitere Druck einen genaueren.'),
     H('Selbst oder fertig aufgebaut?'), P('«Selbst aufbauen» beginnt im leeren Raum. Bei «Fertig aufgebaut» stehen die Geräte schon, du verkabelst und konfigurierst.'),
   ],
   Bauen: [

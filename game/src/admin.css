@@ -112,3 +112,6 @@ html:has(body.admin), body.admin { height: auto; min-height: 100%; overflow: aut
 .adm-u { padding: 2px 0; border-top: 1px dashed var(--line, #e2e5ea); }
 .field.inline { display: inline-flex; align-items: center; gap: 6px; margin-right: 14px; }
 input.short { width: 70px; }
+.adm-stuck { margin: 0 0 14px; }
+.adm-stuck h3 { margin: 0 0 4px; font-size: 15px; }
+.adm-stuck ul { margin: 0; padding-left: 18px; }

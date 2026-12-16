@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
@@ -34,8 +34,12 @@ const LEYONET_CORE = fileURLToPath(new URL('../vendor/leyonet/src/core/index.ts'
 // Groesse der Start-GLBs fuer die Restzeit im Ladeschirm (Content-Length fehlt bei komprimierter Auslieferung)
 const glbBytes = (f) => statSync(fileURLToPath(new URL(`../assets/out/${f}`, import.meta.url))).size;
 
-export default defineConfig({
-  define: { __GLB_BYTES__: JSON.stringify({ raum: glbBytes('room_v3.glb'), bausatz: glbBytes('kit.glb') }) },
+// HD-Satz (privates Repo, Symlink assets/hd): nur der Dev-Server kennt den Ort, im Build bleibt er leer
+const HD = fileURLToPath(new URL('../assets/hd', import.meta.url));
+const hdDir = existsSync(HD) ? realpathSync(HD) : '';
+
+export default defineConfig(({ command }) => ({
+  define: { __HD_DIR__: JSON.stringify(command === 'serve' ? hdDir : ''), __GLB_BYTES__: JSON.stringify({ raum: glbBytes('room_v3.glb'), bausatz: glbBytes('kit.glb') }) },
   // relativ: laeuft auf dev-dc.leyonet.ch/, dc.leyonet.ch/ oder in einem Unterordner gleich
   base: './',
   plugins: [logoHtml, offline],
@@ -44,7 +48,7 @@ export default defineConfig({
   resolve: { alias: { '@leyonet/core': LEYONET_CORE } },
   tsconfig: 'tsconfig.leyonet.json', // nicht die tsconfig.json des Submoduls (extends @tsconfig/svelte)
   server: {
-    fs: { allow: ['..'] },
+    fs: { allow: ['..', ...(hdDir ? [hdDir] : [])] },
     proxy: { '/api': 'http://127.0.0.1:8787' }, // Server (Plan v4 F): cd server && npm start
   },
   build: {
@@ -52,4 +56,4 @@ export default defineConfig({
     assetsInlineLimit: 0,
     rollupOptions: { input: { index: fileURLToPath(new URL('./index.html', import.meta.url)), admin: fileURLToPath(new URL('./admin.html', import.meta.url)) } },
   },
-});
+}));
