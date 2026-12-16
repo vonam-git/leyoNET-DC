@@ -169,6 +169,8 @@ const blob = (() => {
 // ---------- Loader (Draco + KTX2 fuer die Raum-/Geraete-GLBs) ----------
 const draco = new DRACOLoader().setDecoderPath('./decoders/draco/');
 const ktx2 = new KTX2Loader().setTranscoderPath('./decoders/basis/').detectSupport(renderer);
+// Desktop-GPU (BC7 da): kein ASTC. WebKitGTK (Linux-App) meldet ASTC, zeigt diese Texturen aber schwarz oder weiss (2026-12-16, Intel/Mesa).
+if (ktx2.workerConfig.bptcSupported) ktx2.workerConfig.astcSupported = false;
 { const img = new Image(); img.onload = () => setWallLogo(img); img.src = LOGO_URL; } // Original-Logo im Wand-Netzplan
 const loader = new GLTFLoader().setDRACOLoader(draco).setKTX2Loader(ktx2);
 

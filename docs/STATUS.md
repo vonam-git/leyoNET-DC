@@ -2,6 +2,8 @@
 
 - 2026-12-16: H2 fertig: Grafikstufe «HD» (nur mit HD-Paket), HD-Bausatz (35 Vorlagen, 34.7 MB), feine Kabel und Stecker, Test check-hd.mjs.
   HD-Grenzen bestaetigt (User). App mit HD wird im PRIVATEN Repo gebaut (desktop-hd.yml), nie im oeffentlichen (Artefakte waeren oeffentlich).
+  FEHLER in v2.2.0 (Linux-App, WebKitGTK): Texturen schwarz/weiss, weil ASTC gemeldet, aber falsch dargestellt wird. Behoben (main.js: BC7 vor ASTC),
+  braucht eine neue Version. LFS-Hooks im HD-Repo hatten nach dem Umzug kein Ausfuehrrecht -> GLBs fehlten auf GitHub (nachgeladen).
   OFFEN: Test auf Windows (User), danach Tauri und Verteilung entscheiden; Schatten/SSAO; Buero in HD.
   Nach dem Umzug: desktop/src-tauri/target ist unbrauchbar (Ausfuehrrechte fehlen) -> loeschen oder CARGO_TARGET_DIR setzen; xvfb fehlt.
 
