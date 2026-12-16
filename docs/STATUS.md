@@ -10,7 +10,7 @@
   WERKZEUGE nach dem Umzug: Blender = `/snap/bin/blender` (offiziell, 5.3.1). Das Ubuntu-Paket `blender` 5.0.1 hat weder numpy noch
   OpenImageDenoise: Lightmaps blieben verrauscht, bake.py bricht dort jetzt ab. KTX-Software 4.4.2 neu in ~/.local/opt.
   ACHTUNG Web-Neubau room_v3: `cable_trays` kommt mit dem neuen Blender auf 68 712 Tris (Grenze 50k) -> vor dem naechsten Bau vereinfachen.
-  OFFEN: Entscheide v15 (HD-Grenzen, Tauri auf Windows messen, Verteilung), H2, PR #28 mergen + Tag v2.2.0 (User), loesungen.json auf dem Server.
+  OFFEN: Entscheide v15 (HD-Grenzen, Tauri auf Windows messen, Verteilung), H2, loesungen.json auf dem Server. (PR #28 gemergt, v2.2.0 getaggt.)
 
 - 2026-12-15: Web-Umbau auf develop (User-Liste): Buerotrakt + L28-L35/SBB nur Desktop-App (`BUERO_OFFEN` in desktop.js, im Dev-Server
   `?buero=1`), Bauzaun vor den Gang-Tueren, Ladeanzeige mit Restzeit, Esc/B schliessen, Schriftzug kleiner/farbig, Anleitung + Kaufliste +
