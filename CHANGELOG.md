@@ -2,11 +2,15 @@
 
 Alle Versionen von leyoNET DC. Copyright © 2026 Mark v. A., AGPL-3.0-or-later.
 
-## Unveröffentlicht
+## 2.2.1 – 2026-12-16
 
 ### Behoben
 
 - Linux-App: Wände, Boden und Geräte konnten schwarz, weiss oder ohne Textur erscheinen
+
+### Geändert
+
+- leyoNET-Kern aktualisiert
 
 ## 2.2.0 – 2026-12-15
 
