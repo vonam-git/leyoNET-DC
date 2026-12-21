@@ -9,6 +9,17 @@
 - [ ] Netzwerkschrank an der Wand (Wandschrank 12 HE, Etagenverteiler): Tür soll sich schliessen lassen
 - [ ] Desktop-App: Möglichkeit zum Beenden (z. B. «Spiel beenden» im Menü, Rückfrage bei ungespeichertem Stand). Die Tauri-Hülle hat
       heute keine Rechte (capabilities leer), dafür braucht es das Recht zum Schliessen des Fensters
+- [ ] GitHub-Actions-Minuten sparen, ohne Prüfungen zu verlieren (User 2026-12-21). Ideen, noch nichts umgesetzt:
+      - ci.yml: läuft heute bei jedem Push auf develop UND nochmals im PR develop -> main (gleicher Stand doppelt). Nur-Doku-Änderungen
+        (docs/**, *.md) überspringen (paths-ignore); concurrency mit cancel-in-progress, damit ein neuer Push den alten Lauf abbricht
+      - Caches nutzen: npm (schon da), Playwright/Blender nicht nötig; cargo-about im Desktop-Lauf jedes Mal neu kompiliert -> cachen
+        oder fertig herunterladen
+      - desktop.yml: Windows zählt doppelt (Minuten-Faktor 2). Im PR nur bauen, wenn desktop/** wirklich geändert ist (schon so),
+        sonst nur beim Tag; Linux-AppImage evtl. nur beim Tag
+      - leyonet-sync.yml täglich: nur einen PR öffnen, wenn sich der Kern wirklich geändert hat (prüfen, ob schon so)
+      - Privates HD-Repo (desktop-hd.yml): nur von Hand, Linux standardmässig aus (schon so); private Repos haben ein kleineres Freikontingent
+      - Selbst lokal vorab prüfen (npm run check, Build), Pushes bündeln statt viele kleine Doku-Pushes
+      Zuerst messen: Verbrauch je Workflow der letzten 30 Tage (gh api .../actions/runs, Abrechnung unter Settings -> Billing)
 
 - 2026-12-16: H2 fertig: Grafikstufe «HD» (nur mit HD-Paket), HD-Bausatz (35 Vorlagen, 34.7 MB), feine Kabel und Stecker, Test check-hd.mjs.
   HD-Grenzen bestaetigt (User). App mit HD wird im PRIVATEN Repo gebaut (desktop-hd.yml), nie im oeffentlichen (Artefakte waeren oeffentlich).
