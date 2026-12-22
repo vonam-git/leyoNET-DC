@@ -35,6 +35,15 @@ const check = (name: string, cond: boolean, extra: any = '') => { ok &&= !!cond;
   check('Aufloesung: hoehere Stufe nur einmal neu versucht (kein Pendeln)', wechsel(back.log) <= 3 && back.a.scale === 0.85);
   // Gehen: Blick wechselt, FPS schwanken stark; die Grafik bremst (70 % = 1.7x schneller)
   const walk = run(gpu((s, i) => (34 + [0, 9, -6, 12, -9, 4, -12, 7][i % 8]) * (1 / s) ** 1.5), 120);
+  { // gemerkte Stufe: neues Spiel beginnt dort (kein Haenger beim Gehen), tiefe Werte aus dem Speicher werden geprueft
+    let mem: any = null; const store = { get: () => mem, set: (x: number) => { mem = x; } };
+    const a: any = new AutoAufloesung(store); for (let i = 0; i < 6; i++) a.second(30, 0.2);
+    const b: any = new AutoAufloesung(store);
+    check('Aufloesung: gemerkte Stufe gilt beim naechsten Start', a.scale < 1 && b.scale === a.scale, `${a.scale} ${b.scale}`);
+    mem = '7'; check('Aufloesung: ungueltiger Speicherwert -> 100 %', new AutoAufloesung(store).scale === 1);
+  }
+  const tief = run(gpu((s) => 24 / s ** 2), 30);
+  check('Aufloesung: sehr tiefe FPS -> direkt auf die passende Stufe (ein Wechsel, ein Haenger)', wechsel(tief.log) === 1 && tief.a.scale === 0.7, tief.log.join(' '));
   check('Aufloesung: beim Gehen (schwankende FPS) bleibt die wirksame Senkung', walk.log.slice(20).every((s) => s === 0.7) && wechsel(walk.log) <= 3, walk.log.slice(0, 30).join(' '));
 }
 {

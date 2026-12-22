@@ -41,8 +41,14 @@ export const STUFEN = [1, 0.85, 0.7];
 const LANGSAM = 48, SEKUNDEN = 3, RUHE = 60, GRAFIK = 0.6;
 const mittel = (a) => a.reduce((x, y) => x + y, 0) / a.length;
 export class AutoAufloesung {
-  constructor() { this.reset(); }
-  reset() { Object.assign(this, { stufe: 0, hist: [], good: 0, tried: false }); }
+  /** store (Plan v17, HD-Ruckler): { get() -> Stufe|null, set(stufe) } - gefundene Stufe merken. Jede Umschaltung kostet in HD
+   *  ~90 ms (Bildpuffer neu); mit gemerkter Stufe beginnt das naechste Spiel gleich dort, die Umschaltung faellt ins Laden. */
+  constructor(store = null) { this.store = store; this.reset(); }
+  reset() {
+    const s = Number(this.store?.get?.());
+    Object.assign(this, { stufe: Number.isInteger(s) && s >= 0 && s < STUFEN.length ? s : 0, hist: [], good: 0, tried: false });
+  }
+  _save() { try { this.store?.set?.(this.stufe); } catch { /* Speicher gesperrt */ } }
   get scale() { return STUFEN[this.stufe]; }
 
   /** einmal je Sekunde mit den gemessenen FPS und dem Prozessor-Anteil -> true = neue Stufe */
@@ -51,10 +57,16 @@ export class AutoAufloesung {
     const f = mittel(this.hist.map((h) => h[0])), b = mittel(this.hist.map((h) => h[1]));
     this.good = f >= LANGSAM ? this.good + 1 : 0;
     if (this.hist.length === SEKUNDEN && f < LANGSAM && b < GRAFIK && this.stufe < STUFEN.length - 1) {
-      Object.assign(this, { stufe: this.stufe + 1, hist: [], good: 0 }); // neue Stufe: wieder 3 Sekunden sammeln
+      // Jede Umschaltung legt die Bildpuffer neu an (HD: ~60 ms Haenger). Darum gleich die Stufe, die nach der Schaetzung reicht
+      // (Kosten ~ Bildpunkte = Skalierung hoch 2), statt Schritt fuer Schritt (Plan v17, HD-Ruckler)
+      const cur = STUFEN[this.stufe];
+      let next = this.stufe + 1;
+      while (next < STUFEN.length - 1 && f * (cur / STUFEN[next]) ** 2 < 0.8 * LANGSAM) next++; // nur bei deutlich zu wenig
+      Object.assign(this, { stufe: next, hist: [], good: 0 }); // neue Stufe: wieder 3 Sekunden sammeln
+      this._save();
       return true;
     }
-    if (this.good >= RUHE && this.stufe > 0 && !this.tried) { this.tried = true; this.stufe--; this.good = 0; this.hist = []; return true; }
+    if (this.good >= RUHE && this.stufe > 0 && !this.tried) { this.tried = true; this.stufe--; this.good = 0; this.hist = []; this._save(); return true; }
     return false;
   }
 }

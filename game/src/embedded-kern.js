@@ -2030,6 +2030,19 @@ export class EmbeddedKern extends LocalKern {
   }
 
   /** Plan v5 J: ein Betriebstakt - Kundendienste pruefen, Einnahmen und SLA-Strafen verbuchen */
+  /** Leistung (Plan v17): eine Dienst-Pruefung des naechsten Takts im Voraus rechnen (Leerlauf). Aendert keinen Zustand, nur den
+   *  Merker je Netz - der Takt selbst rechnet bei gleichem Netz nicht mehr. -> true, solange noch etwas offen ist */
+  prewarmTick() {
+    const b = this.betrieb;
+    if (!b?.services?.length) return false;
+    const net = this._simT();
+    if (this._svcNet !== net) { this._svcNet = net; this._svcUp = new Map(); }
+    const x = b.services.find((s) => !this._svcUp.has(`${s.from} ${s.url}`));
+    if (!x) return false;
+    this._svcUp.set(`${x.from} ${x.url}`, core.evaluateGoal(net, { id: 'svc', text: '', check: { type: 'http', from: x.from, url: x.url } }).passed);
+    return true;
+  }
+
   _tick() {
     const b = this.betrieb;
     b.ticks++;
@@ -2042,8 +2055,13 @@ export class EmbeddedKern extends LocalKern {
     this._zutrittTick(b.ticks);
     const net = this._simT();
     const window = this.outages.some((o) => o.kind === 'change'); // Plan v10 B4: angekuendigtes Wartungsfenster - keine SLA-Strafe
+    // Leistung (HD-Ruckler): jede Pruefung bootet eine Simulation (~10-40 ms je Dienst). Bei gleichem Netz gleiches Ergebnis -
+    // Ergebnis je Netz merken (deterministisch, beim Nachspielen identisch)
+    if (this._svcNet !== net) { this._svcNet = net; this._svcUp = new Map(); }
     for (const x of b.services) {
-      x.up = core.evaluateGoal(net, { id: 'svc', text: '', check: { type: 'http', from: x.from, url: x.url } }).passed;
+      const key = `${x.from} ${x.url}`;
+      if (!this._svcUp.has(key)) this._svcUp.set(key, core.evaluateGoal(net, { id: 'svc', text: '', check: { type: 'http', from: x.from, url: x.url } }).passed);
+      x.up = this._svcUp.get(key);
       let delta = 0;
       if (x.up) { x.down = 0; x.upTicks++; delta = x.chf; b.income += x.chf; } else if (window) { x.down = 0; } else {
         x.down++;

@@ -111,7 +111,11 @@ const aaNow = QUALITY[settings.quality].aa; // nur beim Erzeugen waehlbar
 const hdNow = hdWanted(settings.quality); // Plan v15: HD-Satz wird beim Start gewaehlt, Wechsel = neu laden
 const renderer = new THREE.WebGLRenderer({ antialias: aaNow, powerPreference: 'high-performance' });
 if (!import.meta.env.DEV) renderer.debug.checkShaderErrors = false; // Protokoll lesen haelt das erste Bild je Shader ~60 ms an
-const autoRes = new AutoAufloesung();
+// Gefundene Stufe je Grafikstufe merken (Plan v17: die Umschaltung kostet in HD ~90 ms - einmal beim Laden statt beim Gehen)
+const autoRes = new AutoAufloesung({
+  get: () => { try { return localStorage.getItem(`leyonet-dc.aufloesung.${settings.quality}`); } catch { return null; } },
+  set: (s) => { try { localStorage.setItem(`leyonet-dc.aufloesung.${settings.quality}`, String(s)); } catch { /* gesperrt */ } },
+});
 const applyRatio = () => renderer.setPixelRatio(pixelRatio(settings.quality, window.devicePixelRatio) * (settings.autoRes ? autoRes.scale : 1));
 applyRatio();
 renderer.setSize(window.innerWidth, window.innerHeight);
@@ -1412,7 +1416,8 @@ async function startSession(levelId, ready = false, verbund = null, load = null,
     await room.kern.send({ action: 'puzzle', seed: crypto.getRandomValues(new Uint32Array(1))[0] });
   }
   // Plan v13 B2: Buerotrakt im Hintergrund nachladen (Levelstart zuerst, dann ~5 MB)
-  setTimeout(() => ensureOffice().catch((e) => log('[office] laden fehlgeschlagen', e)), 4000);
+  setTimeout(() => warmLate(), 300); // Plan v17: Level-Objekte vorkompilieren (HD-Ruckler)
+  setTimeout(() => ensureOffice().then(() => warmLate()).catch((e) => log('[office] laden fehlgeschlagen', e)), 4000);
   if (currentLevel.scenario.ziele?.length && classroom.joined && !verbund && !load && !currentLevel.probe && !currentLevel.uebung) classroom.startRun(currentLevel.id, !!ready, !!opts.team).then((e) => e && flash(e, 5000, 'err'));
   if (currentLevel.scenario.ziele?.length && !verbund && !currentLevel.uebung) timer.start(levelKey(currentLevel.id, ready), load ? { ms: load.save.ms, counts: false } : {});
   log(`[kern] hello ok (${currentLevel.id}): ${res.manifest.devices.length} Geraete, Modus ${res.modus}, `
@@ -2092,6 +2097,48 @@ function triggerAction(state) {
  * Bausatz-Vorlagen gleich mit (Licht/Umgebung der Szene), damit auch der erste Geraete-Einbau nicht ruckelt.
  */
 /** kit: nur der nachgeladene Bausatz (der Raum ist schon warm) */
+/** Leistung (HD-Ruckler, Plan v17): Was erst mit dem Level entsteht (Stolperfallen-Ringe, Vorschau-Kanten, Markierungen, Props),
+ *  nachkompilieren, bevor es zum ersten Mal ins Bild kommt - sonst wartet ein Bild synchron auf den Shader (HD: 45-100 ms).
+ *  Unsichtbare Hilfsobjekte kurz sichtbar und synchron im selben Takt (kein Bild dazwischen), den Rest parallel. */
+async function warmLate() {
+  if (!renderer || !scene || !camera) return;
+  const t0 = performance.now();
+  const lacks = (o) => [].concat(o.material ?? []).some((m) => m && !renderer.properties.get(m).currentProgram);
+  let n = 0;
+  try {
+    const hidden = [];
+    scene.traverse((o) => { if ((o.isMesh || o.isLine || o.isPoints || o.isSprite) && lacks(o)) { let p = o; while (p && p.visible) p = p.parent; if (p) hidden.push([o, p]); } });
+    for (const [o, p] of hidden) {
+      const chain = []; for (let x = o; x; x = x.parent) if (!x.visible) { chain.push(x); x.visible = true; }
+      try { renderer.compile(o, camera, scene); n++; } finally { for (const x of chain) x.visible = false; }
+      void p;
+    }
+    if (renderer.extensions.has('KHR_parallel_shader_compile')) await renderer.compileAsync(scene, camera);
+    else renderer.compile(scene, camera);
+    // Geometrie (beim Levelstart neu zusammengelegte Geraete) und Texturen kommen sonst erst beim ersten Blick auf die GPU:
+    // einmal alles ohne Sichtfeld-Pruefung in 1 x 1 Bildpunkt zeichnen (gleiche Shader wie im Bild, fast keine Pixelkosten).
+    // Das naechste Bild zeichnet den ganzen Schirm neu.
+    const off = [];
+    scene.traverse((o) => { if (o.frustumCulled && (o.isMesh || o.isLine || o.isPoints)) { off.push(o); o.frustumCulled = false; } });
+    const vp = renderer.getViewport(new THREE.Vector4()), sc = renderer.getScissor(new THREE.Vector4()), st = renderer.getScissorTest();
+    try {
+      renderer.setViewport(0, 0, 1, 1); renderer.setScissor(0, 0, 1, 1); renderer.setScissorTest(true);
+      renderer.render(scene, camera);
+    } finally {
+      renderer.setViewport(vp); renderer.setScissor(sc); renderer.setScissorTest(st);
+      for (const o of off) o.frustumCulled = true;
+    }
+  } catch (err) { console.warn('[shader] Nachkompilieren fehlgeschlagen', err); }
+  // Texturen, die noch nie auf der GPU waren (Buero, Props): je eine pro Leerlauf hochladen statt alle beim ersten Blick
+  const tex = new Set();
+  scene.traverse((o) => { for (const m of [].concat(o.material ?? [])) for (const v of Object.values(m ?? {})) if (v?.isTexture && !renderer.properties.get(v).__webglInit) tex.add(v); });
+  const idle = () => new Promise((r) => (window.requestIdleCallback ? requestIdleCallback(r, { timeout: 200 }) : setTimeout(r, 16)));
+  for (const t of tex) { await idle(); try { renderer.initTexture(t); } catch { /* naechstes Bild laedt sie */ } }
+  log(`[shader] nachkompiliert (${n} versteckte Objekte), ${tex.size} Texturen, ${Math.round(performance.now() - t0)} ms`);
+  // Betrieb: Dienst-Pruefungen des ersten Takts im Leerlauf vorrechnen (sonst ~50-120 ms Haenger beim ersten Takt)
+  for (let k = 0; k < 20; k++) { await idle(); if (!room?.kern?.prewarmTick?.()) break; }
+}
+
 async function warmShaders(kit = false) {
   const t0 = performance.now();
   try {
