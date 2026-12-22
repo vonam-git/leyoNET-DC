@@ -16,7 +16,7 @@ Bestehende Spielstände und Protokolle spielen unverändert nach.
 | K1 | Port-Defekte als Störung | `NetInterface.fault` (crc, duplex, flap), `setPortFault` | erledigt |
 | K2 | Echte Kabellänge | `setCableLength`, Laufzeit, Analog-Dämpfung | erledigt |
 | K3 | Netz überwachen (NMS) | LLDP, IP SLA, SPAN, Telemetrie, Kennzahlen/Alarme, Flussdaten | erledigt |
-| K4 | Portzugang 802.1X | RADIUS-Server, `dot1x port-control`, dynamisches VLAN | offen |
+| K4 | Portzugang 802.1X | RADIUS-Server, `dot1x port-control`, dynamisches VLAN | erledigt |
 | K5 | Neue Endgeräte | `printer`, `smartphone`, `display` + Blender-Modelle | offen |
 | K6 | Oszilloskop | `signal.ts`, `analog.ts` (Leitungscodes, Augendiagramm) + Blender-Modell | offen |
 | K7 | Telefonie im Verbund | SIP-Trunk zwischen zwei Telefonanlagen, Wählplan | offen |
@@ -54,3 +54,13 @@ Bestehende Spielstände und Protokolle spielen unverändert nach.
 - Levels L36 (LLDP), L37 (IP SLA, Kennzahlen, Alarm auslösen und beheben), L38 (SPAN mit Analyse-Notebook,
   Telemetrie, NETCONF); Funktionsschalter `svc.nms` (Stufe 4); Prüfbausteine auch im Level-Editor.
 - Test `game/scripts/check-nms.ts` (inkl. Nachspielen auf dem Server).
+
+### K4 – Portzugang 802.1X (erledigt 2026-12-22)
+
+- Server, Reiter «Dienste»: RADIUS-Server mit Geheimnis und Benutzern (`name:passwort[:vlan]`, VLAN = dynamische
+  Zuweisung nach RFC 3580). Notebook/PC/Server, Reiter «Netzwerk»: 802.1X-Anmeldung (Benutzer, Passwort) und Anzeige,
+  ob der Switch-Port geschützt und freigeschaltet ist. Switch-Befehle aus dem Kern (`radius-server host`,
+  `dot1x port-control auto`, `show authentication sessions`).
+- Level L39 (Büro): Firmengeräte melden sich an, das Notebook eines Besuchers im Besprechungsraum bleibt draussen.
+  Funktionsschalter `sec.dot1x` (Stufe 4). Wie alle Büro-Levels im Web gesperrt (nur Desktop-App).
+- Test `game/scripts/check-dot1x.ts` (inkl. falsches Passwort und Nachspielen auf dem Server).

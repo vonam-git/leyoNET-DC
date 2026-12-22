@@ -2712,6 +2712,21 @@ export class EmbeddedKern extends LocalKern {
       }
       if (this.compromised.has(intent.device)) sec.compromised = true;
       // DHCP: bezogene Adresse aus der laufenden Simulation
+      // Plan v17 K4: 802.1X - Anmeldung am Geraet (ohne Passwort) und ob der Switch-Port freigeschaltet ist; RADIUS-Dienst am Server
+      if (['notebook', 'pc', 'server'].includes(d.type)) {
+        let port = null;
+        if (on && d.dot1x) {
+          const c = this.t.cables.find((x) => [x.a, x.b].some((e) => e.device === d.id));
+          const far = c && (c.a.device === d.id ? c.b : c.a);
+          const sw = far && core.getDevice(this.t, far.device);
+          if (sw?.interfaces[far.iface]?.dot1x) {
+            const ses = (this._liveSim().getDeviceState(sw.id)?.dot1x ?? []).find((x) => x.port === far.iface);
+            port = { protected: true, authorized: !!ses?.authorized, vlan: ses?.vlan ?? null };
+          } else if (sw) port = { protected: false };
+        }
+        sec.dot1x = { user: d.dot1x?.user ?? '', port };
+      }
+      if (d.type === 'server') sec.radius = d.radiusServer ? { secret: d.radiusServer.secret, users: d.radiusServer.users.map((u) => ({ ...u })) } : null;
       const lease = d.dhcp && on ? this._liveSim().getDeviceState(d.id)?.address ?? null : null;
       // Plan v10 N3: IPv6 - fest eingetragen oder automatisch bezogen (aus der laufenden Simulation)
       const v6 = on && d.ipv6Auto ? this._liveSim().getDeviceState(d.id)?.ipv6 ?? null : null;
@@ -2812,6 +2827,33 @@ export class EmbeddedKern extends LocalKern {
       const rules = intent.alarm ? [{ name: 'Ziel nicht erreichbar', metric: 'up', op: '<', threshold: 1, severity: 'critical' }] : [];
       const r = core.setMetricsServer(this.t, d.id, targets.length ? { targets, rules } : null);
       if (!r.ok) return reject('rule', r.error.code === 'invalidIp' ? `keine gültige Adresse: ${r.error.params?.value ?? ''}` : `leyoNET: ${r.error.code}`);
+      const before = this._leds();
+      this.t = r.value;
+      this._delta(before, [], []);
+      return { type: 'ack', seq, rev: this.rev };
+    }
+    if (intent.action === 'radius_server') {
+      // Plan v17 K4: RADIUS-Server (802.1X) - gemeinsames Geheimnis und Benutzer (optional mit VLAN); ohne Geheimnis aus
+      const d = this._dev(intent.device);
+      if (!d || d.type !== 'server') return reject('rule', 'nur für Server');
+      if (!this.powered.has(intent.device)) return reject('rule', `${intent.device.toUpperCase()} hat keinen Strom`);
+      const users = (Array.isArray(intent.users) ? intent.users : []).slice(0, 32).map((u) => ({ user: String(u?.user ?? '').trim().slice(0, 32), pass: String(u?.pass ?? '').slice(0, 64),
+        ...(Number.isInteger(u?.vlan) && u.vlan >= 1 && u.vlan <= 4094 ? { vlan: u.vlan } : {}) })).filter((u) => u.user && u.pass);
+      const secret = String(intent.secret ?? '').trim().slice(0, 64);
+      const r = core.setRadiusServer(this.t, d.id, secret ? { secret, users } : null);
+      if (!r.ok) return reject('rule', `leyoNET: ${r.error.code}`);
+      const before = this._leds();
+      this.t = r.value;
+      this._delta(before, [], []);
+      return { type: 'ack', seq, rev: this.rev };
+    }
+    if (intent.action === 'dot1x_login') {
+      // Plan v17 K4: 802.1X-Anmeldung am Endgeraet (Benutzer + Passwort); leerer Benutzer entfernt sie
+      const d = this._dev(intent.device);
+      if (!d || !['notebook', 'pc', 'server'].includes(d.type)) return reject('rule', 'nur für Notebooks, PCs und Server');
+      const user = String(intent.user ?? '').trim().slice(0, 32);
+      const r = core.setDot1xSupplicant(this.t, d.id, user ? { user, pass: String(intent.pass ?? '').slice(0, 64) } : null);
+      if (!r.ok) return reject('rule', `leyoNET: ${r.error.code}`);
       const before = this._leds();
       this.t = r.value;
       this._delta(before, [], []);

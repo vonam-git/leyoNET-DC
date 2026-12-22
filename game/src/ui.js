@@ -566,7 +566,46 @@ export class GameUI {
       el('div', {}, apply), msg);
     sync();
     if (info.ipv6) form.append(this._net6(nb, info)); // Plan v10 N3
+    if (info.dot1x) form.append(this._dot1x(nb, info)); // Plan v17 K4
     return form;
+  }
+
+  /** Plan v17 K4: 802.1X-Anmeldung (Supplicant) am Endgeraet und Zustand des Switch-Ports */
+  _dot1x(dev, info) {
+    const stop = (i) => { i.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); }); return i; };
+    const user = stop(el('input', { value: info.dot1x.user ?? '', placeholder: 'Benutzer, z. B. b2' }));
+    const pass = stop(el('input', { type: 'password', placeholder: info.dot1x.user ? '(unverändert)' : 'Passwort' }));
+    const msg = el('div', { class: 'ui-msg' });
+    const p = info.dot1x.port;
+    const state = !p ? '' : !p.protected ? 'Der Switch-Port verlangt keine Anmeldung (kein 802.1X).'
+      : p.authorized ? `Angemeldet – der Switch hat den Port freigeschaltet${p.vlan ? ` (VLAN ${p.vlan})` : ''}.` : 'Nicht angemeldet – der Switch lässt nur die Anmeldung (EAPOL) durch.';
+    const save = el('button', { class: 'btn', onclick: async () => {
+      if (user.value.trim() && !pass.value && !info.dot1x.user) { msg.className = 'ui-msg err'; msg.textContent = 'Passwort fehlt.'; return; }
+      const r = await this.kern().send({ action: 'dot1x_login', device: dev, user: user.value, pass: pass.value });
+      msg.className = `ui-msg ${r.type === 'ack' ? 'ok' : 'err'}`;
+      msg.textContent = r.type === 'ack' ? (user.value.trim() ? 'Gespeichert – das Gerät meldet sich beim nächsten Verbinden an.' : 'Anmeldung entfernt.') : r.reason;
+    } }, 'Anmeldung speichern');
+    return el('div', { class: 'ui-form' }, el('div', { class: 'lead' }, 'Portzugang 802.1X (Anmeldung am Netzwerk)'),
+      el('label', { class: 'field' }, el('span', {}, 'Benutzer'), user), el('label', { class: 'field' }, el('span', {}, 'Passwort'), pass),
+      ...(state ? [el('div', { class: 'lead' }, state)] : []), el('div', {}, save), msg);
+  }
+
+  /** Plan v17 K4: RADIUS-Server (802.1X) - Geheimnis und Benutzer «name:passwort[:vlan]», eine Zeile je Benutzer */
+  _radiusBox(dev, info) {
+    const r0 = info.radius;
+    const stop = (i) => { i.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); }); return i; };
+    const secret = stop(el('input', { value: r0?.secret ?? '', placeholder: 'Gemeinsames Geheimnis mit den Switches' }));
+    const users = stop(el('textarea', { rows: 4, placeholder: 'b1:Passwort\nb2:Passwort\ngast:willkommen:30   (VLAN optional)' }));
+    users.value = (r0?.users ?? []).map((u) => `${u.user}:${u.pass}${u.vlan ? `:${u.vlan}` : ''}`).join('\n');
+    const msg = el('div', { class: 'ui-msg' });
+    const save = el('button', { class: 'btn', onclick: async () => {
+      const list = users.value.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => { const [user, pass, vlan] = l.split(':'); return { user, pass, ...(vlan ? { vlan: Number(vlan) } : {}) }; });
+      const r = await this.kern().send({ action: 'radius_server', device: dev, secret: secret.value, users: list });
+      msg.className = `ui-msg ${r.type === 'ack' ? 'ok' : 'err'}`;
+      msg.textContent = r.type === 'ack' ? (secret.value.trim() ? `RADIUS-Server läuft (${list.length} Benutzer).` : 'RADIUS-Server ausgeschaltet.') : r.reason;
+    } }, 'RADIUS speichern');
+    return [el('div', { class: 'lead' }, 'RADIUS-Server (802.1X): prüft die Anmeldungen, die die Switches weiterreichen (UDP 1812). Am Switch: radius-server host <diese IP> key <Geheimnis>.'),
+      el('label', { class: 'field' }, el('span', {}, 'Geheimnis'), secret), el('label', { class: 'field' }, el('span', {}, 'Benutzer'), users), el('div', {}, save), msg];
   }
 
   /** Plan v10 N3: Internetprotokoll Version 6 - automatisch (SLAAC/DHCPv6) oder fest */
@@ -947,6 +986,7 @@ export class GameUI {
       msg,
       ...this._snmpBox(dev, info),
       ...this._nmsBox(dev, info),
+      ...this._radiusBox(dev, info),
       el('div', { class: 'lead' }, files.length ? `Abgelegte Dateien (${files.length}):` : 'Noch keine Dateien abgelegt.'),
       ...(files.length ? [el('table', { class: 'mon' }, el('thead', {}, el('tr', {}, ...['Datei', 'Art', 'von', 'Grösse', ''].map((h) => el('th', {}, h)))),
         el('tbody', {}, ...files.map((f) => el('tr', {}, el('td', { class: 'mono' }, f.name), el('td', {}, f.kind === 'config' ? 'Konfiguration' : 'Sicherung'),

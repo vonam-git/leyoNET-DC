@@ -1075,6 +1075,32 @@ export const LEVELS = [
     },
   },
   {
+    // Plan v17 K4: Portzugang 802.1X mit RADIUS - nur angemeldete Geraete kommen an der Datendose ins Netz
+    id: 'L39', tags: ['Büro', '802.1X', 'RADIUS', 'Sicherheit'], title: 'Level 39 - Büro: Portzugang mit 802.1X',
+    text: 'Gestern hat ein Besucher sein Notebook im Besprechungsraum in die Dose K-01 gesteckt – und war sofort im Firmennetz. Ab heute kommt nur noch ins Netz, '
+      + 'wer sich anmeldet. SRV1 (192.168.10.80) wird RADIUS-Server: im Reiter «Dienste» das Geheimnis «Rz-Geheim26» und die Benutzer b1:Bern-2026, b2:Thun-2026 und b3:Biel-2026 eintragen. '
+      + 'PC1 (B1) und das Notebook an B2 haben ihre Anmeldung schon; am Notebook NB2 (B3) im Reiter «Netzwerk» Benutzer b3 und Passwort Biel-2026 eintragen. '
+      + 'An SW1 (Adresse 192.168.10.2): radius-server host 192.168.10.80 key Rz-Geheim26, dot1x system-auth-control, und an den Ports der Dosen '
+      + '(port1, port3, port5, port23): dot1x port-control auto. Nicht an Port 20 (Server) und 24 (Router)!',
+    scenario: {
+      id: 'L39-dot1x', modus: 'katalog', budget: 50, hardware_katalog: KATALOG, buero: true, gebaeude: { panel: 'pp1' }, inventar: {},
+      aufbau: [...BUERO_RACK, ...BUERO_PLAETZE, { vorlage: 'kit_notebook', slot: 'slot_ws_K1' }],
+      kabel: [...BUERO_KABEL, ...BUERO_PATCH, { from: 'nb3/01', to: 'wd23/01', item: 'patch-cat6-3.0-grau' }, { from: 'pp1/23', to: 'sw1/23', item: 'patch-cat6-0.5-blau' }],
+      konfig: [...BUERO_KONFIG, ...BUERO_START('nb1', 'nb2', 'nb3'),
+        { action: 'cli', device: 'rt1', lines: ['enable', 'configure terminal', ...DHCP_BUERO, 'end'] },
+        { action: 'cli', device: 'sw1', lines: ['enable', 'configure terminal', 'interface vlan 1', 'ip address 192.168.10.2 255.255.255.0', 'no shutdown', 'end'] },
+        ...['pc1', 'nb1', 'nb2', 'nb3'].map((device) => ({ action: 'set_ip', device, dhcp: true })),
+        { action: 'dot1x_login', device: 'pc1', user: 'b1', pass: 'Bern-2026' }, { action: 'dot1x_login', device: 'nb1', user: 'b2', pass: 'Thun-2026' }],
+      ziele: [
+        { id: 'g1', typ: 'core', text: 'PC1 (B1) ist per 802.1X angemeldet', check: { type: 'dot1x', device: 'pc1' } },
+        { id: 'g2', typ: 'core', text: 'Das Notebook an B2 ist per 802.1X angemeldet', check: { type: 'dot1x', device: 'nb1' } },
+        { id: 'g3', typ: 'core', text: 'NB2 (B3) ist per 802.1X angemeldet', check: { type: 'dot1x', device: 'nb2' } },
+        { id: 'g4', typ: 'core', text: 'Das Notebook des Besuchers (K1) kommt nicht mehr ins Netz (kein Ping an 192.168.10.80)', requires: 'g1', check: { type: 'noPing', from: 'nb3', to: '192.168.10.80' } },
+        { id: 'g5', typ: 'core', text: 'PC1 erreicht das Intranet weiterhin', requires: 'g1', check: { type: 'http', from: 'pc1', url: 'http://192.168.10.80/' } },
+      ],
+    },
+  },
+  {
     id: 'SB', tags: ['Sandbox', 'Budget ∞'], title: 'Sandbox - einfach drauflos bauen',
     text: 'Unbeschränktes Budget, leerer Raum: kaufe Racks, Switches, Router, Firewalls, Patchpanels, KVM und Notebooks '
       + 'und baue dein eigenes Netz. Keine Ziele - alles, was der leyoNET-Kern kann, funktioniert. ' + BAU,
