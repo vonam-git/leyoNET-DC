@@ -131,6 +131,16 @@ HD beim Gehen 42 → 54 FPS (Intel HD P530, Notebook 150 %), siehe `docs/PERFORM
 - Gilt für Web und HD (Web gemessen gleich nah). FPS unverändert.
 - Offen für F1: Rack und Geräte (ohne Lightmap) wirken etwas heller als vorher; KIT_ENV (User 2026-11-23) unverändert gelassen.
 
+#### Ergebnis F1 (2026-12-22): Umgebung aus dem echten Raum
+- `blender/tasks/env_v3.py`: Cycles-Panorama von der Raummitte (1024 × 512, 256 Samples, 6 min), linear als Radiance-HDR.
+  Web 512 × 256 (`assets/out/room_v3_env.hdr`, 0.4 MB; gleiches Bild wie 1024, Abweichung 0.08 %), HD 1024 (privat, 1.6 MB).
+  **Abweichung von CLAUDE.md «Was ins Git gehört»:** erster Nicht-GLB in `assets/out` (Endprodukt wie die GLBs, klein).
+- Spiel: ersetzt RoomEnvironment, sobald geladen (bis dahin bleibt der alte Ersatz). Ausrichtung mit verspiegelter Kugel geprüft.
+- Stärke 0.6 (Boden wie Blender: Grauwert 121 zu 120 über vier Ansichten), Licht aus 0.2 (Verhältnis wie vorher).
+- Geräte: Faktor 2 (User 2026-11-23) war für RoomEnvironment. Massstab des Entscheids beibehalten (Rack so hell wie damals):
+  mit der neuen Umgebung 0.85 (Rack-Seite Grauwert 47, vorher 46–55). Das Rack spiegelt jetzt den echten Raum.
+- FPS unverändert. Noch nicht: Lichtsonden je Ort (Geräte am Fenster und an der Wand bekommen dieselbe Umgebung wie in der Raummitte).
+
 ### H3 – Privates Repo (Grundstruktur erledigt 2026-12-10)
 - Stand: Repo angelegt (User), geklont nach `~/KI_Workspace/leyonet-dc-hd`, Grundstruktur gepusht (README, LICENSE-HD,
   .gitattributes für LFS, Ordner). Im öffentlichen Repo sind `assets/hd` und `blender/tasks_hd` lokale Symlinks dorthin

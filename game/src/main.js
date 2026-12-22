@@ -10,6 +10,8 @@ const CHARACTER = false;
 // Plan v3: leerer Raum v3 + Bausatz (Geraete werden gekauft und zur Laufzeit eingebaut)
 import roomUrl from '../../assets/out/room_v3.glb?url';
 import kitUrl from '../../assets/out/kit.glb?url';
+import envUrl from '../../assets/out/room_v3_env.hdr?url';
+import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 import officeUrl from '../../assets/out/office_v1.glb?url';
 import officeExtUrl from '../../assets/out/office_ext.glb?url'; // Plan v14 C3: Ostfluegel
 import kitJson from '../../assets/out/kit.kit.json';
@@ -17,10 +19,10 @@ import { CharacterAnimator } from './character.js';
 import { prepareRoom, resolveCollisions } from './room.js';
 import { batchRoom } from './batch.js';
 import { addGraffiti } from './graffiti.js';
-import { setOwnEnv } from './unify.js';
+import { setOwnEnv, setOwnEnvMap } from './unify.js';
 import { PortInteraction } from './interact.js';
 import { CableManager, deviceHulls, rackWalls, roomObstacles } from './cables.js';
-import { HARDWARE, KIT_ENV, Placement } from './placement.js';
+import { HARDWARE, KIT_ENV, kitEnvLevel, Placement } from './placement.js';
 import { addPortLabels, cableFlags, deviceLabels, disposeDeviceLabels } from './labels.js';
 import * as leyonet from '@leyonet/core'; // Simulationskern (vendor/leyonet, AGPL-3.0-or-later)
 import { CASH_CHF, RoomManifest, defaultCableLabel, defaultLabel, reduceState } from './kern.js';
@@ -123,10 +125,26 @@ scene.fog = new THREE.Fog(0x1b1d22, 25, 60);
 
 const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.05, 200);
 
-// Reflexionen (Metall!) ueber PMREM; bis ein gebackenes Raum-HDR existiert: RoomEnvironment.
+// Reflexionen (Metall!) ueber PMREM. F1 (2026-12-22): Umgebung aus dem echten Raum, Panorama aus Blender
+// (blender/tasks/env_v3.py, linear). Bis es geladen ist: RoomEnvironment (darum andere Staerke, ENV).
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-scene.environmentIntensity = 0.35;
+const ENV = { an: 0.35, aus: 0.12 }; // Staerke bei Licht an/aus; nach dem Laden des Panoramas: ENV_RAUM
+const ENV_RAUM = { an: 0.6, aus: 0.2 }; // Boden wie Blender (Grauwert 122 zu 120), Licht aus im selben Verhaeltnis wie vorher
+scene.environmentIntensity = ENV.an;
+assetUrl('room_v3_env', envUrl, hdNow && !!HD_BYTES.umgebung, 'hdr').then((u) => new RGBELoader().loadAsync(u.url)).then((t) => {
+  t.mapping = THREE.EquirectangularReflectionMapping;
+  const alt = scene.environment;
+  scene.environment = pmrem.fromEquirectangular(t).texture;
+  t.dispose();
+  alt.dispose();
+  setOwnEnvMap(scene.environment, scene.environmentRotation);
+  const an = scene.environmentIntensity === ENV.an;
+  Object.assign(ENV, ENV_RAUM);
+  KIT_ENV.f = KIT_ENV.raum;
+  scene.environmentIntensity = an ? ENV.an : ENV.aus;
+  setOwnEnv(kitEnvLevel(scene));
+}).catch((e) => log('[umgebung] Panorama nicht geladen, bleibt bei RoomEnvironment', e?.message ?? e));
 // Lightmaps tragen das diffuse Licht im Raum; Hemi nur als Grundlicht (Figur, Rack ohne Bake).
 const hemi = new THREE.HemisphereLight(0xdfe6ff, 0x3a3530, 1.4);
 scene.add(hemi);
@@ -1705,8 +1723,8 @@ function setLights(on) {
     }
   }
   hemi.intensity = on ? 0.6 : 0.2;
-  scene.environmentIntensity = on ? 0.35 : 0.12;
-  setOwnEnv(KIT_ENV * scene.environmentIntensity); // Racks/Geraete dimmen mit
+  scene.environmentIntensity = on ? ENV.an : ENV.aus;
+  setOwnEnv(kitEnvLevel(scene)); // Racks/Geraete dimmen mit
   flash(on ? 'Licht an' : 'Licht aus', 1400);
 }
 

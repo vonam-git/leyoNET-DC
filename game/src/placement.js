@@ -31,7 +31,11 @@ function bodyBox(obj) {
 }
 
 export const HARDWARE = new Set(['rack', 'geraet', 'notebook', 'kuehler', 'einhausung', 'pc']);
-export const KIT_ENV = 2.0; // x scene.environmentIntensity (User-Entscheid 2026-11-23 nach Vergleich 1x/2x/3x)
+// Umgebungslicht der Geraete (ohne Lightmap) = KIT_ENV.f x scene.environmentIntensity. User-Entscheid 2026-11-23 nach Vergleich
+// 1x/2x/3x: 2x mit RoomEnvironment. F1 (2026-12-22): mit dem Panorama aus dem echten Raum ist die Umgebung viel heller; der Faktor
+// wird so gesetzt, dass das Rack so hell bleibt wie damals abgenommen (gemessen: 0.85 x 0.6, Rack-Seite Grauwert 46-55 wie vorher).
+export const KIT_ENV = { f: 2.0, raum: 0.85 };
+export const kitEnvLevel = (scene) => KIT_ENV.f * scene.environmentIntensity;
 
 const ENTRY_R = 0.08; // Bogen Riser -> Rinne (senkrecht -> waagrecht)
 /** Viertelbogen vom Riser-Ende p0 (senkrecht) in die Spur (Hoehe y, Querlage z), Richtung d entlang x; ohne p0 */
@@ -65,7 +69,7 @@ export class Placement {
     registerTextures(kitScene); // gemeinsame Sets auch fuer Materialien, deren Basis gerade nicht verbaut ist
     // Bausatz hat keine Lightmap (Plan v3): Umgebungslicht (PMREM) fuer diese Materialien staerker, sonst
     // wirken schwarze Racks/Geraete neben dem gebackenen Raum wie Loecher (Ref-Vergleich 2026-11-20)
-    setOwnEnv(KIT_ENV * scene.environmentIntensity);
+    setOwnEnv(kitEnvLevel(scene));
     const seen = new Set();
     kitScene.traverse((o) => {
       if (!o.isMesh) return;

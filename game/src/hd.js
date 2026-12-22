@@ -12,10 +12,10 @@ export function hdWanted(quality, query = typeof location === 'undefined' ? '' :
   return q ? q === '1' : quality === 'hd';
 }
 
-/** Adresse eines GLB: HD, sonst Web. */
-export async function assetUrl(name, webUrl, wanted) {
+/** Adresse eines GLB (oder einer anderen Datei, ext): HD, sonst Web. */
+export async function assetUrl(name, webUrl, wanted, ext = 'glb') {
   if (!wanted) return { url: webUrl, hd: false };
-  const url = `${BASE}/${name}.glb`;
+  const url = `${BASE}/${name}.${ext}`;
   if (!import.meta.env?.DEV) return { url, hd: true }; // der Build hat die Dateien geprueft; Tauri wuerde fuer HEAD alles entpacken
   const r = await fetch(url, { method: 'HEAD' }).catch(() => null);
   const ok = !!r?.ok && !/html/.test(r.headers.get('content-type') ?? '');
