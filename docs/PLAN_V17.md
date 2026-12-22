@@ -14,7 +14,7 @@ Bestehende Spielstände und Protokolle spielen unverändert nach.
 | # | Etappe | Kern-Funktion | Status |
 |---|---|---|---|
 | K1 | Port-Defekte als Störung | `NetInterface.fault` (crc, duplex, flap), `setPortFault` | erledigt |
-| K2 | Echte Kabellänge | `setCableLength`, Laufzeit, Analog-Dämpfung | offen |
+| K2 | Echte Kabellänge | `setCableLength`, Laufzeit, Analog-Dämpfung | erledigt |
 | K3 | Netz überwachen (NMS) | LLDP, IP SLA, SPAN, Telemetrie, Kennzahlen/Alarme, Flussdaten | offen |
 | K4 | Portzugang 802.1X | RADIUS-Server, `dot1x port-control`, dynamisches VLAN | offen |
 | K5 | Neue Endgeräte | `printer`, `smartphone`, `display` + Blender-Modelle | offen |
@@ -33,3 +33,11 @@ Bestehende Spielstände und Protokolle spielen unverändert nach.
 - Fehlersuche: neue Gruppe «Port-Defekte» (`hardware`) für die Lehrperson. Ohne diese Gruppe kommen die neuen Arten
   nie vor, damit alte Spielstände gleich nachspielen.
 - Test `game/scripts/check-portdefekt.ts`.
+
+### K2 – Echte Kabellänge (erledigt 2026-12-22)
+
+- Beim Stecken setzt das Spiel die Länge der Verbindung im Kern (`setCableLength`, ganze Meter): Patchkabel, bei einer
+  festen Leitung (Trunk, Dose) dazu das Patchkabel am anderen Ende und die gemessene Hausleitung aus dem
+  Hausinstallationsplan. Unbekannte feste Leitungen (fest eingebaute Büros L28–L30) zählen 0 m.
+- Wirkung: Laufzeit 0.01 ms/m (Ping), Dämpfung/Flanken im Oszilloskop (K6). Hilfe-Abschnitt «Kabellänge».
+- Test `game/scripts/check-kabellaenge.ts`.

@@ -847,7 +847,32 @@ export class EmbeddedKern extends LocalKern {
     if (!r.ok) return { code: 'rule', reason: `leyoNET: ${r.error.code}` };
     this.t = r.value.topology;
     link.coreCable = r.value.id;
+    // Plan v17 K2: echte Laenge der Strecke (Laufzeit 0.01 ms/m, Daempfung im Oszilloskop)
+    const m = this._cableMetres(link, a, b);
+    if (m > 0) { const s = core.setCableLength(this.t, link.coreCable, m); if (s.ok) this.t = s.value; }
     return null;
+  }
+
+  /**
+   * Plan v17 K2: Laenge einer Verbindung im Kern = dieses Patchkabel, bei einer festen Leitung dazu das Patchkabel am anderen
+   * Ende und die vom Elektriker gemessene Hausleitung (Hausinstallationsplan). Unbekannte feste Leitungen zaehlen 0 m.
+   */
+  _cableMetres(link, a, b) {
+    let m = Number(link.length) || 0;
+    for (const [e, ref] of [[a, link.a], [b, link.b]]) {
+      if (e.trunkVia) m += (Number(this.links.find((x) => x.id === e.trunkVia)?.length) || 0) + this._fixedMetres(ref);
+      else if (e.via) m += this._fixedMetres(e.via);
+    }
+    return m;
+  }
+
+  /** Plan v17 K2: gemessene Laenge der Hausleitung an einem Panel-Port bzw. an der Dose dahinter (0 = unbekannt) */
+  _fixedMetres(ref) {
+    const refs = [ref, this._trunkFar(ref)].filter(Boolean);
+    for (const x of this.haus?.auftraege ?? []) {
+      for (const l of x.lines ?? []) if (l.m && l.port && refs.includes(`${l.panel}/${String(l.port).padStart(2, '0')}`)) return l.m;
+    }
+    return 0;
   }
 
   _applyUnlink(link) {
