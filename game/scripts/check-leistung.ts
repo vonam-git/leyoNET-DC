@@ -2,6 +2,8 @@
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { AutoAufloesung, STUFEN, depthPrepass } from '../src/leistung.js';
+import { suchbaum, suchbaumJetzt } from '../src/suchbaum.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { DOWNLOADS } from '../src/info.js';
 
 let ok = true;
@@ -19,14 +21,31 @@ const check = (name: string, cond: boolean, extra: any = '') => { ok &&= !!cond;
   check('Vordurchgang: offene Bodenplatte nimmt das gelochte Material, danach wieder das schnelle', r.holed.includes(q.material) && (r.setHoles(false), q.material === plain));
 }
 {
-  const run = (fps: (s: number) => number, sec: number) => { const a: any = new AutoAufloesung(); const log: number[] = []; for (let i = 0; i < sec; i++) { a.second(fps(a.scale)); log.push(a.scale); } return { a, log }; };
-  check('Aufloesung: schneller Rechner bleibt bei 100 %', run(() => 60, 300).log.every((s) => s === 1));
-  check('Aufloesung: 30 FPS bei voller, 60 bei 85 % -> 85 %', run((s) => (s === 1 ? 30 : 60), 30).a.scale === 0.85);
-  check('Aufloesung: Grafik sehr schwach -> nie unter 70 %', Math.min(...run((s) => 20 / s ** 2, 300).log) === STUFEN.at(-1));
-  const cpu = run(() => 30, 300);
-  check('Aufloesung: bremst nicht die Grafik, geht es zurueck auf 100 %', cpu.a.scale === 1 && cpu.log.filter((s, i) => i && s !== cpu.log[i - 1]).length === 2);
-  const back = run((s) => (s === 1 ? 30 : 60), 600);
-  check('Aufloesung: hoehere Stufe nur einmal neu versucht (kein Pendeln)', back.log.filter((s, i) => i && s !== back.log[i - 1]).length <= 3 && back.a.scale === 0.85);
+  // fps(scale, sekunde) -> [FPS, Prozessor-Anteil]
+  const run = (fps: (s: number, i: number) => number[], sec: number) => { const a: any = new AutoAufloesung(); const log: number[] = []; for (let i = 0; i < sec; i++) { const [f, busy] = fps(a.scale, i); a.second(f, busy); log.push(a.scale); } return { a, log }; };
+  const gpu = (f: (s: number, i: number) => number) => (s: number, i: number) => { const v = Math.min(60, f(s, i)); return [v, 0.3 * v / 60]; };
+  const wechsel = (log: number[]) => log.filter((s, i) => i && s !== log[i - 1]).length;
+  check('Aufloesung: schneller Rechner bleibt bei 100 %', run(gpu(() => 60), 300).log.every((s) => s === 1));
+  check('Aufloesung: 30 FPS bei voller, 60 bei 85 % -> 85 %', run(gpu((s) => (s === 1 ? 30 : 60)), 30).a.scale === 0.85);
+  check('Aufloesung: Grafik sehr schwach -> nie unter 70 %', Math.min(...run(gpu((s) => 20 / s ** 2), 300).log) === STUFEN.at(-1));
+  const cpu = run(() => [30, 0.95], 300);
+  check('Aufloesung: bremst der Prozessor, bleibt sie bei 100 %', cpu.log.every((s) => s === 1));
+  const back = run(gpu((s) => (s === 1 ? 30 : 60)), 600);
+  check('Aufloesung: hoehere Stufe nur einmal neu versucht (kein Pendeln)', wechsel(back.log) <= 3 && back.a.scale === 0.85);
+  // Gehen: Blick wechselt, FPS schwanken stark; die Grafik bremst (70 % = 1.7x schneller)
+  const walk = run(gpu((s, i) => (34 + [0, 9, -6, 12, -9, 4, -12, 7][i % 8]) * (1 / s) ** 1.5), 120);
+  check('Aufloesung: beim Gehen (schwankende FPS) bleibt die wirksame Senkung', walk.log.slice(20).every((s) => s === 0.7) && wechsel(walk.log) <= 3, walk.log.slice(0, 30).join(' '));
+}
+{
+  // Suchbaum: gleiche Treffer und Dreiecksnummern wie ohne (hitName in batch.js haengt an faceIndex)
+  const parts = []; for (let i = 0; i < 40; i++) { const g = new THREE.TorusKnotGeometry(0.2, 0.05, 40, 6); g.translate((i % 8) - 4, Math.floor(i / 8) - 2, (i * 7) % 3); parts.push(g); }
+  const mesh = new THREE.Mesh(mergeGeometries(parts), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+  mesh.updateMatrixWorld();
+  const rc = new THREE.Raycaster(); let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const rays = Array.from({ length: 400 }, () => [new THREE.Vector3(rnd() * 10 - 5, rnd() * 6 - 3, 4), new THREE.Vector3(rnd() - 0.5, rnd() - 0.5, -2).normalize()]);
+  const shoot = () => rays.map(([o, d]) => { rc.set(o, d); const h = rc.intersectObject(mesh)[0]; return h ? `${h.faceIndex}@${h.distance.toFixed(6)}` : '-'; });
+  const ohne = shoot(); suchbaum([mesh]); suchbaumJetzt(); const mit = shoot();
+  check('Suchbaum: gebaut, Treffer und Dreiecksnummern wie ohne', !!(mesh.geometry as any).boundsTree && ohne.join() === mit.join() && ohne.filter((h) => h !== '-').length > 50, `${ohne.filter((h) => h !== '-').length} Treffer`);
 }
 {
   const yml = readFileSync(new URL('../../.github/workflows/desktop.yml', import.meta.url), 'utf8');

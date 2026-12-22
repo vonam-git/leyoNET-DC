@@ -7,6 +7,7 @@
 | Bestandteil | Zweck | Herkunft | Lizenz |
 |---|---|---|---|
 | three | 3D-Darstellung | https://www.npmjs.com/package/three | MIT |
+| three-mesh-bvh |  | https://www.npmjs.com/package/three-mesh-bvh | MIT |
 | Draco-Decoder | 3D-Geometrie entpacken (kommt mit three.js) | https://github.com/google/draco | Apache-2.0 |
 | Basis-Universal-Decoder | Texturen entpacken (kommt mit three.js) | https://github.com/BinomialLLC/basis_universal | Apache-2.0 |
 | leyoNET | Simulationskern, Gerätesymbole, QR-Code, Logo (Name und Logo sind nicht Teil der AGPL) | https://github.com/vonam-git/leyoNET | AGPL-3.0-or-later |

@@ -2,7 +2,7 @@
 
 ## Offene Aufgaben (User 2026-12-16, nach dem HD-Test auf Windows; frühestens nächste Woche)
 
-- [ ] HD ruckelt auf Windows: Grafik stimmt, aber beim Bewegen schwankt die Anzeige zwischen 20 und 60 FPS, dazu ab und zu Stocken.
+- [~] HD ruckelt auf Windows (F0 2026-12-22: 42 -> 54 FPS beim Gehen auf Intel HD P530, siehe docs/PERFORMANCE.md; Hänger 60-115 ms offen): Grafik stimmt, aber beim Bewegen schwankt die Anzeige zwischen 20 und 60 FPS, dazu ab und zu Stocken.
       Ursache offen. Zuerst messen: Grafikkarte erfragen, Vergleich mit «Hoch»; Verdacht: Umschalten der automatischen Auflösung,
       Hochladen der Texturen/Shader beim ersten Blick, Zeichenaufrufe (HD 267, Web 146)
 - [ ] Papierkorb steht in einem Möbel (Büro): Platz korrigieren, Test auf Überschneidung mit Möbeln ergänzen

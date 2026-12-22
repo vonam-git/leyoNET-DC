@@ -30,29 +30,31 @@ export function depthPrepass(meshes) {
   return { n: list.length, holed: Object.values(mats).map((p) => p[1]), setHoles };
 }
 
-/** Automatische Aufloesung: unter 48 FPS stufenweise weniger Bildpunkte, hoechstens bis 70 %. Hilft eine Stufe nicht (dann bremst
- *  nicht die Grafikkarte), geht es zurueck. Nach einer ruhigen Minute wird einmal wieder die hoehere Stufe versucht. */
+/** Automatische Aufloesung: unter 48 FPS stufenweise weniger Bildpunkte, hoechstens bis 70 %, aber nur wenn die Grafikkarte bremst.
+ *  Massgeblich ist das Mittel der letzten 3 Sekunden (beim Gehen ist fast immer eine schnelle Sekunde dabei).
+ *  Ob die Grafikkarte bremst, zeigt der Anteil der Zeit, den der Bild-Durchlauf im Prozessor braucht («busy», 0-1): unter 60 % wartet das Spiel auf die
+ *  Grafikkarte, dann helfen weniger Bildpunkte; sonst bremst der Prozessor und die Aufloesung bleibt. Nach einer ruhigen Minute
+ *  wird einmal wieder die hoehere Stufe versucht.
+ *  Frueher: senken, dann FPS vorher/nachher vergleichen. Beim Gehen schwanken die FPS mit dem Blick staerker als die Wirkung der
+ *  Aufloesung; die Pruefung nahm wirksame Senkungen zurueck (F0, 2026-12-22, HD auf Intel HD P530). */
 export const STUFEN = [1, 0.85, 0.7];
-const LANGSAM = 48, SEKUNDEN = 3, RUHE = 60;
+const LANGSAM = 48, SEKUNDEN = 3, RUHE = 60, GRAFIK = 0.6;
+const mittel = (a) => a.reduce((x, y) => x + y, 0) / a.length;
 export class AutoAufloesung {
   constructor() { this.reset(); }
-  reset() { Object.assign(this, { stufe: 0, bad: 0, good: 0, before: null, ende: STUFEN.length - 1, tried: false }); }
+  reset() { Object.assign(this, { stufe: 0, hist: [], good: 0, tried: false }); }
   get scale() { return STUFEN[this.stufe]; }
 
-  /** einmal je Sekunde mit den gemessenen FPS -> true = neue Stufe */
-  second(fps) {
-    if (this.before !== null && ++this.wait >= 2) { // Wirkung der letzten Senkung pruefen (erste Sekunde: Umbau)
-      const gain = fps / this.before;
-      this.before = null;
-      if (gain < 1.08) { this.ende = this.stufe - 1; this.stufe--; this.bad = 0; return true; }
-    }
-    if (this.before !== null) return false;
-    if (fps < LANGSAM) { this.bad++; this.good = 0; } else { this.bad = 0; this.good++; }
-    if (this.bad >= SEKUNDEN && this.stufe < this.ende) {
-      Object.assign(this, { stufe: this.stufe + 1, bad: 0, good: 0, before: fps, wait: 0 });
+  /** einmal je Sekunde mit den gemessenen FPS und dem Prozessor-Anteil -> true = neue Stufe */
+  second(fps, busy = 0) {
+    this.hist = [...this.hist, [fps, busy]].slice(-SEKUNDEN);
+    const f = mittel(this.hist.map((h) => h[0])), b = mittel(this.hist.map((h) => h[1]));
+    this.good = f >= LANGSAM ? this.good + 1 : 0;
+    if (this.hist.length === SEKUNDEN && f < LANGSAM && b < GRAFIK && this.stufe < STUFEN.length - 1) {
+      Object.assign(this, { stufe: this.stufe + 1, hist: [], good: 0 }); // neue Stufe: wieder 3 Sekunden sammeln
       return true;
     }
-    if (this.good >= RUHE && this.stufe > 0 && !this.tried) { this.tried = true; this.stufe--; this.good = 0; return true; }
+    if (this.good >= RUHE && this.stufe > 0 && !this.tried) { this.tried = true; this.stufe--; this.good = 0; this.hist = []; return true; }
     return false;
   }
 }

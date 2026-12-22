@@ -21,6 +21,29 @@ Entwicklungsmaschine: Intel HD P530, 1920 × 1080, Qualität «Hoch», Level 12,
 
 Zusammen: **30 → 56 FPS**.
 
+## F0 – HD ruckelt auf integrierter Grafik (2026-12-22)
+
+Anlass: User testete die HD-App auf einem Notebook mit integrierter Grafik: 20–60 FPS beim Bewegen, ab und zu Stocken.
+Nachgestellt: Chromium, Intel HD P530, Bildschirm 1920 × 1080 bei 150 % (CSS 1280 × 720), Level 12, 20 s gehen und drehen mit
+dem echten Spielablauf, Vsync an (Skript im Scratchpad, `f0.mjs`).
+
+| | Hoch | HD vorher | HD nachher |
+|---|---|---|---|
+| FPS im Mittel (20 s) | 57 | 42 | 54 |
+| tiefste Sekunde | 50 | 29 | 40 |
+
+- **Ursache 1 (Prozessor):** Die Zielerkennung (Fadenkreuz) prüfte jedes Bild alle Dreiecke der zusammengelegten Flächen, in HD
+  600k: 74 % der Rechenzeit. Jetzt mit Suchbaum (`three-mesh-bvh`, `game/src/suchbaum.js`): 3000 von 3000 Testblicken treffen
+  dasselbe, Buchsen anwählbar wie vorher (59 von 107 aus 15 cm), 45× (Hoch) bzw. 190× (HD) schneller. Bau in Ruhepausen
+  (HD ca. 180 ms verteilt), Bundle +20 kB gzip.
+- **Ursache 2 (automatische Auflösung):** Sie prüfte nach einer Senkung den Gewinn an einer Sekunde. Beim Gehen schwanken die FPS mit
+  dem Blick stärker als die Wirkung; die Senkung wurde zurückgenommen. Jetzt entscheidet der Prozessor-Anteil des Bild-Durchlaufs
+  (unter 60 % = die Grafikkarte bremst) und das Mittel über 3 Sekunden.
+- **Bleibt:** HD braucht je Bildpunkt rund 1.3–1.4× so viel wie Hoch (2K-Texturen, vor allem der Raum). Fest 70 %: HD 56, Hoch 60 FPS.
+  Einzelne Hänger von 60–115 ms in HD (erste Sekunde, etwa alle 8–11 s), nicht im Spielcode; noch offen.
+- **Messfalle:** Ohne Vsync mit `gl.finish()` gemessen sind die Zeiten hier unbrauchbar (sinken mit jeder Messung, 6 ms für HD).
+  Massgeblich ist nur das Gehen mit Vsync.
+
 ## Start im Web (2026-12-15)
 
 Raum (10.7 MB) zuerst, Bausatz mit allen Geräten (11 MB) dahinter; nur der Levelstart wartet auf ihn. Fertiger Build, gedrosselt auf

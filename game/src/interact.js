@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { hitName } from './batch.js';
+import { suchbaum } from './suchbaum.js';
 
 // Interaktion (KONZEPT Kap. 4): Raycast aus der Kameramitte, Port-Highlight, E-Taste
 // (Aktion selbst: cables.js - Kabel A -> B).
@@ -53,7 +54,8 @@ export class PortInteraction {
     this.screens = batch.screens ?? []; // Notebook-Displays: E = Notebook benutzen
     this.targets = batch.ports ? [batch.ports, ...this.occluders, ...this.screens] : [];
     this.lastHit = null; // { name, distance } - naechster Treffer (Stuhl, Geraet zum Ausbauen)
-    this.setOccluders = (list) => { this.occluders = list; this.targets = batch.ports ? [batch.ports, ...list, ...this.screens] : []; };
+    this.setOccluders = (list) => { this.occluders = list; this.targets = batch.ports ? [batch.ports, ...list, ...this.screens] : []; suchbaum(list); };
+    suchbaum(this.occluders);
     this.screenHover = null; // GLB-Node des Notebooks, dessen Display anvisiert ist
     this.hover = null; // { index, name, info, distance }
     this.hoverMarker = marker(HOVER_COLOR, 0.55);

@@ -7,6 +7,12 @@
    "lizenz": "MIT"
   },
   {
+   "was": "three-mesh-bvh",
+   "zweck": "",
+   "quelle": "https://www.npmjs.com/package/three-mesh-bvh",
+   "lizenz": "MIT"
+  },
+  {
    "was": "Draco-Decoder",
    "zweck": "3D-Geometrie entpacken (kommt mit three.js)",
    "quelle": "https://github.com/google/draco",

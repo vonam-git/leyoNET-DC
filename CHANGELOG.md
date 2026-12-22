@@ -2,6 +2,12 @@
 
 Alle Versionen von leyoNET DC. Copyright © 2026 Mark v. A., AGPL-3.0-or-later.
 
+## Unveröffentlicht
+
+### Geändert
+
+- Flüssiger auf schwacher Grafik: Zielen mit dem Fadenkreuz braucht kaum noch Rechenzeit, die automatische Auflösung greift auch beim Gehen
+
 ## 2.2.1 – 2026-12-16
 
 ### Behoben

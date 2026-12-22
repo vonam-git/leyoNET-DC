@@ -2365,7 +2365,7 @@ let fpsStart = performance.now();
 let renderMs = 0;
 const fpsEl = document.getElementById('fps');
 const live = { fps: 0, ms: 0, frames: 0, t0: performance.now() }; // Anzeige: Mittel ueber eine halbe Sekunde
-const second = { n: 0, t: performance.now() };
+const second = { n: 0, t: performance.now(), busy: 0 }; // busy: ms im Prozessor (ganzer Bild-Durchlauf) in dieser Sekunde
 function trackFps() {
   fpsFrames++;
   live.frames++;
@@ -2378,8 +2378,9 @@ function trackFps() {
   if (performance.now() - second.t >= 1000) {
     const dt = performance.now() - second.t;
     // nur im Spiel und ohne Pause dazwischen (Tab im Hintergrund, Level-Aufbau)
-    if (settings.autoRes && currentLevel && !document.hidden && dt < 1500 && autoRes.second((second.n * 1000) / dt)) { applyRatio(); log(`[aufloesung] ${autoRes.scale}`); }
+    if (settings.autoRes && currentLevel && !document.hidden && dt < 1500 && autoRes.second((second.n * 1000) / dt, second.busy / dt)) { applyRatio(); log(`[aufloesung] ${autoRes.scale}`); }
     second.n = 0;
+    second.busy = 0;
     second.t = performance.now();
   }
   const t = performance.now() - fpsStart;
@@ -2395,6 +2396,11 @@ function trackFps() {
 // ---------- Loop ----------
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
+  const t0 = performance.now();
+  frame();
+  second.busy += performance.now() - t0;
+});
+function frame() {
   const dt = Math.min(clock.getDelta(), 0.1);
   coolingView.tick(dt, player?.position);
   gamepad.poll(dt);
@@ -2427,7 +2433,7 @@ renderer.setAnimationLoop(() => {
   renderer.render(scene, camera);
   renderMs += performance.now() - t0;
   trackFps();
-});
+}
 
 addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
