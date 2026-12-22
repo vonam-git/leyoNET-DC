@@ -682,12 +682,27 @@ function makeWall(root) {
 }
 function updatePlan(st) {
   room.plan = planModel(st);
-  if (room.wall) {
-    const { canvas, tex } = room.wall;
-    drawWall(canvas.getContext('2d'), room.plan, { w: canvas.width, h: canvas.height, title: currentLevel?.title ?? '' });
-    tex.needsUpdate = true;
-  }
+  drawWallNow();
+  if (room.wall) scheduleNms();
   drawMap();
+}
+// Plan v17 K3: Ueberwachung auf dem Wandbildschirm - nach Aenderungen etwas verzoegert holen (rechnet eine kurze Simulation)
+let wallNms = null, nmsTimer = 0;
+function drawWallNow() {
+  if (!room?.wall || !room.plan) return;
+  const { canvas, tex } = room.wall;
+  drawWall(canvas.getContext('2d'), room.plan, { w: canvas.width, h: canvas.height, title: currentLevel?.title ?? '', nms: wallNms });
+  tex.needsUpdate = true;
+}
+function scheduleNms() {
+  clearTimeout(nmsTimer);
+  nmsTimer = setTimeout(async () => {
+    const r = await room?.kern?.send?.({ action: 'nms_status' }).catch(() => null);
+    const next = r?.type === 'ack' ? r.nms : null;
+    if (JSON.stringify(next) === JSON.stringify(wallNms)) return;
+    wallNms = next;
+    drawWallNow();
+  }, 700);
 }
 /** Plan v14 C1: Ticket-Bildschirm an der Servicedesk-Wand */
 function ticketScreenHover() {

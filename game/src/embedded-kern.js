@@ -146,7 +146,9 @@ function tftpLine(code, p = {}) {
   if (code === 'tftp.failed') return `%Error ${p.error === 'notFound' ? 'opening' : 'writing'} tftp://${p.server}/${p.file} (${{ timeout: 'Timed out', notFound: 'No such file or directory', accessViolation: 'Permission denied', noRoute: 'No route to host', diskFull: 'No space left on device' }[p.error] ?? 'Error'})`;
   return null;
 }
-const HOST_SERVICES = ['tftpServer', 'ntpServer', 'backupServer'];
+const HOST_SERVICES = ['tftpServer', 'ntpServer', 'backupServer', 'flowCollector', 'metricsExporter', 'telemetryCollector']; // Plan v17 K3: NMS-Dienste
+/** Plan v17 K3: so lange laeuft die Simulation fuer Ueberwachungs-Werte (Metrik-Abfrage alle 15 s, Telemetrie alle 10 s, IP SLA) */
+const NMS_MS = 45_000;
 const V6_ERR = { invalidIp6: 'keine gültige IPv6-Adresse (z. B. 2001:db8:10::80/64)', invalidPrefix6: 'Präfixlänge fehlt oder ist ungültig (z. B. /64)',
   invalidGateway6: 'ungültiges Gateway (IPv6-Adresse des Routers)', invalidDns6: 'ungültiger DNS-Server (IPv6-Adresse)' };
 const DNS_ERR = { serviceDisabled: 'zuerst den DNS-Server einschalten', invalidIp: 'keine gültige IP-Adresse', duplicateRecord: 'diesen Eintrag gibt es schon',
@@ -260,6 +262,7 @@ export class EmbeddedKern extends LocalKern {
     // abgebrannte Geraete (nicht mehr einschaltbar, Ausbau = Schrott), RAID 1 je Server ['ok'|'defekt', ...]
     this.usb = null;
     this.fires = new Set();
+    this.alarmSeen = new Set(); // Plan v17 K3: Server, deren Metrik-Alarm schon einmal ausgeloest hat (Ziel «alarm»)
     this.broken = new Set();
     this.disks = new Map();
     this.compromised = new Set();
@@ -1027,6 +1030,37 @@ export class EmbeddedKern extends LocalKern {
     return this._live.sim;
   }
 
+  /** Plan v17 K3: laufende Simulation lang genug fuer Abfragen, Telemetrie und Messproben (gleiches Netz = gleiche Simulation) */
+  _nmsSim() {
+    const sim = this._liveSim();
+    if (sim.now < NMS_MS) sim.runUntil(NMS_MS);
+    return sim;
+  }
+
+  /**
+   * Plan v17 K3: Ueberwachung im Ueberblick (Wandbildschirm, Fenster): Metrik-Ziele, Alarme, IP-SLA-Proben, Telemetrie, Flussdaten.
+   * Leer, solange nichts eingerichtet ist (dann rechnet auch keine Simulation).
+   */
+  nmsStatus() {
+    const devs = [...this.coreId].map(([id, cid]) => [id, core.getDevice(this.t, cid)]).filter(([id, d]) => d && (this.powered.has(id) || !NET_POWER.test(id)));
+    const any = devs.some(([, d]) => d.metricsServer || d.slaProbes?.length || d.telemetryCollector || d.flowCollector || d.lldp);
+    const out = { targets: [], alerts: [], sla: [], telemetry: [], flows: [], lldp: [] };
+    if (!any) return out;
+    const sim = this._nmsSim();
+    for (const [id, d] of devs) {
+      const st = sim.getDeviceState(d.id) ?? {};
+      if (d.metricsServer) {
+        for (const x of st.metricsServer?.targets ?? []) out.targets.push({ server: id, address: x.address, up: !!x.up });
+        for (const a of st.metricsServer?.alerts ?? []) out.alerts.push({ server: id, rule: a.rule, target: a.target, severity: a.severity, state: a.state });
+      }
+      for (const p of st.sla ?? []) out.sla.push({ device: id, id: p.id, target: p.target, up: !!p.up, rtt: p.lastRtt ?? null });
+      if (d.telemetryCollector) for (const x of st.telemetryCollector?.targets ?? []) out.telemetry.push({ collector: id, target: x.target, values: x.samples.length });
+      if (d.flowCollector) for (const x of (st.flowCollector?.flows ?? []).slice().sort((a, b) => b.bytes - a.bytes).slice(0, 5)) out.flows.push({ collector: id, src: x.src, dst: x.dst, dstPort: x.dstPort, bytes: x.bytes });
+      if (d.lldp) out.lldp.push({ device: id, n: (st.lldp ?? []).length });
+    }
+    return out;
+  }
+
   /** Plan v5 F/G: Live-Angriff starten (kind aus core.ATTACK_KINDS) oder beenden (null). Kein Teil des Protokolls:
    *  Ziele und das Nachspiel auf dem Server sehen ihn nicht, er wirkt nur auf Browser, Warnungen und die Anzeige. */
   setAttack(kind) {
@@ -1139,6 +1173,19 @@ export class EmbeddedKern extends LocalKern {
         if (g.typ === 'snmp') { const m = stOf(g.server).snmpManager?.devices ?? []; list = (g.targets ?? []).map((ip) => m.some((x) => x.target === ip && x.status === 'ok')); }
         if (g.typ === 'syslog' || g.typ === 'trap') list = (g.devices ?? []).map((x) => this._eventProbe(x, g.server, g.typ));
         return { id: g.id, text: g.text, done: list.length > 0 && list.every(Boolean), progress: `${list.filter(Boolean).length} von ${list.length}` };
+      }
+      // Plan v17 K3: Metrik-Server erreicht seine Ziele / Alarm ausgeloest und wieder behoben
+      if (g.typ === 'metrics' || g.typ === 'alarm') {
+        const d = this._dev(g.server);
+        const st = d?.metricsServer && this.powered.has(g.server) ? this._nmsSim().getDeviceState(d.id)?.metricsServer : null;
+        if (g.typ === 'metrics') {
+          const list = (g.targets ?? []).map((ip) => !!st?.targets.some((x) => x.address === ip && x.up));
+          return { id: g.id, text: g.text, done: list.length > 0 && list.every(Boolean), progress: `${list.filter(Boolean).length} von ${list.length}` };
+        }
+        const firing = (st?.alerts ?? []).some((a) => a.state === 'firing');
+        const rule = !!d?.metricsServer?.rules?.some((x) => x.metric === 'up');
+        if (firing) this.alarmSeen.add(g.server);
+        return { id: g.id, text: g.text, done: rule && this.alarmSeen.has(g.server) && !firing, progress: !rule ? 'keine Alarmregel' : firing ? 'Alarm aktiv' : this.alarmSeen.has(g.server) ? 'behoben' : 'noch kein Alarm' };
       }
       // Plan v10 N5: Sicherung der Server liegt auf einem Sicherungsserver
       if (g.typ === 'backup') {
@@ -1685,6 +1732,40 @@ export class EmbeddedKern extends LocalKern {
     return { lines: [], t };
   }
 
+  /**
+   * Plan v17 K3: Streaming-Telemetrie und Konfiguration per API am Router/an der Firewall (der leyoNET-Kern hat die Funktionen,
+   * aber keine Befehle dafuer). Schreibweise angelehnt an Cisco IOS XE: «telemetry destination <ip> [tls] [interval <s>]»,
+   * «no telemetry», «netconf-yang», «restconf» (je mit «no»), «show telemetry», «show netconf-yang status».
+   */
+  _consoleNms(session, cid, line) {
+    const tel = /^\s*telemetry\s+destination\s+(\S+)((?:\s+(?:tls|tcp|interval\s+\d+))*)\s*$/i.exec(line);
+    const noTel = /^\s*no\s+telemetry(\s+destination)?\s*$/i.test(line);
+    const api = /^\s*(no\s+)?(netconf-yang|restconf)\s*$/i.exec(line);
+    const showTel = /^\s*(do\s+)?sh(o|ow)?\s+telemetry\s*$/i.test(line);
+    const showApi = /^\s*(do\s+)?sh(o|ow)?\s+netconf-yang(\s+status)?\s*$/i.test(line);
+    if (!tel && !noTel && !api && !showTel && !showApi) return null;
+    const d = cid && this.t.devices.find((x) => x.id === cid);
+    if (!d || !['router', 'firewall'].includes(d.type)) return { lines: ['% Invalid input detected (nur Router und Firewall)'] };
+    if (showTel) {
+      if (!d.telemetry) return { lines: ['Telemetry: disabled (telemetry destination <ip>)'] };
+      const st = this.quiet ? null : this._nmsSim().getDeviceState(cid)?.telemetry;
+      return { lines: [`Telemetry: streaming to ${d.telemetry.collector} port ${d.telemetry.transport === 'tls' ? '57400 (TLS)' : '57400 (TCP)'}`,
+        `  Interval: ${d.telemetry.interval ?? 10} s, paths: ${(d.telemetry.paths ?? ['/interfaces', '/system']).join(', ')}`,
+        ...(st ? [`  Updates sent: ${st.sent ?? st.updates ?? 0}`] : [])] };
+    }
+    if (showApi) return { lines: [`netconf-yang: ${d.netconf ? 'enabled (SSH port 830)' : 'disabled'}`, `restconf: ${d.restconf ? 'enabled (HTTPS port 443)' : 'disabled'}`] };
+    if (session.mode !== 'config') return { lines: ['% Invalid input detected (configure terminal)'] };
+    let r;
+    if (noTel) r = core.setTelemetry(this.t, cid, null);
+    else if (tel) {
+      const opts = tel[2] ?? '';
+      const iv = /interval\s+(\d+)/i.exec(opts);
+      r = core.setTelemetry(this.t, cid, { collector: tel[1], transport: /tls/i.test(opts) ? 'tls' : 'tcp', ...(iv ? { interval: Number(iv[1]) } : {}) });
+    } else r = core.setMgmtApi(this.t, cid, api[2].toLowerCase() === 'restconf' ? 'restconf' : 'netconf', !api[1]);
+    if (!r.ok) return { lines: [r.error.code === 'invalidIp' ? '% Invalid IP address' : `% ${r.error.code}`] };
+    return { lines: [], t: r.value };
+  }
+
   // ---------- Plan v14 C3b: Hausinstallationsplan ----------
   /** Ziele (Datendosen, AP-Montagepunkte) mit Position: Map ziel -> { ziel, room, pos, wd } */
   _hausZiele() {
@@ -1889,7 +1970,18 @@ export class EmbeddedKern extends LocalKern {
 
   _delta(before, add, remove) {
     this._checkTickets();
+    this._trackAlarm();
     super._delta(before, add, remove);
+  }
+
+  /** Plan v17 K3: Ziel «alarm» - nach jeder Aenderung merken, ob der Metrik-Alarm ausgeloest hat (auch beim stillen Nachspielen) */
+  _trackAlarm() {
+    for (const g of this.scenario?.ziele ?? []) {
+      if (g.typ !== 'alarm' || this.alarmSeen.has(g.server)) continue;
+      const d = this._dev(g.server);
+      if (!d?.metricsServer || !this.powered.has(g.server)) continue;
+      if ((this._nmsSim().getDeviceState(d.id)?.metricsServer?.alerts ?? []).some((a) => a.state === 'firing')) this.alarmSeen.add(g.server);
+    }
   }
 
   _emitFull() { // Ein-/Ausbau (z.B. abgebranntes Geraet raus) kann ein Ticket loesen
@@ -2606,6 +2698,15 @@ export class EmbeddedKern extends LocalKern {
         sec.snmpManager = d.snmpManager ? { ...d.snmpManager, devices: (mon?.devices ?? []).map((x) => ({ target: x.target, status: x.status, name: x.name ?? '', uptime: x.uptime ?? null,
           location: x.location ?? '', up: (x.interfaces ?? []).filter((i) => i.up).length, ifs: (x.interfaces ?? []).length })),
           traps: (mon?.traps ?? []).slice(-10).map((x) => ({ ...x })) } : null;
+        // Plan v17 K3: Metrik-Server (Einstellung + Zustand), Telemetrie-Collector, Flussanalyse
+        if (on && (d.metricsServer || d.telemetryCollector || d.flowCollector)) {
+          const st = this._nmsSim().getDeviceState(d.id) ?? {};
+          sec.nms = { targets: (st.metricsServer?.targets ?? []).map((x) => ({ address: x.address, up: !!x.up })),
+            alerts: (st.metricsServer?.alerts ?? []).map((a) => ({ rule: a.rule, target: a.target, severity: a.severity, state: a.state })),
+            telemetry: (st.telemetryCollector?.targets ?? []).map((x) => ({ target: x.target, from: x.from, samples: x.samples.slice(0, 6).map((v) => ({ ...v })) })),
+            flows: (st.flowCollector?.flows ?? []).slice().sort((a, b) => b.bytes - a.bytes).slice(0, 8).map((x) => ({ src: x.src, dst: x.dst, dstPort: x.dstPort, protocol: x.protocol, bytes: x.bytes, exporter: x.exporter })) };
+        }
+        sec.metricsServer = d.metricsServer ? structuredClone(d.metricsServer) : null;
         sec.backups = this.t.devices.flatMap((x) => (x.backupServer ? (x.files ?? []).filter((f) => f.kind === 'backup' && f.from === d.name).map((f) => ({ name: f.name, server: x.name, bytes: f.content.length })) : []));
         sec.files = (d.files ?? []).map((f) => ({ name: f.name, kind: f.kind, from: f.from ?? '', time: f.time ?? '', bytes: f.content.length, content: f.content.slice(0, 4000) }));
       }
@@ -2702,6 +2803,21 @@ export class EmbeddedKern extends LocalKern {
       this._delta(before, [], []);
       return { type: 'ack', seq, rev: this.rev };
     }
+    if (intent.action === 'metrics_server') {
+      // Plan v17 K3: Metrik-Server - Ziele (Adressen mit «Kennzahlen anbieten») und optional der Alarm «Ziel nicht erreichbar»
+      const d = this._dev(intent.device);
+      if (!d || d.type !== 'server') return reject('rule', 'nur für Server');
+      if (!this.powered.has(intent.device)) return reject('rule', `${intent.device.toUpperCase()} hat keinen Strom`);
+      const targets = (Array.isArray(intent.targets) ? intent.targets : []).map((x) => String(x).trim()).filter(Boolean).slice(0, 16);
+      const rules = intent.alarm ? [{ name: 'Ziel nicht erreichbar', metric: 'up', op: '<', threshold: 1, severity: 'critical' }] : [];
+      const r = core.setMetricsServer(this.t, d.id, targets.length ? { targets, rules } : null);
+      if (!r.ok) return reject('rule', r.error.code === 'invalidIp' ? `keine gültige Adresse: ${r.error.params?.value ?? ''}` : `leyoNET: ${r.error.code}`);
+      const before = this._leds();
+      this.t = r.value;
+      this._delta(before, [], []);
+      return { type: 'ack', seq, rev: this.rev };
+    }
+    if (intent.action === 'nms_status') return { type: 'ack', seq, rev: this.rev, nms: this.nmsStatus() };
     if (intent.action === 'host_service') {
       // Plan v10 B4/N5/N6: Dienst auf einem Server ein-/ausschalten (TFTP, Zeitserver, Sicherungsserver)
       const d = this._dev(intent.device);
@@ -2892,7 +3008,8 @@ export class EmbeddedKern extends LocalKern {
       const before = this._leds();
       // show-Befehle sehen den laufenden Zustand (gelernte Routen, Nachbarn, DHCP); beim Nachspielen (quiet) ohne Simulation
       const cid = this.coreId.get(this.sessionDev.get(intent.session));
-      const qos = this._consoleQos(session, cid, String(intent.line ?? '')) ?? this._consolePortErr(session, cid, String(intent.line ?? ''));
+      const qos = this._consoleQos(session, cid, String(intent.line ?? '')) ?? this._consolePortErr(session, cid, String(intent.line ?? ''))
+        ?? this._consoleNms(session, cid, String(intent.line ?? ''));
       if (qos) {
         if (qos.t) { this.t = qos.t; this._delta(before, [], []); }
         return { type: 'ack', seq, rev: this.rev, lines: qos.lines, prompt: core.prompt(this.t, session), close: false };

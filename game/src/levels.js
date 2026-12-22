@@ -136,6 +136,14 @@ const BETRIEB_RZ = {
     { action: 'server_lb', device: 'srv1', config: { port: 80, method: 'roundRobin', backends: [{ ip: '192.168.1.81' }, { ip: '192.168.1.82' }] } },
   ],
 };
+// Plan v17 K3: Netzueberwachung - Rechenzentrum wie im Betrieb, dazu SW2 und Router RT1 (192.168.1.1) im selben Rack
+const NMS_RZ = {
+  aufbau: [...BETRIEB_RZ.aufbau, { vorlage: 'kit_switch', rack: 'rack_8', u: 40, strom: false }, { vorlage: 'kit_router', rack: 'rack_8', u: 39, strom: false }],
+  kabel: [...BETRIEB_RZ.kabel, { from: 'sw2/psu', to: 'pdu2/06', item: 'strom-c13-2.0' }, { from: 'rt1/psu', to: 'pdu2/07', item: 'strom-c13-2.0' },
+    { from: 'sw1/24', to: 'sw2/24', item: 'patch-cat6-0.5-blau' }, { from: 'sw1/23', to: 'rt1/01', item: 'patch-cat6-1.0-gelb' }],
+  konfig: [...BETRIEB_RZ.konfig,
+    { action: 'cli', device: 'rt1', lines: ['enable', 'configure terminal', 'interface eth0', 'ip address 192.168.1.1 255.255.255.0', 'no shutdown', 'end'] }],
+};
 // Plan v13 B4: Buero-Levels - Rechenzentrum mit Gebaeude-Panel (PP1, Dosen der Reihe nach B-01 = Port 1 ...), Switch, Router, Intranet-Server
 const BUERO_RACK = [{ vorlage: 'kit_rack', slot: 'slot_rack_8' }, { vorlage: 'kit_patchpanel', rack: 'rack_8', u: 42, etikett: 'PP1 Gebäude' },
   { vorlage: 'kit_switch', rack: 'rack_8', u: 41, strom: false }, { vorlage: 'kit_router', rack: 'rack_8', u: 39, strom: false },
@@ -1010,6 +1018,59 @@ export const LEVELS = [
         { id: 'g3', typ: 'core', text: 'Gäste kommen ins Internet (198.51.100.10)', requires: 'g2', check: { type: 'http', from: 'nb2', url: 'http://198.51.100.10/' } },
         { id: 'g4', typ: 'core', text: 'Gäste erreichen das Intranet NICHT (kein Ping an 192.168.10.80)', requires: 'g3', check: { type: 'noPing', from: 'nb2', to: '192.168.10.80' } },
         { id: 'g5', typ: 'core', text: 'Das Büro-WLAN läuft weiter (NB1 öffnet das Intranet)', requires: 'g4', check: { type: 'http', from: 'nb1', url: 'http://192.168.10.80/' } },
+      ],
+    },
+  },
+  {
+    // Plan v17 K3: Netzueberwachung 1 - LLDP (IEEE 802.1AB): Nachbarn statt veralteter Doku
+    id: 'L36', tags: ['NMS', 'LLDP', 'Konsole'], title: 'Level 36 - NMS: Wer hängt wo? (LLDP)',
+    text: 'Ein Dienstleister hat letzte Nacht im Rack 8 umgebaut – die Dokumentation stimmt nicht mehr. Statt jedes Kabel von Hand zu verfolgen, '
+      + 'fragen die Netzgeräte ihre Nachbarn: Mit LLDP schickt jedes Gerät regelmässig seinen Namen und den Port, an dem das Kabel steckt. '
+      + 'Über die KVM an SW1, SW2 und RT1: enable, configure terminal, lldp run. Dann zeigt show lldp neighbors, wer an welchem Port hängt.',
+    scenario: {
+      id: 'L36-lldp', modus: 'katalog', budget: 50, hardware_katalog: KATALOG, inventar: {},
+      ...NMS_RZ,
+      ziele: [
+        { id: 'g1', typ: 'core', text: 'SW1 sieht SW2 als LLDP-Nachbarn', check: { type: 'lldpNeighbor', device: 'sw1', neighbor: 'sw2' } },
+        { id: 'g2', typ: 'core', text: 'SW1 sieht RT1 als LLDP-Nachbarn', check: { type: 'lldpNeighbor', device: 'sw1', neighbor: 'rt1' } },
+        { id: 'g3', typ: 'core', text: 'RT1 sieht SW1 als LLDP-Nachbarn', check: { type: 'lldpNeighbor', device: 'rt1', neighbor: 'sw1' } },
+      ],
+    },
+  },
+  {
+    // Plan v17 K3: Netzueberwachung 2 - IP SLA am Router, Kennzahlen (Pull) und Alarm auf dem Wandbildschirm
+    id: 'L37', tags: ['NMS', 'IP SLA', 'Kennzahlen', 'Alarm'], title: 'Level 37 - NMS: Verfügbarkeit und Alarme',
+    text: 'Die Kunden wollen wissen, ob der Shop wirklich immer läuft. RT1 misst die Verfügbarkeit: ip sla 1 icmp-echo 192.168.1.81 (SRV2), '
+      + 'prüfen mit show ip sla. SRV3 (192.168.1.82) sammelt Kennzahlen: An SRV1 und SRV2 im Reiter «Dienste» «Kennzahlen anbieten» einschalten, '
+      + 'an SRV3 den Metrik-Server mit den Zielen 192.168.1.80 und 192.168.1.81 und dem Alarm «Ziel nicht erreichbar» einrichten. '
+      + 'Der Wandbildschirm zeigt die Überwachung. Zum Test das Kabel von SRV2 ziehen: Der Alarm muss rot erscheinen – dann wieder einstecken.',
+    scenario: {
+      id: 'L37-sla', modus: 'katalog', budget: 50, hardware_katalog: KATALOG, inventar: {},
+      ...NMS_RZ,
+      ziele: [
+        { id: 'g1', typ: 'core', text: 'RT1 misst SRV2 per IP SLA als erreichbar', check: { type: 'slaOk', device: 'rt1', target: 'srv2' } },
+        { id: 'g2', typ: 'metrics', server: 'srv3', targets: ['192.168.1.80', '192.168.1.81'], text: 'SRV3 holt die Kennzahlen von SRV1 und SRV2' },
+        { id: 'g3', typ: 'alarm', server: 'srv3', text: 'Alarm «Ziel nicht erreichbar» ausgelöst und wieder behoben', requires: 'g2' },
+      ],
+    },
+  },
+  {
+    // Plan v17 K3: Netzueberwachung 3 - Port-Mirroring (SPAN) zum Mitschneiden, Streaming-Telemetrie, NETCONF
+    id: 'L38', tags: ['NMS', 'SPAN', 'Telemetrie', 'NETCONF'], title: 'Level 38 - NMS: Mitschneiden und Telemetrie',
+    text: 'Der Shop auf SRV2 ist manchmal langsam. Ein Analyse-Notebook (NB2, Port 12) soll den Verkehr von SRV2 mitschneiden, ohne dass jemand umsteckt: '
+      + 'An SW1 eine SPAN-Sitzung, monitor session 1 source interface port2 und monitor session 1 destination interface port12. '
+      + 'Ausserdem soll RT1 seinen Zustand von sich aus melden (Streaming-Telemetrie statt Abfrage): an SRV3 im Reiter «Dienste» den Telemetrie-Collector einschalten, '
+      + 'an RT1 telemetry destination 192.168.1.82 tls. Und für die Automatisierung braucht RT1 eine Programmierschnittstelle: netconf-yang.',
+    scenario: {
+      id: 'L38-span', modus: 'katalog', budget: 50, hardware_katalog: KATALOG, inventar: {},
+      ...NMS_RZ,
+      aufbau: [...NMS_RZ.aufbau, { vorlage: 'kit_notebook', slot: 'slot_nb_2' }],
+      kabel: [...NMS_RZ.kabel, { from: 'nb2/01', to: 'sw1/12', item: 'patch-cat6-5.0-grau' }],
+      konfig: [...NMS_RZ.konfig, { action: 'power', device: 'nb2', on: true }, { action: 'set_ip', device: 'nb2', ip: '192.168.1.11', mask: '255.255.255.0', gateway: '' }],
+      ziele: [
+        { id: 'g1', typ: 'core', text: 'NB2 schneidet am Spiegelport den Verkehr von SRV2 mit (SPAN)', check: { type: 'mirror', device: 'sw1', source: 'srv2', analyzer: 'nb2' } },
+        { id: 'g2', typ: 'core', text: 'RT1 streamt Telemetrie an SRV3', check: { type: 'telemetrySubscribed', device: 'rt1', collector: 'srv3' } },
+        { id: 'g3', typ: 'core', text: 'RT1 bietet NETCONF (Konfiguration per API)', check: { type: 'netconfEnabled', device: 'rt1' } },
       ],
     },
   },

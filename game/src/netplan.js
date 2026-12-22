@@ -251,10 +251,14 @@ export function drawPlan(g, plan, view, { x0 = 0, y0 = 0, w, h, theme = THEME.li
 }
 
 /** Wandbildschirm: Kopfzeile + Plan. g = Kontext der Canvas-Textur. */
-export function drawWall(g, plan, { w, h, title }) {
+export function drawWall(g, plan, { w, h, title, nms = null }) {
   const t = THEME.light;
   const top = 76;
-  drawPlan(g, plan, fitView(plan, w, h - top, { max: 2.2 }), { x0: 0, y0: top, w, h: h - top, empty: 'Noch nichts gebaut. Der Plan zeichnet mit.' });
+  // Plan v17 K3: Ueberwachung rechts, sobald etwas eingerichtet ist (Metrik-Ziele, Alarme, IP SLA, Telemetrie, LLDP)
+  const side = nmsRows(nms).length ? Math.round(w * 0.36) : 0;
+  g.fillStyle = t.paper; g.fillRect(0, top, w, h - top);
+  drawPlan(g, plan, fitView(plan, w - side, h - top, { max: 2.2 }), { x0: 0, y0: top, w: w - side, h: h - top, empty: 'Noch nichts gebaut. Der Plan zeichnet mit.' });
+  if (side) drawNms(g, nms, { x0: w - side, y0: top, w: side, h: h - top });
   g.fillStyle = t.paper; g.fillRect(0, 0, w, top);
   g.fillStyle = t.grid; g.fillRect(0, top - 2, w, 2);
   g.textAlign = 'left';
@@ -308,4 +312,40 @@ export function drawRoomMap(g, { w, h, theme, bounds, room = bounds, areas = [],
   };
   for (const d of desks) box({ x0: d.min.x, x1: d.max.x, z0: d.min.z, z1: d.max.z }, t.passive);
   for (const r of racks) box(r, t.distribution);
+}
+
+/** Plan v17 K3: Zeilen der Ueberwachung (Alarme zuerst) - { text, state: 'down' | 'up' | 'info' } */
+function nmsRows(nms) {
+  if (!nms) return [];
+  const rows = [];
+  for (const a of nms.alerts ?? []) if (a.state === 'firing') rows.push({ text: a.rule === 'Ziel nicht erreichbar' ? `${a.target} nicht erreichbar` : `${a.target} – ${a.rule}`, state: 'down' });
+  for (const x of nms.targets ?? []) rows.push({ text: `${x.address}  Kennzahlen`, state: x.up ? 'up' : 'down' });
+  for (const p of nms.sla ?? []) rows.push({ text: `${p.device.toUpperCase()} SLA ${p.id} → ${p.target}${p.up && p.rtt !== null ? `  ${p.rtt} ms` : ''}`, state: p.up ? 'up' : 'down' });
+  for (const x of nms.telemetry ?? []) rows.push({ text: `${String(x.target).toUpperCase()} Telemetrie (${x.values} Werte)`, state: 'up' });
+  for (const x of nms.lldp ?? []) rows.push({ text: `${x.device.toUpperCase()} LLDP: ${x.n} ${x.n === 1 ? 'Nachbar' : 'Nachbarn'}`, state: 'info' });
+  return rows;
+}
+
+/** Plan v17 K3: Spalte «Überwachung» auf dem Wandbildschirm */
+function drawNms(g, nms, { x0, y0, w, h }) {
+  const t = THEME.light;
+  const rows = nmsRows(nms);
+  const alarm = rows.some((r) => r.state === 'down');
+  g.fillStyle = alarm ? '#fbe9e7' : '#f1f5f2'; g.fillRect(x0, y0, w, h);
+  g.fillStyle = t.grid; g.fillRect(x0, y0, 2, h);
+  g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+  g.font = '700 36px system-ui, sans-serif'; g.fillStyle = alarm ? '#b3261e' : t.ink;
+  g.fillText(alarm ? 'Überwachung – ALARM' : 'Überwachung', x0 + 28, y0 + 56);
+  g.font = `500 28px ${MONO}`;
+  const color = { down: '#c62828', up: '#2e7d32', info: '#5f6b7a' };
+  let y = y0 + 110;
+  for (const r of rows.slice(0, Math.floor((h - 120) / 46))) {
+    g.fillStyle = color[r.state];
+    g.beginPath(); g.arc(x0 + 38, y - 10, 11, 0, Math.PI * 2); g.fill();
+    g.fillStyle = r.state === 'down' ? '#b3261e' : t.ink;
+    let text = r.text;
+    while (g.measureText(text).width > w - 80 && text.length > 4) text = `${text.slice(0, -2)}…`;
+    g.fillText(text, x0 + 60, y);
+    y += 46;
+  }
 }

@@ -244,6 +244,14 @@ export function kaufliste(level, { bought = {}, ready = false } = {}) {
 const STROM = 'Strom kommt von der PDU (senkrechte Steckdosenleiste hinten im Rack) mit einem Stromkabel zum Netzteil (PSU) des Geräts.';
 const NETZ = 'Von unten nach oben prüfen: Strom an? LED am Port an? IP-Adresse und Maske richtig? VLAN und Gateway richtig? Der Netzplan ({plan}) zeigt, was wirklich verbunden ist.';
 const CHECKS = {
+  // Plan v17 K3/K4/K1: neue Pruefbausteine aus leyoNET 1.19-1.22
+  lldpNeighbor: (c) => [`${up(c.device)} kennt ${up(c.neighbor)} noch nicht als Nachbarn.`, `Auf beiden Geräten LLDP einschalten (configure terminal, lldp run), dann auf ${up(c.device)}: show lldp neighbors.`],
+  slaOk: (c) => [`${up(c.device)} misst ${up(c.target)} noch nicht als erreichbar.`, `An ${up(c.device)}: ip sla 1 icmp-echo <Adresse von ${up(c.target)}>, prüfen mit show ip sla.`],
+  mirror: (c) => [`${up(c.analyzer)} sieht den Verkehr von ${up(c.source)} noch nicht.`, `An ${up(c.device)}: monitor session 1 source interface <Port von ${up(c.source)}> und monitor session 1 destination interface <Port von ${up(c.analyzer)}>. Prüfen mit show monitor.`],
+  telemetrySubscribed: (c) => [`Bei ${up(c.collector)} kommt von ${up(c.device)} noch keine Telemetrie an.`, `Am Server den Telemetrie-Collector einschalten (Reiter «Dienste»), an ${up(c.device)}: telemetry destination <Adresse des Servers> tls.`],
+  netconfEnabled: (c) => [`${up(c.device)} bietet noch keine Programmierschnittstelle.`, 'configure terminal, netconf-yang (oder restconf). Prüfen mit show netconf-yang status.'],
+  dot1x: (c) => [`${up(c.device)} ist noch nicht per 802.1X angemeldet.`, 'Am Switch: radius-server host <RADIUS-Server> key <Geheimnis>, am Port dot1x port-control auto. Am Server den RADIUS-Dienst mit Benutzer einrichten, am Gerät die Anmeldung (Reiter «Netzwerk»).'],
+  faultFixed: (c) => [`${up(c.to)} ist von ${up(c.from)} aus noch nicht wieder erreichbar, oder es steckt noch ein Defekt im Netz.`, 'Fehlerzähler ansehen (show interfaces counters errors), defekte Kabel tauschen, von defekten Ports umstecken.'],
   connected: (c) => [`Ein Patchkabel von ${up(c.a)} zu ${up(c.b)}: ersten Port anvisieren, {use}, zweiten Port anvisieren, {use}.`],
   sameNetwork: (c) => [`${list(c.devices)} brauchen Adressen im selben Netz: gleiche Maske, gleicher vorderer Teil, hinten verschieden.`, 'Beispiel: 192.168.1.10 und 192.168.1.11, beide mit Maske 255.255.255.0 (Reiter «Netzwerk» am Notebook).'],
   inNetwork: (c) => [`${up(c.device)} hat noch keine Adresse im verlangten Netz.`, 'Adresse im Reiter «Netzwerk» prüfen oder DHCP einschalten; kommt nichts, fehlt der Pool oder das Kabel.'],
@@ -289,6 +297,8 @@ const TYPEN = {
   config_backup: (g) => [`Von ${list(g.devices)} liegt keine Sicherung auf dem TFTP-Server.`, 'Am Server den TFTP-Dienst einschalten («Dienste»), dann an der Konsole: copy running-config tftp://<Adresse des Servers>/<Dateiname>.'],
   backup: (g) => [`${list(g.devices)} ist noch nicht gesichert.`, 'Am Sicherungsserver den Dienst einschalten («Dienste»), am Server im Reiter «Sicherung» dessen Adresse eintragen und «Jetzt sichern».'],
   ntp: (g) => [`${list(g.devices)} kennt die richtige Uhrzeit noch nicht.`, 'Am Zeitserver den Dienst einschalten, am Switch: ntp server <Adresse>. Prüfen mit show ntp status.'],
+  metrics: (g) => [`${up(g.server)} erreicht noch nicht alle Ziele (${list(g.targets)}).`, 'An den Zielen im Reiter «Dienste» «Kennzahlen anbieten» einschalten, am Metrik-Server die Adressen eintragen. Die erste Abfrage kommt nach 15 Sekunden.'],
+  alarm: (g) => [`Der Alarm von ${up(g.server)} hat noch nie ausgelöst – oder er ist noch aktiv.`, 'Am Metrik-Server den Alarm «Ziel nicht erreichbar» einschalten, zum Test ein Kabel eines Ziels ziehen (Wandbildschirm wird rot), dann wieder einstecken.'],
   snmp: () => ['Die Überwachung erreicht das Gerät noch nicht.', 'Am Switch snmp-server community <Name> ro, am Server im Reiter «Dienste» Adresse und dieselbe Community eintragen.'],
   trap: () => ['Der Switch meldet Ausfälle noch nicht von sich aus.', 'Am Switch: snmp-server host <Adresse des Servers> version 2c <Community> und snmp-server enable traps.'],
   badge_rights: () => ['Die Rechte eines Badges stimmen noch nicht.', 'Am Badge-Leser neben der Tür ({use}): jedem Badge nur den Raum und die Racks geben, die er braucht.'],

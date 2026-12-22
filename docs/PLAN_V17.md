@@ -15,7 +15,7 @@ Bestehende Spielstände und Protokolle spielen unverändert nach.
 |---|---|---|---|
 | K1 | Port-Defekte als Störung | `NetInterface.fault` (crc, duplex, flap), `setPortFault` | erledigt |
 | K2 | Echte Kabellänge | `setCableLength`, Laufzeit, Analog-Dämpfung | erledigt |
-| K3 | Netz überwachen (NMS) | LLDP, IP SLA, SPAN, Telemetrie, Kennzahlen/Alarme, Flussdaten | offen |
+| K3 | Netz überwachen (NMS) | LLDP, IP SLA, SPAN, Telemetrie, Kennzahlen/Alarme, Flussdaten | erledigt |
 | K4 | Portzugang 802.1X | RADIUS-Server, `dot1x port-control`, dynamisches VLAN | offen |
 | K5 | Neue Endgeräte | `printer`, `smartphone`, `display` + Blender-Modelle | offen |
 | K6 | Oszilloskop | `signal.ts`, `analog.ts` (Leitungscodes, Augendiagramm) + Blender-Modell | offen |
@@ -41,3 +41,16 @@ Bestehende Spielstände und Protokolle spielen unverändert nach.
   Hausinstallationsplan. Unbekannte feste Leitungen (fest eingebaute Büros L28–L30) zählen 0 m.
 - Wirkung: Laufzeit 0.01 ms/m (Ping), Dämpfung/Flanken im Oszilloskop (K6). Hilfe-Abschnitt «Kabellänge».
 - Test `game/scripts/check-kabellaenge.ts`.
+
+### K3 – Netz überwachen (erledigt 2026-12-22)
+
+- Konsole: LLDP, IP SLA, SPAN (`monitor session`), Flussdaten-Export und Syslog über TCP/TLS kommen direkt aus dem
+  Kern-CLI. Neu im Spiel (im Kern nur über die Oberfläche): `telemetry destination <ip> [tls] [interval <s>]`,
+  `no telemetry`, `show telemetry`, `netconf-yang`, `restconf`, `show netconf-yang status` an Router/Firewall.
+- Server, Reiter «Dienste»: «Kennzahlen anbieten», «Telemetrie-Collector», «Flussanalyse» und der Metrik-Server
+  (Ziele + Alarm «Ziel nicht erreichbar») mit Live-Anzeige (Ziele, Alarme, Telemetrie-Werte, Top-Talker).
+- Wandbildschirm im Serverraum: rechte Spalte «Überwachung» (Alarme rot zuerst, Kennzahlen-Ziele, IP-SLA-Proben,
+  Telemetrie, LLDP), sobald etwas eingerichtet ist. Wert aus einer 45-s-Simulation (`nms_status`, nur lesend).
+- Levels L36 (LLDP), L37 (IP SLA, Kennzahlen, Alarm auslösen und beheben), L38 (SPAN mit Analyse-Notebook,
+  Telemetrie, NETCONF); Funktionsschalter `svc.nms` (Stufe 4); Prüfbausteine auch im Level-Editor.
+- Test `game/scripts/check-nms.ts` (inkl. Nachspielen auf dem Server).

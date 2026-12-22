@@ -827,6 +827,31 @@ export class GameUI {
       ...(rows.length ? [el('table', { class: 'mon' }, el('thead', {}, el('tr', {}, ...['Adresse', 'Name', 'Status', 'Ports', 'Laufzeit'].map((h) => el('th', {}, h)))), el('tbody', {}, ...rows))] : [])];
   }
 
+  /** Plan v17 K3: Metrik-Server (Ziele + Alarm), Zustand der Ziele, aktive Alarme, Telemetrie und Top-Talker */
+  _nmsBox(dev, info) {
+    const m = info.metricsServer;
+    const nms = info.nms ?? { targets: [], alerts: [], telemetry: [], flows: [] };
+    const stop = (i) => { i.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); }); return i; };
+    const targets = stop(el('input', { value: (m?.targets ?? []).join(', '), placeholder: 'Ziele, z. B. 192.168.1.80, 192.168.1.81' }));
+    const alarm = el('input', { type: 'checkbox', ...(m?.rules?.some((r) => r.metric === 'up') ? { checked: '' } : {}) });
+    const msg = el('div', { class: 'ui-msg' });
+    const save = el('button', { class: 'btn', onclick: async () => {
+      const r = await this.kern().send({ action: 'metrics_server', device: dev, targets: targets.value.split(/[\s,;]+/).filter(Boolean), alarm: alarm.checked });
+      msg.className = `ui-msg ${r.type === 'ack' ? 'ok' : 'err'}`;
+      msg.textContent = r.type === 'ack' ? (targets.value.trim() ? 'Gespeichert – die erste Abfrage läuft nach 15 Sekunden.' : 'Metrik-Server ausgeschaltet.') : r.reason;
+    } }, 'Metrik-Server speichern');
+    const fmtB = (b) => (b >= 1e6 ? `${(b / 1e6).toFixed(1)} MB` : b >= 1e3 ? `${(b / 1e3).toFixed(1)} kB` : `${b} B`);
+    const table = (head, rows) => el('table', { class: 'mon' }, el('thead', {}, el('tr', {}, ...head.map((h) => el('th', {}, h)))), el('tbody', {}, ...rows));
+    return [el('div', { class: 'lead' }, 'Kennzahlen (Pull): Dieser Server holt alle 15 Sekunden /metrics von den Zielen und löst Alarme aus. Die Überwachung erscheint auch auf dem Wandbildschirm.'),
+      el('div', { class: 'row' }, targets, save), el('label', { class: 'check' }, alarm, el('span', {}, 'Alarm «Ziel nicht erreichbar»', el('small', { class: 'hint' }, 'kritisch, sobald eine Abfrage scheitert (up < 1)'))), msg,
+      ...(nms.targets.length ? [table(['Ziel', 'Status'], nms.targets.map((x) => el('tr', {}, el('td', { class: 'mono' }, x.address), el('td', {}, el('span', { class: `pill ${x.up ? 'up' : 'down'}` }, x.up ? 'erreichbar' : 'keine Antwort')))))] : []),
+      ...(nms.alerts.length ? [table(['Alarm', 'Ziel', 'Stufe'], nms.alerts.map((a) => el('tr', {}, el('td', {}, a.rule), el('td', { class: 'mono' }, a.target), el('td', {}, el('span', { class: `pill ${a.state === 'firing' ? 'down' : ''}` }, a.state === 'firing' ? a.severity : 'wartet')))))] : []),
+      ...(nms.telemetry.length ? [el('div', { class: 'lead' }, 'Telemetrie (Push):'), table(['Gerät', 'von', 'Werte'], nms.telemetry.map((x) => el('tr', {}, el('td', {}, x.target), el('td', { class: 'mono' }, x.from),
+        el('td', { class: 'mono' }, x.samples.map((v) => `${v.path.replace(/^\/interfaces\/interface\[name=([^\]]+)\]\/state\/counters\//, '$1 ')} = ${v.value}`).join(' · ')))))] : []),
+      ...(nms.flows.length ? [el('div', { class: 'lead' }, 'Flussanalyse – Top-Talker:'), table(['Quelle', 'Ziel', 'Port', 'Menge', 'Exporter'], nms.flows.map((x) => el('tr', {}, el('td', { class: 'mono' }, x.src), el('td', { class: 'mono' }, x.dst),
+        el('td', {}, String(x.dstPort)), el('td', {}, fmtB(x.bytes)), el('td', { class: 'mono' }, x.exporter))))] : [])];
+  }
+
   /** Plan v10 N5: Datensicherung - Sicherungsserver, jetzt sichern, Sicherung zurueckholen */
   _backupTab(dev, info) {
     const box = el('div', { class: 'ui-form wide' });
@@ -915,8 +940,13 @@ export class GameUI {
       box('tftpServer', 'TFTP-Server', 'nimmt Konfigurationen von Switches und Routern an (UDP 69): copy running-config tftp://<diese IP>/<Datei>'),
       box('ntpServer', 'Zeitserver (NTP)', 'gibt Geräten die Uhrzeit (UDP 123) – Protokolle bekommen richtige Zeitstempel'),
       box('backupServer', 'Sicherungsserver', 'nimmt Sicherungen von anderen Rechnern an'),
+      // Plan v17 K3: Netzueberwachung (leyoNET 1.22)
+      box('metricsExporter', 'Kennzahlen anbieten', 'stellt Messwerte unter /metrics bereit (HTTP, Port 9100) – ein Metrik-Server holt sie ab'),
+      box('telemetryCollector', 'Telemetrie-Collector', 'nimmt Streaming-Telemetrie von Routern an (Port 57400) – am Router: telemetry destination <diese IP> tls'),
+      box('flowCollector', 'Flussanalyse', 'nimmt Flussdaten an (IPFIX 4739, NetFlow 2055) und zeigt die Top-Talker – am Router: ip flow-export destination <diese IP>'),
       msg,
       ...this._snmpBox(dev, info),
+      ...this._nmsBox(dev, info),
       el('div', { class: 'lead' }, files.length ? `Abgelegte Dateien (${files.length}):` : 'Noch keine Dateien abgelegt.'),
       ...(files.length ? [el('table', { class: 'mon' }, el('thead', {}, el('tr', {}, ...['Datei', 'Art', 'von', 'Grösse', ''].map((h) => el('th', {}, h)))),
         el('tbody', {}, ...files.map((f) => el('tr', {}, el('td', { class: 'mono' }, f.name), el('td', {}, f.kind === 'config' ? 'Konfiguration' : 'Sicherung'),

@@ -41,11 +41,14 @@ export const GOAL_TYPES = {
   snmp: { label: 'Gerät per SNMP überwacht', vorlage: { typ: 'snmp', server: 'srv3', targets: ['192.168.1.2'] } },
   trap: { label: 'Gerät meldet per SNMP-Trap', vorlage: { typ: 'trap', server: 'srv3', devices: ['sw1'] } },
   etiketten: { label: 'Alle Geräte beschriftet', vorlage: { typ: 'etiketten' } },
+  metrics: { label: 'Metrik-Server erreicht seine Ziele', vorlage: { typ: 'metrics', server: 'srv3', targets: ['192.168.1.80'] } }, // Plan v17 K3
+  alarm: { label: 'Metrik-Alarm ausgelöst und behoben', vorlage: { typ: 'alarm', server: 'srv3' } },
   abdeckung: { label: 'WLAN-Abdeckung im Büro (Anteil der Fläche)', vorlage: { typ: 'abdeckung', raeume: ['B', 'S', 'K'], min_signal: 40, anteil: 0.9 } },
 };
 /** Ziel-Arten der eingebauten Levels, die ein importiertes Level ebenfalls verwenden darf */
 const KNOWN_TYPES = new Set([...Object.keys(GOAL_TYPES), ...LEVELS.flatMap((l) => (l.scenario.ziele ?? []).map((g) => g.typ))]);
-const CHECK_TYPES = new Set(['ping', 'http', 'dnsRecord', 'connected', 'sameNetwork', 'configSaved', 'linkUp', 'noPing', 'defaultRoute', 'address', 'dhcpLease', 'hostVlan', 'trunk', 'gateway', 'inNetwork']);
+const CHECK_TYPES = new Set(['ping', 'http', 'dnsRecord', 'connected', 'sameNetwork', 'configSaved', 'linkUp', 'noPing', 'defaultRoute', 'address', 'dhcpLease', 'hostVlan', 'trunk', 'gateway', 'inNetwork',
+  'lldpNeighbor', 'slaOk', 'mirror', 'telemetrySubscribed', 'netconfEnabled', 'dot1x', 'faultFixed']);
 
 const BUILTIN = new Set(LEVELS.map((l) => l.id));
 const isObj = (x) => x && typeof x === 'object' && !Array.isArray(x);

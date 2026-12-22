@@ -27,6 +27,7 @@ export const FEATURES = [
   f('svc.dns', 'dienste', 3, 'DNS', 'Namen statt Adressen.', ['DNS']),
   f('svc.backup', 'dienste', 4, 'Backup und TFTP', 'Konfigurationen sichern und zurückspielen.', ['Backup', 'Restore', 'TFTP']),
   f('svc.monitoring', 'dienste', 4, 'NTP, SNMP, Syslog', 'Zeit, Überwachung und Protokolle der Geräte.', ['NTP', 'SNMP', 'Syslog']),
+  f('svc.nms', 'dienste', 4, 'Netzüberwachung (NMS)', 'LLDP, IP SLA, Port-Mirroring, Kennzahlen mit Alarmen, Telemetrie, Flussdaten, NETCONF.', ['NMS', 'LLDP', 'IP SLA', 'SPAN', 'Telemetrie', 'Kennzahlen', 'Alarm', 'NETCONF']), // Plan v17 K3
   f('sec.angriffe', 'sicherheit', 4, 'Angriffe (STRIDE)', 'Virtueller Angreifer und Abwehr am Gerät.', ['STRIDE', 'DoS', 'ARP', 'Snooping', 'Sicherheit']),
   f('sec.zutritt', 'sicherheit', 3, 'Zutritt und Badges', 'Badge-Leser, Rack-Schlösser, physische Sicherheit.', ['Zutritt', 'Badge', 'Schloss', 'Least Privilege', 'Physische Sicherheit']),
   f('infra.strom', 'infra', 3, 'Strom-Redundanz', 'A/B-Speisung, USV, Strombudget je PDU.', ['Strom', 'USV', 'Strombudget']),
