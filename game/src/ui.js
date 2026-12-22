@@ -409,17 +409,20 @@ export class GameUI {
   }
 
   /** Plan v14 C4: IP-Telefon - Strom (PoE), Rufnummer und Anlage, Waehlen; Reiter Netzwerk wie am PC */
-  async openPhone(ph) {
+  async openPhone(ph, name = null) {
     const info = await this.kern().send({ action: 'device_info', device: ph });
     if (info.type === 'reject') return;
     const p = info.phone ?? {};
-    const label = ph.toUpperCase();
+    const label = name ?? ph.toUpperCase(); // Plan v17 K7: Telefon hinter einer Dose (dose:pp1/11) mit Namen
     if (!p.poe?.powered) {
       const why = { noCable: 'Kein Kabel am Netzwerkanschluss des Telefons.', noSource: 'Das Kabel endet nicht an einem PoE-Switch (normaler Switch, Patchpanel ohne Weiterführung?).',
         portOff: 'Am Switch-Port ist PoE ausgeschaltet (power inline never) oder der Port ist shutdown.', classTooHigh: 'Der Switch liefert für diese PoE-Klasse zu wenig.',
         budget: 'Das PoE-Budget des Switches ist aufgebraucht – Ports mit weniger wichtigen Geräten abschalten (power inline never) oder einen grösseren PoE-Switch nehmen.' }[p.poe?.reason] ?? '';
+      const dose = ph.startsWith('dose:') ? ph.slice(5) : null; // Plan v17 K7: Telefon hinter einer Wanddose
+      const why2 = dose && ['noCable', 'noSource'].includes(p.poe?.reason)
+        ? `Das Telefon steckt in Dose ${Number(dose.split('/')[1])}. Im Rack fehlt die Verbindung: Port ${dose.split('/')[1]} des Patchpanels ${dose.split('/')[0].toUpperCase()} mit einem Port des PoE-Switches verbinden.` : why;
       const w = this._win(label, { Telefon: () => el('div', { class: 'boot' }, el('div', {}, el('div', { class: 't' }, `${label}: Display dunkel – kein Strom`),
-        el('div', { class: 's' }, `Ein IP-Telefon hat kein Netzteil: Es bekommt den Strom über das Netzwerkkabel (PoE, IEEE 802.3at) vom Switch. ${why} Am Switch zeigt «show power inline» die Ports und das Budget.`))) },
+        el('div', { class: 's' }, `Ein IP-Telefon hat kein Netzteil: Es bekommt den Strom über das Netzwerkkabel (PoE, IEEE 802.3at) vom Switch. ${why2} Am Switch zeigt «show power inline» die Ports und das Budget.`))) },
       { icon: 'TEL', sub: 'IP-Telefon · ohne Strom' });
       this._show(w.win);
       w.select('Telefon');

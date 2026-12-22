@@ -11,7 +11,8 @@ function fill(v, p) {
   return v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fill(x, p)])) : v;
 }
 
-/** data: { V1: { einbau: [[artikel, HE | 'nb']], kabel: [[a, b, artikel]], cli: { geraet: [zeilen] }, sfp?, nb?, ssh? }, ... } */
+/** data: { V1: { einbau: [[artikel, HE | 'nb']], kabel: [[a, b, artikel]], cli: { geraet: [zeilen] }, sfp?, nb?, ssh?, absichten? }, ... }
+ *  absichten (Plan v17 K7): weitere Spiel-Absichten nach der Konsole, z. B. Server-Adresse, Telefonanlage, SIP-Trunk */
 export function createLoesungen(data) {
   const loesung = (id, seat) => {
     if (!data || !Object.hasOwn(data, id)) return null;
@@ -43,6 +44,7 @@ export function createLoesungen(data) {
     }
     if (l.nb) out.push({ action: 'set_ip', device: 'nb1', ...l.nb });
     if (l.ssh) out.push({ action: 'ssh', from: 'nb1', target: l.ssh[0], user: 'admin', password: l.ssh[1] });
+    for (const i of l.absichten ?? []) out.push(i);
     return out;
   };
   return { loesung, loesungIntents };

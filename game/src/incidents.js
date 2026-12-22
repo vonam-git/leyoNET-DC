@@ -83,10 +83,43 @@ export class Incidents {
       scopeScreen(this.oszi);
       this.scene.add(this.oszi);
     } else if (!haveOszi && this.oszi) { this.scene.remove(this.oszi); this.oszi = null; }
+    this._dosePhones(st);
     const burning = new Set(inc.fires ?? []);
     for (const [id, f] of this.fires) if (!burning.has(id)) { this.scene.remove(f.group); this.fires.delete(id); }
     for (const id of burning) if (!this.fires.has(id)) this._ignite(id);
   }
+
+  /** Plan v17 K7: Telefone hinter Wanddosen (Verbund V6) stehen zum Testen auf dem Pult; E = Telefon bedienen */
+  _dosePhones(st) {
+    const list = Object.entries(st?.plan?.dosen ?? {}).filter(([, e]) => e.type === 'ipphone');
+    const key = list.map(([r, e]) => `${r}=${e.name}`).join();
+    if (key === (this.phoneKey ?? '')) return;
+    for (const g of this.phones ?? []) this.scene.remove(g);
+    this.phones = [];
+    this.phoneKey = key;
+    this.changed = true;
+    if (!this.tableSlot || this.placement.kit?.has?.('kit_ipphone') === false) return;
+    const [x, y, z] = this.tableSlot.pos;
+    list.forEach(([ref, e], i) => {
+      const g = this.placement.propClone('kit_ipphone', `dosephone:${ref}`);
+      g.traverse((o) => { if (o.isMesh) o.name = `dosephone:${ref}`; });
+      g.userData.label = e.name;
+      g.position.set(x + 0.40 + i * 0.32, y + 0.001, z + 0.10);
+      g.rotation.y = 0.12 - i * 0.24; // Tasten zum Stuhl (+z), RJ45 hinten
+      this.scene.add(g);
+      this.phones.push(g);
+    });
+  }
+
+  /** Meshes der Pult-Telefone (Fadenkreuz) */
+  phoneMeshes() {
+    const out = [];
+    for (const g of this.phones ?? []) g.traverse((o) => { if (o.isMesh) out.push(o); });
+    return out;
+  }
+
+  /** true, wenn sich die Props geaendert haben (Fadenkreuz-Ziele neu setzen) */
+  takeChanged() { const c = !!this.changed; this.changed = false; return c; }
 
   _ignite(id) {
     const at = this.placement.devicePoint(this.nodeOf(id));

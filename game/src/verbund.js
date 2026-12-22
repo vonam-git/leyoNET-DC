@@ -55,8 +55,8 @@ function infra() {
 
 /** Kleiner Standort der Zentrale bzw. Platzhalter fuer den Partner: Router mit 1:1-NAT und Webserver. level 'online' = ohne Webseite,
  *  'voice' (Plan v17 K7) = zusaetzlich Telefonanlage auf dem Server mit Trunk zur Zentrale und ein Telefon (Nebenstelle 201). */
-function stub(seat, level) {
-  if (level === 'voice') return voiceStub(seat);
+function stub(seat, level, as = seat) {
+  if (level === 'voice') return voiceStub(seat, as);
   const p = seatPlan(seat);
   let t = core.emptyTopology();
   const add = (type, name, opt) => { const r = val(core.addDevice(t, type, name, { x: 0, y: 0 }, opt)); t = r.topology; return r.id; };
@@ -75,8 +75,9 @@ function stub(seat, level) {
   return val(core.setVerbund(t, rt, 0));
 }
 
-function voiceStub(seat) {
+function voiceStub(seat, as = seat) {
   const p = seatPlan(seat);
+  const id = seatPlan(as); // Konto und Nummer: der vertretene Partner (Adressen bleiben die des Referenz-Platzes)
   let t = core.emptyTopology();
   const add = (type, name, opt) => { const r = val(core.addDevice(t, type, name, { x: 0, y: 0 }, opt)); t = r.topology; return r.id; };
   const rt = add('router', 'Router', { ports: 4 });
@@ -91,7 +92,7 @@ function voiceStub(seat) {
   t = val(core.configureHost(t, ph, { ip: `${p.lan(10)}.21`, mask: '255.255.255.0', gateway: `${p.lan(10)}.1`, dns: '' }));
   t = val(core.setPowerSource(t, ph, 'local'));
   t = val(core.setSipServer(t, srv, true));
-  t = val(core.setPbx(t, srv, { trunk: { provider: HUB_IP, user: p.sipUser, password: p.pw, ddi: p.ddi }, dialPlan: [{ pattern: '0.', action: 'trunk' }] }));
+  t = val(core.setPbx(t, srv, { trunk: { provider: HUB_IP, user: id.sipUser, password: id.pw, ddi: id.ddi }, dialPlan: [{ pattern: '0.', action: 'trunk' }] }));
   t = val(core.setVoip(t, ph, { number: '201', server: `${p.lan(10)}.10` }));
   for (const [dev, port] of [[rt, 1], [srv, 0], [ph, 0]]) t = val(core.connect(t, sw, dev, 'tp', { a: t.cables.filter((c) => c.a.device === sw || c.b.device === sw).length, b: port })).topology;
   return val(core.setVerbund(t, rt, 0));
@@ -109,15 +110,17 @@ export function verbundTopology({ task, seat, own, uplink, names = new Map(), pa
     return up && d.id === up.device ? { ...x, verbund: { iface: up.iface } } : x;
   }) });
   const pSeat = partner === null ? REF_SEAT : partnerSeat(seat);
-  const ref = TASK.get(task)?.voice ? 'voice' : 'services'; // Plan v17 K7: Referenz-Standort mit Telefonanlage
-  const pTopo = partner === null || typeof partner === 'string' ? (partner === 'offline' ? null : stub(pSeat, partner ?? ref)) : mark(partner.topology, partner.uplink);
+  // Plan v17 K7: Bei Telefonie vertritt der Referenz-Standort den Partner mit eigener Anlage - und unter dessen Nummer
+  const voice = !!TASK.get(task)?.voice;
+  const kind = voice ? 'voice' : partner ?? 'services';
+  const pTopo = partner === null || typeof partner === 'string' ? (partner === 'offline' ? null : stub(pSeat, kind, partnerSeat(seat))) : mark(partner.topology, partner.uplink);
   const sites = [{ seat, label: 'ich', topology: mark(own, uplink, names), own: true }];
   if (pTopo) sites.push({ seat: pSeat, label: `Standort ${seatPlan(pSeat).ort}`, topology: pTopo });
   const f = core.federate(infra(), sites);
   let t = f.topology;
   // Plan v17 K7: Trunk-Konten bei der Zentrale fuer die Standorte in diesem Netz (leyoNET: hoechstens 20 je Anlage)
   const hub = t.devices.find((d) => d.name === 'Zentrale' && d.sipServer);
-  if (hub) t = val(core.setPbx(t, hub.id, { accounts: [...new Set(f.sites.map((s) => s.seat))].map((n) => seatPlan(n)).map((p) => ({ user: p.sipUser, password: p.pw, ddi: p.ddi })) }));
+  if (hub) t = val(core.setPbx(t, hub.id, { accounts: [...new Set([...f.sites.map((s) => s.seat), partnerSeat(seat)])].map((n) => seatPlan(n)).map((p) => ({ user: p.sipUser, password: p.pw, ddi: p.ddi })) }));
   // Routen des Providers zu den oeffentlichen Netzen der Standorte: fest eingetragen, bei Aufgaben mit BGP nur ueber BGP
   const bgp = !!TASK.get(task)?.bgp;
   const neighbors = [];
@@ -135,7 +138,8 @@ export function verbundTopology({ task, seat, own, uplink, names = new Map(), pa
 /** Pruefbaustein fuer diesen Platz: '@partnerWan' / '@partnerPub' durch die Adresse des Partners ersetzen */
 export function partnerGoal(check, seat, partner) {
   const p = seatPlan(partner === null ? REF_SEAT : partnerSeat(seat));
-  const fill = (v) => (typeof v === 'string' ? v.replace('@partnerWan', p.wan).replace('@partnerPub', p.pub).replace('@partnerTel', `${p.ddi}201`) : v);
+  const tel = `${seatPlan(partnerSeat(seat)).ddi}201`; // Plan v17 K7: immer die Nummer des Partners (Referenz vertritt ihn)
+  const fill = (v) => (typeof v === 'string' ? v.replace('@partnerWan', p.wan).replace('@partnerPub', p.pub).replace('@partnerTel', tel) : v);
   return Object.fromEntries(Object.entries(check).map(([k, v]) => [k, fill(v)]));
 }
 
@@ -239,7 +243,7 @@ export const TASKS = [
   {
     // Plan v17 K7: Telefonie zwischen den Standorten - eigene Telefonanlage, SIP-Trunk zur Zentrale, Anruf beim Partner
     id: 'V6', sterne: 3, titel: 'Telefonieren im Verbund', dauer: 60, themen: ['SIP', 'Telefonanlage', 'SIP-Trunk', 'PoE', 'NAT'], voice: true,
-    story: 'Der Standort bekommt Telefone. Die Telefonanlage läuft auf einem eigenen Server, die beiden Tischtelefone hinter Dose 11 und 12 bekommen ihren Strom über das Netzwerkkabel. '
+    story: 'Der Standort bekommt Telefone. Die Telefonanlage läuft auf einem eigenen Server, die beiden Tischtelefone hinter Dose 11 und 12 bekommen ihren Strom über das Netzwerkkabel. Zum Testen stehen sie bei dir auf dem Pult (E auf das Telefon). '
       + 'Über einen SIP-Trunk zur Zentrale ruft ihr den Partner-Standort an – wie eine Firma, die beim Provider einen Nummernblock hat.',
     bedarf: 'Rack, Patchpanel, Router, PoE-Switch, Server, Notebook mit Konsolkabel (oder KVM), Patch- und Stromkabel',
     schritte: (p) => ['Standort wie in ★ anschliessen (WAN, Standardroute), NAT am WAN-Anschluss.', `LAN an RT1 eth1 = ${p.lan(10)}.1/24, DHCP für ${p.lan(10)}.0/24 (Adressen bis .20 ausnehmen).`,

@@ -43,6 +43,14 @@ info = await k.send({ action: 'device_info', device: 'srv1' });
 check('Trunk angemeldet', info.sipTrunk === 'registered', info.sipTrunk);
 const pa = k.goals().find((x: any) => x.id === 'pa');
 check(`Anruf beim Partner (Platz ${partnerSeat(SEAT)}, Referenz-Anlage)`, pa.done, JSON.stringify(pa));
+// Telefon hinter der Dose direkt bedienen (3D-Telefon auf dem Pult): Anruf auf die Nummer aus dem Auftragsblatt
+const ph = await k.send({ action: 'device_info', device: 'dose:pp1/11' });
+check('Telefon hinter Dose 11: Strom per PoE, angemeldet', ph.phone?.poe?.powered && ph.phone?.registered, JSON.stringify(ph.phone ?? ph).slice(0, 160));
+const tel = `${seatPlan(partnerSeat(SEAT)).ddi}201`;
+const call = await k.send({ action: 'phone_call', device: 'dose:pp1/11', target: tel });
+check(`Anruf von Hand auf ${tel} (Nummer im Auftragsblatt)`, call.call?.stats?.received > 0, JSON.stringify(call.call ?? call).slice(0, 200));
+const intern = await k.send({ action: 'phone_call', device: 'dose:pp1/12', target: '201' });
+check('Anruf von Hand 202 -> 201', intern.call?.stats?.received > 0, intern.call?.reason ?? '');
 check('alle Ziele erfuellt', Object.values(g()).every(Boolean), JSON.stringify(g()));
 if (!ok) process.exit(1);
 console.log('Verbund-Telefonie OK');

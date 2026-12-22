@@ -94,3 +94,20 @@ Bestehende Spielstände und Protokolle spielen unverändert nach.
 - Server-Fenster: Abschnitt «SIP-Trunk» (Intent `server_pbx`), Zustand angemeldet/abgelehnt/meldet sich an.
 - V6 hat noch keine Musterlösung in `privat/loesungen.json`: Die «Fehlersuche» ist dafür gesperrt (Server: `noSolution`),
   Prüfungen mit Musterlösung überspringen V6. Test `game/scripts/check-verbund-telefon.ts`.
+
+### Nachträge (2026-12-22)
+
+- **Level 41 «Messen: Signal mit dem Oszilloskop»:** Rechenzentrum im Betrieb, drei Port-Defekte nacheinander (CRC an SW1/02,
+  flackernder Link an SW1/03, Duplex an SW1/01). Neues Ziel `gemessen` (min. n defekte Ports mit dem Oszilloskop im
+  Inventar gemessen, solange der Defekt besteht; auch im Level-Editor). `scope` wird dafür jetzt nachgespielt
+  (nicht mehr READ_ONLY). Test in `check-oszi.ts`, inkl. Nachspielen auf dem Server.
+- **V6-Telefone auf dem Pult:** Die beiden Telefone hinter Dose 11/12 stehen als `kit_ipphone` auf dem Pult (Tasten zum
+  Stuhl), E öffnet das Telefon-Fenster. Der Kern löst `dose:pp1/11` auf das Gerät hinter der Dose auf (`_dev`).
+  Ohne Strom erklärt das Fenster, welcher Panel-Port auf den PoE-Switch gehört.
+- **V6 Partnernummer:** Ist der Partner nicht da, meldet sich der Referenz-Standort mit Konto und Nummer des Partners
+  an (`voiceStub(seat, as)`), damit die Nummer im Auftragsblatt immer klingelt.
+- **V6-Musterlösung:** Entwurf `privat/loesung-V6.entwurf.json` (Format wie `loesungen.json`, neues Feld `absichten`
+  für Server-Schritte). Mit Entwurf bestehen Musterlösung (Plätze 1/14/60), «fertig aufgebaut» und alle Fehlersuche-Prüfungen.
+  Übernahme in `verbund-loesung.js`/`loesungen.json` und das GitHub-Secret `DC_LOESUNGEN` macht der User.
+- **Level-Editor:** Netz-Prüfungen eingebauter Levels sind jetzt auch in eigenen Levels erlaubt (u. a. `call`,
+  `poePowered`, `vrrp`, `failover`). Test: jedes eingebaute Level besteht als Vorlage die Editor-Prüfung.

@@ -57,5 +57,10 @@ const leds = k.state().leds ?? {};
 check('LEDs: Drucker an, Link an', leds['pr1/led_pwr'] === 'on' && leds['pr1/led_p01'] !== 'off', JSON.stringify([leds['pr1/led_pwr'], leds['pr1/led_p01']]));
 const rp = await replay({ level: 'L40', intents: log });
 check('Nachspielen auf dem Server', rp.done === rp.total, JSON.stringify(rp).slice(0, 160));
+// Level-Editor: jedes eingebaute Level als Vorlage besteht die Pruefung (Ziel-Arten und Netz-Pruefungen bekannt)
+const { LEVELS } = await import('../src/levels.js');
+const { levelFrom, validateLevel } = await import('../src/levelcheck.js');
+const badTpl = LEVELS.map((l: any) => [l.id, validateLevel(levelFrom(l)).errors.filter((e: string) => /nicht unterstützt|unbekannt/i.test(e))]).filter(([, e]: any) => e.length);
+check('Editor: eingebaute Levels als Vorlage ohne unbekannte Pruefungen', !badTpl.length, JSON.stringify(badTpl).slice(0, 300));
 if (!ok) process.exit(1);
 console.log('Endgeraete OK');

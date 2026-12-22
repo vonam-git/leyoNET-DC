@@ -287,6 +287,7 @@ export class EmbeddedKern extends LocalKern {
     // { id, a: 'td1', b: 'pp1', first: 9, ports: 8, desk: true } - Dose 1..8 <-> Patchpanel-Port 9..16
     this.calls = new Map(); // Plan v14 C4: letzter Anruf je Telefon (Anzeige)
     this.wifi = new Map(); // Plan v14 C6: Notebook -> { ssid, password } (WLAN-Profil des Geraets)
+    this.measured = new Set(); // Plan v17 K6: defekte Ports, an denen mit dem Oszilloskop gemessen wurde (Ziel «gemessen»)
     this.printJobs = new Map(); // Plan v17 K5: Drucker -> [{ n, from, doc }] (angekommene Druckauftraege)
     this.panels = new Map(); // Plan v17 K5: Raum-Display -> Adresse der Seite, die es anzeigt
     this._panelCache = null;
@@ -1210,6 +1211,7 @@ export class EmbeddedKern extends LocalKern {
         const ok = (this.printJobs.get(g.printer) ?? []).some((j) => !g.from || j.from === g.from);
         return { id: g.id, text: g.text, done: ok, ...(ok ? {} : { hint: `Drucken: ${String(g.from ?? 'Rechner').toUpperCase()} öffnen, Reiter «Drucken»` }) };
       }
+      if (g.typ === 'gemessen') return { id: g.id, text: g.text, done: this.measured.size >= (g.min ?? 1) }; // Plan v17 K6
       if (g.typ === 'panel') return { id: g.id, text: g.text, done: !!this._panelState(g.device).ok };
       // Plan v17 K3: Metrik-Server erreicht seine Ziele / Alarm ausgeloest und wieder behoben
       if (g.typ === 'metrics' || g.typ === 'alarm') {
@@ -1396,7 +1398,8 @@ export class EmbeddedKern extends LocalKern {
   }
 
   _dev(ref) {
-    const id = this.coreId.get(ref);
+    // Plan v17 K7: Endgeraet hinter einer Wanddose ('dose:pp1/11'), z. B. Telefone der Verbundaufgabe V6
+    const id = typeof ref === 'string' && ref.startsWith('dose:') ? this.dosen.get(ref.slice(5)) : this.coreId.get(ref);
     return id ? core.getDevice(this.t, id) : null;
   }
 
@@ -2931,6 +2934,8 @@ export class EmbeddedKern extends LocalKern {
       const name = (cid) => [...this.coreId].find(([, x]) => x === cid)?.[0] ?? '?';
       const fault = (x) => core.getDevice(this.t, x.device)?.interfaces[x.iface]?.fault ?? null;
       const powered = (x) => this.powered.has(name(x.device)) || this._poeOn(x.device);
+      // Ziel «gemessen»: nur mit dem Oszilloskop im Inventar, und nur, solange an einem der beiden Enden ein Defekt ist
+      if ((this.inventory.oszilloskop ?? 0) > 0) for (const x of [e, far]) if (fault(x)) this.measured.add(`${name(x.device)}/${String(x.iface + 1).padStart(2, '0')}`);
       return { type: 'ack', seq, rev: this.rev, scope: { port: ref, cable: true, medium: c.medium, metres: c.length ?? 0, up: core.linkUpAt(this.t, e),
         near: { device: name(e.device), iface: e.iface, fault: fault(e), powered: powered(e) }, far: { device: name(far.device), iface: far.iface, fault: fault(far), powered: powered(far) } } };
     }

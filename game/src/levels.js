@@ -1140,6 +1140,28 @@ export const LEVELS = [
     },
   },
   {
+    // Plan v17 K6: Fehlersuche mit dem Oszilloskop - drei Port-Defekte im laufenden Betrieb (K1), Leitung messen statt raten
+    id: 'L41', tags: ['Oszilloskop', 'Signal', 'Port-Defekte', 'Betrieb', 'Fehlersuche'], title: 'Level 41 - Messen: Signal mit dem Oszilloskop',
+    text: 'Im Rechenzentrum laufen Load Balancer SRV1 und die Webserver SRV2/SRV3. Heute melden sich nacheinander drei Störungen, bei denen Kabel und Strom stecken '
+      + 'und die Link-LED trotzdem leuchtet. Statt Kabel auf Verdacht zu tauschen: Oszilloskop kaufen (Shop, Sicherheit), in die Hand nehmen und E auf den Switch-Port. '
+      + 'Ein geschlossenes Auge heisst kaputte Buchse (CRC), ein abbrechendes Signal ein Wackelkontakt, ein offenes Auge mit Hinweis auf Duplex ein Einstellungsfehler. '
+      + 'Defekte Buchsen meidest du, indem du die Gegenstelle auf einen freien Port umsteckst; den Duplex-Konflikt löst du an der Konsole von SW1 (interface …, duplex auto). '
+      + 'Gemessen wird, solange der Defekt besteht.',
+    scenario: {
+      id: 'L41-oszi', modus: 'katalog', budget: 1100, hardware_katalog: KATALOG, inventar: { 'konsolkabel-usb-3.0': 1, 'patch-cat6-2.0-gruen': 2 },
+      ...BETRIEB_RZ,
+      betrieb: { takt_s: 15, stoerung_alle: 0, dienste: DIENSTE,
+        vorfaelle: [{ tick: 4, kind: 'port_crc', target: 'sw1/02' }, { tick: 8, kind: 'port_flap', target: 'sw1/03' }, { tick: 12, kind: 'port_duplex', target: 'sw1/01' }] },
+      ziele: [
+        { id: 'g1', typ: 'gemessen', min: 2, text: 'Mit dem Oszilloskop an mindestens zwei defekten Ports gemessen' },
+        { id: 'g2', typ: 'tickets', kind: 'port_crc', min: 1, text: 'Ticket gelöst: CRC-Fehler (kaputte Buchse umgangen)' },
+        { id: 'g3', typ: 'tickets', kind: 'port_flap', min: 1, text: 'Ticket gelöst: flackernder Link' },
+        { id: 'g4', typ: 'tickets', kind: 'port_duplex', min: 1, text: 'Ticket gelöst: Duplex-Konflikt an der Konsole behoben' },
+        { id: 'g5', typ: 'core', text: 'Shop wieder online über den Load Balancer', check: { type: 'http', from: 'nb1', url: 'http://192.168.1.80/' } },
+      ],
+    },
+  },
+  {
     id: 'SB', tags: ['Sandbox', 'Budget ∞'], title: 'Sandbox - einfach drauflos bauen',
     text: 'Unbeschränktes Budget, leerer Raum: kaufe Racks, Switches, Router, Firewalls, Patchpanels, KVM und Notebooks '
       + 'und baue dein eigenes Netz. Keine Ziele - alles, was der leyoNET-Kern kann, funktioniert. ' + BAU,

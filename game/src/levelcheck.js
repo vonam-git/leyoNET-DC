@@ -45,12 +45,15 @@ export const GOAL_TYPES = {
   alarm: { label: 'Metrik-Alarm ausgelöst und behoben', vorlage: { typ: 'alarm', server: 'srv3' } },
   printed: { label: 'Druckauftrag kam beim Drucker an', vorlage: { typ: 'printed', printer: 'pr1', from: 'pc1' } }, // Plan v17 K5
   panel: { label: 'Raum-Display zeigt seine Seite', vorlage: { typ: 'panel', device: 'dp1' } },
+  gemessen: { label: 'Mit dem Oszilloskop an defekten Ports gemessen', vorlage: { typ: 'gemessen', min: 1 } }, // Plan v17 K6
   abdeckung: { label: 'WLAN-Abdeckung im Büro (Anteil der Fläche)', vorlage: { typ: 'abdeckung', raeume: ['B', 'S', 'K'], min_signal: 40, anteil: 0.9 } },
 };
 /** Ziel-Arten der eingebauten Levels, die ein importiertes Level ebenfalls verwenden darf */
 const KNOWN_TYPES = new Set([...Object.keys(GOAL_TYPES), ...LEVELS.flatMap((l) => (l.scenario.ziele ?? []).map((g) => g.typ))]);
 const CHECK_TYPES = new Set(['ping', 'http', 'dnsRecord', 'connected', 'sameNetwork', 'configSaved', 'linkUp', 'noPing', 'defaultRoute', 'address', 'dhcpLease', 'hostVlan', 'trunk', 'gateway', 'inNetwork',
-  'lldpNeighbor', 'slaOk', 'mirror', 'telemetrySubscribed', 'netconfEnabled', 'dot1x', 'faultFixed']);
+  'lldpNeighbor', 'slaOk', 'mirror', 'telemetrySubscribed', 'netconfEnabled', 'dot1x', 'faultFixed', 'call', 'dial', 'poePowered',
+  // Plan v17: auch jede Netz-Pruefung eines eingebauten Levels (Vorlage im Editor: Telefon, VRRP, Failover, Angriffe ...)
+  ...LEVELS.flatMap((l) => (l.scenario.ziele ?? []).filter((g) => g.typ === 'core' && g.check?.type).map((g) => g.check.type))]);
 
 const BUILTIN = new Set(LEVELS.map((l) => l.id));
 const isObj = (x) => x && typeof x === 'object' && !Array.isArray(x);

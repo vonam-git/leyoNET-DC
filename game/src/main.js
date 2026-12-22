@@ -1370,6 +1370,7 @@ async function startSession(levelId, ready = false, verbund = null, load = null,
     syncDeviceLabels(next);
     updatePlan(next);
     room.incidents?.sync(next);
+    if (room.incidents?.takeChanged?.()) room.interact?.setOccluders(occluders()); // Plan v17 K7: Pult-Telefone
     coolingView.update(next, next.placed ?? []);
     const wasOn = room.zutritt?.enabled;
     room.zutritt?.sync(next, !!currentLevel?.scenario?.zutritt);
@@ -1558,6 +1559,8 @@ function useTarget() {
   if (srv) { openUi(() => (srv.startsWith('wc') ? ui.openWlc(srv) : ui.openServer(srv))); return; }
   const ap = apHover();
   if (ap) { openUi(() => ui.openAp(ap)); return; } // Plan v14 C6
+  const dp = dosePhoneHover();
+  if (dp) { openUi(() => ui.openPhone(`dose:${dp.ref}`, dp.name)); return; } // Plan v17 K7
   const node = room.interact.screenHover;
   const id = node && room.cables.manifest?.byNode.get(node)?.id;
   if (id?.startsWith('kvm')) {
@@ -1757,7 +1760,15 @@ function updateColliders() {
 }
 /** Raycast-Ziele fuer E/R (Raum, Geraete, Stuhl, Rack-Tueren, Saugheber) */
 function occluders() {
-  return [...room.static.merged, ...room.batch.merged, ...room.batch.kept, ...(room.chair?.meshes ?? []), ...(room.zutritt?.meshes() ?? []), ...(room.boden?.meshes() ?? []), ...(room.gang?.meshes() ?? []), ...(room.office?.meshes() ?? [])];
+  return [...room.static.merged, ...room.batch.merged, ...room.batch.kept, ...(room.chair?.meshes ?? []), ...(room.zutritt?.meshes() ?? []), ...(room.boden?.meshes() ?? []), ...(room.gang?.meshes() ?? []), ...(room.office?.meshes() ?? []), ...(room.incidents?.phoneMeshes?.() ?? [])];
+}
+
+/** Plan v17 K7: Telefon hinter einer Wanddose, das auf dem Pult steht -> { ref, name } */
+function dosePhoneHover() {
+  const h = room?.interact?.lastHit;
+  if (!h || h.distance > 2.2 || room.interact.hover || !h.name?.startsWith('dosephone:')) return null;
+  const ref = h.name.slice(10);
+  return { ref, name: room.incidents?.phones?.find((g) => g.name === h.name)?.userData.label ?? 'Telefon' };
 }
 
 // ---------- Doppelboden + Garten (Plan v11) ----------
@@ -2054,6 +2065,7 @@ function updatePrompt() {
       : papierHover() ? 'Papierkugel — E: aufheben'
       : serverHover()?.startsWith('wc') ? `WLAN-Controller ${serverHover().toUpperCase()} — E: verwalten (WLANs, Access Points, Clients) · R: ausbauen`
       : serverHover() ? `Server ${serverHover().toUpperCase()} — E: verwalten (IP, Webserver, Load Balancer, Speicher) · R: ausbauen`
+      : dosePhoneHover() ? `${dosePhoneHover().name} (hinter Dose ${dosePhoneHover().ref.split('/')[1]}) — E: Display (Anruf, Anmeldung, PoE)`
       : apHover() ? `Access Point ${apHover().toUpperCase()} — E: Status (Strom, Controller, Funknetze) · R: abmontieren`
       : uninstallTarget() ? `${niceDevice(uninstallTarget().node)} — R: ausbauen` : '');
     return;
