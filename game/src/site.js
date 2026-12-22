@@ -23,6 +23,10 @@ const DOCK_OFFSET = [0.30, 0.0, 0.02]; // Dock rechts neben dem Notebook (Slot-l
 const PHONE_OFFSET = [0.55, 0.0, 0.0];
 const WALLRACK_D = 0.465; // kit_wallrack: Tiefe 0.45 m + Wandschienen 12 mm + Luft
 const CONF_SLOT = { node: 'slot_conf_K', kind: 'conf', index: 1, room: 'K', pos: [-2.3, 0.745, 2.75], yaw: 0 };
+// Plan v17 K5: Tablet im Staender am Kopfende des Besprechungstisches (Blick zum Stuhl), Raum-Display an der Suedwand
+// links vom Bildschirm (vom Raum aus gesehen) (Wand z = 5.4, Front in den Raum = -z), Dose K-03/K-04 darunter
+const TABLET_SLOT = { node: 'slot_tablet_K', kind: 'tablet', index: 1, room: 'K', pos: [-2.3, 0.745, 1.75], yaw: Math.PI };
+const PANEL_SLOT = { node: 'slot_panel_K', kind: 'panel', index: 1, room: 'K', pos: [-0.75, 1.45, 5.4], yaw: Math.PI };
 const PC_OFFSET = [0.27, 0.0, 0.0]; // kit_desktop_pc: Ursprung = Tower, Monitor 0.37 m links -> Monitor vor den Stuhl
 /** Slot-lokal (glTF, Drehung um y) -> Welt */
 const shift = (s, [ox, oy, oz]) => {
@@ -67,7 +71,7 @@ export function officeSlots(om = officeManifest) {
         device: `${wsOf(s.node)}_dock`, pos: shift(s, DOCK_OFFSET), yaw: s.yaw });
     }
   }
-  if (om.office?.rooms?.K) out.push({ ...CONF_SLOT, buero: true });
+  if (om.office?.rooms?.K) out.push({ ...CONF_SLOT, buero: true }, { ...TABLET_SLOT, buero: true }, { ...PANEL_SLOT, buero: true });
   // Plan v13 B4: Reihenfolge wie die Gebaeude-Ports (B, S, K) -> wd1 = B-01 ... wd15 = S-01 ... wd23 = K-01
   for (const o of [...(om.office?.outlets ?? [])].sort((x, y) => doseRank(x.id) - doseRank(y.id))) {
     out.push({ node: o.node, kind: 'fixed', vorlage: 'kit_wall_outlet', index: 1, room: o.room, buero: true, dose: o.id,

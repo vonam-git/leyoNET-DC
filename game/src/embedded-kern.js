@@ -287,6 +287,9 @@ export class EmbeddedKern extends LocalKern {
     // { id, a: 'td1', b: 'pp1', first: 9, ports: 8, desk: true } - Dose 1..8 <-> Patchpanel-Port 9..16
     this.calls = new Map(); // Plan v14 C4: letzter Anruf je Telefon (Anzeige)
     this.wifi = new Map(); // Plan v14 C6: Notebook -> { ssid, password } (WLAN-Profil des Geraets)
+    this.printJobs = new Map(); // Plan v17 K5: Drucker -> [{ n, from, doc }] (angekommene Druckauftraege)
+    this.panels = new Map(); // Plan v17 K5: Raum-Display -> Adresse der Seite, die es anzeigt
+    this._panelCache = null;
     // Plan v14 C3b: Hausinstallationsplan - Leitungen Dose/AP-Punkt -> Patchpanel, gezogen vom Elektriker
     // (nur in Buero-Levels mit scenario.elektriker; sonst ist die Gebaeudeverkabelung vorgegeben und nur lesbar)
     const el = scenario?.elektriker;
@@ -307,6 +310,7 @@ export class EmbeddedKern extends LocalKern {
       if (ep.gateway || ep.dhcp) this.t = val(core.configureHost(this.t, r.id, { ip: ep.ip ?? '', mask: ep.mask ?? '', gateway: ep.gateway ?? '', dns: '', dhcp: !!ep.dhcp }));
       else if (ep.ip) this.t = val(core.setInterfaceAddress(this.t, r.id, 0, ep.ip, ep.mask ?? '255.255.255.0'));
       if (ep.web) this.t = val(core.setWebServerEnabled(this.t, r.id, true, [{ path: '/index.html', content: ep.web }]));
+      if (ep.voip) this.t = val(core.setVoip(this.t, r.id, { ...ep.voip })); // Plan v17 K7: Telefon hinter der Dose (Strom per PoE vom Switch)
       this.dosen.set(ref, r.id);
     }
   }
@@ -355,6 +359,13 @@ export class EmbeddedKern extends LocalKern {
       r = val(core.addDevice(this.t, 'notebook', d.id, pos()));
       // Notebooks starten AUS: Netzwerkanschluss im Kern abgeschaltet, bis jemand sie einschaltet
       r.topology = val(core.setInterfaceShutdown(r.topology, r.id, 0, true));
+    } else if (/^(pr|tb|dp)\d/.test(d.id)) {
+      // Plan v17 K5: Drucker (leyoNET 'printer', Kabel), Tablet (WLAN-Client wie das Handy: Kern-Typ 'notebook', denn die
+      // Funkstrecke in leyoNET 1.22 laesst nur Notebook/PC zu), Raum-Display ('display', Kabel). Strom aus Steckdose/Akku: immer an
+      r = val(core.addDevice(this.t, { pr: 'printer', tb: 'notebook', dp: 'display' }[d.id.slice(0, 2)], d.id, pos()));
+      r.topology = val(core.configureHost(r.topology, r.id, { ip: '', mask: '', gateway: '', dns: '', dhcp: true })); // ab Werk: DHCP
+      this.powered.add(d.id);
+      this.hardwired.add(d.id);
     } else if (d.id.startsWith('pc')) {
       // Plan v13 B3: Desktop-PC am Arbeitsplatz im Buero (leyoNET 'pc'), haengt am Strom der Steckdose: immer an
       r = val(core.addDevice(this.t, 'pc', d.id, pos()));
@@ -563,6 +574,26 @@ export class EmbeddedKern extends LocalKern {
       const r = core.connect(t, id, best.cid, 'wireless');
       if (r.ok) this.t = r.value.topology;
     }
+  }
+
+  /** Plan v17 K5: Adresse eines Endgeraets - fest eingetragen oder per DHCP bezogen (laufende Simulation) */
+  _hostIp(id) {
+    const d = this._dev(id);
+    if (!d) return '';
+    if (!d.dhcp) return d.interfaces[0]?.ip ?? '';
+    return this._liveSim().getDeviceState(d.id)?.address?.ip ?? '';
+  }
+
+  /** Plan v17 K5: Raum-Display - eingestellte Seite und ob sie geladen wird (je Stand des Netzes einmal gerechnet) */
+  _panelState(id) {
+    const url = this.panels.get(id) ?? '';
+    if (!url) return { url: '', ok: false, ip: this._hostIp(id) };
+    const key = `${this.rev}|${id}|${url}`;
+    if (this._panelCache?.key !== key) {
+      const r = core.evaluateGoal(this._simT(), { id: 'panel', text: '', check: { type: 'http', from: id, url } });
+      this._panelCache = { key, ok: !!r.passed, reason: r.reason?.code ?? '' };
+    }
+    return { url, ok: this._panelCache.ok, reason: this._panelCache.reason, ip: this._hostIp(id) };
   }
 
   /** Anzeige: WLAN eines Notebooks (Profil, verbundener AP, Signal, Netze in Reichweite) */
@@ -927,7 +958,7 @@ export class EmbeddedKern extends LocalKern {
         for (const led of d.leds) if (led === 'pwr') leds[`${d.id}/led_${led}`] = known ? 'on' : powered ? 'act' : 'off';
         continue;
       }
-      if (!/^(sw|cs|rt|fw|nb|kvm|srv|pc|wc)/.test(d.id)) continue;
+      if (!/^(sw|cs|rt|fw|nb|kvm|srv|pc|wc|pr\d|tb\d|dp\d)/.test(d.id)) continue; // Plan v17 K5: Drucker, Tablet (Lade-LED), Raum-Display
       for (const led of d.leds) if (!/^p\d\d$/.test(led)) leds[`${d.id}/led_${led}`] = this.powered.has(d.id) ? 'on' : 'off';
       // Plan v5 H: Server-Einschuebe 1 + 2 = RAID 1 (gruen ok, gelb defekt), die uebrigen leer
       if (d.id.startsWith('srv') && this.powered.has(d.id)) {
@@ -1174,6 +1205,12 @@ export class EmbeddedKern extends LocalKern {
         if (g.typ === 'syslog' || g.typ === 'trap') list = (g.devices ?? []).map((x) => this._eventProbe(x, g.server, g.typ));
         return { id: g.id, text: g.text, done: list.length > 0 && list.every(Boolean), progress: `${list.filter(Boolean).length} von ${list.length}` };
       }
+      // Plan v17 K5: Druckauftrag ist angekommen / Raum-Display zeigt seine Seite
+      if (g.typ === 'printed') {
+        const ok = (this.printJobs.get(g.printer) ?? []).some((j) => !g.from || j.from === g.from);
+        return { id: g.id, text: g.text, done: ok, ...(ok ? {} : { hint: `Drucken: ${String(g.from ?? 'Rechner').toUpperCase()} öffnen, Reiter «Drucken»` }) };
+      }
+      if (g.typ === 'panel') return { id: g.id, text: g.text, done: !!this._panelState(g.device).ok };
       // Plan v17 K3: Metrik-Server erreicht seine Ziele / Alarm ausgeloest und wieder behoben
       if (g.typ === 'metrics' || g.typ === 'alarm') {
         const d = this._dev(g.server);
@@ -1453,7 +1490,7 @@ export class EmbeddedKern extends LocalKern {
 
   /** Plan v13 B4: Buero-Geraet (pc/nb/dk) hinter einem Port: direkt, ueber die Datendose oder ueber das Gebaeude-Panel */
   _officeHost(ref) {
-    const isHost = (x) => /^(pc|nb|dk)\d/.test(x);
+    const isHost = (x) => /^(pc|nb|dk|pr|dp)\d/.test(x);
     let r = ref;
     for (let hop = 0; hop < 3 && r; hop++) {
       const d = r.split('/')[0];
@@ -2564,7 +2601,7 @@ export class EmbeddedKern extends LocalKern {
     if (intent.action === 'wifi') {
       // Plan v14 C6: WLAN-Profil am Notebook (SSID, WPA2-Schluessel); leere SSID = WLAN aus
       const d = this._dev(intent.device);
-      if (!d || d.type !== 'notebook') return reject('rule', 'WLAN gibt es hier nur am Notebook und am Handy');
+      if (!d || d.type !== 'notebook') return reject('rule', 'WLAN gibt es hier nur am Notebook, Tablet und am Handy');
       const ssid = String(intent.ssid ?? '').trim();
       const password = String(intent.password ?? '');
       if (ssid.length > 32 || password.length > 63) return reject('rule', 'SSID höchstens 32, Schlüssel höchstens 63 Zeichen');
@@ -2624,6 +2661,23 @@ export class EmbeddedKern extends LocalKern {
       if (!r.ok) return reject('rule', `ungültige Eingabe (${r.error.code}${r.error.field ? `: ${r.error.field}` : ''})`);
       this.t = r.value;
       this._wifiSync();
+      this._delta(before, [], []);
+      return { type: 'ack', seq, rev: this.rev };
+    }
+    if (intent.action === 'server_pbx') {
+      // Plan v17 K7: Telefonanlage - SIP-Trunk zum Provider (Anmeldung, Durchwahl-Praefix) und Waehlplan nach aussen
+      const d = this._dev(intent.device);
+      if (!d || d.type !== 'server') return reject('rule', 'die Telefonanlage läuft auf einem Server');
+      if (!d.sipServer) return reject('rule', 'zuerst die Telefonanlage einschalten');
+      const tr = intent.trunk ?? null;
+      const trunk = tr && String(tr.provider ?? '').trim() ? { provider: String(tr.provider).trim(), user: String(tr.user ?? '').trim(), password: String(tr.password ?? ''),
+        ddi: String(tr.ddi ?? '').trim(), ...(tr.main ? { main: String(tr.main).trim() } : {}) } : null;
+      const dialPlan = (intent.dialPlan ?? []).map((x) => ({ pattern: String(x.pattern ?? '').trim(), action: x.action === 'block' ? 'block' : 'trunk' })).filter((x) => x.pattern);
+      const { trunk: _t, dialPlan: _p, ...rest } = d.pbx ?? {};
+      const r = core.setPbx(this.t, d.id, { ...rest, ...(trunk ? { trunk } : {}), ...(dialPlan.length ? { dialPlan } : {}) });
+      if (!r.ok) return reject('rule', `ungültige Eingabe (${r.error.code}${r.error.params ? ` ${JSON.stringify(r.error.params)}` : ''})`);
+      const before = this._leds();
+      this.t = r.value;
       this._delta(before, [], []);
       return { type: 'ack', seq, rev: this.rev };
     }
@@ -2754,9 +2808,16 @@ export class EmbeddedKern extends LocalKern {
           clients: (rep?.clients ?? []).map((c) => ({ ...c, dc: c.id ? name(c.id) : null, apDc: c.apId ? name(c.apId) : null })) };
       }
       if (d.type === 'notebook' && this.scenario?.buero) sec.wifi = this._wifiInfo(intent.device); // Plan v14 C6 (auch Handy hd1)
+      if (d.type === 'printer') sec.printer = { jobs: (this.printJobs.get(intent.device) ?? []).map((j) => ({ ...j })) }; // Plan v17 K5
+      if (d.type === 'display') sec.panel = this._panelState(intent.device);
+      if (['notebook', 'pc', 'smartphone'].includes(d.type) && this.t.devices.some((x) => x.type === 'printer')) {
+        sec.printers = [...this.coreId].filter(([, c]) => core.getDevice(this.t, c)?.type === 'printer').map(([id]) => id); // Druckziele
+      }
       if (d.type === 'server') { // Plan v14 C4: Telefonanlage (SIP-Registrar)
         sec.sipServer = !!d.sipServer;
         sec.sipRegistrations = d.sipServer && on ? (this._liveSim().getDeviceState(d.id)?.sipRegistrations ?? []).map((x) => ({ ...x })) : [];
+        sec.pbx = d.pbx ? structuredClone(d.pbx) : null; // Plan v17 K7: Trunk + Waehlplan, Zustand des Trunks
+        sec.sipTrunk = d.sipServer && on && d.pbx?.trunk ? this._liveSim().getDeviceState(d.id)?.sipTrunk ?? null : null;
       }
       if (d.type === 'server') sec.dnsServer = d.dnsServer ? { records: d.dnsServer.records.map((x) => ({ ...x })), forwarder: d.dnsServer.forwarder ?? '' } : null; // Plan v10 N2
       return { type: 'ack', seq, rev: this.rev, ip: i.ip ?? '', mask: i.mask ?? '', gateway: d.gateway ?? '', dns: d.dns ?? '',
@@ -2859,6 +2920,48 @@ export class EmbeddedKern extends LocalKern {
       this._delta(before, [], []);
       return { type: 'ack', seq, rev: this.rev };
     }
+    if (intent.action === 'scope') {
+      // Plan v17 K6: Oszilloskop am Port - Leitung dahinter (Laenge, Link, Port-Defekte an beiden Enden), nur lesen
+      const ref = String(intent.port ?? '');
+      const e = this._endpoint(ref);
+      if (!e?.device) return { type: 'ack', seq, rev: this.rev, scope: { port: ref, cable: false, why: e?.psu || e?.outlet ? 'power' : 'none' } };
+      const c = this.t.cables.find((x) => [x.a, x.b].some((y) => y.device === e.device && y.iface === e.iface));
+      if (!c || c.medium === 'wireless') return { type: 'ack', seq, rev: this.rev, scope: { port: ref, cable: false, why: 'none' } };
+      const far = c.a.device === e.device && c.a.iface === e.iface ? c.b : c.a;
+      const name = (cid) => [...this.coreId].find(([, x]) => x === cid)?.[0] ?? '?';
+      const fault = (x) => core.getDevice(this.t, x.device)?.interfaces[x.iface]?.fault ?? null;
+      const powered = (x) => this.powered.has(name(x.device)) || this._poeOn(x.device);
+      return { type: 'ack', seq, rev: this.rev, scope: { port: ref, cable: true, medium: c.medium, metres: c.length ?? 0, up: core.linkUpAt(this.t, e),
+        near: { device: name(e.device), iface: e.iface, fault: fault(e), powered: powered(e) }, far: { device: name(far.device), iface: far.iface, fault: fault(far), powered: powered(far) } } };
+    }
+    if (intent.action === 'print') {
+      // Plan v17 K5: Druckauftrag vom Rechner/Tablet an einen Netzwerkdrucker - kommt an, wenn der Drucker erreichbar ist
+      const d = this._dev(intent.device);
+      const p = this._dev(intent.printer);
+      if (!d || !['notebook', 'pc', 'smartphone'].includes(d.type)) return reject('rule', 'drucken geht vom Notebook, PC oder Tablet');
+      if (!p || p.type !== 'printer') return reject('rule', 'kein Drucker');
+      if (!this.powered.has(intent.device)) return reject('rule', `${intent.device.toUpperCase()} ist aus`);
+      const ip = this._hostIp(intent.printer);
+      if (!ip) return { type: 'ack', seq, rev: this.rev, ok: false, reason: 'Der Drucker hat noch keine IP-Adresse.' };
+      const r = core.evaluateGoal(this._simT(), { id: 'print', text: '', check: { type: 'ping', from: intent.device, to: ip } });
+      if (!r.passed) return { type: 'ack', seq, rev: this.rev, ok: false, reason: `Drucker ${ip} nicht erreichbar${r.reason?.code ? ` (${r.reason.code})` : ''}.` };
+      const doc = String(intent.doc ?? 'Testseite').trim().slice(0, 40) || 'Testseite';
+      const list = this.printJobs.get(intent.printer) ?? [];
+      list.push({ n: list.length + 1, from: intent.device, doc });
+      this.printJobs.set(intent.printer, list.slice(-20));
+      this.rev++;
+      return { type: 'ack', seq, rev: this.rev, ok: true, ip };
+    }
+    if (intent.action === 'panel_url') {
+      // Plan v17 K5: Raum-Display zeigt die Raumbuchung einer Webseite (Intranet); leer = nichts
+      const d = this._dev(intent.device);
+      if (!d || d.type !== 'display') return reject('rule', 'nur für das Raum-Display');
+      const raw = String(intent.url ?? '').trim().slice(0, 200);
+      if (raw) this.panels.set(intent.device, /^[a-z]+:\/\//i.test(raw) ? raw : `http://${raw}`); else this.panels.delete(intent.device);
+      this._panelCache = null;
+      this.rev++;
+      return { type: 'ack', seq, rev: this.rev, panel: this._panelState(intent.device) };
+    }
     if (intent.action === 'nms_status') return { type: 'ack', seq, rev: this.rev, nms: this.nmsStatus() };
     if (intent.action === 'host_service') {
       // Plan v10 B4/N5/N6: Dienst auf einem Server ein-/ausschalten (TFTP, Zeitserver, Sicherungsserver)
@@ -2925,14 +3028,14 @@ export class EmbeddedKern extends LocalKern {
     }
     if (intent.action === 'set_ip') {
       const d = this._dev(intent.device);
-      if (!d || !['notebook', 'server', 'pc', 'ipphone', 'wlc'].includes(d.type)) return reject('rule', 'nur fuer Notebooks, PCs, Telefone, Server und den WLAN-Controller');
+      if (!d || !['notebook', 'server', 'pc', 'ipphone', 'wlc', 'printer', 'smartphone', 'display'].includes(d.type)) return reject('rule', 'nur fuer Endgeräte, Server und den WLAN-Controller');
       if (d.type === 'wlc' && !this.powered.has(intent.device)) return reject('rule', `${intent.device.toUpperCase()} hat keinen Strom`);
       if (d.type === 'server' && !this.powered.has(intent.device)) return reject('rule', `${intent.device.toUpperCase()} hat keinen Strom`);
       const before = this._leds();
       // leyoNET configureHost: IP, Maske, Gateway in einem Schritt (atomar, eigene Pruefung);
       // leeres Gateway = keins. (setDefaultGateway ist die Default-Route fuer Router, nicht fuer Hosts.)
       // Plan v5 F: Notebooks auch per DHCP (Adresse, Maske, Gateway vom DHCP-Server, z.B. Pool auf dem Router)
-      const dhcp = !!intent.dhcp && (d.type === 'notebook' || d.type === 'pc' || d.type === 'ipphone');
+      const dhcp = !!intent.dhcp && ['notebook', 'pc', 'ipphone', 'printer', 'smartphone', 'display'].includes(d.type);
       const r = core.configureHost(this.t, d.id, dhcp ? { ip: '', mask: '', gateway: '', dns: '', dhcp: true }
         : { ip: intent.ip ?? '', mask: intent.mask ?? '', gateway: intent.gateway ?? '', dns: intent.dns ?? d.dns ?? '' }); // Plan v10 N2: DNS-Server
       if (!r.ok) return reject('rule', `ungueltige Eingabe (${r.error.code}${r.error.field ? `: ${r.error.field}` : ''})`);

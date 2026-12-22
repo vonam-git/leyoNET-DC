@@ -136,6 +136,13 @@ SETS = {
                                 color=(0.55, 0.57, 0.60)),           # RJ45 strain-relief boot
     "switch_white":        dict(asset="Plastic012A", tile=0.2, rough=0.45, color=(0.78, 0.78, 0.76)),   # Plan v4: Lichtschalter
     "plastic_aqua":        dict(asset="Plastic012A", tile=0.2, rough=0.45, color=(0.06, 0.42, 0.45)),   # LWL-Kupplungen OM3 (aqua)
+    # Plan v17 K5: Endgeraete im Buero - Multifunktionsdrucker (lichtgrau, Deckel mit Fingerspuren), Tablet, Raum-Display
+    "scope_holster":       dict(asset="Plastic012A", tile=0.15, rough=0.80, noise=0.04, color=(0.58, 0.40, 0.035),
+                                wear=("SurfaceImperfections015", "Opacity", 0.06, None)),   # Plan v17 K6: Gummiholster, abgegriffen
+    "printer_white":       dict(asset="Plastic012A", tile=0.25, rough=0.48, noise=0.03, color=(0.66, 0.67, 0.66)),
+    "printer_white_worn":  dict(asset="Plastic012A", tile=0.25, rough=0.48, noise=0.03, color=(0.66, 0.67, 0.66),
+                                wear=("Fingerprints002", "Roughness", 0.30, [(0.50, 0.35, 0.18)])),   # Regel 4: Griffmulde Scanner
+    "printer_dark":        dict(asset="Plastic012A", tile=0.25, rough=0.55, noise=0.02, color=(0.055, 0.056, 0.060)),
     "paper_white":         dict(asset="Plastic012A", tile=0.12, rough=0.90, noise=0.05, color=(0.80, 0.80, 0.77)),  # Easteregg: zerknuelltes Papier (Set schon im Bausatz)
     "sign_housing":        dict(asset="Plastic012A", tile=0.3, rough=0.40,
                                 color=(0.80, 0.80, 0.78)),

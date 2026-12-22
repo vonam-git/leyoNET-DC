@@ -43,6 +43,8 @@ export const GOAL_TYPES = {
   etiketten: { label: 'Alle Geräte beschriftet', vorlage: { typ: 'etiketten' } },
   metrics: { label: 'Metrik-Server erreicht seine Ziele', vorlage: { typ: 'metrics', server: 'srv3', targets: ['192.168.1.80'] } }, // Plan v17 K3
   alarm: { label: 'Metrik-Alarm ausgelöst und behoben', vorlage: { typ: 'alarm', server: 'srv3' } },
+  printed: { label: 'Druckauftrag kam beim Drucker an', vorlage: { typ: 'printed', printer: 'pr1', from: 'pc1' } }, // Plan v17 K5
+  panel: { label: 'Raum-Display zeigt seine Seite', vorlage: { typ: 'panel', device: 'dp1' } },
   abdeckung: { label: 'WLAN-Abdeckung im Büro (Anteil der Fläche)', vorlage: { typ: 'abdeckung', raeume: ['B', 'S', 'K'], min_signal: 40, anteil: 0.9 } },
 };
 /** Ziel-Arten der eingebauten Levels, die ein importiertes Level ebenfalls verwenden darf */

@@ -53,9 +53,9 @@ async function abnahme(u, token) {
   return v;
 }
 
-test('fünf Aufgaben, ein bis fünf Sterne; nur die Lehrperson gibt frei', async () => {
-  assert.deepEqual(TASK_LIST.map((t) => t.sterne), [1, 2, 3, 4, 5]);
-  assert.equal((await get('/api/admin/me', lp)).json.verbund.length, 5);
+test('sechs Aufgaben (V6 Telefonie, Plan v17 K7), ein bis fünf Sterne; nur die Lehrperson gibt frei', async () => {
+  assert.deepEqual(TASK_LIST.map((t) => t.sterne), [1, 2, 3, 4, 5, 3]);
+  assert.equal((await get('/api/admin/me', lp)).json.verbund.length, 6);
   assert.equal((await post('/api/verbund/start', {}, P[0].token)).status, 403, 'noch nichts freigegeben');
   assert.equal((await post(U, { action: 'open', task: 'V2' })).status, 401);
   assert.equal((await post(U, { action: 'open', task: 'V2' }, P[0].token)).status, 401);

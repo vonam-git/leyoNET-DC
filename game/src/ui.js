@@ -10,6 +10,7 @@ import { BADGES, BADGE_BY_ID, RANKS } from './awards.js';
 import QUELLEN from './herkunft.json'; // erzeugt von scripts/herkunft-bot.mjs
 import favicon from '../../vendor/leyonet/branding/favicon.svg?url';
 import { logoEl } from './logo.js';
+import { CODES, drawScope, scopeTrace } from './oszi.js'; // Plan v17 K6
 import { ticketView } from './tickets.js';
 import { hausplanView } from './hausplan-ui.js';
 import { officeManifest, roomManifest } from './site.js';
@@ -141,6 +142,7 @@ export class GameUI {
       Sicherheit: () => this._secTab(nb, info),
     };
     if (info.wifi) tabs.WLAN = () => this._wifiTab(nb, info); // Plan v14 C6
+    if (info.printers?.length) tabs.Drucken = () => this._printTab(nb, info); // Plan v17 K5
     // Plan v5 I/J: Helpdesk (Tickets), sobald es Tickets gibt oder das Level Betrieb hat; Monitoring nur im Betrieb
     const st = this.state();
     if (st?.betrieb || st?.tickets?.length) tabs.Tickets = () => this._opsTab('helpdesk'); // Plan v14 C1: Ticketsystem
@@ -378,7 +380,32 @@ export class GameUI {
       el('h4', {}, `Angemeldete Telefone (${regs.length})`),
       regs.length ? el('table', { class: 'mon' }, el('thead', {}, el('tr', {}, el('th', {}, 'Nummer'), el('th', {}, 'Adresse'))),
         el('tbody', {}, ...regs.map((x) => el('tr', {}, el('td', { class: 'mono' }, x.number), el('td', { class: 'mono' }, x.address)))))
-        : el('div', { class: 'lead' }, 'Noch kein Telefon angemeldet.'));
+        : el('div', { class: 'lead' }, 'Noch kein Telefon angemeldet.'),
+      ...(info.sipServer ? this._trunkBox(srv, info) : []));
+  }
+
+  /** Plan v17 K7: SIP-Trunk zum Provider (Konto, Durchwahl) und Waehlplan «nach aussen» */
+  _trunkBox(srv, info) {
+    const t = info.pbx?.trunk ?? {};
+    const stop = (i) => { i.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); }); return i; };
+    const f = (v, ph, type = 'text') => stop(el('input', { value: v ?? '', placeholder: ph, type, spellcheck: 'false' }));
+    const prov = f(t.provider, 'Adresse des SIP-Providers'), user = f(t.user, 'Benutzer'), pw = f(t.password, 'Passwort', 'password'), ddi = f(t.ddi, 'Durchwahl-Präfix, z. B. 0805');
+    const plan = f((info.pbx?.dialPlan ?? []).filter((r) => r.action === 'trunk').map((r) => r.pattern).join(' ') || '0.', 'Muster nach aussen, z. B. 0.');
+    const msg = el('div', { class: 'ui-msg' });
+    const st = info.sipTrunk;
+    const state = !t.provider ? 'Kein Trunk eingerichtet: Anrufe bleiben in der Anlage.' : st === 'registered' ? 'Trunk angemeldet – Anrufe nach aussen und von aussen gehen.'
+      : st === 'failed' ? 'Anmeldung beim Provider abgelehnt (Benutzer oder Passwort falsch?).' : 'Trunk meldet sich an … (Provider erreichbar? Standardroute, NAT?)';
+    const save = el('button', { class: 'btn', onclick: async () => {
+      const r = await this.kern().send({ action: 'server_pbx', device: srv, trunk: prov.value.trim() ? { provider: prov.value, user: user.value, password: pw.value, ddi: ddi.value } : null,
+        dialPlan: plan.value.split(/\s+/).filter(Boolean).map((pattern) => ({ pattern, action: 'trunk' })) });
+      msg.className = `ui-msg ${r.type === 'ack' ? 'ok' : 'err'}`;
+      msg.textContent = r.type === 'ack' ? 'Gespeichert – Zustand nach erneutem Öffnen.' : r.reason;
+    } }, 'Trunk speichern');
+    return [el('h4', {}, 'SIP-Trunk zum Provider'),
+      el('div', { class: 'lead' }, 'Über den Trunk telefoniert die Anlage nach aussen: Sie meldet sich mit Benutzer und Passwort beim Provider an (Digest), Anrufe auf Nummern aus dem Wählplan gehen dorthin. Von aussen ist Nebenstelle 201 unter Durchwahl + 201 erreichbar.'),
+      el('label', { class: 'field' }, el('span', {}, 'Provider'), prov), el('label', { class: 'field' }, el('span', {}, 'Benutzer'), user), el('label', { class: 'field' }, el('span', {}, 'Passwort'), pw),
+      el('label', { class: 'field' }, el('span', {}, 'Durchwahl'), ddi), el('label', { class: 'field' }, el('span', {}, 'Wählplan'), plan),
+      el('div', { class: `ui-msg ${st === 'registered' ? 'ok' : t.provider ? 'err' : ''}` }, state), el('div', {}, save), msg];
   }
 
   /** Plan v14 C4: IP-Telefon - Strom (PoE), Rufnummer und Anlage, Waehlen; Reiter Netzwerk wie am PC */
@@ -402,6 +429,121 @@ export class GameUI {
     const w = this._win(label, tabs, { icon: 'TEL', sub: `IP-Telefon · PoE Klasse ${p.poeClass}, ${p.poe.watts} W von ${p.poe.source?.toUpperCase() ?? '?'}` });
     this._show(w.win);
     w.select('Telefon');
+  }
+
+  /** Plan v17 K6: Oszilloskop am Port - Zeitverlauf, Augendiagramm, Leitungscode waehlbar */
+  async openScope(ref) {
+    const r = await this.kern().send({ action: 'scope', port: ref });
+    if (r.type !== 'ack') return;
+    const sc = r.scope;
+    let code = 'mlt3';
+    const canvas = el('canvas', { width: 760, height: 430, class: 'scope-canvas', style: 'width:100%;border-radius:8px;display:block' });
+    const notes = el('div', { class: 'lead' });
+    const draw = () => {
+      const t = scopeTrace(sc, { code });
+      drawScope(canvas, t, { title: ref.toUpperCase() });
+      notes.replaceChildren(...t.notes.map((n) => el('p', {}, n)));
+    };
+    const sel = el('select', { onchange: () => { code = sel.value; draw(); } }, ...Object.entries(CODES).map(([k, v]) => el('option', { value: k }, v)));
+    const info = sc.cable ? `${sc.near.device.toUpperCase()} ↔ ${sc.far.device.toUpperCase()} · ${sc.metres ? `${sc.metres} m Leitung` : 'Länge unbekannt'} · Link ${sc.up ? 'oben' : 'unten'}` : 'kein Kabel';
+    const w = this._win('Oszilloskop', { Signal: () => { const f = el('div', { class: 'ui-form' }, el('div', { class: 'lead' }, `Tastkopf an ${ref.toUpperCase()}: ${info}`),
+      el('label', { class: 'field' }, el('span', {}, 'Leitungscode'), sel), canvas, notes); draw(); return f; } }, { icon: 'OSZ', sub: `Messung an ${ref.toUpperCase()}` });
+    this._show(w.win);
+    w.select('Signal');
+  }
+
+  /** Plan v17 K5: Drucker, Tablet, Raum-Display - eigene Reiter + Netzwerk (+ WLAN bei Tablet/Display) */
+  async openEndpoint(id) {
+    const info = await this.kern().send({ action: 'device_info', device: id });
+    if (info.type === 'reject') return;
+    const kind = id.slice(0, 2);
+    const ip = info.ip || info.lease?.ip || '';
+    const tabs = {};
+    if (kind === 'pr') tabs.Drucker = () => this._printerTab(id, info);
+    if (kind === 'dp') tabs.Anzeige = () => this._panelTab(id, info);
+    if (kind === 'tb' && info.wifi) tabs.WLAN = () => this._wifiTab(id, info);
+    tabs.Netzwerk = () => this._netTab(id, info);
+    if (kind === 'tb') { tabs.Browser = () => this._browserTab(id); if (info.printers?.length) tabs.Drucken = () => this._printTab(id, info); }
+    const name = { pr: 'Multifunktionsdrucker', tb: 'Tablet', dp: 'Raum-Display' }[kind];
+    const w = this._win(id.toUpperCase(), tabs, { icon: { pr: 'DR', tb: 'TAB', dp: 'RD' }[kind], sub: `${name} · ${ip ? `${ip}${info.dhcp ? ' (DHCP)' : ''}` : 'noch keine IP'}` });
+    this._show(w.win);
+    w.select(Object.keys(tabs)[0]);
+  }
+
+  _printerTab(id, info) {
+    const jobs = info.printer?.jobs ?? [];
+    return el('div', { class: 'ui-form' },
+      el('div', { class: 'lead' }, 'Netzwerkdrucker: Rechner schicken Druckaufträge an seine IP-Adresse (bei DHCP am besten eine feste Zuweisung am DHCP-Server, sonst ändert sich die Adresse). Das Kabel geht zur Datendose am Druckerplatz.'),
+      jobs.length ? el('table', { class: 'ui-table' }, el('tr', {}, el('th', {}, 'Nr.'), el('th', {}, 'von'), el('th', {}, 'Dokument')),
+        ...jobs.slice().reverse().map((j) => el('tr', {}, el('td', {}, String(j.n)), el('td', {}, j.from.toUpperCase()), el('td', {}, j.doc))))
+        : el('div', { class: 'lead' }, 'Noch keine Druckaufträge angekommen.'));
+  }
+
+  _printTab(dev, info) {
+    const sel = el('select', {}, ...info.printers.map((p) => el('option', { value: p }, p.toUpperCase())));
+    const doc = el('input', { value: 'Testseite', maxlength: 40 });
+    doc.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); });
+    const msg = el('div', { class: 'ui-msg' });
+    const go = el('button', { class: 'btn', onclick: async () => {
+      const r = await this.kern().send({ action: 'print', device: dev, printer: sel.value, doc: doc.value });
+      msg.className = `ui-msg ${r.type === 'ack' && r.ok ? 'ok' : 'err'}`;
+      msg.textContent = r.type !== 'ack' ? r.reason : r.ok ? `Gedruckt – der Auftrag ist bei ${sel.value.toUpperCase()} (${r.ip}) angekommen.` : r.reason;
+      this.drawScreens();
+    } }, 'Drucken');
+    return el('div', { class: 'ui-form' }, el('div', { class: 'lead' }, 'Dokument an einen Netzwerkdrucker schicken.'),
+      el('label', { class: 'field' }, el('span', {}, 'Drucker'), sel), el('label', { class: 'field' }, el('span', {}, 'Dokument'), doc), el('div', {}, go), msg);
+  }
+
+  _panelTab(id, info) {
+    const p = info.panel ?? {};
+    const url = el('input', { value: p.url ?? '', placeholder: 'z. B. 192.168.10.80/raum', spellcheck: 'false' });
+    url.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); });
+    const msg = el('div', { class: `ui-msg ${p.url ? (p.ok ? 'ok' : 'err') : ''}` }, p.url ? (p.ok ? 'Die Seite wird angezeigt.' : `Seite lädt nicht${p.reason ? ` (${p.reason})` : ''} – Adresse, Kabel, IP und Webserver prüfen.`) : '');
+    const save = el('button', { class: 'btn', onclick: async () => {
+      const r = await this.kern().send({ action: 'panel_url', device: id, url: url.value });
+      const q = r.panel ?? {};
+      msg.className = `ui-msg ${r.type === 'ack' && q.ok ? 'ok' : 'err'}`;
+      msg.textContent = r.type !== 'ack' ? r.reason : !q.url ? 'Keine Seite eingestellt.' : q.ok ? 'Die Seite wird angezeigt.' : `Seite lädt nicht${q.reason ? ` (${q.reason})` : ''}.`;
+      this.drawScreens();
+    } }, 'Übernehmen');
+    return el('div', { class: 'ui-form' }, el('div', { class: 'lead' }, 'Das Raum-Display zeigt die Belegung des Besprechungsraums. Es holt dazu eine Seite vom Intranet-Webserver – wie ein Browser, nur fest eingestellt.'),
+      el('label', { class: 'field' }, el('span', {}, 'Seite'), url), el('div', {}, save), msg);
+  }
+
+  /** Plan v17 K5: Bildschirme von Drucker (Adresse, Auftraege), Tablet (Startbildschirm), Raum-Display (Belegung) */
+  _drawEndpoint(s, i) {
+    const g = s.canvas.getContext('2d');
+    const W = s.canvas.width, H = s.canvas.height;
+    const kind = s.id.slice(0, 2);
+    const ip = i.dhcp ? i.lease?.ip ?? 'DHCP …' : i.ip || 'keine IP';
+    const mono = (px, b = '') => `${b}${px}px 'Courier New', 'Liberation Mono', monospace`;
+    if (kind === 'pr') {
+      g.fillStyle = '#eef2f5'; g.fillRect(0, 0, W, H);
+      g.fillStyle = '#2b5d8a'; g.fillRect(0, 0, W, 64);
+      g.fillStyle = '#ffffff'; g.font = mono(34, '700 '); g.fillText('Bereit', 22, 44);
+      g.fillStyle = '#1b2733'; g.font = mono(30); g.fillText(`IP ${ip}`, 22, 120);
+      const n = i.printer?.jobs?.length ?? 0;
+      g.fillText(n ? `${n} Auftrag${n > 1 ? 'e' : ''} gedruckt` : 'Keine Aufträge', 22, 175);
+      const last = i.printer?.jobs?.at(-1);
+      if (last) { g.font = mono(24); g.fillText(`zuletzt: ${last.doc} (${last.from.toUpperCase()})`.slice(0, 34), 22, 225); }
+    } else if (kind === 'dp') {
+      const p = i.panel ?? {};
+      const ok = !!p.ok;
+      g.fillStyle = ok ? '#0f5132' : '#2a2d33'; g.fillRect(0, 0, W, H);
+      g.fillStyle = '#ffffff'; g.font = mono(30, '700 '); g.fillText('Besprechung', 24, 52);
+      g.font = mono(60, '700 '); g.fillText(ok ? 'FREI' : p.url ? 'KEINE DATEN' : '---', 24, 150);
+      g.font = mono(24); g.fillText(ok ? 'nächste Buchung 14:00' : p.url ? 'Server nicht erreichbar' : 'keine Seite eingestellt', 24, 200);
+      g.fillText(ip, 24, 270);
+    } else {
+      const bg = g.createLinearGradient(0, 0, W, H);
+      bg.addColorStop(0, '#1d3557'); bg.addColorStop(1, '#457b9d');
+      g.fillStyle = bg; g.fillRect(0, 0, W, H);
+      g.fillStyle = '#ffffff'; g.font = mono(64, '700 '); g.fillText('09:41', 24, 90);
+      g.font = mono(26);
+      g.fillText(i.wifi?.ap ? `WLAN ${i.wifi.ssid}` : 'kein WLAN', 24, 150);
+      g.fillText(ip, 24, 195);
+    }
+    s.tex.needsUpdate = true;
   }
 
   _phoneTab(ph, info) {
@@ -533,7 +675,7 @@ export class GameUI {
     const dns = f('dns', info.dns, '(leer = keiner)'); // Plan v10 N2
     const msg = el('div', { class: 'ui-msg' });
     // Plan v5 F: Notebooks koennen die Adresse per DHCP beziehen
-    const isNb = nb.startsWith('nb') || nb.startsWith('ph'); // Plan v14 C4: Telefone beziehen die Adresse meist per DHCP
+    const isNb = /^(nb|ph|pr|tb|dp)\d/.test(nb); // Plan v14 C4: Telefone beziehen die Adresse meist per DHCP (v17 K5: auch Drucker, Tablet, Raum-Display)
     const dhcp = el('input', { type: 'checkbox', ...(info.dhcp ? { checked: '' } : {}) });
     const leaseInfo = el('div', { class: 'lead' });
     const sync = () => {
@@ -1245,7 +1387,7 @@ export class GameUI {
       const cards = have.map((c, i) => {
         const on = sel === c.item;
         const meta = c.typ === 'rack' || c.typ === 'kuehler' ? 'auf einen Rack-Platz' : c.typ === 'einhausung' ? 'über den Kaltgang' : c.typ === 'geraet' ? `${c.he ?? 1} HE · ins Rack`
-        : c.typ === 'notebook' ? 'auf den Tisch' : c.typ === 'sfp' ? `${c.modul} · für SFP-Einschübe` : c.typ === 'werkzeug' ? 'E auf ein brennendes Gerät' : c.typ === 'etikett' ? 'E auf ein Gerät: beschriften' : c.typ === 'kabeletikett' ? 'E auf einen gesteckten Port: Kabel beschriften' : c.typ === 'ersatzteil' ? 'Server → Speicher → tauschen' : `${c.laenge} m · ${c.farbe_name}`;
+        : c.typ === 'notebook' ? 'auf den Tisch' : c.typ === 'sfp' ? `${c.modul} · für SFP-Einschübe` : c.typ === 'werkzeug' ? 'E auf ein brennendes Gerät' : c.typ === 'messgeraet' ? 'E auf einen Port: messen' : c.typ === 'etikett' ? 'E auf ein Gerät: beschriften' : c.typ === 'kabeletikett' ? 'E auf einen gesteckten Port: Kabel beschriften' : c.typ === 'ersatzteil' ? 'Server → Speicher → tauschen' : `${c.laenge} m · ${c.farbe_name}`;
         return el('div', { class: `card pick ${on ? 'on' : ''}`, onclick: () => pick(c.item), title: 'Anklicken: in die Hand nehmen' },
           el('span', { class: 'stock' }, on ? 'in der Hand' : `${st.inventory[c.item]}×`),
           this._art(c), el('div', { class: 'name' }, c.name),
@@ -1285,9 +1427,9 @@ export class GameUI {
 
   _shopTab() {
     const box = el('div');
-    const FILTER = { Alle: () => true, Hardware: (c) => ['rack', 'geraet', 'notebook', 'kuehler', 'einhausung'].includes(c.typ), Kupfer: (c) => c.typ === 'patchkabel', Glasfaser: (c) => c.typ === 'glasfaser',
+    const FILTER = { Alle: () => true, Hardware: (c) => ['rack', 'geraet', 'notebook', 'kuehler', 'einhausung', 'endgeraet'].includes(c.typ), Kupfer: (c) => c.typ === 'patchkabel', Glasfaser: (c) => c.typ === 'glasfaser',
       Module: (c) => c.typ === 'sfp', Konsole: (c) => c.typ === 'konsolkabel', Strom: (c) => c.typ === 'stromkabel',
-      Sicherheit: (c) => ['werkzeug', 'ersatzteil'].includes(c.typ), Zubehör: (c) => ['etikett', 'kabeletikett'].includes(c.typ) };
+      Sicherheit: (c) => ['werkzeug', 'ersatzteil', 'messgeraet'].includes(c.typ), Zubehör: (c) => ['etikett', 'kabeletikett'].includes(c.typ) };
     let filter = 'Alle';
     const render = () => {
       const st = this.state() ?? {};
@@ -1308,9 +1450,11 @@ export class GameUI {
           : c.typ === 'kuehler' ? '6 kW Kühlleistung · auf einen Rack-Platz · braucht Strom (hinten IN)'
           : c.typ === 'einhausung' ? 'Türen + Dach über dem Kaltgang: kalte und warme Luft mischen sich nicht'
           : c.typ === 'geraet' ? `${c.he ?? 1} HE · ins Rack` : c.typ === 'notebook' ? 'auf einen Platz am Tisch'
+          : c.typ === 'endgeraet' ? { kit_printer: 'Büro: auf den Druckerplatz, Kabel zur Datendose', kit_tablet: 'Büro: auf den Besprechungstisch, verbindet sich per WLAN', kit_roompanel: 'Büro: an die Wand im Besprechungsraum, Kabel zur Datendose' }[c.vorlage]
           : c.typ === 'sfp' ? `${c.modul} · für SFP-Einschübe` : c.typ === 'werkzeug' ? 'CO₂ löscht ohne Rückstände – nie Wasser oder Pulver an Elektronik'
           : c.typ === 'etikett' ? 'Ein Etikett je Gerät: zeigt, welches Gerät welches ist'
           : c.typ === 'kabeletikett' ? 'Fahne an beiden Kabelenden: wohin führt dieses Kabel?'
+          : c.typ === 'messgeraet' ? 'In die Hand nehmen, E auf einen Port: Signal, Augendiagramm, Leitungslänge'
           : c.typ === 'ersatzteil' ? 'Ersatz für eine defekte Disk im RAID (Server → Speicher)' : `${c.laenge} m · ${c.farbe_name}`
           + (c.klasse === 'console' ? ' · USB ↔ RJ45' : c.klasse === 'sfp' ? ' · LC-Duplex' : c.klasse === 'power' ? ' · PDU → Netzteil' : ' · RJ45');
         return el('div', { class: 'card' }, el('span', { class: `stock ${have ? '' : 'zero'}` }, `${have}× im Inventar`),
@@ -1914,6 +2058,7 @@ export class GameUI {
       const g = s.canvas.getContext('2d');
       const W = s.canvas.width, H = s.canvas.height;
       if (s.id.startsWith('ph') && i.power !== 'off') { this._drawPhone(s, i); continue; } // Plan v14 C4
+      if (/^(pr|tb|dp)\d/.test(s.id) && i.power !== 'off') { this._drawEndpoint(s, i); continue; } // Plan v17 K5
       if (i.power === 'off') {
         // aus: schwarzes Panel mit leichtem Glanz
         const off = g.createLinearGradient(0, 0, W, H);

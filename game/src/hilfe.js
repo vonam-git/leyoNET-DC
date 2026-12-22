@@ -91,6 +91,16 @@ export const HILFE = {
       + 'Kennzahlen: Ein Server mit «Kennzahlen anbieten» stellt /metrics bereit, der Metrik-Server holt sie alle 15 s und schlägt Alarm, wenn ein Ziel nicht antwortet – auch auf dem Wandbildschirm. '
       + 'Telemetrie: Der Router schickt seine Werte von sich aus an einen Collector (telemetry destination <IP> tls). SPAN: Ein Switch kopiert den Verkehr eines Ports auf einen anderen, wo ein Analyse-Notebook mitschneidet (monitor session 1 source interface … / destination interface …). '
       + 'NETCONF/RESTCONF: Konfiguration per Programm statt Befehlszeile (netconf-yang). Flussdaten: ip flow-export destination <IP>, am Server «Flussanalyse».'),
+    H('Drucker, Tablet, Raum-Display'), P('Ein Netzwerkdrucker hängt per Kabel an einer Datendose und bezieht seine Adresse per DHCP; Rechner und Tablets schicken ihre Aufträge an diese Adresse (Reiter «Drucken»). '
+      + 'Im echten Betrieb bekommt der Drucker eine feste Zuweisung am DHCP-Server, damit sich die Adresse nie ändert. Das Tablet verbindet sich per WLAN (Reiter «WLAN»). '
+      + 'Das Raum-Display an der Wand zeigt eine Seite vom Intranet-Webserver an (Reiter «Anzeige») – fällt der Server oder das Netz aus, steht dort «keine Daten».'),
+    H('SIP-Trunk: Telefonieren nach aussen'), P('Damit die Telefonanlage über den eigenen Standort hinaus telefoniert, meldet sie sich mit einem Konto beim Provider an '
+      + '(Server, Reiter «Telefonanlage», Abschnitt «SIP-Trunk»: Provider-Adresse, Benutzer, Passwort, Durchwahl). Der Wählplan legt fest, welche Nummern '
+      + 'über den Trunk gehen – «0.» heisst: alles, was mit 0 beginnt. Von aussen ist eine Nebenstelle unter Durchwahl + Nebenstelle erreichbar (0805 + 201 = 0805201). '
+      + 'Bleibt der Trunk bei «meldet sich an …», erreicht die Anlage den Provider nicht (Standardroute, NAT); «abgelehnt» heisst falsches Konto. Verbundaufgabe V6.'),
+    H('Oszilloskop'), P('Das Hand-Oszilloskop (Shop, Sicherheit) zeigt, was elektrisch auf einem Kabel passiert: in die Hand nehmen (Zifferntaste), E auf einen Port. Oben der Zeitverlauf, unten das Augendiagramm '
+      + '(viele Bitzeiten übereinander). Ein offenes Auge heisst: Der Empfänger unterscheidet die Pegel sicher. Je länger die Leitung, desto kleiner das Auge (bis 100 m ist es noch offen); '
+      + 'ein beschädigtes Kabel (CRC-Fehler) schliesst es, ein Wackelkontakt lässt das Signal abbrechen. 100BASE-TX nutzt drei Pegel (MLT-3), 10BASE-T Manchester; Gigabit (vier Paare, PAM-5) ist hier nicht abgebildet.'),
     H('Portzugang 802.1X'), P('Mit 802.1X lässt der Switch an einem Port nichts durch, bis sich das Gerät angemeldet hat. Der Switch (Authenticator) fragt dafür den RADIUS-Server: '
       + 'radius-server host <IP> key <Geheimnis>, dot1x system-auth-control, am Port dot1x port-control auto. Am Server im Reiter «Dienste» das gleiche Geheimnis und die Benutzer eintragen '
       + '(name:passwort, optional :VLAN – dann landet das Gerät nach der Anmeldung in diesem VLAN). Am Notebook oder PC im Reiter «Netzwerk» Benutzer und Passwort. show authentication sessions zeigt, wer angemeldet ist.'),

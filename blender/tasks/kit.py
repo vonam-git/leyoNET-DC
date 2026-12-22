@@ -44,7 +44,8 @@ bench = furniture.build_bench("kit_bench")             # Plan v4 D: Pult - Geste
 desk_units = [devices.build_desk_strip("kit_desk_strip"), devices.build_table_outlet("kit_table_outlet")]
 nb = furniture.build_notebook("kit_notebook")
 # Plan v5 H: physische Vorfaelle - gefundener USB-Stick (BadUSB), CO2-Feuerloescher 2 kg
-props_h = [incidents.build_usb_stick("kit_usbstick"), incidents.build_co2_extinguisher("kit_co2")]
+props_h = [incidents.build_usb_stick("kit_usbstick"), incidents.build_co2_extinguisher("kit_co2"),
+           workplace.build_oscilloscope("kit_oszi")]   # Plan v17 K6: Hand-Oszilloskop (liegt auf dem Pult)
 # Plan v10 B1: Kuehlung - In-Row-Kuehler (steht auf einem Rack-Platz) und Kaltgang-Einhausung (Gang 2.4 x 1.2 m)
 cooler = devices.build_inrow_cooler("kit_cooler")
 containment = devices.build_containment("kit_containment", length=2.4, width=1.2, height=2.0)
@@ -53,7 +54,9 @@ badge = devices.build_badge_reader("kit_badge")        # 2026-12-08: Zutritt - B
 office_units = [workplace.build_wall_jack("kit_wall_outlet"), workplace.build_workstation_pc("kit_desktop_pc"),
                 workplace.build_dock("kit_dock"),
                 workplace.build_ip_phone("kit_ipphone"), workplace.build_conference_phone("kit_confphone"),   # Plan v14 C4
-                workplace.build_access_point("kit_ap")]                                                       # Plan v14 C6
+                workplace.build_access_point("kit_ap"),                                                       # Plan v14 C6
+                workplace.build_printer("kit_printer"), workplace.build_tablet("kit_tablet"),                 # Plan v17 K5
+                workplace.build_room_panel("kit_roompanel")]
 wallrack = devices.build_wallrack_12he("kit_wallrack")  # Plan v14 C4: Wandschrank 12 HE im Etagenverteiler
 easter = [workplace.build_wastebasket("kit_papierkorb"), workplace.build_paper_ball("kit_papierkugel")]  # Easteregg (User 2026-12-09)
 baustelle = workplace.build_site_ladder("kit_baustelle")   # Hausplan: Elektriker bei der Arbeit
@@ -97,6 +100,9 @@ meta["kit_wallrack"] = {"z_u1": wallrack["z_u1"], "y_front_rail": wallrack["y_fr
                         "depth": float(wallrack["depth"]), "mount_gltf": [0.0, wallrack["z_u1"], -wallrack["y_front_rail"]]}
 meta["kit_ipphone"] = {"footprint": [workplace.PHONE_W, workplace.PHONE_D]}
 meta["kit_confphone"] = {"footprint": [2 * workplace.CONF_R, 2 * workplace.CONF_R]}
+meta["kit_printer"] = {"footprint": [workplace.PRN_W, workplace.PRN_D], "height": workplace.PRN_H}   # Plan v17 K5
+meta["kit_tablet"] = {"footprint": [workplace.TAB_W, 0.10]}
+meta["kit_roompanel"] = {"footprint": [workplace.PANEL_W, workplace.PANEL_H], "wall": True}
 meta["kit_ap"] = {"footprint": [2 * workplace.AP_R, 2 * workplace.AP_R], "ceiling": True}
 meta["kit_papierkorb"] = {"r0": workplace.BIN_R0, "r1": workplace.BIN_R1, "height": workplace.BIN_H}
 meta["kit_papierkugel"] = {"r": workplace.BALL_R}

@@ -29,6 +29,8 @@ const HARDWARE_KATALOG = [
   { item: 'trunk-cat6-24', name: 'Trunk-Kabel 24 × Cat 6 (Rack ↔ Rack, über die Gitterrinne)', kurz: 'Trunk', typ: 'trunk', klasse: 'trunk', farbe: '#1f4fa8', farbe_name: 'blau', preis: 180 },
   // Plan v5 H: Werkzeug und Ersatzteile fuer physische Vorfaelle (kein Einbau, werden beim Benutzen verbraucht)
   { item: 'co2-loescher', name: 'CO₂-Feuerlöscher 2 kg (für Elektrik)', kurz: 'CO₂-Löscher', typ: 'werkzeug', vorlage_prop: 'kit_co2', farbe: '#c8202a', preis: 120 },
+  // Plan v17 K6: Messgeraet - in die Hand nehmen, E auf einen Port: Signal und Augendiagramm der Leitung
+  { item: 'oszilloskop', name: 'Hand-Oszilloskop 2 Kanäle (100 MHz, mit Tastkopf)', kurz: 'Oszilloskop', typ: 'messgeraet', vorlage_prop: 'kit_oszi', farbe: '#d8a316', preis: 890 },
   { item: 'etikett-geraet', name: 'Geräte-Etikett (Beschriftungsband)', kurz: 'Etikett', typ: 'etikett', farbe: '#f2f1ea', preis: 1 },
   { item: 'etikett-kabel', name: 'Kabelfahne (Paar, beide Enden)', kurz: 'Kabelfahne', typ: 'kabeletikett', farbe: '#f5d33b', preis: 1 },
   { item: 'disk-2tb', name: 'Festplatte 2 TB (Hot-Swap, Server)', kurz: 'Disk 2 TB', typ: 'ersatzteil', farbe: '#8d96a0', preis: 140 },
@@ -42,6 +44,10 @@ const HARDWARE_KATALOG = [
   { item: 'konferenztelefon', name: 'Konferenztelefon (SIP, PoE Klasse 3)', kurz: 'Konferenztelefon', typ: 'telefon', vorlage: 'kit_confphone', farbe: '#30343a', preis: 590 },
   // Plan v14 C6: WLAN mit Controller
   { item: 'access-point', name: 'WLAN-Access-Point Decke (Wi-Fi 6, PoE Klasse 4, vom Controller verwaltet)', kurz: 'Access Point', typ: 'ap', vorlage: 'kit_ap', farbe: '#e8e8e4', preis: 340 },
+  // Plan v17 K5: weitere Endgeraete im Buero
+  { item: 'drucker-mfp', name: 'Multifunktionsdrucker A4 (Farblaser, Scanner, Netzwerk)', kurz: 'Drucker', typ: 'endgeraet', vorlage: 'kit_printer', farbe: '#a9abaa', preis: 650 },
+  { item: 'tablet', name: 'Tablet 11″ im Ladeständer (WLAN)', kurz: 'Tablet', typ: 'endgeraet', vorlage: 'kit_tablet', farbe: '#2a2c30', preis: 700 },
+  { item: 'raum-display', name: 'Raum-Display 10″ für die Raumbuchung (LAN)', kurz: 'Raum-Display', typ: 'endgeraet', vorlage: 'kit_roompanel', farbe: '#1c1d20', preis: 450 },
   { item: 'wlan-controller', name: 'WLAN-Controller 1 HE (bis 50 Access Points, CAPWAP)', kurz: 'WLAN-Controller', typ: 'geraet', vorlage: 'kit_wlc', he: 1, farbe: '#3a6ea5', preis: 1900 },
 ];
 
@@ -1097,6 +1103,39 @@ export const LEVELS = [
         { id: 'g3', typ: 'core', text: 'NB2 (B3) ist per 802.1X angemeldet', check: { type: 'dot1x', device: 'nb2' } },
         { id: 'g4', typ: 'core', text: 'Das Notebook des Besuchers (K1) kommt nicht mehr ins Netz (kein Ping an 192.168.10.80)', requires: 'g1', check: { type: 'noPing', from: 'nb3', to: '192.168.10.80' } },
         { id: 'g5', typ: 'core', text: 'PC1 erreicht das Intranet weiterhin', requires: 'g1', check: { type: 'http', from: 'pc1', url: 'http://192.168.10.80/' } },
+      ],
+    },
+  },
+  {
+    // Plan v17 K5: weitere Endgeraete - Netzwerkdrucker (Kabel), Tablet (WLAN), Raum-Display (Kabel, zeigt eine Intranetseite)
+    id: 'L40', tags: ['Büro', 'Drucker', 'Tablet', 'WLAN', 'Raum-Display'], title: 'Level 40 - Büro: Drucker, Tablet und Raum-Display',
+    text: 'Das Büro bekommt drei neue Geräte. Kaufe einen Multifunktionsdrucker und stelle ihn auf den Druckerplatz im Grossraumbüro (Sideboard am Fenster); '
+      + 'das Kabel geht in die Dose B-07 daneben, die im Serverraum auf PP1 Port 07 liegt. Kaufe ein Raum-Display und montiere es im Besprechungsraum an der Wand '
+      + 'links vom grossen Bildschirm; Kabel in die Dose K-04 (PP1 Port 12). Im Rack beide Panel-Ports auf SW1 patchen (gleiche Nummer). Drucker und Display holen ihre Adresse per DHCP. '
+      + 'Am Raum-Display im Reiter «Anzeige» die Seite 192.168.10.80/raum.html einstellen. Dann ein Tablet auf den Besprechungstisch stellen und ins WLAN «leyoNET-Büro» '
+      + '(Schlüssel «Sommer2026!») bringen. Zum Schluss je eine Testseite drucken: vom PC1 (Platz B1, Reiter «Drucken») und vom Tablet.',
+    scenario: {
+      id: 'L40-endgeraete', modus: 'katalog', budget: 2000, hardware_katalog: KATALOG, buero: true,
+      gebaeude: { panel: 'pp1', dosen: { 'B-01': 1, 'B-07': 7, 'K-04': 12 }, ap: { K: 22 } }, inventar: {},
+      aufbau: [{ vorlage: 'kit_rack', slot: 'slot_rack_8' }, { vorlage: 'kit_patchpanel', rack: 'rack_8', u: 42, etikett: 'PP1 Gebäude' },
+        { vorlage: 'kit_poeswitch', rack: 'rack_8', u: 41, strom: false, item: 'poe-switch-24', etikett: 'SW1' }, { vorlage: 'kit_router', rack: 'rack_8', u: 39, strom: false },
+        { vorlage: 'kit_server', rack: 'rack_8', u: 37, strom: false }, { vorlage: 'kit_kvm', rack: 'rack_8', u: 35, strom: false },
+        { vorlage: 'kit_wlc', rack: 'rack_8', u: 33, strom: false }, { vorlage: 'kit_ap', slot: 'slot_ap_K' },
+        { vorlage: 'kit_desktop_pc', slot: 'slot_ws_B1' }],
+      kabel: [...BUERO_KABEL, { from: 'wc1/psu', to: 'pdu2/05', item: 'strom-c13-2.0' }, { from: 'wc1/01', to: 'sw1/19', item: 'patch-cat6-2.0-gruen' },
+        { from: 'pp1/22', to: 'sw1/22', item: 'patch-cat6-0.5-blau' }, { from: 'pc1/01', to: 'wd1/01', item: 'patch-cat6-3.0-grau' }, { from: 'pp1/01', to: 'sw1/01', item: 'patch-cat6-0.5-blau' }],
+      konfig: [...BUERO_KONFIG,
+        { action: 'server_web', device: 'srv1', enabled: true, file: { path: '/raum.html', content: '<h1>Besprechung</h1><p>frei – nächste Buchung 14:00</p>' } },
+        { action: 'cli', device: 'rt1', lines: ['enable', 'configure terminal', ...DHCP_BUERO, 'ip dhcp pool BUERO', 'option 43 ip 192.168.10.5', 'end'] },
+        { action: 'set_ip', device: 'wc1', ip: '192.168.10.5', mask: '255.255.255.0', gateway: '192.168.10.1' },
+        { action: 'wlc_config', device: 'wc1', profiles: [{ id: 1, name: 'BUERO', ssid: 'leyoNET-Büro', password: 'Sommer2026!', vlan: 1, band: 'both' }] },
+        { action: 'set_ip', device: 'pc1', dhcp: true }],
+      ziele: [
+        { id: 'g1', typ: 'core', text: 'Der Drucker hat eine Adresse aus dem Büronetz', check: { type: 'dhcpLease', device: 'pr1' } },
+        { id: 'g2', typ: 'printed', printer: 'pr1', from: 'pc1', text: 'PC1 hat eine Testseite gedruckt', requires: 'g1' },
+        { id: 'g3', typ: 'panel', device: 'dp1', text: 'Das Raum-Display zeigt die Belegung (192.168.10.80/raum.html)' },
+        { id: 'g4', typ: 'wlan', device: 'tb1', ssid: 'leyoNET-Büro', text: 'Das Tablet ist im WLAN «leyoNET-Büro»' },
+        { id: 'g5', typ: 'printed', printer: 'pr1', from: 'tb1', text: 'Das Tablet hat eine Testseite gedruckt', requires: 'g4' },
       ],
     },
   },

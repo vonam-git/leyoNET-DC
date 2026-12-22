@@ -522,3 +522,191 @@ def build_site_ladder(name="baustelle_1", collection=None):
     obj = mb.finish("prop", collection=collection)
     _bevel(obj, 0.0005, 2)
     return obj
+
+
+# --- Plan v17 K5: weitere Endgeraete im Buero (Drucker, Tablet, Raum-Display) --------------------------------
+PRN_W, PRN_D, PRN_H = 0.420, 0.440, 0.500        # Multifunktionsdrucker A4 (Farblaser mit Scanner und Einzug)
+TAB_W, TAB_H, TAB_T = 0.247, 0.172, 0.0075       # Tablet 11 Zoll im Ladestaender
+PANEL_W, PANEL_H, PANEL_T = 0.262, 0.178, 0.026  # Raum-Display 10 Zoll (Raumbuchung) an der Wand
+
+
+def build_printer(name="printer_1", collection=None):
+    """Multifunktionsdrucker (leyoNET 'printer'): Druckwerk mit Papierkassette, Ausgabefach (Innenablage, ein Blatt
+    liegt drin), Scanner mit Vorlageneinzug, schraeges Bedienfeld mit Touch-Display <name>_screen (Spiel zeigt
+    Adresse und Auftraege), Betriebs-LED <name>_led_pwr. Hinten RJ45 <name>_port_01 mit Link-LED, Netzbuchse.
+    Strom aus der Steckdose. Ursprung: Unterseite Mitte, Nutzer bei -y."""
+    mb = MeshBuilder(name)
+    x0, x1, y0, y1 = -PRN_W / 2, PRN_W / 2, -PRN_D / 2, PRN_D / 2
+    for sx in (-1, 1):                                                                       # Fuesse
+        for sy in (-1, 1):
+            mb.box(sx * 0.17 - 0.015, sx * 0.17 + 0.015, sy * 0.18 - 0.015, sy * 0.18 + 0.015, 0.0, 0.006, "rubber")
+    # Druckwerk unten: Kassette (Front mit Griffmulde), Fuge darueber, Gehaeuse
+    mb.box(x0, x1, y0 + 0.004, y1, 0.006, 0.300, "printer_white")
+    mb.box(x0 + 0.012, x1 - 0.012, y0, y0 + 0.004, 0.018, 0.128, "printer_white")           # Kassettenfront
+    mb.box(x0 + 0.012, x1 - 0.012, y0 + 0.0005, y0 + 0.0045, 0.128, 0.131, "hole_black")    # Fuge
+    mb.box(-0.070, 0.070, y0 - 0.0015, y0 + 0.001, 0.100, 0.118, "printer_dark")            # Griffmulde
+    mb.box(x0 + 0.030, x0 + 0.080, y0 - 0.0008, y0 + 0.001, 0.040, 0.046, "printer_dark")   # Papierstandsanzeige
+    mb.box(x0 + 0.012, x1 - 0.012, y0 + 0.0005, y0 + 0.0045, 0.015, 0.018, "hole_black")    # Fuge unten
+    mb.box(x1 - 0.0005, x1 + 0.001, -0.15, 0.12, 0.150, 0.280, "printer_white")              # Seitenklappe (Papierstau)
+    mb.box(x1 + 0.001, x1 + 0.0015, -0.14, 0.11, 0.150, 0.152, "hole_black")
+    # Innenablage (Ausgabe): Ruecksprung zwischen Druckwerk und Scanner, nach vorne offen
+    mb.box(x0, x1, y0 + 0.200, y1, 0.300, 0.372, "printer_white")                            # Ruecken der Ablage
+    mb.box(x0, x0 + 0.025, y0 + 0.004, y0 + 0.200, 0.300, 0.372, "printer_white")            # Saeule links
+    mb.box(x0 + 0.025, x1, y0 + 0.030, y0 + 0.200, 0.300, 0.306, "printer_dark")             # Ablageboden
+    mb.box(x0 + 0.090, x1 - 0.060, y0 + 0.045, y0 + 0.195, 0.306, 0.3075, "paper_white")      # ausgedrucktes Blatt
+    # Scanner + Vorlageneinzug
+    mb.box(x0, x1, y0 + 0.004, y1, 0.372, 0.432, "printer_white")
+    mb.box(x0, x1, y0 + 0.010, y1, 0.432, 0.448, "printer_white_worn")                       # Deckel (Fingerspuren)
+    mb.box(x0 + 0.040, x1 - 0.040, y0 + 0.004, y0 + 0.012, 0.430, 0.442, "printer_dark")    # Griffleiste
+    # Vorlageneinzug (ADF): Haube hinten mit Einzugsschlitz, Ablage faellt schraeg nach vorn ab, Vorlage liegt drauf
+    hy = y1 - 0.150
+    mb.box(x0 + 0.020, x1 - 0.020, hy, y1 - 0.004, 0.448, 0.506, "printer_white")
+    mb.box(x0 + 0.075, x1 - 0.075, hy - 0.0008, hy, 0.468, 0.476, "hole_black")              # Einzugsschlitz
+    mb.box(x0 + 0.020, x1 - 0.020, hy + 0.010, y1 - 0.014, 0.506, 0.508, "printer_dark")     # Klappe der Haube
+    _prism(mb, [(hy, 0.476), (hy, 0.480), (y0 + 0.120, 0.4595), (y0 + 0.120, 0.4560)],
+           x0 + 0.070, x1 - 0.070, "printer_dark", axis="x")                                 # Vorlagenablage
+    _prism(mb, [(hy - 0.004, 0.4802), (hy - 0.004, 0.4812), (y0 + 0.150, 0.4612), (y0 + 0.150, 0.4602)],
+           x0 + 0.105, x1 - 0.105, "paper_white", axis="x")                                  # Vorlage
+    # Bedienfeld vorne rechts: 7-Zoll-Touch, ~28 Grad geneigt
+    px0, px1 = 0.000, x1 - 0.015
+    sa, sb = (y0 - 0.083, 0.398), (y0 + 0.004, 0.440)                                       # Oberkante der Schraege (vorn, hinten)
+    _prism(mb, [(y0 - 0.085, 0.385), (y0 + 0.004, 0.385), sb, sa], px0, px1, "printer_dark", axis="x")   # vor der Scannerfront
+    # Rueckseite: Netzbuchse, RJ45, USB
+    mb.box(x0 + 0.040, x0 + 0.070, y1, y1 + 0.002, 0.040, 0.062, "port_black")
+    _rj45_back(mb, 0.120, 0.060, y1)
+    mb.box(0.150, 0.162, y1, y1 + 0.001, 0.064, 0.069, "port_black")
+    pr = mb.finish("device", collection=collection)
+    pr["leyonet_type"] = "printer"
+    _bevel(pr, 0.0005, 2)
+    # Display: Flaeche auf dem schraegen Bedienfeld (Normale nach vorn oben)
+    import math
+    a = math.atan2(sb[1] - sa[1], sb[0] - sa[0])
+    ny, nz = -math.sin(a), math.cos(a)
+    e = 0.0004
+    zs = lambda y: sa[1] + (y - sa[0]) * math.tan(a)                                         # noqa: E731
+    pa, pb = (y0 - 0.076, zs(y0 - 0.076)), (y0 - 0.010, zs(y0 - 0.010))
+    _quad_pts(f"{name}_screen", pr, [(px0 + 0.012, pa[0] + ny * e, pa[1] + nz * e), (px1 - 0.040, pa[0] + ny * e, pa[1] + nz * e),
+                                     (px1 - 0.040, pb[0] + ny * e, pb[1] + nz * e), (px0 + 0.012, pb[0] + ny * e, pb[1] + nz * e)],
+              "screen_dark", {"leyonet_overlay": "screen"}, (0, ny, nz))
+    ly = y0 - 0.040
+    lz = zs(ly)
+    _quad_pts(f"{name}_led_pwr", pr, [(px1 - 0.026, ly - 0.003 + ny * e, lz - 0.001 + nz * e), (px1 - 0.016, ly - 0.003 + ny * e, lz - 0.001 + nz * e),
+                                      (px1 - 0.016, ly + 0.003 + ny * e, lz + 0.001 + nz * e), (px1 - 0.026, ly + 0.003 + ny * e, lz + 0.001 + nz * e)],
+              "led_green", {"leyonet_overlay": "led", "leyonet_led_state": "off"}, (0, ny, nz))
+    _back_quad(f"{name}_led_p01", pr, 0.1305, 0.1325, y1 + 0.0009, 0.0755, 0.0775, "led_green",
+               {"leyonet_overlay": "led", "leyonet_led_state": "off"})
+    _back_quad(f"{name}_port_01", pr, 0.1120, 0.1280, y1 + 0.0010, 0.0600, 0.0735, "port_black",
+               {"leyonet_overlay": "port", "leyonet_port": "01", "leyonet_port_kind": "rj45"})
+    return pr
+
+
+def build_tablet(name="tablet_1", collection=None):
+    """Tablet im Ladestaender (leyoNET 'smartphone': WLAN-Client, kein Kabel). Staender: Fussplatte (Alu), Stuetze,
+    Auflagelippe mit Lade-LED <name>_led_pwr; Tablet 70 Grad geneigt, Alu-Ruecken, Glasfront mit Fingerspuren,
+    Display <name>_screen. Ursprung: Unterseite Mitte, Nutzer bei -y."""
+    import math
+    mb = MeshBuilder(name)
+    mb.box(-0.060, 0.060, -0.055, 0.045, 0.0, 0.006, "laptop_alu")                         # Fussplatte
+    mb.box(-0.055, 0.055, -0.050, 0.040, -0.0008, 0.0, "rubber")
+    ang = math.radians(70)                                                                   # Neigung gegen die Tischplatte
+    ux, uz = math.cos(ang), math.sin(ang)                                                    # entlang der Tablet-Hoehe (y, z)
+    nx, nz = -uz, ux                                                                         # Normale (nach vorn oben) in (y, z)
+    by, bz = -0.030, 0.014                                                                   # Unterkante Tablet-Ruecken
+    # Lippe vorne + Stuetze hinten
+    mb.box(-0.050, 0.050, by - 0.012, by + 0.003, 0.006, 0.020, "laptop_alu")
+    _prism(mb, [(0.010, 0.006), (0.040, 0.006), (by + 0.10 * ux + 0.004, bz + 0.10 * uz), (by + 0.10 * ux - 0.006, bz + 0.10 * uz)],
+           -0.020, 0.020, "laptop_alu", axis="x")
+    # Tablet: Quader entlang der geneigten Achse (Profil in y/z, Breite in x)
+    p = lambda s, t: (by + s * ux + t * nx, bz + s * uz + t * nz)                         # noqa: E731
+    _prism(mb, [p(0, 0), p(TAB_H, 0), p(TAB_H, TAB_T * 0.6), p(TAB_H - 0.002, TAB_T), p(0.002, TAB_T), p(0, TAB_T * 0.6)],
+           -TAB_W / 2, TAB_W / 2, "laptop_alu", axis="x")
+    _prism(mb, [p(0.004, TAB_T), p(TAB_H - 0.004, TAB_T), p(TAB_H - 0.004, TAB_T + 0.0004), p(0.004, TAB_T + 0.0004)],
+           -TAB_W / 2 + 0.004, TAB_W / 2 - 0.004, "touch_glass", axis="x")                 # Glasfront
+    ys, zs = p(TAB_H - 0.006, TAB_T + 0.0005)
+    mb.box(-0.002, 0.002, ys - 0.0015, ys + 0.0015, zs - 0.0015, zs + 0.0015, "hole_black")  # Kamera
+    tb = mb.finish("device", collection=collection)
+    tb["leyonet_type"] = "tablet"
+    _bevel(tb, 0.0005, 2)
+    e = TAB_T + 0.0007
+    m = 0.010
+    q = [(-TAB_W / 2 + m, *p(m, e)), (TAB_W / 2 - m, *p(m, e)), (TAB_W / 2 - m, *p(TAB_H - m, e)), (-TAB_W / 2 + m, *p(TAB_H - m, e))]
+    _quad_pts(f"{name}_screen", tb, q, "screen_dark", {"leyonet_overlay": "screen"}, (0, nx, nz))
+    _quad_pts(f"{name}_led_pwr", tb, [(0.030, by - 0.0125, 0.012), (0.036, by - 0.0125, 0.012), (0.036, by - 0.0125, 0.015), (0.030, by - 0.0125, 0.015)],
+              "led_green", {"leyonet_overlay": "led", "leyonet_led_state": "off"}, (0, -1, 0))
+    return tb
+
+
+def build_room_panel(name="roompanel_1", collection=None):
+    """Raum-Display 10 Zoll fuer die Raumbuchung (leyoNET 'display') an der Wand: Wandplatte (Stahl), Gehaeuse mit
+    Glasfront, Display <name>_screen, seitliche Lichtleisten <name>_led_pwr (gruen = frei/verbunden). RJ45
+    <name>_port_01 unten (Kabel kommt aus der Wand), Strom per Netzteil. Ursprung: Wandflaeche (y = 0), Front -y."""
+    mb = MeshBuilder(name)
+    w, h, t = PANEL_W / 2, PANEL_H / 2, PANEL_T
+    mb.box(-0.060, 0.060, -0.004, 0.0, -0.060, 0.060, "painted_steel")                       # Wandplatte
+    _prism(mb, _rr(-w, w, -h, h, 0.008, 3), -0.004 - t + 0.002, -0.004, "plastic_black", axis="y")
+    _prism(mb, _rr(-w + 0.002, w - 0.002, -h + 0.002, h - 0.002, 0.006, 3), -0.004 - t, -0.004 - t + 0.002, "touch_glass", axis="y")
+    mb.box(-0.035, 0.035, -0.004 - t + 0.004, -0.010, -h - 0.0008, -h + 0.001, "port_black")     # Lueftung/Kabelauslass unten
+    for sx in (-1, 1):                                                                       # Lichtleisten (Gehaeuse)
+        mb.box(sx * (w + 0.0005) - 0.0025, sx * (w + 0.0005) + 0.0025, -0.004 - t + 0.004, -0.008, -h + 0.020, h - 0.020, "plastic_grey")
+    dp = mb.finish("device", collection=collection)
+    dp["leyonet_type"] = "room_panel"
+    _bevel(dp, 0.0005, 2)
+    yf = -0.004 - t - 0.0004
+    _back_quad(f"{name}_screen", dp, -w + 0.016, w - 0.016, yf, -h + 0.014, h - 0.014, "screen_dark", {"leyonet_overlay": "screen"}, facing=-1)
+    for sx, k in ((-1, "pwr"), (1, "p01")):                                                  # links Status, rechts Link
+        x = sx * (w + 0.0005)
+        _quad_pts(f"{name}_led_{k}", dp, [(x + sx * 0.0026, -0.004 - t + 0.005, -h + 0.022), (x + sx * 0.0026, -0.009, -h + 0.022),
+                                          (x + sx * 0.0026, -0.009, h - 0.022), (x + sx * 0.0026, -0.004 - t + 0.005, h - 0.022)],
+                  "led_green", {"leyonet_overlay": "led", "leyonet_led_state": "off"}, (sx, 0, 0))
+    z = -h - 0.0010
+    _quad_pts(f"{name}_port_01", dp, [(-0.008, -0.004 - t + 0.006, z), (0.008, -0.004 - t + 0.006, z), (0.008, -0.010, z), (-0.008, -0.010, z)],
+              "port_black", {"leyonet_overlay": "port", "leyonet_port": "01", "leyonet_port_kind": "rj45"}, (0, 0, -1))   # nach unten
+    return dp
+
+
+# --- Plan v17 K6: Hand-Oszilloskop (Werkzeug, liegt auf dem Pult) --------------------------------------------
+SCOPE_W, SCOPE_D, SCOPE_H = 0.170, 0.270, 0.062    # liegt flach: Breite x, Laenge y (Display oben, BNC hinten), Hoehe z
+
+
+def build_oscilloscope(name="oszi_1", collection=None):
+    """Hand-Oszilloskop 2 Kanaele (Werkzeug, keine Netzwerk-Ports): liegt flach mit dem Display nach oben auf dem Tisch.
+    Gelbes Gummiholster, dunkles Gehaeuse, Display <name>_screen (das Spiel zeichnet eine Kurve), Funktionstasten,
+    Ziffernblock, Drehknopf, oben zwei BNC-Eingaenge (Kanal A rot, B blau), ein Tastkopf an durchhaengender Leitung
+    (Catmull-Rom) mit Massekrokodil. Ursprung: Unterseite Mitte, Nutzer bei -y."""
+    import math
+    from .props import catmull_rom, tube
+    mb = MeshBuilder(name)
+    w, d, h = SCOPE_W / 2, SCOPE_D / 2, SCOPE_H
+    _prism(mb, _rr(-w, w, -d, d, 0.018, 4), 0.0, h, "scope_holster")                          # Holster
+    _prism(mb, _rr(-w + 0.010, w - 0.010, -d + 0.012, d - 0.012, 0.010, 3), h, h + 0.004, "plastic_black")   # Frontplatte
+    _prism(mb, _rr(-w + 0.016, w - 0.016, d - 0.122, d - 0.020, 0.004, 2), h + 0.004, h + 0.0055, "display_glass")  # Displayglas
+    for k in range(5):                                                                          # Funktionstasten unter dem Display
+        x = -w + 0.028 + k * 0.0285
+        mb.box(x - 0.010, x + 0.010, d - 0.137, d - 0.129, h + 0.004, h + 0.0075, "plastic_grey")
+    for r in range(4):                                                                          # Tastenblock 3x4
+        for c in range(3):
+            x, y = -w + 0.030 + c * 0.024, -d + 0.030 + r * 0.019
+            mb.box(x - 0.009, x + 0.009, y - 0.006, y + 0.006, h + 0.004, h + 0.0075, "keycap")
+    _prism(mb, _circle(0.040, -d + 0.060, 0.019, 24), h + 0.004, h + 0.016, "rubber")          # Drehknopf
+    _prism(mb, _circle(0.040, -d + 0.060, 0.012, 20), h + 0.016, h + 0.018, "plastic_grey")
+    mb.box(0.010, 0.070, -d + 0.098, -d + 0.110, h + 0.004, h + 0.0075, "plastic_grey")         # Wipptaste Zeitbasis
+    for x, ring in ((-0.040, "extinguisher_red"), (0.040, "cable_blue")):                       # BNC hinten (+y)
+        mb.cyl_y(x, h * 0.55, 0.0085, d - 0.002, 0.014, ring, seg=16, cap="back")
+        mb.cyl_y(x, h * 0.55, 0.0060, d + 0.012, 0.012, "device_silver", seg=16, cap="back")
+    mb.box(-w - 0.003, w + 0.003, d - 0.030, d - 0.006, h * 0.30, h * 0.75, "rubber")          # Schutzleiste hinten
+    # Tastkopf an Kanal A: Leitung haengt vom BNC nach unten auf den Tisch und liegt im Bogen neben dem Geraet
+    lead = catmull_rom([(-0.040, d + 0.024, h * 0.55), (-0.045, d + 0.070, h * 0.35), (-0.060, d + 0.105, 0.004),
+                        (-0.140, d + 0.090, 0.004), (-0.170, d - 0.020, 0.004), (-0.150, -0.040, 0.004)])
+    tube(mb.bm, lead, 0.0022, mb._mi("cable_grey"), sides=8)
+    px, py = -0.150, -0.040
+    mb.box(px - 0.006, px + 0.006, py - 0.060, py, 0.000, 0.012, "plastic_black")                # Tastkopf-Griff
+    mb.box(px - 0.0045, px + 0.0045, py - 0.075, py - 0.060, 0.0015, 0.0105, "extinguisher_red")  # Fingerschutz
+    mb.box(px - 0.0008, px + 0.0008, py - 0.095, py - 0.075, 0.0055, 0.0070, "device_silver")    # Spitze
+    clip = catmull_rom([(px + 0.006, py - 0.030, 0.006), (px + 0.030, py - 0.040, 0.003), (px + 0.045, py - 0.075, 0.003)])
+    tube(mb.bm, clip, 0.0012, mb._mi("plastic_black"), sides=6)                                # Masseleitung
+    mb.box(px + 0.040, px + 0.050, py - 0.100, py - 0.075, 0.000, 0.007, "plastic_black")        # Krokodilklemme
+    sc = mb.finish("device", collection=collection)
+    _bevel(sc, 0.0005, 2)
+    _top_quad(f"{name}_screen", sc, -w + 0.020, w - 0.020, d - 0.118, d - 0.024, h + 0.0060, "screen_dark",
+              {"leyonet_overlay": "screen"})
+    return sc

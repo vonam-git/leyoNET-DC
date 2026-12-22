@@ -436,7 +436,9 @@ function createApp(opts = {}) {
     const api = loesungen();
     if (!api) throw err(409, 'noSolution');
     const seed = crypto.createHash('sha256').update(`${c.id}|${c.verbund.round}|${seat}`).digest().readUInt32LE(0);
-    return [...api.loesungIntents(c.verbund.task, seat), { action: 'puzzle', seed }];
+    const base = api.loesungIntents(c.verbund.task, seat);
+    if (!base) throw err(409, 'noSolution'); // Aufgabe ohne Musterloesung: keine Fehlersuche
+    return [...base, { action: 'puzzle', seed }];
   }
   /** Plan v9: Verbund-Ergebnisse fuer Profil/Rang (ohne Runde/fehlende Ziele) */
   const vbPublic = (p) => Object.fromEntries(Object.entries(p.verbund ?? {}).map(([k, r]) => [k, { passed: !!r.passed, ever: !!(r.ever || r.passed), sterne: r.sterne ?? 1, badges: r.badges ?? [] }]));
@@ -1145,7 +1147,7 @@ function createApp(opts = {}) {
       const task = str(b.task, /^V[1-9]$/, 'task');
       if (!vbTasks().some((t) => t.id === task)) throw err(404, 'taskUnknown');
       const modus = str(b.modus ?? 'bauen', /^(bauen|fertig|fehler)$/, 'modus');
-      if (modus === 'fehler' && !loesungen()) throw err(409, 'noSolution');
+      if (modus === 'fehler' && !loesungen()?.loesung(task, 1)) throw err(409, 'noSolution'); // auch: Aufgabe ohne Musterloesung (V6)
       let fehler = null; // Anzahl und Arten der Fehler
       if (modus === 'fehler' && b.fehler !== undefined) {
         if (!b.fehler || typeof b.fehler !== 'object') throw err(400, 'invalid:fehler');

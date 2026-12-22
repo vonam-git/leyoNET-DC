@@ -23,6 +23,7 @@ leyoNET (`vendor/leyonet/docs/verbund.md`, `federation.ts`).
 | V3 ★★★ | Drei Zonen und ein Webauftritt | VLAN, Trunk, Router-on-a-Stick, 1:1-NAT | 14 | 70 min |
 | V4 ★★★★ | Festung mit Schaufenster | Firewall, DMZ, Glasfaser, SSH | 14 | 90 min |
 | V5 ★★★★★ | Eigenes autonomes System | BGP, OSPF, Layer 3, ACL, Glasfaser | 22 | 120 min |
+| V6 ★★★ | Telefonieren im Verbund | SIP, Telefonanlage, SIP-Trunk, PoE, NAT | 7 | 60 min |
 
 Richtzeiten sind geschätzt, nicht im Unterricht erprobt. 
 

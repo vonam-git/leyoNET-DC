@@ -20,6 +20,7 @@ export function createLoesungen(data) {
   /** Absichten in der Reihenfolge, in der man sie im Spiel ausfuehren wuerde (Tests) */
   const loesungIntents = (id, seat) => {
     const l = loesung(id, seat);
+    if (!l) return null; // Plan v17 K7: Aufgabe ohne Musterloesung (z. B. neu) - Aufrufer entscheiden
     const out = [];
     const need = new Map([['rack-42he', 1]]);
     const plus = (i) => need.set(i, (need.get(i) ?? 0) + 1);

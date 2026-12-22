@@ -298,6 +298,9 @@ const TYPEN = {
   backup: (g) => [`${list(g.devices)} ist noch nicht gesichert.`, 'Am Sicherungsserver den Dienst einschalten («Dienste»), am Server im Reiter «Sicherung» dessen Adresse eintragen und «Jetzt sichern».'],
   ntp: (g) => [`${list(g.devices)} kennt die richtige Uhrzeit noch nicht.`, 'Am Zeitserver den Dienst einschalten, am Switch: ntp server <Adresse>. Prüfen mit show ntp status.'],
   metrics: (g) => [`${up(g.server)} erreicht noch nicht alle Ziele (${list(g.targets)}).`, 'An den Zielen im Reiter «Dienste» «Kennzahlen anbieten» einschalten, am Metrik-Server die Adressen eintragen. Die erste Abfrage kommt nach 15 Sekunden.'],
+  // Plan v17 K5: Drucker / Raum-Display
+  printed: (g) => [`Bei ${up(g.printer)} ist noch kein Auftrag${g.from ? ` von ${up(g.from)}` : ''} angekommen.`, `${g.from ? up(g.from) : 'Einen Rechner'} öffnen, Reiter «Drucken», Drucker wählen und drucken. Kommt nichts an: Hat der Drucker eine Adresse (Reiter «Netzwerk»)? Steckt sein Kabel in der Dose, ist der Panel-Port auf den Switch gepatcht?`],
+  panel: (g) => [`${up(g.device)} zeigt die Seite noch nicht an.`, 'Am Raum-Display im Reiter «Anzeige» die Adresse der Seite eintragen. Lädt sie nicht: Kabel zur Dose, Patch am Panel, Adresse per DHCP – und gibt es die Seite auf dem Webserver?'],
   alarm: (g) => [`Der Alarm von ${up(g.server)} hat noch nie ausgelöst – oder er ist noch aktiv.`, 'Am Metrik-Server den Alarm «Ziel nicht erreichbar» einschalten, zum Test ein Kabel eines Ziels ziehen (Wandbildschirm wird rot), dann wieder einstecken.'],
   snmp: () => ['Die Überwachung erreicht das Gerät noch nicht.', 'Am Switch snmp-server community <Name> ro, am Server im Reiter «Dienste» Adresse und dieselbe Community eintragen.'],
   trap: () => ['Der Switch meldet Ausfälle noch nicht von sich aus.', 'Am Switch: snmp-server host <Adresse des Servers> version 2c <Community> und snmp-server enable traps.'],

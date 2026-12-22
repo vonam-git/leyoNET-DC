@@ -27,6 +27,7 @@ export const FEATURES = [
   f('svc.dns', 'dienste', 3, 'DNS', 'Namen statt Adressen.', ['DNS']),
   f('svc.backup', 'dienste', 4, 'Backup und TFTP', 'Konfigurationen sichern und zurückspielen.', ['Backup', 'Restore', 'TFTP']),
   f('svc.monitoring', 'dienste', 4, 'NTP, SNMP, Syslog', 'Zeit, Überwachung und Protokolle der Geräte.', ['NTP', 'SNMP', 'Syslog']),
+  f('infra.endgeraete', 'infra', 3, 'Drucker, Tablet, Raum-Display', 'Netzwerkdrucker, Tablet im WLAN und Raum-Display für die Raumbuchung.', ['Drucker', 'Tablet', 'Raum-Display']), // Plan v17 K5
   f('svc.nms', 'dienste', 4, 'Netzüberwachung (NMS)', 'LLDP, IP SLA, Port-Mirroring, Kennzahlen mit Alarmen, Telemetrie, Flussdaten, NETCONF.', ['NMS', 'LLDP', 'IP SLA', 'SPAN', 'Telemetrie', 'Kennzahlen', 'Alarm', 'NETCONF']), // Plan v17 K3
   f('sec.angriffe', 'sicherheit', 4, 'Angriffe (STRIDE)', 'Virtueller Angreifer und Abwehr am Gerät.', ['STRIDE', 'DoS', 'ARP', 'Snooping', 'Sicherheit']),
   f('sec.dot1x', 'sicherheit', 4, 'Portzugang 802.1X', 'Anmeldung an der Datendose mit RADIUS-Server.', ['802.1X', 'RADIUS']), // Plan v17 K4

@@ -175,7 +175,7 @@ check('Üben: nicht im Betrieb, in L16 und im Verbund', !kannUeben(levelById('L1
 // --- Web-Sperre, Ladeanzeige, Tasten ---
 {
   const locked = LEVELS.filter((l: any) => versionBlock(l)).map((l: any) => l.id);
-  check('Web: nur Levels mit Buero gesperrt', locked.join() === 'L28,L29,L30,L31,L32,L33,L34,L35,L39,SBB', locked.join(' '));
+  check('Web: nur Levels mit Buero gesperrt', locked.join() === 'L28,L29,L30,L31,L32,L33,L34,L35,L39,L40,SBB', locked.join(' '));
   let t = 0;
   const s = new Ladestand({ a: 8e6, b: 2e6 }, 4000, () => t);
   check('Laden: am Anfang keine Restzeit', s.view().rest === null && restText(null).startsWith('Restzeit'));
@@ -204,6 +204,7 @@ if (!existsSync(SOL)) console.log('SKIP Fehlersuche der Verbundaufgaben: privat/
 else {
   const { loesungIntents } = createLoesungen(JSON.parse(readFileSync(SOL, 'utf8')));
   for (const t of TASKS as any[]) {
+    if (!loesungIntents(t.id, 3)) { console.log(`SKIP Fehlersuche ${t.id}: keine Musterloesung`); continue; }
     const kinds = new Set<string>();
     let few = 0, solvedAtStart = 0, notFixed = '';
     for (let seed = 1; seed <= 12; seed++) {

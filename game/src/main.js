@@ -925,6 +925,11 @@ function rebuildDevices(placed) {
     scene, camera, batch: room.batch, occluders: occluders(),
     getHead: () => headPos.set(player?.position.x ?? 0, eyeHeight(), player?.position.z ?? 0),
     onUse: (hover) => {
+      if (room.cables.catalog.find((c) => c.item === room.cables.selected)?.typ === 'messgeraet') { // Plan v17 K6: Oszilloskop
+        const ref = room.cables.manifest.portRef(room.cables.port(hover.index).name);
+        if (ref) openUi(() => ui.openScope(ref));
+        return { action: 'scope' };
+      }
       const ev = room.cables.use(hover);
       if (!ev) return null;
       room.interact.mark(room.cables.pending?.index ?? null);
@@ -1559,6 +1564,7 @@ function useTarget() {
     const net = room.cables.manifest.json.devices.filter((d) => /^(cs|sw|rt|fw|wc)/.test(d.id)); // Plan v14 C6: WLAN-Controller
     openUi(() => ui.openKvm(id, net));
   } else if (id?.startsWith('ph')) openUi(() => ui.openPhone(id)); // Plan v14 C4
+  else if (/^(pr|tb|dp)\d/.test(id ?? '')) openUi(() => ui.openEndpoint(id)); // Plan v17 K5
   else if (id) openUi(() => ui.openNotebook(id, id.toUpperCase()));
   else if (seated) standUp(); // im Sitzen: E ohne Ziel = aufstehen
 }

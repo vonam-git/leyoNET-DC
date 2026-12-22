@@ -64,3 +64,33 @@ Bestehende Spielstände und Protokolle spielen unverändert nach.
 - Level L39 (Büro): Firmengeräte melden sich an, das Notebook eines Besuchers im Besprechungsraum bleibt draussen.
   Funktionsschalter `sec.dot1x` (Stufe 4). Wie alle Büro-Levels im Web gesperrt (nur Desktop-App).
 - Test `game/scripts/check-dot1x.ts` (inkl. falsches Passwort und Nachspielen auf dem Server).
+
+### K5 – Neue Endgeräte (erledigt 2026-12-22)
+
+- Blender (`workplace.py`, Lib-Test `test_k5_kit.py`): Multifunktionsdrucker (Kassette, Scanner mit Einzug, Bedienfeld,
+  RJ45 + LED hinten; 3.2k Tris), Tablet im Ständer (0.8k), Raum-Display an der Wand (Port nach unten; 0.9k).
+  PBR-Sets `printer_white(_worn)`, `printer_dark`. Web + HD-Bausatz mit gleichen Nodes (`_port_01`, `_led_p01`, `_screen`).
+- Spiel: Drucker auf Bodenplatz, Tablet auf dem Sideboard, Raum-Display neben dem grossen Bildschirm (Platzierung per Blick).
+  Fenster «Drucker» (Aufträge), «Anzeige» (Webseite eines Servers, z. B. Raumbelegung), «Drucken» an PC/Notebook/Tablet.
+  Kern: Drucker `printer`, Display `display`, Tablet als `notebook` (WLAN im Kern nur für Notebook/PC, siehe Bericht).
+- Level L40 (Büro): Drucker per DHCP, Druck vom PC und vom Tablet über WLAN, Raum-Display zeigt die Belegung.
+- Test `game/scripts/check-endgeraete.ts`.
+
+### K6 – Oszilloskop (erledigt 2026-12-22)
+
+- Blender: Hand-Oszilloskop mit gelbem Holster, Tasten, Drehknopf, BNC-Buchsen und Tastkopf-Kabel (CatmullRom mit
+  Durchhang, Masseklemme; 5.9k Tris), Vorlage `kit_oszi`, Display-Quad `_screen` mit Live-Kurve im Spiel.
+- Shop «Oszilloskop» (Sicherheit): in die Hand nehmen, E auf einen Port. Fenster mit Leitungscode (MLT-3, Manchester,
+  NRZ), Zeitverlauf und Augendiagramm aus der Kern-Physik (`wire/signal`, `wire/analog`): Länge dämpft, CRC-Defekt
+  schliesst das Auge, Wackelkontakt bricht ab, ohne Kabel/Link eine Nulllinie. Intent `scope` (nur lesend).
+- Test `game/scripts/check-oszi.ts`.
+
+### K7 – Telefonieren im Verbund (erledigt 2026-12-22)
+
+- Die Zentrale ist auch SIP-Provider: ein Trunk-Konto je Platz (`standort<n>`, Passwort wie VPN, Durchwahl `08nn`).
+  Kern-Grenze 20 Konten je Anlage: Die Konten werden pro Netz für die beteiligten Plätze gesetzt.
+- Verbundaufgabe V6 (★★★): eigene Telefonanlage auf SRV1, zwei Telefone hinter Dose 11/12 (Strom per PoE vom Switch),
+  Trunk + Wählplan «0.», Anruf intern und beim Partner (`@partnerTel`, Referenz-Standort mit eigener Anlage).
+- Server-Fenster: Abschnitt «SIP-Trunk» (Intent `server_pbx`), Zustand angemeldet/abgelehnt/meldet sich an.
+- V6 hat noch keine Musterlösung in `privat/loesungen.json`: Die «Fehlersuche» ist dafür gesperrt (Server: `noSolution`),
+  Prüfungen mit Musterlösung überspringen V6. Test `game/scripts/check-verbund-telefon.ts`.
