@@ -40,6 +40,7 @@ export const FEATURES = [
   f('ops.vorfaelle', 'betrieb', 3, 'Physische Vorfälle', 'Brand, fremder USB-Stick, defekte Festplatte.', ['BadUSB', 'Brand', 'RAID']),
   f('ops.fehlersuche', 'betrieb', 3, 'Fehlersuche', 'Zufällig verteilte Fehler finden.', ['Fehlersuche']),
   f('ops.change', 'betrieb', 4, 'Changes', 'Geplante Umbauten im Wartungsfenster.', ['Change']),
+  f('ops.portdefekt', 'betrieb', 4, 'Port-Defekte', 'CRC-Fehler, Duplex-Konflikt und flackernde Links an Switch-Ports.', ['Port-Defekt', 'CRC', 'Duplex']), // Plan v17 K1
   f('game.physik', 'spiel', 1, 'Kabelphysik', 'Kabel hängen durch und stossen an.'),
   f('game.stolperfalle', 'spiel', 2, 'Stolperfallen', 'Kabel im Gang kosten CHF 50 Busse.'),
   f('game.hinweise', 'spiel', 1, 'Hinweise', 'Taste für einen Tipp zum nächsten Ziel bzw. Fehler.'),
@@ -51,7 +52,8 @@ const BY_TAG = new Map(FEATURES.flatMap((x) => x.tags.map((t) => [t, x.id])));
 /** Stoerungsarten -> Funktion (ausgeschaltet = diese Stoerung kommt nicht automatisch) */
 export const FAULT_FEATURE = { fire: 'ops.vorfaelle', badusb: 'ops.vorfaelle', disk: 'ops.vorfaelle', pdu_fail: 'infra.strom',
   blackout: 'infra.strom', cooling_fail: 'infra.kuehlung', vlan: 'net.vlan', webOff: 'svc.web',
-  poe_phone: 'svc.telefonie', voice_qos: 'svc.telefonie', ap_down: 'infra.wlan', guest_vlan: 'infra.wlan' };
+  poe_phone: 'svc.telefonie', voice_qos: 'svc.telefonie', ap_down: 'infra.wlan', guest_vlan: 'infra.wlan',
+  port_crc: 'ops.portdefekt', port_duplex: 'ops.portdefekt', port_flap: 'ops.portdefekt' };
 
 /** Eingeschaltete Funktionen eines Profils: { profile: 1..5 | 'eigene', custom: { id: bool } } -> Set */
 export function enabledSet(p = {}) {

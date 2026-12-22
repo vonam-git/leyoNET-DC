@@ -112,7 +112,13 @@ export const FAULTS = {
   voice_qos: { name: 'Gespräch abgehackt', bonus: 200 },
   ap_down: { name: 'WLAN weg', bonus: 180 },
   guest_vlan: { name: 'Gäste sehen das Büro-Netz', bonus: 250 },
+  // Plan v17 K1: Hardware-Stoerung an einem Switch-Port (leyoNET 1.22, NetInterface.fault)
+  port_crc: { name: 'CRC-Fehler am Port', bonus: 200 },
+  port_duplex: { name: 'Duplex-Konflikt', bonus: 220 },
+  port_flap: { name: 'Link flackert', bonus: 200 },
 };
+/** Plan v17 K1: Stoerungsart -> Port-Defekt im Kern (crc = Rahmen kaputt, duplex = Teilverlust, flap = Link auf/ab alle 4 s) */
+export const PORT_FAULT = { port_crc: 'crc', port_duplex: 'duplex', port_flap: 'flap' };
 
 /** Plan v14 C6: Raeume im Buero (Tickets «WLAN im … weg») */
 export const RAEUME = { B: 'Grossraumbüro', S: 'Servicedesk', K: 'Sitzungszimmer', gang: 'Gang', G: 'Gang Ost', V: 'Etagenverteiler',
@@ -121,11 +127,12 @@ const GAST = /g(ä|ae|a)st|guest/i;
 
 // Plan v14 C1: Ticketsystem - Prioritaet (P1 sofort ... P4 geplant) und Kategorie je Art
 export const TICKET_PRIO = { fire: 1, blackout: 1, pdu_fail: 2, cooling_fail: 2, overload: 2, disk: 2, badusb: 2, zutritt: 2,
-  cable: 3, power: 3, shutdown: 3, vlan: 3, webOff: 3, zug: 3, change: 4, poe_phone: 3, voice_qos: 3, ap_down: 2, guest_vlan: 2 };
+  cable: 3, power: 3, shutdown: 3, vlan: 3, webOff: 3, zug: 3, change: 4, poe_phone: 3, voice_qos: 3, ap_down: 2, guest_vlan: 2,
+  port_crc: 3, port_duplex: 3, port_flap: 3 };
 export const TICKET_CAT = { cable: 'netz', shutdown: 'netz', vlan: 'netz', webOff: 'dienste', power: 'strom', pdu_fail: 'strom',
   blackout: 'strom', overload: 'strom', zug: 'strom', cooling_fail: 'kuehlung', fire: 'sicherheit', badusb: 'sicherheit',
   zutritt: 'sicherheit', disk: 'hardware', change: 'change', poe_phone: 'strom', voice_qos: 'dienste', ap_down: 'netz',
-  guest_vlan: 'sicherheit' };
+  guest_vlan: 'sicherheit', port_crc: 'hardware', port_duplex: 'netz', port_flap: 'hardware' };
 export const TICKET_NOTE_MAX = 500;
 export const TICKET_NOTES = 20;
 /** Abzug je Rueckfrage an die meldende Person (CHF, von der Praemie) */
@@ -867,11 +874,16 @@ export class EmbeddedKern extends LocalKern {
   _leds() {
     const leds = {};
     this._ledThermal = null;
+    // Plan v17 K1: flackernder Link - beide Enden blinken (orange) statt ruhig gruen
+    const flap = new Set();
+    for (const c of this.t.cables) {
+      if ([c.a, c.b].some((x) => core.getDevice(this.t, x.device)?.interfaces[x.iface]?.fault === 'flap')) for (const x of [c.a, c.b]) flap.add(`${x.device}:${x.iface}`);
+    }
     for (const l of this.portLeds) {
       const [dev, led] = l.split('/');
       const id = this.coreId.get(dev);
       const n = Number(led.slice(5)); // led_p07 -> 7
-      leds[l] = id && core.linkUpAt(this.t, { device: id, iface: n - 1 }) ? 'on' : 'off';
+      leds[l] = id && core.linkUpAt(this.t, { device: id, iface: n - 1 }) ? (flap.has(`${id}:${n - 1}`) ? 'act' : 'on') : 'off';
     }
     // Betriebs-LEDs (pwr, sys, ...) der Netzgeraete folgen dem Strom
     for (const d of this.manifest.json.devices) {
@@ -1310,6 +1322,8 @@ export class EmbeddedKern extends LocalKern {
           // Plan v13 B4: Access-Port eines Arbeitsplatzes ins falsche VLAN verschoben
           const far = this._officeHost(ref === l.a ? l.b : l.a);
           if (this.scenario?.buero && far && !d.interfaces[e.iface]?.trunk) out.push({ kind: 'vlan', target: ref, about: [dev(l.a), dev(l.b), far] });
+          // Plan v17 K1: Port-Defekt (nur an einem Port ohne Defekt, der gerade ein Kabel hat)
+          if (!d.interfaces[e.iface]?.fault) for (const kind of Object.keys(PORT_FAULT)) out.push({ kind, target: ref, about: [dev(l.a), dev(l.b), ...host] });
         }
       }
       if (l.power && this.powered.has(l.power) && !this.hardwired.has(l.power)) out.push({ kind: 'power', target: l.power, about: [l.power] });
@@ -1402,6 +1416,13 @@ export class EmbeddedKern extends LocalKern {
     if (kind === 'cooling_fail') return `Alarm vom Klimagerät ${up(target)}: Kompressor ausgefallen, der Techniker kommt in ca. ${OUTAGE_TICKS.cooling_fail} Takten. Reicht die übrige Kühlung, bleibt alles kühl – sonst wird es in den Racks heiss.`;
     if (kind === 'badusb') return 'Auf dem Tisch liegt ein USB-Stick mit der Aufschrift «Lohnliste 2026 – vertraulich». Niemand weiss, wem er gehört.';
     if (kind === 'fire') return `Rauchmelder im Rack: Rauch an ${up(target)}! Sofort mit CO₂ löschen (kein Wasser, kein Pulver), sonst ist das Gerät verloren.`;
+    if (PORT_FAULT[kind]) { // Plan v17 K1: das Endgeraet am defekten Port meldet sich
+      const l = this.linkAt(target);
+      const other = l ? up((l.a === target ? l.b : l.a).split('/')[0]) : up(target.split('/')[0]);
+      if (kind === 'port_crc') return `${other} ist nicht mehr erreichbar, obwohl Kabel und Strom stecken und die Link-LED am Switch leuchtet. Das Monitoring meldet viele kaputte Rahmen.`;
+      if (kind === 'port_duplex') return `${other} ist seit heute sehr langsam: Seiten laden halb, Kopieren bricht ab. Ping geht manchmal, manchmal nicht.`;
+      return `${other} verliert immer wieder kurz die Verbindung – ein paar Sekunden geht es, dann wieder nicht. Die Lampe am Switch-Port blinkt komisch.`;
+    }
     if (kind === 'poe_phone') return `Das Telefon ${up(target)} ist dunkel: kein Display, kein Freizeichen. Das Kabel steckt.`;
     if (kind === 'voice_qos') return 'Telefonie: «Bei Gesprächen fehlen immer wieder Silben, besonders wenn jemand gerade etwas Grosses herunterlädt. Letzte Woche ging es noch.»';
     if (kind === 'ap_down') {
@@ -1419,7 +1440,7 @@ export class EmbeddedKern extends LocalKern {
     if (kind === 'cable') {
       const l = this.links.find((x) => x.id === target);
       host = l && (this._officeHost(l.a) ?? this._officeHost(l.b));
-    } else if (kind === 'shutdown' || kind === 'vlan') {
+    } else if (kind === 'shutdown' || kind === 'vlan' || PORT_FAULT[kind]) {
       const l = this.linkAt(target);
       host = l && this._officeHost(l.a === target ? l.b : l.a);
     } else if (kind === 'poe_phone') host = target; // Plan v14 C6
@@ -1434,6 +1455,8 @@ export class EmbeddedKern extends LocalKern {
     const host = w.host;
     const what = /^nb/.test(host) ? 'mein Notebook' : 'mein PC';
     if (kind === 'cable') return `${w.person} (Platz ${w.place}): «Seit heute Morgen hat ${what} kein Netz mehr. Gestern hat es noch funktioniert.»`;
+    if (kind === 'port_duplex') return `${w.person} (Platz ${w.place}): «${what[0].toUpperCase()}${what.slice(1)} ist seit heute furchtbar langsam, Dateien kopieren bricht ständig ab.»`;
+    if (kind === 'port_flap') return `${w.person} (Platz ${w.place}): «Das Netz an ${what} kommt und geht alle paar Sekunden. Videocalls brechen dauernd ab.»`;
     if (kind === 'poe_phone') return `${w.person} (Platz ${w.place}): «Mein Telefon ist ganz dunkel, kein Display, kein Ton. Das Kabel steckt.»`;
     if (kind === 'shutdown') return `${w.person} (Platz ${w.place}): «${what[0].toUpperCase()}${what.slice(1)} findet kein Netz, das Kabel steckt aber. Die Lampe am Anschluss ist aus.»`;
     return `${w.person} (Platz ${w.place}): «Ich komme nicht mehr auf den Server, aber das Netzwerkkabel ist eingesteckt und die Lampe leuchtet. Gestern hat jemand im Serverraum umgebaut.»`;
@@ -1465,6 +1488,12 @@ export class EmbeddedKern extends LocalKern {
       const e = this._endpoint(target);
       this.t = val(core.setInterfaceShutdown(this.t, e.device, e.iface, true));
       return {};
+    }
+    if (PORT_FAULT[kind]) { // Plan v17 K1: Buchse/Port defekt; far = Gegenstelle (sie muss wieder an einen heilen Port)
+      const e = this._endpoint(target);
+      this.t = val(core.setPortFault(this.t, e.device, e.iface, PORT_FAULT[kind]));
+      const l = this.linkAt(target);
+      return { far: l ? (l.a === target ? l.b : l.a) : null };
     }
     if (kind === 'vlan') { // Plan v13 B4: Port in ein VLAN ohne Router verschoben; geloest, wenn er wieder im alten VLAN ist
       const e = this._endpoint(target);
@@ -1535,6 +1564,7 @@ export class EmbeddedKern extends LocalKern {
       const d = e.device && core.getDevice(this.t, e.device);
       return !!d && this.powered.has(t.target.split('/')[0]) && !d.interfaces[e.iface]?.shutdown;
     }
+    if (PORT_FAULT[t.kind]) return this._portFaultFixed(t);
     if (t.kind === 'vlan') {
       const e = this._endpoint(t.target);
       const d = e.device && core.getDevice(this.t, e.device);
@@ -1556,6 +1586,21 @@ export class EmbeddedKern extends LocalKern {
     if (t.kind === 'disk') return !this.disks.has(t.target) || this._disks(t.target).every((x) => x === 'ok');
     const cid = this.coreId.get(t.target);
     return !!cid && !!core.getDevice(this.t, cid)?.webServer;
+  }
+
+  /**
+   * Plan v17 K1: Port-Defekt behoben, wenn der Defekt weg ist (Duplex per Konsole) oder der defekte Port leer ist und die
+   * Gegenstelle wieder an einem heilen Port mit Link haengt (umgesteckt). Wie leyoNET faultFixed: nur verkabelte Ports zaehlen.
+   */
+  _portFaultFixed(t) {
+    const e = this._endpoint(t.target);
+    const d = e.device && core.getDevice(this.t, e.device);
+    if (!d) return false;
+    if (!d.interfaces[e.iface]?.fault) return true;
+    if (this.linkAt(t.target)?.coreCable) return false;
+    const l = t.far && this.linkAt(t.far);
+    const c = l?.coreCable && this.t.cables.find((x) => x.id === l.coreCable);
+    return !!c && core.linkUpAt(this.t, c.a) && ![c.a, c.b].some((x) => core.getDevice(this.t, x.device)?.interfaces[x.iface]?.fault);
   }
 
   /** Plan v14 C1: neues Ticket mit Prioritaet, Kategorie, meldender Person (Buero) und leerem Verlauf */
@@ -1583,6 +1628,36 @@ export class EmbeddedKern extends LocalKern {
     else cfg = no ? { trust: false } : {};
     const r = core.setQos(this.t, cid, cfg);
     return r.ok ? { lines: [], t: r.value } : { lines: [`% ${r.error.code}`] };
+  }
+
+  /**
+   * Plan v17 K1: Fehlersuche an Ports. «show interfaces counters errors» (Fehlerzaehler je Port, wie Cisco IOS, gekuerzt) und im
+   * Interface-Modus «duplex auto|full» / «speed auto|100|1000»: behebt einen Duplex-Konflikt. Rueckgabe { lines, t } oder null.
+   */
+  _consolePortErr(session, cid, line) {
+    const show = /^\s*(do\s+)?sh(o|ow)?\s+int(e|er|erf|erfa|erface|erfaces)?\s+count(e|er|ers)?\s+err(o|or|ors)?\s*$/i.test(line);
+    const set = /^\s*(duplex\s+(auto|full)|speed\s+(auto|10|100|1000))\s*$/i.test(line);
+    if (!show && !set) return null;
+    const d = cid && this.t.devices.find((x) => x.id === cid);
+    if (!d || !['switch', 'l3switch'].includes(d.type)) return { lines: ['% Invalid input detected'] };
+    if (show) {
+      const n = (this.betrieb?.ticks ?? 0) + 1 + (this.rev % 7);
+      const pad = (x, w) => String(x).padEnd(w);
+      const rows = d.interfaces.filter((p) => this.t.cables.some((c) => [c.a, c.b].some((x) => x.device === d.id && x.iface === p.index))).map((p) => {
+        const f = p.fault;
+        const fcs = f === 'crc' ? 1200 * n + 347 : f === 'duplex' ? 85 * n + 12 : 0;
+        return `${pad(core.cliIfaceName(d, p.index), 12)}${pad(f === 'crc' ? 40 * n + 3 : 0, 11)}${pad(fcs, 10)}${pad(f === 'duplex' ? 230 * n + 41 : 0, 10)}${f === 'flap' ? 3 * n + 2 : 0}`;
+      });
+      return { lines: [`${pad('Port', 12)}${pad('Align-Err', 11)}${pad('FCS-Err', 10)}${pad('Late-Col', 10)}Link-Flaps`, ...rows] };
+    }
+    if (session.mode !== 'if') return { lines: ['% Invalid input detected (interface …)'] };
+    let t = this.t;
+    for (const iface of session.targets ?? []) {
+      if (d.interfaces[iface]?.fault !== 'duplex') continue;
+      const r = core.setPortFault(t, d.id, iface, null);
+      if (r.ok) t = r.value;
+    }
+    return { lines: [], t };
   }
 
   // ---------- Plan v14 C3b: Hausinstallationsplan ----------
@@ -1759,6 +1834,9 @@ export class EmbeddedKern extends LocalKern {
       case 'voice_qos': return `Monitoring: Bei Last geht Sprache unter. Auf ${up(t.target)} «show mls qos» prüfen – werden die DSCP-Markierungen der Telefone noch übernommen?`;
       case 'ap_down': return `«Der Access Point an der Decke leuchtet nicht mehr.» – Strom kommt per PoE vom Switch ${up(t.port)}: «show power inline».`;
       case 'guest_vlan': return `Monitoring: Im WLAN-Controller ${up(t.target)} das VLAN des Gäste-WLANs mit dem Büro-WLAN vergleichen.`;
+      case 'port_crc': return `Monitoring: Port ${String(t.target).toUpperCase()} zählt laufend FCS-Fehler («show interfaces counters errors»). Die Buchse ist defekt – die Gegenstelle auf einen freien, heilen Port umstecken (und den Port gleich konfigurieren).`;
+      case 'port_duplex': return `Monitoring: An ${String(t.target).toUpperCase()} steigen FCS-Fehler und späte Kollisionen («show interfaces counters errors») – typisch für einen Duplex-Konflikt. Am Port «duplex auto» setzen.`;
+      case 'port_flap': return `Monitoring: Der Link an ${String(t.target).toUpperCase()} geht alle paar Sekunden auf und ab («show interfaces counters errors», Spalte Link-Flaps). Gegenstelle an einen anderen Port umstecken.`;
       case 'zug': return `Monitoring: Das Kabel an ${up(t.target)} war zu straff gespannt und ist herausgerutscht – mit längerem Kabel neu stecken.`;
       default: return 'Keine weiteren Angaben – Monitoring und Geräte-LEDs prüfen.';
     }
@@ -2789,7 +2867,7 @@ export class EmbeddedKern extends LocalKern {
       const before = this._leds();
       // show-Befehle sehen den laufenden Zustand (gelernte Routen, Nachbarn, DHCP); beim Nachspielen (quiet) ohne Simulation
       const cid = this.coreId.get(this.sessionDev.get(intent.session));
-      const qos = this._consoleQos(session, cid, String(intent.line ?? ''));
+      const qos = this._consoleQos(session, cid, String(intent.line ?? '')) ?? this._consolePortErr(session, cid, String(intent.line ?? ''));
       if (qos) {
         if (qos.t) { this.t = qos.t; this._delta(before, [], []); }
         return { type: 'ack', seq, rev: this.rev, lines: qos.lines, prompt: core.prompt(this.t, session), close: false };

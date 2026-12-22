@@ -1151,7 +1151,8 @@ function createApp(opts = {}) {
         if (!b.fehler || typeof b.fehler !== 'object') throw err(400, 'invalid:fehler');
         const arten = b.fehler.arten ?? [], known = kern().FEHLER_ARTEN.map((x) => x.id);
         if (!Array.isArray(arten) || arten.some((x) => !known.includes(x))) throw err(400, 'invalid:arten');
-        fehler = { anzahl: int(b.fehler.anzahl, 1, kern().FEHLER_MAX, 'anzahl'), arten: new Set(arten).size === known.length ? [] : [...new Set(arten)] }; // alle = wie ohne Angabe
+        const std = kern().FEHLER_ARTEN.filter((x) => !x.optIn).map((x) => x.id); // Plan v17 K1: Gruppen «nur auf Wunsch» gehoeren nicht zum Standard
+        fehler = { anzahl: int(b.fehler.anzahl, 1, kern().FEHLER_MAX, 'anzahl'), arten: new Set(arten).size === std.length && std.every((x) => arten.includes(x)) ? [] : [...new Set(arten)] }; // alle Standard-Gruppen = wie ohne Angabe
       }
       c.verbund = { task, modus, ...(fehler ? { fehler } : {}), open: true, round: (c.verbund?.round ?? 0) + 1, since: now() };
       vbRuns.delete(c.id);

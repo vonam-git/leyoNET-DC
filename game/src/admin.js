@@ -37,7 +37,8 @@ const FAULTS = [['any', 'Störung: zufällig'], ['cable', 'Kabel defekt'], ['pow
   ['badusb', 'USB-Stick auf dem Tisch (BadUSB)'], ['fire', 'Brand an einem Gerät'], ['disk', 'Festplatte defekt (RAID)'],
   ['pdu_fail', 'Stromausfall einer PDU (nur Betrieb)'], ['blackout', 'Netzausfall, nur die USV hält (nur Betrieb)'], ['cooling_fail', 'Ein Kühler fällt aus (nur Betrieb, mit Kühlern)'],
   ['poe_phone', 'Telefon dunkel (PoE am Port aus)'], ['voice_qos', 'Gespräch abgehackt (QoS-Vertrauen weg)'], ['ap_down', 'WLAN in einem Raum weg (AP ohne PoE)'],
-  ['guest_vlan', 'Gäste-WLAN im Büro-VLAN']];
+  ['guest_vlan', 'Gäste-WLAN im Büro-VLAN'], ['port_crc', 'Switch-Port defekt: CRC-Fehler'], ['port_duplex', 'Duplex-Konflikt an einem Port'],
+  ['port_flap', 'Link flackert (Port defekt)']]; // Plan v17 K1
 const faultSelect = () => el('select', { 'aria-label': 'Störung' }, FAULTS.map(([k, t]) => el('option', { value: k }, t)));
 const errText = (e) => ERR[e.message] ?? `Fehler (${e.message})`;
 
