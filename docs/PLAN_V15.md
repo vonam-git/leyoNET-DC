@@ -106,6 +106,31 @@ glatt mit wenigen Schlitzen. Punkt 2 und 3 gehören in den HD-Bausatz, am Testra
   Zeichenaufrufe 146 / 267, Dreiecke 193 000 / 776 000. Nicht gemessen: acht volle Racks (Demo), Desktop-GPU, Windows.
 - Nicht umgesetzt: Echtzeit-Schatten und SSAO (erst nach der Messung auf einer Desktop-GPU), Büro und Aussenwelt in HD
 
+### F – Fotorealismus (User 2026-12-22: «so weiter machen wie beschrieben», getestet wird auf integrierter Grafik)
+
+Etappen: F0 HD-Ruckeln, F1 echte Raum-Spiegelung aus Blender + Lichtsonden für die Geräte, F2 Farbabstimmung wie Blender,
+F3 SSAO/Glühen/Kantenglättung (nur HD), F4 Echtzeit-Schatten (nur HD, dedizierte Grafik), F5 Fotomodus (Option).
+Massstab: dieselbe Kamera wie die Cycles-Ansichten (`room_v3.VIEWS`), Bild neben Bild, Grauwert und Sättigung je Bildhälfte.
+
+#### Ergebnis F0 (2026-12-22)
+HD beim Gehen 42 → 54 FPS (Intel HD P530, Notebook 150 %), siehe `docs/PERFORMANCE.md`.
+
+#### Ergebnis F2 (2026-12-22, vor F1 gezogen: grösster Unterschied)
+`game/src/bild.js`. Boden (untere Bildhälfte, Grauwert, Blender 111–127):
+
+| Ansicht | vorher | nachher | Blender |
+|---|---|---|---|
+| Tür | 146 | 116 | 118 |
+| Gang | 148 | 117 | 111 |
+| Tisch | 144 | 118 | 127 |
+| Glas | 153 | 123 | 123 |
+
+- Ursache: Flächen mit Lightmap bekamen von der Umgebung (RoomEnvironment) zusätzlich gleichmässiges Grundlicht. Jetzt nur noch
+  Spiegelungen. Ohne Umgebung ganz wären Metalle schwarz.
+- AgX wie Blender mit genähertem Look «Medium High Contrast» (Kontrast 1.25, Sättigung 1.2), Belichtung 1.3. ACES war zu grell.
+- Gilt für Web und HD (Web gemessen gleich nah). FPS unverändert.
+- Offen für F1: Rack und Geräte (ohne Lightmap) wirken etwas heller als vorher; KIT_ENV (User 2026-11-23) unverändert gelassen.
+
 ### H3 – Privates Repo (Grundstruktur erledigt 2026-12-10)
 - Stand: Repo angelegt (User), geklont nach `~/KI_Workspace/leyonet-dc-hd`, Grundstruktur gepusht (README, LICENSE-HD,
   .gitattributes für LFS, Ordner). Im öffentlichen Repo sind `assets/hd` und `blender/tasks_hd` lokale Symlinks dorthin

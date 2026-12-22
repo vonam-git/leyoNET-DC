@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { AutoAufloesung, STUFEN, depthPrepass } from '../src/leistung.js';
 import { suchbaum, suchbaumJetzt } from '../src/suchbaum.js';
+import { bildAktiv } from '../src/bild.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { DOWNLOADS } from '../src/info.js';
 
@@ -46,6 +47,12 @@ const check = (name: string, cond: boolean, extra: any = '') => { ok &&= !!cond;
   const shoot = () => rays.map(([o, d]) => { rc.set(o, d); const h = rc.intersectObject(mesh)[0]; return h ? `${h.faceIndex}@${h.distance.toFixed(6)}` : '-'; });
   const ohne = shoot(); suchbaum([mesh]); suchbaumJetzt(); const mit = shoot();
   check('Suchbaum: gebaut, Treffer und Dreiecksnummern wie ohne', !!(mesh.geometry as any).boundsTree && ohne.join() === mit.join() && ohne.filter((h) => h !== '-').length > 50, `${ohne.filter((h) => h !== '-').length} Treffer`);
+}
+{
+  const b = bildAktiv();
+  check('Bild wie Blender: beide Shader-Eingriffe greifen (sonst hat ein three-Update die Stellen verschoben)', b.ibl && b.agx, JSON.stringify(b));
+  check('Bild wie Blender: Lightmap-Flaechen ohne Umgebungs-Grundlicht, Look nach der AgX-Kurve',
+    /#ifndef USE_LIGHTMAP\s+iblIrradiance/.test(THREE.ShaderChunk.lights_fragment_maps) && /agxDefaultContrastApprox\( color \);\s+color = pow/.test(THREE.ShaderChunk.tonemapping_pars_fragment));
 }
 {
   const yml = readFileSync(new URL('../../.github/workflows/desktop.yml', import.meta.url), 'utf8');

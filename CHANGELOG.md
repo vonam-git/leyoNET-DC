@@ -7,6 +7,7 @@ Alle Versionen von leyoNET DC. Copyright © 2026 Mark v. A., AGPL-3.0-or-later.
 ### Geändert
 
 - Flüssiger auf schwacher Grafik: Zielen mit dem Fadenkreuz braucht kaum noch Rechenzeit, die automatische Auflösung greift auch beim Gehen
+- Licht und Farben wie in der Vorlage aus Blender: Boden und Wände nicht mehr so grell, Metall spiegelt weiterhin
 
 ## 2.2.1 – 2026-12-16
 

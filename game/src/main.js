@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { bildWieBlender } from './bild.js'; // zuerst: aendert Shader-Bausteine von three
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
@@ -113,8 +114,7 @@ const applyRatio = () => renderer.setPixelRatio(pixelRatio(settings.quality, win
 applyRatio();
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.0;
+bildWieBlender(renderer); // AgX wie Blender (F2, bild.js)
 document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
