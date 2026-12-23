@@ -1205,6 +1205,15 @@ export class EmbeddedKern extends LocalKern {
       if (d.flowCollector) for (const x of (st.flowCollector?.flows ?? []).slice().sort((a, b) => b.bytes - a.bytes).slice(0, 5)) out.flows.push({ collector: id, src: x.src, dst: x.dst, dstPort: x.dstPort, bytes: x.bytes });
       if (d.lldp) out.lldp.push({ device: id, n: (st.lldp ?? []).length });
     }
+    // Nachtsitzung 2026-12-24 (leyoNET lldpMap): Netzkarte aus LLDP - welche Leitungen sieht die Ueberwachung, welche fehlen (Luecke)?
+    if (out.lldp.length) {
+      const back = new Map([...this.coreId].map(([g, c]) => [c, g]));
+      const m = core.lldpMap(this._simT(), (cid) => sim.getDeviceState(cid)?.lldp ?? []);
+      // nur Leitungen zwischen Netzgeraeten: LLDP schaltet man im Spiel an Switch, Router und Firewall ein (Server/Notebooks haben keine Konsole)
+      const net = (cid) => ['switch', 'l3switch', 'router', 'firewall'].includes(core.getDevice(this.t, cid)?.type);
+      const pairs = (list) => list.filter((e) => net(e.a) && net(e.b)).map((e) => [back.get(e.a), back.get(e.b)]).filter(([a, b]) => a && b).map(([a, b]) => (a < b ? [a, b] : [b, a]));
+      out.lldpMap = { found: pairs(m.discovered), missing: pairs(m.missing), expected: m.expected.filter((e) => net(e.a) && net(e.b)).length };
+    }
     return out;
   }
 

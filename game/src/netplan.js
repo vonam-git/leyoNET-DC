@@ -155,7 +155,7 @@ function drawIcon(g, n, t) {
 }
 
 /** Zeichnet den Plan in (x0, y0, w, h) des Kontexts. view aus fitView (oder Zoom/Pan des Fensters). */
-export function drawPlan(g, plan, view, { x0 = 0, y0 = 0, w, h, theme = THEME.light, small = false, empty = '' }) {
+export function drawPlan(g, plan, view, { x0 = 0, y0 = 0, w, h, theme = THEME.light, small = false, empty = '', lldp = null }) {
   const t = theme;
   g.save();
   g.beginPath(); g.rect(x0, y0, w, h); g.clip();
@@ -183,6 +183,9 @@ export function drawPlan(g, plan, view, { x0 = 0, y0 = 0, w, h, theme = THEME.li
   // mehrere Kabelarten zwischen denselben Geraeten nebeneinander
   const pairs = new Map();
   for (const e of plan.edges) { const k = `${e.a}|${e.b}`; pairs.set(k, [...(pairs.get(k) ?? []), e]); }
+  // LLDP-Netzkarte (Ueberwachung): erkannte Leitungen gruen hinterlegt, Luecken orange gestrichelt (nur direkte Leitungen im Plan)
+  const lk = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`);
+  const seen = new Set((lldp?.found ?? []).map(([a, b]) => lk(a, b))), lgap = new Set((lldp?.missing ?? []).map(([a, b]) => lk(a, b)));
   for (const list of pairs.values()) {
     list.forEach((e, i) => {
       const a = byId.get(e.a), b = byId.get(e.b);
@@ -193,6 +196,15 @@ export function drawPlan(g, plan, view, { x0 = 0, y0 = 0, w, h, theme = THEME.li
       // Geraete derselben Ebene: Bogen, sonst liegt das Kabel hinter den Symbolen dazwischen
       const bow = Math.abs(a.y - b.y) < 1 && len > SP_X * 1.5 ? -Math.min(60, len * 0.18) : 0;
       const cx = (ax + bx) / 2, cy = (ay + by) / 2 + bow * 2;
+      const net = e.kind === 'copper' || e.kind === 'fiber';
+      if (net && (seen.has(lk(e.a, e.b)) || lgap.has(lk(e.a, e.b))) && i === 0) {
+        const ok = seen.has(lk(e.a, e.b));
+        g.strokeStyle = ok ? 'rgba(46,125,50,0.28)' : 'rgba(239,108,0,0.85)';
+        g.lineWidth = ok ? 14 : 4;
+        g.setLineDash(ok ? [] : [10, 8]);
+        g.beginPath(); g.moveTo(ax, ay); g.quadraticCurveTo(cx, cy, bx, by); g.stroke();
+        g.setLineDash([]);
+      }
       g.strokeStyle = { copper: t.cable, fiber: t.fiber, console: t.console, power: t.power, trunk: t.trunk }[e.kind];
       g.lineWidth = (e.kind === 'trunk' ? 5 : e.n > 1 ? 4 : 2.4) / (small ? Math.min(1, view.s * 1.6) : 1);
       g.setLineDash(e.kind === 'console' ? [7, 5] : e.kind === 'power' ? [3, 4] : []);
@@ -257,7 +269,7 @@ export function drawWall(g, plan, { w, h, title, nms = null }) {
   // Plan v17 K3: Ueberwachung rechts, sobald etwas eingerichtet ist (Metrik-Ziele, Alarme, IP SLA, Telemetrie, LLDP)
   const side = nmsRows(nms).length ? Math.round(w * 0.36) : 0;
   g.fillStyle = t.paper; g.fillRect(0, top, w, h - top);
-  drawPlan(g, plan, fitView(plan, w - side, h - top, { max: 2.2 }), { x0: 0, y0: top, w: w - side, h: h - top, empty: 'Noch nichts gebaut. Der Plan zeichnet mit.' });
+  drawPlan(g, plan, fitView(plan, w - side, h - top, { max: 2.2 }), { x0: 0, y0: top, w: w - side, h: h - top, empty: 'Noch nichts gebaut. Der Plan zeichnet mit.', lldp: nms?.lldpMap ?? null });
   if (side) drawNms(g, nms, { x0: w - side, y0: top, w: side, h: h - top });
   g.fillStyle = t.paper; g.fillRect(0, 0, w, top);
   g.fillStyle = t.grid; g.fillRect(0, top - 2, w, 2);
@@ -323,6 +335,8 @@ function nmsRows(nms) {
   for (const p of nms.sla ?? []) rows.push({ text: `${p.device.toUpperCase()} SLA ${p.id} → ${p.target}${p.up && p.rtt !== null ? `  ${p.rtt} ms` : ''}`, state: p.up ? 'up' : 'down' });
   for (const x of nms.telemetry ?? []) rows.push({ text: `${String(x.target).toUpperCase()} Telemetrie (${x.values} Werte)`, state: 'up' });
   for (const x of nms.lldp ?? []) rows.push({ text: `${x.device.toUpperCase()} LLDP: ${x.n} ${x.n === 1 ? 'Nachbar' : 'Nachbarn'}`, state: 'info' });
+  const m = nms.lldpMap; // LLDP-Netzkarte: erkannte Leitungen gegen den Plan
+  if (m?.expected) rows.unshift({ text: `LLDP-Karte ${m.found.length}/${m.expected}${m.missing.length ? ' (Lücke)' : ' ✓'}`, state: m.missing.length ? 'info' : 'up' }); // Luecke = Hinweis, kein Alarm
   return rows;
 }
 

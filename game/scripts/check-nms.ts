@@ -30,7 +30,13 @@ async function play(id: string) {
 {
   const { k, cons, g, log, lv } = await play('L36');
   check('L36: am Anfang nichts erfuellt', !g().g1 && !g().g2 && !g().g3, JSON.stringify(g()));
-  for (const d of ['sw1', 'sw2', 'rt1']) await cons(d, ['enable', 'configure terminal', 'lldp run', 'end']);
+  for (const d of ['sw1', 'sw2']) await cons(d, ['enable', 'configure terminal', 'lldp run', 'end']);
+  // LLDP-Netzkarte (Nachtsitzung 2026-12-24): RT1 noch ohne LLDP -> Leitung SW1-RT1 ist eine Luecke
+  const half = (await k.send({ action: 'nms_status' })).nms.lldpMap;
+  check('L36: LLDP-Karte zeigt die Lücke zu RT1', half && half.found.some(([a, b]: string[]) => a === 'sw1' && b === 'sw2') && half.missing.some((p: string[]) => p.includes('rt1')), JSON.stringify(half));
+  await cons('rt1', ['enable', 'configure terminal', 'lldp run', 'end']);
+  const full = (await k.send({ action: 'nms_status' })).nms.lldpMap;
+  check('L36: LLDP-Karte vollständig', full && !full.missing.length && full.found.length === full.expected, JSON.stringify(full));
   const out = await cons('sw1', ['enable', 'show lldp neighbors']);
   check('L36: show lldp neighbors nennt SW2 und RT1', /sw2/i.test(out.lines.join('\n')) && /rt1/i.test(out.lines.join('\n')), out.lines.join(' | '));
   check('L36: alle Ziele', g().g1 && g().g2 && g().g3, JSON.stringify(g()));
