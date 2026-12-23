@@ -50,6 +50,13 @@ const res = await p.evaluate(async (level) => {
   // Geraete: Welt-Huellen, gemessen vor dem Buendeln (placement.devBoxes)
   const devs = (d.room.placement.devBoxes ?? []).map((x) => ({ name: x.node, rack: x.rack, box: x.box.clone().expandByScalar(-0.004) }))
     .filter((x) => !x.box.isEmpty());
+  // Easteregg Papierkorb + Kugeln (STATUS 2026-12-16: «Papierkorb steht in einem Moebel»)
+  const papier = d.room.papier;
+  for (const o of [papier?.bin, ...(papier?.balls ?? []).map((b) => b.obj)].filter(Boolean)) {
+    o.updateMatrixWorld(true);
+    devs.push({ name: o.name, rack: null, box: new THREE.Box3().setFromObject(o).expandByScalar(-0.004) });
+  }
+  const props = papier?.on ? 1 + papier.balls.length : 0;
   const imRack = (x) => !!x.rack;
   const hits = [];
   for (const dv of devs) {
@@ -69,7 +76,7 @@ const res = await p.evaluate(async (level) => {
     if (imRack(a) || imRack(c)) continue;
     if (a.box.intersectsBox(c.box)) hits.push({ geraet: a.name, mit: c.name, wo: a.box.getCenter(new THREE.Vector3()).toArray().map((q) => +q.toFixed(2)) });
   }
-  return { level, geraete: devs.length, statischeDreiecke: tris.length, treffer: hits };
+  return { level, geraete: devs.length, papierkorb: props, statischeDreiecke: tris.length, treffer: hits };
 }, LEVEL);
 console.log(JSON.stringify({ ...res, treffer: res.treffer.slice(0, 60) }, null, 1));
 console.log(res.treffer.length ? `${res.treffer.length} Ueberlappungen` : 'KEINE Ueberlappungen');

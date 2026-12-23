@@ -17,9 +17,9 @@ Bestehende Spielstände und Protokolle spielen unverändert nach.
 | K2 | Echte Kabellänge | `setCableLength`, Laufzeit, Analog-Dämpfung | erledigt |
 | K3 | Netz überwachen (NMS) | LLDP, IP SLA, SPAN, Telemetrie, Kennzahlen/Alarme, Flussdaten | erledigt |
 | K4 | Portzugang 802.1X | RADIUS-Server, `dot1x port-control`, dynamisches VLAN | erledigt |
-| K5 | Neue Endgeräte | `printer`, `smartphone`, `display` + Blender-Modelle | offen |
-| K6 | Oszilloskop | `signal.ts`, `analog.ts` (Leitungscodes, Augendiagramm) + Blender-Modell | offen |
-| K7 | Telefonie im Verbund | SIP-Trunk zwischen zwei Telefonanlagen, Wählplan | offen |
+| K5 | Neue Endgeräte | `printer`, `smartphone`, `display` + Blender-Modelle | erledigt |
+| K6 | Oszilloskop | `signal.ts`, `analog.ts` (Leitungscodes, Augendiagramm) + Blender-Modell | erledigt |
+| K7 | Telefonie im Verbund | SIP-Trunk zwischen zwei Telefonanlagen, Wählplan | erledigt |
 
 ### K1 – Port-Defekte (erledigt 2026-12-22)
 

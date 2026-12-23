@@ -5,7 +5,9 @@
 - [~] HD ruckelt auf Windows (F0 2026-12-22: 42 -> 54 FPS beim Gehen auf Intel HD P530; F0b: Hänger behoben bis auf seltene GPU-Staus, siehe docs/PERFORMANCE.md; Test auf dem Notebook des Users offen): Grafik stimmt, aber beim Bewegen schwankt die Anzeige zwischen 20 und 60 FPS, dazu ab und zu Stocken.
       Ursache offen. Zuerst messen: Grafikkarte erfragen, Vergleich mit «Hoch»; Verdacht: Umschalten der automatischen Auflösung,
       Hochladen der Texturen/Shader beim ersten Blick, Zeichenaufrufe (HD 267, Web 146)
-- [ ] Papierkorb steht in einem Möbel (Büro): Platz korrigieren, Test auf Überschneidung mit Möbeln ergänzen
+- [x] Papierkorb steht in einem Möbel (Büro): Platz korrigieren, Test auf Überschneidung mit Möbeln ergänzen
+      (2026-12-23: Korb stand im Sideboard, Kugel 0 unter einem Stuhl, Kugeln lagen mm-tief im Boden/Tisch. Korb neben das Sideboard,
+      Kugel 0 vor den Stuhl, Höhe aus der echten Hülle. scripts/ueberlappung.mjs prüft Korb und Kugeln mit: 0 Treffer)
 - [ ] Netzwerkschrank an der Wand (Wandschrank 12 HE, Etagenverteiler): Tür soll sich schliessen lassen
 - [ ] Desktop-App: Möglichkeit zum Beenden (z. B. «Spiel beenden» im Menü, Rückfrage bei ungespeichertem Stand). Die Tauri-Hülle hat
       heute keine Rechte (capabilities leer), dafür braucht es das Recht zum Schliessen des Fensters
