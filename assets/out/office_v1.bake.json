@@ -2,29 +2,29 @@
   "name": "office_v1",
   "groups": {
     "office": {
-      "objects": 3,
+      "objects": 8,
       "png": "assets/build/office_v1/LM_office.png",
       "res": 2048,
       "samples": 64,
-      "scale": 48.463844299316406,
-      "coverage": 0.580967903137207,
-      "mean_encoded": 0.1233164519071579,
-      "clipped_frac": 0.013710441258788323,
+      "scale": 48.006195068359375,
+      "coverage": 0.5628447532653809,
+      "mean_encoded": 0.10975613445043564,
+      "clipped_frac": 0.01140785397133613,
       "denoised": true
     },
     "office_furn": {
-      "objects": 120,
+      "objects": 136,
       "png": "assets/build/office_v1/LM_office_furn.png",
-      "res": 1024,
+      "res": 2048,
       "samples": 64,
-      "scale": 3.1312923431396484,
-      "coverage": 0.33970165252685547,
-      "mean_encoded": 0.2975337505340576,
-      "clipped_frac": 0.019609604635558938,
+      "scale": 2.997072458267212,
+      "coverage": 0.2667703628540039,
+      "mean_encoded": 0.31387507915496826,
+      "clipped_frac": 0.02163254435542972,
       "denoised": true
     }
   },
   "raw_glb": "assets/out/office_v1.raw.glb",
-  "optimize": "npx gltf-transform optimize assets/out/office_v1.raw.glb assets/out/office_v1.opt.glb --compress false --texture-compress false --join false --palette false --instance false --simplify false && nice -n 19 npx gltf-transform uastc assets/out/office_v1.opt.glb assets/out/office_v1.opt.glb --slots normalTexture --level 2 --zstd 18 --jobs 2 && nice -n 19 npx gltf-transform etc1s assets/out/office_v1.opt.glb assets/out/office_v1.opt.glb --slots '!normalTexture' --jobs 2 && npx gltf-transform draco assets/out/office_v1.opt.glb assets/out/office_v1.glb && rm assets/out/office_v1.opt.glb",
+  "optimize": "npx gltf-transform optimize assets/out/office_v1.raw.glb assets/out/office_v1.opt.glb --compress false --texture-compress false --join false --palette false --instance false --simplify false && node game/scripts/lightmap-rgb.mjs assets/out/office_v1.opt.glb && nice -n 19 npx gltf-transform uastc assets/out/office_v1.opt.glb assets/out/office_v1.opt.glb --slots normalTexture --level 2 --zstd 18 --jobs 2 && nice -n 19 npx gltf-transform etc1s assets/out/office_v1.opt.glb assets/out/office_v1.opt.glb --slots '!normalTexture' --jobs 2 && node game/scripts/lightmap-rgb.mjs assets/out/office_v1.opt.glb --entfernen && npx gltf-transform draco assets/out/office_v1.opt.glb assets/out/office_v1.glb && rm assets/out/office_v1.opt.glb",
   "room_manifest": "assets/out/office_v1.manifest.json"
 }
