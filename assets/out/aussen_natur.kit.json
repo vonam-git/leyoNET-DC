@@ -28,6 +28,22 @@
    "natur": "baum"
   },
   {
+   "node": "baum_pappel",
+   "type": "aussen",
+   "he": 0,
+   "ports": {},
+   "leds": [],
+   "natur": "baum"
+  },
+  {
+   "node": "baum_fichte",
+   "type": "aussen",
+   "he": 0,
+   "ports": {},
+   "leds": [],
+   "natur": "baum"
+  },
+  {
    "node": "busch_1",
    "type": "aussen",
    "he": 0,

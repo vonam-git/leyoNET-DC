@@ -258,7 +258,7 @@ export class Aussen {
       sh.fragmentShader = sh.fragmentShader.replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb *= 0.5;\n#include <tonemapping_fragment>');
     };
     scene.add(this.sky);
-    this.fog = new THREE.Fog(0xb8c8da, 35, 190); // Kamera sieht 200 m weit: am Ende ganz im Dunst
+    this.fog = new THREE.Fog(0xb8c8da, 60, 200); // Plan v17 Q6: duenner (ab 60 statt 35 m); Kamera sieht 200 m weit: am Ende ganz im Dunst
     // Plan v17 A: HDRI-Himmel ueber dem Sky (Tag), 3D-Gras auf der Wiese
     if (himmel) new THREE.TextureLoader().loadAsync(himmel).then((t) => { this.kuppel = himmelKuppel(t); scene.add(this.kuppel); this.update(0); })
       .catch((e) => console.warn('[aussen] Himmelsbild fehlt', e));

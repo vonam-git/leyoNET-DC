@@ -224,4 +224,25 @@ Bodendurchführungen, Wanddisplay-Rahmen, Innenfarbe in der Trennwand, Stifte im
 gegeneinander, Hüllen aus `placement.devBoxes`): Rack-Scharniere ragten 6 mm ins Nachbar-Rack, Empfangs-Notebook 2 cm in
 der Theke (Slot E1 4 cm nach hinten). Wirksam nach dem nächsten Bake (Räume, Bausatz).
 
+**Q3 Licht/Schatten (2026-12-23):** Hauptursache der flauen Bueros: die Lightmaps liegen im glTF-Okklusions-Slot, toktx
+kodierte sie als R8 (nur Rotkanal) - im Spiel grau, das warme 3000-K-Licht fehlte. `game/scripts/lightmap-rgb.mjs` markiert
+sie vor uastc/etc1s als Farbe (Web: bake.OPTIMIZE_CMD, HD: office_hd/room_v3_hd). office_v1 danach: Waerme R/B 1.38 zu Cycles
+1.39 (vorher 1.11), Helligkeit 155 zu 157. Dazu: Hemisphaerenlicht nicht auf gebackene Flaechen, Tuerblaetter ohne Lightmap
+(Bueroseite war schwarz), Kontaktschatten unter Geraeten (`kontakt.js`), Moebel-Lightmaps 2048 / Serverraum-Tisch 1024.
+Kein SSAO: ohne Composer-Kette teuer, die Kontaktschatten der gebackenen Flaechen liegen schon in der Lightmap.
+
+**Q4 Lichtschalter (User: «jeder lichtschalter soll nur sein licht»):** 11 Zonen (Serverraum, Gang, B, S, K, G, V, D, L, C, E),
+Schalter `light_switch_<Zone>` innen neben jeder Tuer (Serverraum bleibt `light_switch_1`, Gang `light_switch_gang`).
+`licht.js` dimmt im Shader nach Weltposition und Raum-Rechteck aus den Manifesten (keine Extra-Texturen, Web = HD);
+aus: Lightmap 22 %, Leuchtenflaeche 0.5 % Emission. Grundlicht/Umgebung folgen der Zone, in der man steht.
+
+**Q5 Details:** `blender/lib/details.py` - Heizkoerper (Typ 22, Thermostat, Rohre) und Raffstoren (aussen, verschiedene
+Behanghoehen) an jedem Fenster, Whiteboard mit Netzwerkskizze (Besprechung), Garderobe + Schirmstaender (Empfang),
+Papierkoerbe unter den Arbeitsplaetzen (nicht im Grossraumbuero 2: dort der Easteregg-Korb), Wasserloeschposten (Gang,
+Gang Ost). Bewusst nicht: Bodendosen (saehen aus wie benutzbare Datendosen), Rasterdecke (Leuchtenraster passt nicht
+auf 600 mm, waere ein Umbau aller Leuchten).
+
+**Q6 Aussen:** Dunst ab 60 statt 35 m (deckend weiter bei 200 m), Baumvarianten Pappel (`build_tree(crown=...)`) und
+Fichte (`build_conifer`), je Web und HD gleiche Knoten.
+
 HD-Grenze (User 2026-12-23): 200 MB je GLB, dazu Grafikspeicher-Schätzung der Texturen < 512 MB je GLB (check-hd.mjs).

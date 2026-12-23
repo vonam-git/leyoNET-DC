@@ -79,9 +79,9 @@ def _crown_leaves(lf, rnd, twigs, n, size, mats, step):
         _leaf_lo(lf, pos, dirv, (0, 0, 1), size * rnd.uniform(0.8, 1.2), mat, step=step, curl=rnd.uniform(0.1, 0.3))
 
 
-def build_tree(name="baum_1", seed=1, height=7.5, leaves=1800, leaf=0.17, step=8, collection=None):
+def build_tree(name="baum_1", seed=1, height=7.5, leaves=1800, leaf=0.17, step=8, collection=None, crown=(0.35, 0.28, 0.64)):
     """Laubbaum (Ahorn/Linde-Art): Stamm, 5-7 Hauptaeste, je 3-4 Zweige, Blaetter an den Zweigen.
-    Krone ~ Ellipsoid (Hoehe 0.62 h, Radius 0.32 h)."""
+    Krone ~ Ellipsoid: crown = (Radius, Halbhoehe, Mitte) als Anteil der Hoehe; Plan v17 Q6: schmal und hoch = Pappel."""
     rnd = random.Random(seed)
     m = _Mesh(name)
     h = height
@@ -93,8 +93,8 @@ def build_tree(name="baum_1", seed=1, height=7.5, leaves=1800, leaf=0.17, step=8
         a = 2 * math.pi * k / 5 + rnd.uniform(-0.3, 0.3)
         root = [Vector((0, 0, 0.35)), Vector((0.25 * math.cos(a), 0.25 * math.sin(a), 0.08)), Vector((0.5 * math.cos(a), 0.5 * math.sin(a), -0.05))]
         _taper(m, catmull_rom(root, samples_per_m=8), 0.012 * h, 0.004 * h, "tree_bark", sides=5)
-    crown_c = Vector((0, 0, h * 0.64))
-    rx, rz = h * 0.35, h * 0.28
+    crown_c = Vector((0, 0, h * crown[2]))
+    rx, rz = h * crown[0], h * crown[1]
     twigs = []
     nb = rnd.randint(5, 7)
     for b in range(nb):
@@ -130,6 +130,56 @@ def build_tree(name="baum_1", seed=1, height=7.5, leaves=1800, leaf=0.17, step=8
         out = (v + Vector((rnd.uniform(-0.7, 0.7), rnd.uniform(-0.7, 0.7), rnd.uniform(-0.2, 0.7)))).normalized()
         mat = "tree_leaf" if (v.z > 0.1 and rnd.random() < 0.7) or rnd.random() < 0.3 else "tree_leaf_dark"
         _leaf_lo(lf, pos, out, (0, 0, 1), leaf * rnd.uniform(0.8, 1.25), mat, step=step, curl=rnd.uniform(0.1, 0.3))
+    obj = m.finish("aussen", collection, bevel=False)
+    lv = lf.finish("aussen", collection, bevel=False)
+    for o in (obj, lv):
+        for p in o.data.polygons:
+            p.use_smooth = True
+    lv.parent = obj
+    obj["leyonet_natur"] = "baum"
+    return obj
+
+
+def build_conifer(name="baum_fichte", seed=1, height=11.0, leaves=6000, leaf=0.14, step=8, collection=None):
+    """Plan v17 Q6: Fichte - gerader Stamm bis in die Spitze, Astquirle alle ~0.45 m (unten lang und leicht haengend,
+    nach oben kuerzer), Nadelbueschel als kleine, dunkle Blattflaechen an den Aesten; Kegel-Silhouette."""
+    rnd = random.Random(seed)
+    m = _Mesh(name)
+    h = height
+    trunk = catmull_rom([Vector((0, 0, -0.1)), Vector((0.03, 0.0, h * 0.4)), Vector((-0.02, 0.02, h * 0.8)), Vector((0, 0, h))],
+                        samples_per_m=2.0)
+    _taper(m, trunk, 0.022 * h, 0.002 * h, "tree_bark", sides=8)
+    twigs = []
+    z = h * 0.18
+    while z < h * 0.97:
+        u = (z - h * 0.18) / (h * 0.80)                         # 0 unten .. 1 Spitze
+        reach = (1.0 - u) * h * 0.30 + 0.25
+        nb = rnd.randint(5, 7)
+        for b in range(nb):
+            a = 2 * math.pi * b / nb + rnd.uniform(-0.4, 0.4) + z * 1.7
+            d = Vector((math.cos(a), math.sin(a), 0.0))
+            p0 = Vector((0, 0, z))
+            tip = p0 + d * reach + Vector((0, 0, -reach * (0.25 - 0.35 * u) + rnd.uniform(-0.1, 0.1)))
+            mid = p0.lerp(tip, 0.5) + Vector((0, 0, reach * 0.08))
+            path = catmull_rom([p0, mid, tip], samples_per_m=3.0)
+            _taper(m, path, 0.004 * h * (1.0 - 0.6 * u), 0.0008 * h, "tree_bark", sides=4)
+            side = Vector((-d.y, d.x, 0.0))
+            for k in range(1, len(path)):
+                t = k / (len(path) - 1)
+                twigs.append((path[k], (d + Vector((0, 0, -0.3))).normalized()))
+                if t > 0.25:                                    # Seitenzweige: Nadelmassen statt Gerippe
+                    w = reach * 0.22 * (1.15 - t)
+                    for sgn in (-1, 1):
+                        q = path[k] + side * sgn * w + Vector((0, 0, -w * 0.25))
+                        twigs.append((q, (d + side * sgn * 0.8 + Vector((0, 0, -0.2))).normalized()))
+        z += rnd.uniform(0.38, 0.52)
+    lf = _Mesh(f"{name}_laub")                  # Spiel sucht <baum>_laub (Hierarchie nach optimize flach)
+    for i in range(leaves):
+        p, out = twigs[rnd.randrange(len(twigs))]
+        pos = p + Vector((rnd.gauss(0, 1), rnd.gauss(0, 1), rnd.gauss(0, 0.45))) * leaf * 1.5
+        o = (out + Vector((rnd.uniform(-0.8, 0.8), rnd.uniform(-0.8, 0.8), rnd.uniform(-0.6, 0.3)))).normalized()
+        mat = "conifer_needle" if rnd.random() < 0.6 else "conifer_needle_dark"
+        _leaf_lo(lf, pos, o, (0, 0, 1), leaf * rnd.uniform(0.8, 1.2), mat, step=step, curl=rnd.uniform(0.0, 0.2))
     obj = m.finish("aussen", collection, bevel=False)
     lv = lf.finish("aussen", collection, bevel=False)
     for o in (obj, lv):

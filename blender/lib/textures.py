@@ -181,6 +181,8 @@ SETS = {
     "tree_bark":           dict(asset="Bark007", tile=0.6, size=1024, nsize=512, rough=0.85, color=(0.055, 0.047, 0.038)),
     "tree_leaf":           dict(asset="Leaf001", tile=1.0, size=1024, nsize=512, rough=0.55, color=(0.034, 0.064, 0.008)),
     "tree_leaf_dark":      dict(asset="Leaf001", tile=1.0, size=1024, nsize=512, rough=0.60, color=(0.018, 0.040, 0.006)),
+    "conifer_needle":      dict(asset="Leaf001", tile=1.0, size=1024, nsize=512, rough=0.60, color=(0.014, 0.034, 0.016)),   # Plan v17 Q6: Fichte
+    "conifer_needle_dark": dict(asset="Leaf001", tile=1.0, size=1024, nsize=512, rough=0.65, color=(0.008, 0.022, 0.012)),
     "bush_leaf":           dict(asset="Leaf001", tile=1.0, size=1024, nsize=512, rough=0.55, color=(0.030, 0.056, 0.010)),
     "path_gravel":         dict(asset="Gravel022", tile=1.2, size=1024, nsize=512, rough=0.90, noise=0.03),
     "path_edge":           dict(asset="Metal027", tile=0.5, rough=0.55, color=(0.05, 0.045, 0.04)),

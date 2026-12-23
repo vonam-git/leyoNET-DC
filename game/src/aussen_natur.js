@@ -180,10 +180,10 @@ export function aufWeg(x, z, rand = 0.25) {
   return false;
 }
 
-// Standorte (Spiel x, z, Drehung, Groesse): mind. 3 m vom Haus und von der Terrasse, 2.5 m vom Weg; Sicht zur Statue frei
+// Standorte (Spiel x, z, Drehung, Groesse; Plan v17 Q6: auch Pappel und Fichte): mind. 3 m vom Haus und von der Terrasse, 2.5 m vom Weg; Sicht zur Statue frei
 const BAEUME = [['baum_2', -11, -16, 0.3, 1.0], ['baum_1', -15, -4, 1.2, 0.95], ['baum_3', -9, -30, 2.0, 1.0], ['baum_1', 19, -16, 0.8, 1.05],
-  ['baum_3', 22, -4, 2.6, 0.9], ['baum_2', 25, 8, 4.0, 1.0], ['baum_1', -13, 14, 3.3, 1.0], ['baum_3', 2, 19, 1.7, 0.95], ['baum_2', 14, 20, 5.1, 0.9],
-  ['baum_1', 16, -34, 0.2, 1.1], ['baum_2', -20, -44, 1.0, 1.1], ['baum_3', 26, -48, 2.2, 1.0], ['baum_1', -4, 30, 4.4, 1.0], ['baum_3', -22, -20, 5.5, 0.9]];
+  ['baum_3', 22, -4, 2.6, 0.9], ['baum_pappel', 25, 8, 4.0, 1.0], ['baum_1', -13, 14, 3.3, 1.0], ['baum_3', 2, 19, 1.7, 0.95], ['baum_2', 14, 20, 5.1, 0.9],
+  ['baum_1', 16, -34, 0.2, 1.1], ['baum_fichte', -20, -44, 1.0, 1.1], ['baum_fichte', 26, -48, 2.2, 1.0], ['baum_pappel', -4, 30, 4.4, 1.0], ['baum_fichte', -22, -20, 5.5, 0.9]];
 const BUESCHE = [['busch_1', -7.6, -9, 0.2, 1.0], ['busch_2', -7.4, -3, 1.0, 1.1], ['busch_1', 15.6, -9, 2.1, 0.9], ['busch_2', 18.6, -2, 3.0, 1.0],
   ['busch_2', 2.6, -20, 0.5, 1.0], ['busch_1', 8.0, -27, 1.5, 0.9], ['busch_2', 2.4, -38, 2.5, 1.1], ['busch_1', 8.3, -46, 3.5, 1.0],
   ['busch_2', 2.8, -53, 4.5, 0.9], ['busch_1', 7.9, -55.5, 5.5, 1.0], ['busch_1', -6.6, 6, 0.8, 1.0], ['busch_2', 18.7, 6, 1.8, 1.0],
