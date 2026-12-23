@@ -6,25 +6,25 @@
       "png": "assets/build/office_ext/LM_officex.png",
       "res": 2048,
       "samples": 64,
-      "scale": 48.3958992767334,
-      "coverage": 0.5668861865997314,
-      "mean_encoded": 0.11844608932733536,
-      "clipped_frac": 0.008449787251760425,
+      "scale": 46.64128875732422,
+      "coverage": 0.4707190990447998,
+      "mean_encoded": 0.09525474160909653,
+      "clipped_frac": 0.007503777213538303,
       "denoised": true
     },
     "officex_furn": {
-      "objects": 76,
+      "objects": 112,
       "png": "assets/build/office_ext/LM_officex_furn.png",
       "res": 1024,
       "samples": 64,
-      "scale": 3.541605286598197,
-      "coverage": 0.14081382751464844,
-      "mean_encoded": 0.3826555907726288,
-      "clipped_frac": 0.007564983000799165,
+      "scale": 3.173283100128174,
+      "coverage": 0.3202400207519531,
+      "mean_encoded": 0.31154608726501465,
+      "clipped_frac": 0.01913959665987683,
       "denoised": true
     }
   },
   "raw_glb": "assets/out/office_ext.raw.glb",
-  "optimize": "npx gltf-transform optimize assets/out/office_ext.raw.glb assets/out/office_ext.opt.glb --compress false --texture-compress false --join false --palette false --instance false && nice -n 19 npx gltf-transform uastc assets/out/office_ext.opt.glb assets/out/office_ext.opt.glb --slots normalTexture --level 2 --zstd 18 --jobs 2 && nice -n 19 npx gltf-transform etc1s assets/out/office_ext.opt.glb assets/out/office_ext.opt.glb --slots '!normalTexture' --jobs 2 && npx gltf-transform draco assets/out/office_ext.opt.glb assets/out/office_ext.glb && rm assets/out/office_ext.opt.glb",
+  "optimize": "npx gltf-transform optimize assets/out/office_ext.raw.glb assets/out/office_ext.opt.glb --compress false --texture-compress false --join false --palette false --instance false --simplify false && nice -n 19 npx gltf-transform uastc assets/out/office_ext.opt.glb assets/out/office_ext.opt.glb --slots normalTexture --level 2 --zstd 18 --jobs 2 && nice -n 19 npx gltf-transform etc1s assets/out/office_ext.opt.glb assets/out/office_ext.opt.glb --slots '!normalTexture' --jobs 2 && npx gltf-transform draco assets/out/office_ext.opt.glb assets/out/office_ext.glb && rm assets/out/office_ext.opt.glb",
   "room_manifest": "assets/out/office_ext.manifest.json"
 }

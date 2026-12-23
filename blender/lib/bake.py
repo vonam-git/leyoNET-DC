@@ -41,6 +41,7 @@ LM_UV = "Lightmap"
 OPTIMIZE_CMD = (
     "npx gltf-transform optimize {src} {tmp} --compress false --texture-compress false"
     " --join false --palette false --instance false"
+    " --simplify false"   # Plan v17: simplify frass Dreiecke offener Wandflaechen (Loecher, verzogene Lightmap-UVs)
     " && nice -n 19 npx gltf-transform uastc {tmp} {tmp} --slots normalTexture"
     " --level 2 --zstd 18 --jobs 2"   # no RDO: gltf-transform skips it for normals
     " && nice -n 19 npx gltf-transform etc1s {tmp} {tmp} --slots '!normalTexture' --jobs 2"

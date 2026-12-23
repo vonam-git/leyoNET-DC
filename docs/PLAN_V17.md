@@ -111,3 +111,80 @@ Bestehende Spielstände und Protokolle spielen unverändert nach.
   Übernahme in `verbund-loesung.js`/`loesungen.json` und das GitHub-Secret `DC_LOESUNGEN` macht der User.
 - **Level-Editor:** Netz-Prüfungen eingebauter Levels sind jetzt auch in eigenen Levels erlaubt (u. a. `call`,
   `poePowered`, `vrrp`, `failover`). Test: jedes eingebaute Level besteht als Vorlage die Editor-Prüfung.
+
+### W – Wohnliches Büro (User 2026-12-22, fotorealistisch)
+
+«Im ganzen Büro soll Wärme rein»: Pflanzen, warme Wandfarben, warmes Licht, Bilder (Cover der eigenen Musik von
+vonam.ch/musik mit schönem Rahmen), Stifte auf dem Pult, Parkett mit Holzstruktur. Nur Web-GLBs (`office_v1`,
+`office_ext`; HD-Stufe siehe M).
+
+- **Lib `blender/lib/wohnlich.py`** (einzeln getestet: `blender/tasks/test_wohnlich.py`):
+  - `build_plant` floor/desk: Drehkörper-Topf mit Untersetzer, Erde, Stämme als CatmullRom-Röhren, Blätter als echte
+    Blattflächen in der Kontur von Leaf001 (aus der Opacity-Map vermessen, V-Falte, hängende Spitze), kein Alpha →
+    backt sauber in die Lightmap. Topf mit Bevel, Laub als Kind-Objekt `<name>_laub` ohne Bevel (organisch, Polycount).
+  - `build_picture`: Nussbaum-Rahmen 30 mm, Passepartout, Druck aus dem Cover-Atlas, Glas davor (ungebacken).
+  - `build_pen_cup`: Keramikbecher mit Kugelschreibern (Kappe, Clip) und Bleistift.
+  - `decorate(spec)`: platziert alles; Bodenpflanzen werden von den Wänden weggeschoben, Abbruch, wenn ein Topf in
+    einem Möbel steht.
+- **Cover:** `blender/data/vonam_covers/` (SVG je Cover aus `music.js` der Seite + Atlas 4 × 4 à 512 px, mit Chromium
+  gerastert). © 2026 Mark v. A., im Herkunftsregister als «nicht Teil der AGPL» vermerkt.
+- **Räume:** Büros B, S, K, C, E, L mit Eichenparkett (WoodFloor051; B und C mit dezenten Laufspuren), Wände warmes
+  Sandweiss, je eine Akzentwand (Salbei, Ocker, Terrakotta), Leuchten 3000 K (`led_diffuser_warm`). Gang, Verteiler
+  und Druck/Kopie bleiben technisch.
+- **Deko:** 11 Bodenpflanzen (Kollider `plant_floor_*` im Spiel), 19 Bilder über den Tischen und an den Akzentwänden,
+  15 Stiftebecher und 8 Tischpflanzen am freien Tischende (Geräte, Telefon und Dock stehen am anderen Ende), Pflanze
+  auf der Empfangstheke.
+- **Polycount:** office_v1 216k, office_ext 213k, room_v3 211k Dreiecke (Limit 300k; Stand Möbel/Fenster/Türen 23.12.).
+- **Optimierung:** `--simplify false` in OPTIMIZE_CMD – simplify hatte Dreiecke offener Wandflächen (Aussenseite der Ostflügel-Wand) entfernt.
+- **Bevel:** Kabelrinnen und Unterboden mit Detail-Bevel (0.5 mm / 2 Segmente) statt 2 mm / 3; Unterboden in Stützen (`underfloor`) und Rinnen (`underfloor_trays`) geteilt, sonst je > 50k.
+
+### M – Möbel, Fenster, Türen (User 2026-12-22, «nicht einfach Klötze»)
+
+Entscheide (Rückfragen 2026-12-22): Tische weiss mit runder Kante auf schwarzem C-Fuss, alle Möbel im selben Stil,
+Fenster mit schlanken Alu-Rahmen bei gleicher Öffnung, Büros auch in HD.
+
+- **Lib `blender/lib/buero_moebel.py`** (einzeln getestet: `blender/tasks/test_buero_moebel.py`):
+  - `build_office_desk`: HPL-Platte weiss (Plastic010), Ecken R 20 mm, Kante 4 mm gerundet; Gestell mattschwarz
+    pulverbeschichtet (C-Fuss: Kufe mit Stellfüssen, Säule an der Wandseite, Ausleger, Traverse), Kabelwanne unter der
+    Wandkante. `wall=0`: T-Fuss (Besprechungstisch). Namen wie bisher (`<name>_top` mit `leyonet_desk_top`, `_frame`).
+  - `build_office_chair`: Fünfstern Alu, Doppelrollen, Netzrücken mit Lordosenstütze, 3D-Armlehnen, Sitzpunkt
+    `<name>_sit`. `build_cantilever_chair`: Freischwinger aus Chromrohr (CatmullRom) für die Besprechung.
+  - `build_shelf` (Stahl schwarz, Eichenböden, Kreuzverband), `build_sideboard` (weiss, Griffleisten schwarz),
+    `build_reception` (Theke weiss mit Eichenablage). Kollider-Namen im Spiel unverändert.
+- **Fenster** (`office_v1.window_unit`, auch Ostflügel): Blendrahmen Alu anthrazit RAL 7016, zwei Dreh-Kipp-Flügel
+  mit Stulp, Griffe Chrom, Isolierglas; Fensterbank aus Naturstein (Marble006). Öffnungen unverändert.
+- **Türen** (`room.build_door(style="office")`, Gang- und Ostflügeltüren): Zarge anthrazit, Blatt Eiche furniert
+  (Maserung senkrecht durchgehend), Glasstreifen auf der Bandseite, Edelstahl-Drücker mit Rosette, Türschliesser.
+  Die Serverraumtür bleibt eine Stahltür.
+- **Serverraum:** Arbeitsplatz am Pult ebenfalls mit dem neuen Tisch und Bürostuhl. Unterboden in zwei Assets
+  (`underfloor` Stützen, `underfloor_trays` Stromrinnen), Kabelrinnen und Unterboden mit Detail-Bevel 0.5 mm / 2
+  (vorher je über 50k Dreiecke, room_v3 brach beim Polycount ab).
+- **Ref-Vergleich Büros:** Rauchmelder an der Decke je Raum (`smoke_detectors`, frei von Leuchten und AP-Punkten),
+  glasierter Cremetopf statt fleckiger Terrakotta.
+- **HD:** `blender/tasks_hd/office_hd.py` (privat) baut office_v1/office_ext mit 2K-Texturen und Lightmaps 4096/2048;
+  das Spiel lädt sie in der Stufe HD (`HD_BYTES.buero`, `.ostfluegel`), sonst die Web-Fassung.
+
+### A – Aussenwelt fotorealistisch (User 2026-12-22)
+
+Entscheid: HDRI-Himmel + 3D-Wiese + Bäume.
+
+- **Himmel:** Poly Haven «Kloofendal 48d Partly Cloudy (Pure Sky)» (CC0), obere Hälfte als `assets/out/himmel.jpg`
+  (4096 px, 0.3 MB; HD 8192 px). Kuppel um die Kamera (`aussen_natur.himmelKuppel`), dreht sich mit der Sonne des
+  Tageslaufs, damit die Sonne im Bild dort steht, woher das Licht kommt; Morgen, Abend und Nacht blenden auf den
+  bisherigen three-Sky über. Abweichung: Bild statt GLB, nicht über bake.py (wie `room_v3_env.hdr`).
+- **Wiese:** 3D-Grasbüschel als Instanzen (16 Halme je Büschel, Wind im Shader), dicht am Haus, bis 45 m;
+  Anzahl je Grafikstufe (15 % / 40 % / 75 % / 100 % von 20 000, HD 40 000). Boden der Wiese im Spiel abgetönt und
+  mit grossen Flecken gegen das Kachelmuster.
+- **Lib `blender/lib/landschaft.py`** (Test `blender/tasks/test_landschaft.py`, Export `blender/tasks/aussen_natur.py`
+  → `assets/out/aussen_natur.glb`, 3.8 MB): Laubbäume (3 Varianten, Krone dicht als ausgebeulte Ellipsoid-Schale,
+  Blätter aus Leaf001), Büsche (2), Fernbaum für den Waldrand, Kiesweg (Gravel022) mit Stahlkante zur Statue.
+  Das Spiel setzt sie als Instanzen: 14 Bäume, 15 Büsche, 260 Fernbäume in Waldstücken 100–170 m (Niedrig 90).
+  Blätter mit Durchscheinen und Kronen-Schattierung. HD: `blender/tasks_hd/aussen_natur_hd.py` (privat).
+- Dunst passend zum Horizont der HDRI (vorher fast weiss).
+
+### D – Demo-Levels (User 2026-12-22)
+
+- `DEMO` (Web): acht volle Racks, Netzwerk-Rack mit PoE-Switch, WLAN-Controller und Intranet.
+- `DEMOB` (nur Desktop-App, das Web sperrt den Bürotrakt seit 2026-12-15): dazu das ganze Büro, alle Plätze mit
+  Geräten, Telefonie, WLAN, Drucker, Raum-Display. Prüfung `game/scripts/check-demo.ts`.
+

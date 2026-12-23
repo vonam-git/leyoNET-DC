@@ -28,7 +28,7 @@ import bpy
 
 from mathutils import Matrix, Vector
 
-from . import furniture, materials, props, room, uvtools
+from . import buero_moebel, furniture, materials, props, room, uvtools
 from .devices import MeshBuilder
 
 W, D, H = 8.0, 6.0, 3.0
@@ -254,7 +254,8 @@ def _grid():
 def build_underfloor():
     """Unterbau des Doppelbodens (Plan v11, sichtbar unter einer angehobenen Platte): Stuetzen mit Fuss- und Kopfplatte
     an jedem Rasterpunkt, Stromrinnen (Drahtgitter) unter jeder Reihe, Rueckgrat zur Unterverteilung, Stichrinne zum
-    Kanal der Unterverteilung. Returns obj (nicht gebacken: das Spiel beleuchtet es)."""
+    Kanal der Unterverteilung. Returns (stuetzen, rinnen) - zwei Assets (Plan v17: je unter 50k Dreiecke mit Bevel),
+    nicht gebacken: das Spiel beleuchtet sie. Das Spiel erkennt beide am Praefix «underfloor»."""
     mb = MeshBuilder("underfloor")
     xs, ys = _grid()
     z_sub, z_head = -FLOOR_VOID, -FLOOR_THICK
@@ -264,6 +265,9 @@ def build_underfloor():
             mb.box(x - 0.011, x + 0.011, y - 0.011, y + 0.011, z_sub + 0.004, z_head - 0.006, "steel_zinc")  # Rohr
             mb.box(x - 0.045, x + 0.045, y - 0.045, y + 0.045, z_head - 0.006, z_head, "rubber")            # Kopf (Gummiauflage)
     w, z0, z1 = 0.004, UF_TRAY_Z - 0.06, UF_TRAY_Z
+    stuetzen = mb.finish("room")
+    uvtools.box_project(stuetzen, 1.0)
+    mb = MeshBuilder("underfloor_trays")
 
     def tray_x(yc, xa, xb):
         for yy in (yc - UF_TRAY_W / 2, yc, yc + UF_TRAY_W / 2):
@@ -301,7 +305,7 @@ def build_underfloor():
     tray_x(UV_LOC[1], UV_FLOOR_X + 0.06, UF_SPINE_X - UF_TRAY_W / 2)                           # Stich zur Unterverteilung
     obj = mb.finish("room")
     uvtools.box_project(obj, 1.0)
-    return obj
+    return stuetzen, obj
 
 
 def build_meadow():
@@ -457,13 +461,14 @@ def build_corridor():
     uvtools.box_project_aligned(lights, 1.0)
     doors, signs, glasses = [], [], []
     for name, label, wall, pos in CORR_DOORS:
-        frame, leaf, glass = room.build_door(x0=-hw, x1=hw, height=dh, split=True, name=name)
+        frame, leaf, glass = room.build_door(x0=-hw, x1=hw, height=dh, split=True, name=name, style="office")  # Plan v17 M
         rz, off = _corr_door_xform(wall, pos)
         R = Matrix.Rotation(rz, 4, "Z")
         for o in (frame, leaf, glass):
             o.location = (R @ Vector(o.location)) + off
             o.rotation_euler = (0.0, 0.0, rz)
-            uvtools.box_project(o, 1.0)
+            if o is not leaf:                          # Blatt behaelt die Furnier-UVs aus build_door (Maserung senkrecht)
+                uvtools.box_project(o, 1.0)
         doors += [frame, leaf]
         glasses.append(glass)
         # Schild an der Wand rechts neben der Tuer (vom Gang aus), 30 x 12 cm
@@ -514,7 +519,7 @@ def build_room_v3():
     marks, grommets = build_markings()
     trays = build_cable_trays()
     # Plan v11: Strom kommt aus dem Doppelboden (Unterverteilung + Stromrinnen), keine Abgangskaesten an der Decke mehr
-    under = build_underfloor()
+    under, under_trays = build_underfloor()
     uv_box = props.build_subdistribution((UV_LOC[0], UV_LOC[1], 0.0))
     holder = props.build_lifter_holder(LIFTER_HOLDER)
     holder.rotation_euler = (0.0, 0.0, math.pi / 2)    # Blick -x (rechte Wand)
@@ -534,10 +539,10 @@ def build_room_v3():
     switch = props.build_light_switch(loc=(DOOR[1] + 0.22, 0.0, 1.10))
     pole = props.build_service_pole(POLE, z0=furniture.DESK_H, z1=H)
     sprinklers = [props.build_sprinkler(x, 0.15, D - 0.15, z_ceiling=H, name=f"sprinkler_{i + 1}") for i, x in enumerate((2.80, 5.60))]
-    desk = furniture.build_desk("desk_1", length=DESK["length"], depth=DESK["depth"])
+    desk = buero_moebel.build_office_desk("desk_1", length=DESK["length"], depth=DESK["depth"], wall=1)   # Plan v17 M
     desk.location = (DESK["x"], DESK["y"], 0.0)
     desk.rotation_euler = (0.0, 0.0, math.pi / 2)      # Laenge entlang x
-    chair = furniture.build_chair("chair_1")
+    chair = buero_moebel.build_office_chair("chair_1")
     chair.location = (CHAIR[0], CHAIR[1], 0.0)          # Blick +y zum Tisch / zur Glasfront
     bpy.context.view_layer.update()
 
@@ -547,11 +552,11 @@ def build_room_v3():
         uvtools.box_project_aligned(o, 1.0)
     for o in (door_glass, glass, marks, grommets, exit_sign):
         uvtools.box_project(o, 1.0)
-    parts = [*shell.values(), tiles, perf, sub, door, door_frame, corr_shell, corr_lights, *corr_doors, *leds, frame, marks, grommets, door_glass, glass, paving, trays,
+    parts = [*shell.values(), tiles, perf, sub, door, door_frame, corr_shell, corr_lights, *corr_doors, *leds, frame, marks, grommets, door_glass, glass, paving,
              exit_sign]
     for o in parts:
         room.bevel(o)
-    for o in (display, switch, pole, under, uv_box, holder, lifter, garden_switch, *[x for x in corr_signs if x.name.endswith("_plate")]):       # Detailteile: 0.5 mm / 2 Segmente
+    for o in (display, switch, pole, under, under_trays, trays, uv_box, holder, lifter, garden_switch, *[x for x in corr_signs if x.name.endswith("_plate")]):       # Detailteile: 0.5 mm / 2 Segmente
         room.bevel(o, width=0.0005, segments=2)
     for o in (loose, statue_base):
         room.bevel(o)
@@ -577,6 +582,6 @@ def build_room_v3():
     }
     # Plan v11: aussen (Tageslauf) und unter dem Boden beleuchtet das Spiel selbst; Saugheber und lose Platte bewegt es
     unbaked = [door_glass, *corr_glass, glass, sky, screen, *slots, *[o for o in furn if o.type == "EMPTY"],
-               paving, meadow, letters, statue_base, under, lifter, loose]
+               paving, meadow, letters, statue_base, under, under_trays, lifter, loose]
     return {"groups": groups, "unbaked": unbaked, "underfloor": underfloor_manifest(), "corridor": corridor_manifest(), "slots": slots, "parts": parts, "shell": shell,
             "desk": desk, "chair": chair, "sky": sky}

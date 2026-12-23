@@ -6,10 +6,10 @@
       "png": "assets/build/room_v3/LM_room.png",
       "res": 2048,
       "samples": 64,
-      "scale": 45.66720146179211,
-      "coverage": 0.5340440273284912,
-      "mean_encoded": 0.08071286976337433,
-      "clipped_frac": 0.005738985322394364,
+      "scale": 39.49437713623047,
+      "coverage": 0.5192596912384033,
+      "mean_encoded": 0.0874987542629242,
+      "clipped_frac": 0.005584193820471061,
       "denoised": true
     },
     "corridor": {
@@ -17,10 +17,10 @@
       "png": "assets/build/room_v3/LM_corridor.png",
       "res": 1024,
       "samples": 64,
-      "scale": 48.52732736587529,
-      "coverage": 0.28820037841796875,
-      "mean_encoded": 0.1154811754822731,
-      "clipped_frac": 0.0068828590337524816,
+      "scale": 41.91420364379883,
+      "coverage": 0.35184478759765625,
+      "mean_encoded": 0.11288625001907349,
+      "clipped_frac": 0.005093024264371056,
       "denoised": true
     },
     "desk_1": {
@@ -28,10 +28,10 @@
       "png": "assets/build/room_v3/LM_desk_1.png",
       "res": 512,
       "samples": 64,
-      "scale": 1.4178058147430428,
-      "coverage": 0.3200187683105469,
-      "mean_encoded": 0.4731971025466919,
-      "clipped_frac": 0.009929551441751797,
+      "scale": 1.362044095993042,
+      "coverage": 0.3276557922363281,
+      "mean_encoded": 0.4410040080547333,
+      "clipped_frac": 0.01317918805956248,
       "denoised": true
     },
     "props": {
@@ -39,14 +39,14 @@
       "png": "assets/build/room_v3/LM_props.png",
       "res": 512,
       "samples": 64,
-      "scale": 3.899910163879388,
-      "coverage": 0.08981704711914062,
-      "mean_encoded": 0.2732347548007965,
-      "clipped_frac": 0.006370779358674878,
+      "scale": 5.011533260345459,
+      "coverage": 0.34200286865234375,
+      "mean_encoded": 0.28496092557907104,
+      "clipped_frac": 0.005666227942980793,
       "denoised": true
     }
   },
   "raw_glb": "assets/out/room_v3.raw.glb",
-  "optimize": "npx gltf-transform optimize assets/out/room_v3.raw.glb assets/out/room_v3.opt.glb --compress false --texture-compress false --join false --palette false --instance false && nice -n 19 npx gltf-transform uastc assets/out/room_v3.opt.glb assets/out/room_v3.opt.glb --slots normalTexture --level 2 --zstd 18 --jobs 2 && nice -n 19 npx gltf-transform etc1s assets/out/room_v3.opt.glb assets/out/room_v3.opt.glb --slots '!normalTexture' --jobs 2 && npx gltf-transform draco assets/out/room_v3.opt.glb assets/out/room_v3.glb && rm assets/out/room_v3.opt.glb",
+  "optimize": "npx gltf-transform optimize assets/out/room_v3.raw.glb assets/out/room_v3.opt.glb --compress false --texture-compress false --join false --palette false --instance false --simplify false && nice -n 19 npx gltf-transform uastc assets/out/room_v3.opt.glb assets/out/room_v3.opt.glb --slots normalTexture --level 2 --zstd 18 --jobs 2 && nice -n 19 npx gltf-transform etc1s assets/out/room_v3.opt.glb assets/out/room_v3.opt.glb --slots '!normalTexture' --jobs 2 && npx gltf-transform draco assets/out/room_v3.opt.glb assets/out/room_v3.glb && rm assets/out/room_v3.opt.glb",
   "room_manifest": "assets/out/room_v3.manifest.json"
 }
