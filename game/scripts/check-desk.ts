@@ -121,7 +121,8 @@ check('Ping NB1 -> NB2 ueber Tischdose, Decke, Patchpanel, Switch', r.ok, r.line
   r = await send({ action: 'host_http', device: 'nb1', url: 'http://10.0.0.77/' });
   check('Browser: unbekannte Adresse -> keine Antwort mit Grund', !r.ok && r.status === null && r.steps.length > 0, r.steps.at(-1));
   r = await send({ action: 'host_http', device: 'nb1', url: 'https://10.0.0.2/' });
-  check('Browser: https -> Hinweis', !r.ok && /HTTPS/.test(r.steps.at(-1) ?? ''), r.steps.at(-1));
+  // leyoNET 1.23: HTTPS gibt es mit Zertifikat; ein Webserver ohne HTTPS weist Port 443 ab (RST)
+  check('Browser: https ohne HTTPS-Dienst -> abgewiesen (443)', !r.ok && /443.*abgewiesen|abgewiesen.*443/.test(r.steps.at(-1) ?? ''), r.steps.at(-1));
 }
 const plan = planModel(st);
 check('Netzplan: Tischdose fest an PP1', plan.nodes.some((n: any) => n.id === 'td1') && plan.edges.some((e: any) => e.kind === 'trunk' && [e.a, e.b].sort().join() === 'pp1,td1'));

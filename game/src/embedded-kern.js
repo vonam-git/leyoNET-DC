@@ -361,9 +361,9 @@ export class EmbeddedKern extends LocalKern {
       // Notebooks starten AUS: Netzwerkanschluss im Kern abgeschaltet, bis jemand sie einschaltet
       r.topology = val(core.setInterfaceShutdown(r.topology, r.id, 0, true));
     } else if (/^(pr|tb|dp)\d/.test(d.id)) {
-      // Plan v17 K5: Drucker (leyoNET 'printer', Kabel), Tablet (WLAN-Client wie das Handy: Kern-Typ 'notebook', denn die
-      // Funkstrecke in leyoNET 1.22 laesst nur Notebook/PC zu), Raum-Display ('display', Kabel). Strom aus Steckdose/Akku: immer an
-      r = val(core.addDevice(this.t, { pr: 'printer', tb: 'notebook', dp: 'display' }[d.id.slice(0, 2)], d.id, pos()));
+      // Plan v17 K5: Drucker (leyoNET 'printer', Kabel), Tablet (WLAN-Client wie das Handy: Kern-Typ 'smartphone', seit
+      // leyoNET 1.23 darf es ins WLAN), Raum-Display ('display', Kabel). Strom aus Steckdose/Akku: immer an
+      r = val(core.addDevice(this.t, { pr: 'printer', tb: 'smartphone', dp: 'display' }[d.id.slice(0, 2)], d.id, pos()));
       r.topology = val(core.configureHost(r.topology, r.id, { ip: '', mask: '', gateway: '', dns: '', dhcp: true })); // ab Werk: DHCP
       this.powered.add(d.id);
       this.hardwired.add(d.id);
@@ -499,7 +499,7 @@ export class EmbeddedKern extends LocalKern {
   _handyAdd() {
     this.handy = null;
     if (!this.scenario?.buero) return;
-    const r = val(core.addDevice(this.t, 'notebook', 'hd1', { x: 0, y: 0 }));
+    const r = val(core.addDevice(this.t, 'smartphone', 'hd1', { x: 0, y: 0 })); // seit leyoNET 1.23 ein echtes Smartphone
     this.t = val(core.configureHost(r.topology, r.id, { ip: '', mask: '', gateway: '', dns: '', dhcp: true }));
     this.coreId.set('hd1', r.id);
     this.powered.add('hd1');
@@ -2622,7 +2622,7 @@ export class EmbeddedKern extends LocalKern {
     if (intent.action === 'wifi') {
       // Plan v14 C6: WLAN-Profil am Notebook (SSID, WPA2-Schluessel); leere SSID = WLAN aus
       const d = this._dev(intent.device);
-      if (!d || d.type !== 'notebook') return reject('rule', 'WLAN gibt es hier nur am Notebook, Tablet und am Handy');
+      if (!d || !['notebook', 'smartphone'].includes(d.type)) return reject('rule', 'WLAN gibt es hier nur am Notebook, Tablet und am Handy');
       const ssid = String(intent.ssid ?? '').trim();
       const password = String(intent.password ?? '');
       if (ssid.length > 32 || password.length > 63) return reject('rule', 'SSID höchstens 32, Schlüssel höchstens 63 Zeichen');
@@ -2828,7 +2828,7 @@ export class EmbeddedKern extends LocalKern {
           aps: (rep?.aps ?? []).map((a) => ({ ...a, ssids: [...a.ssids], dc: a.id ? name(a.id) : null })),
           clients: (rep?.clients ?? []).map((c) => ({ ...c, dc: c.id ? name(c.id) : null, apDc: c.apId ? name(c.apId) : null })) };
       }
-      if (d.type === 'notebook' && this.scenario?.buero) sec.wifi = this._wifiInfo(intent.device); // Plan v14 C6 (auch Handy hd1)
+      if (['notebook', 'smartphone'].includes(d.type) && this.scenario?.buero) sec.wifi = this._wifiInfo(intent.device); // Plan v14 C6 (auch Handy hd1)
       if (d.type === 'printer') sec.printer = { jobs: (this.printJobs.get(intent.device) ?? []).map((j) => ({ ...j })) }; // Plan v17 K5
       if (d.type === 'display') sec.panel = this._panelState(intent.device);
       if (['notebook', 'pc', 'smartphone'].includes(d.type) && this.t.devices.some((x) => x.type === 'printer')) {
