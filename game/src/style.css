@@ -596,3 +596,6 @@ button.link { background: none; border: 0; padding: 0 0 0 4px; color: var(--focu
 .guide pre { margin: 6px 0; padding: 8px 10px; background: var(--canvas); border: 1px solid var(--line); font: 13px/1.5 var(--mono); white-space: pre-wrap; user-select: text; }
 .kaufliste tr.done td { color: var(--muted); }
 .ui-doc details summary { cursor: pointer; margin: 14px 0 6px; }
+/* leyoNET 1.23: Schloss im Browser */
+.br-lock { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; font-size: 15px; cursor: help; }
+.br-lock.warn { filter: saturate(1.4); }

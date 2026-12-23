@@ -156,6 +156,7 @@ export class GameUI {
       Konsole: () => this._consoleTab(nb),
       Sicherheit: () => this._secTab(nb, info),
     };
+    if (info.cas?.length || info.trusted?.length) tabs.Zertifikate = () => this._trustTab(nb, info); // leyoNET 1.23: Trust Store
     if (info.wifi) tabs.WLAN = () => this._wifiTab(nb, info); // Plan v14 C6
     if (info.printers?.length) tabs.Drucken = () => this._printTab(nb, info); // Plan v17 K5
     // Plan v5 I/J: Helpdesk (Tickets), sobald es Tickets gibt oder das Level Betrieb hat; Monitoring nur im Betrieb
@@ -196,6 +197,7 @@ export class GameUI {
     const tabs = {
       Netzwerk: () => this._netTab(srv, info),
       Webserver: () => this._webTab(srv, info),
+      Zertifikate: () => this._certTab(srv, info), // leyoNET 1.23: CA, HTTPS
       'Load Balancer': () => this._lbTab(srv, info),
       Speicher: () => this._diskTab(srv, info),
       Dienste: () => this._svcTab(srv, info),
@@ -634,6 +636,70 @@ export class GameUI {
       el('label', { class: 'check' }, on, el('span', {}, 'Webserver eingeschaltet')),
       ...(files.length > 1 ? [el('div', { class: 'lead' }, `Weitere Seiten: ${files.filter((f) => f !== page).map((f) => f.path).join(', ')}`)] : []),
       field('Pfad', path), field('Inhalt (HTML)', text), el('div', {}, save), msg);
+  }
+
+  /** leyoNET 1.23: Zertifizierungsstelle (CA) und Server-Zertifikat fuer HTTPS */
+  _certTab(srv, info) {
+    const box = el('div', { class: 'ui-form wide' });
+    const msg = el('div', { class: 'ui-msg' });
+    const say = (r, ok) => { msg.className = `ui-msg ${r.type === 'ack' ? 'ok' : 'err'}`; msg.textContent = r.type === 'ack' ? ok : r.reason; };
+    const reload = async () => { Object.assign(info, await this.kern().send({ action: 'device_info', device: srv })); render(); };
+    const field = (label, input) => el('label', { class: 'field' }, el('span', {}, label), input);
+    const render = () => {
+      const ca = info.ca;
+      const caOn = el('input', { type: 'checkbox', ...(ca ? { checked: '' } : {}), onchange: async () => { say(await this.kern().send({ action: 'server_ca', device: srv, on: caOn.checked }),
+        caOn.checked ? 'Zertifizierungsstelle eingeschaltet: Die Wurzel (Root CA) ist erstellt.' : 'Zertifizierungsstelle aus.'); await reload(); } });
+      const subject = el('input', { value: info.ip || '', spellcheck: 'false', placeholder: 'Name oder IP, wie im Browser: z.B. 10.0.0.10 oder www.firma.example' });
+      const days = el('input', { type: 'number', min: 1, max: 3650, value: 365 });
+      const target = el('select', {}, ...(info.servers ?? [srv]).map((x) => el('option', { value: x }, x.toUpperCase())));
+      target.value = srv;
+      for (const i of [subject, days]) i.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); });
+      const issue = el('button', { class: 'btn', onclick: async () => {
+        say(await this.kern().send({ action: 'server_cert', device: srv, subject: subject.value, days: Number(days.value), install: target.value }),
+          `Zertifikat für «${subject.value.trim()}» ausgestellt und auf ${target.value.toUpperCase()} installiert. Der Webserver antwortet jetzt auch auf https:// (Port 443).`);
+        await reload();
+      } }, 'Ausstellen und installieren');
+      const cert = info.serverCert;
+      box.replaceChildren(
+        el('div', { class: 'lead' }, 'HTTPS: Der Webserver zeigt dem Browser ein Zertifikat. Der Browser prüft Name, Gültigkeit und ob er der ausstellenden Zertifizierungsstelle (CA) vertraut. '
+          + 'Danach erscheint im Browser das Schloss 🔒, sonst eine Warnung.'),
+        el('h4', {}, 'Zertifikat dieses Servers'),
+        el('p', {}, cert ? `«${cert.subject}», ausgestellt von ${cert.issuer}, gültig bis ${cert.until} (Nr. ${cert.serial}).` : 'Kein Zertifikat installiert: Der Webserver spricht nur http (Port 80).'),
+        el('h4', {}, 'Zertifizierungsstelle (CA)'),
+        el('label', { class: 'check' }, caOn, el('span', {}, ca ? `Eingeschaltet – Wurzel «${ca.root}», gültig bis ${ca.until}` : 'Dieser Server ist eine Zertifizierungsstelle')),
+        ...(ca ? [
+          el('div', { class: 'row' }, field('Name (Subject)', subject), field('Gültig (Tage)', days), field('Installieren auf', target)), el('div', {}, issue),
+          ...(ca.issued.length ? [el('table', { class: 'mon' }, el('thead', {}, el('tr', {}, el('th', {}, 'Nr.'), el('th', {}, 'Name'), el('th', {}, 'gültig bis'), el('th', {}, ''))),
+            el('tbody', {}, ...ca.issued.map((c) => el('tr', {}, el('td', {}, c.serial), el('td', {}, c.subject), el('td', {}, c.until),
+              el('td', {}, el('button', { class: 'btn secondary', onclick: async () => { say(await this.kern().send({ action: 'cert_revoke', device: srv, serial: c.serial, revoked: !c.revoked }),
+                c.revoked ? 'Widerruf aufgehoben.' : 'Widerrufen: Browser, die per OCSP nachfragen, lehnen es ab.'); await reload(); } }, c.revoked ? 'Widerruf aufheben' : 'Widerrufen'))))))] : []),
+          el('p', { class: 'muted' }, 'Damit die Notebooks dem Zertifikat vertrauen: im Notebook unter «Zertifikate» diese CA als vertrauenswürdig eintragen.'),
+        ] : []), msg);
+    };
+    render();
+    return box;
+  }
+
+  /** leyoNET 1.23: Trust Store eines Rechners - welchen Zertifizierungsstellen der Browser vertraut */
+  _trustTab(nb, info) {
+    const box = el('div', { class: 'ui-form wide' });
+    const msg = el('div', { class: 'ui-msg' });
+    const render = () => {
+      const roots = new Map((info.cas ?? []).map((c) => [c.root, c]));
+      for (const t of info.trusted ?? []) if (!roots.has(t)) roots.set(t, { id: null, root: t });
+      box.replaceChildren(el('div', { class: 'lead' }, 'Vertrauenswürdige Zertifizierungsstellen (Trust Store). Nur Zertifikate dieser CAs zeigt der Browser mit Schloss 🔒 an.'),
+        ...[...roots.values()].map((c) => {
+          const i = el('input', { type: 'checkbox', ...(info.trusted?.includes(c.root) ? { checked: '' } : {}), ...(c.id ? {} : { disabled: '' }), onchange: async () => {
+            const r = await this.kern().send({ action: 'ca_trust', device: nb, ca: c.id, trust: i.checked });
+            msg.className = `ui-msg ${r.type === 'ack' ? 'ok' : 'err'}`;
+            msg.textContent = r.type === 'ack' ? (i.checked ? `${c.root} ist jetzt vertrauenswürdig.` : `${c.root} nicht mehr vertrauenswürdig.`) : r.reason;
+            if (r.type === 'ack') info.trusted = i.checked ? [...(info.trusted ?? []), c.root] : (info.trusted ?? []).filter((x) => x !== c.root);
+          } });
+          return el('label', { class: 'check' }, i, el('span', {}, `${c.root}${c.id ? ` (auf ${c.id.toUpperCase()})` : ''}`));
+        }), msg);
+    };
+    render();
+    return box;
   }
 
   _lbTab(srv, info) {
@@ -1199,6 +1265,7 @@ export class GameUI {
     const mem = this._browser.get(nb) ?? { url: 'http://', back: [] };
     this._browser.set(nb, mem);
     const addr = el('input', { class: 'addr', value: mem.url, spellcheck: 'false', autocomplete: 'off', placeholder: 'Adresse, z.B. 192.168.1.80' });
+    const lock = el('span', { class: 'br-lock', title: '' }); // leyoNET 1.23: Schloss (https gueltig) oder Warnung
     const steps = el('ol', { class: 'br-steps', 'aria-live': 'polite' });
     const page = el('div', { class: 'br-page' }, el('p', { class: 'br-empty' }, 'Adresse eingeben, z.B. 192.168.1.80 – darunter siehst du, was im Netz passiert (DNS, TCP, HTTP).'));
     let view = 'page';
@@ -1209,10 +1276,16 @@ export class GameUI {
       const r = last;
       if (!r) return;
       backBtn.disabled = !mem.back.length;
-      steps.replaceChildren(...(r.steps ?? []).map((t, i, a) => el('li', { class: !r.ok && i === a.length - 1 ? 'err' : '' }, t)));
+      const https = /^https:/i.test(r.url ?? '');
+      lock.textContent = r.secure ? '🔒' : https ? '⚠️' : 'ⓘ';
+      lock.className = `br-lock ${r.secure ? 'ok' : https ? 'warn' : ''}`;
+      lock.title = r.secure && r.cert ? `Sicher: Zertifikat für ${r.cert.subject}, ausgestellt von ${r.cert.issuer}, gültig bis ${r.cert.until}`
+        : https ? 'Nicht sicher: Das Zertifikat wurde nicht akzeptiert (siehe Schritte unten).' : 'Nicht verschlüsselt (http)';
+      const bad = !r.ok ? (r.failAt >= 0 ? r.failAt : (r.steps?.length ?? 0) - 1) : -1;
+      steps.replaceChildren(...(r.steps ?? []).map((t, i) => el('li', { class: i === bad ? 'err' : '' }, t)));
       if (view === 'source') { page.replaceChildren(el('pre', { class: 'br-src' }, r.source || 'Noch keine Antwort erhalten.')); return; }
       if (r.dataUrl) { page.replaceChildren(el('div', { class: 'br-img' }, el('img', { src: r.dataUrl, alt: r.url }))); return; }
-      if (r.status == null) { page.replaceChildren(el('div', { class: 'br-fail' }, el('b', {}, 'Seite nicht erreichbar'), el('span', {}, (r.steps ?? []).at(-1) ?? r.reason ?? ''))); return; }
+      if (r.status == null) { page.replaceChildren(el('div', { class: 'br-fail' }, el('b', {}, 'Seite nicht erreichbar'), el('span', {}, r.why ?? (r.steps ?? []).at(-1) ?? r.reason ?? ''))); return; }
       const frame = el('iframe', { sandbox: 'allow-same-origin', title: `Seite ${r.url}` });
       frame.srcdoc = '<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data:">'
         + '<style>body{font:15px/1.5 system-ui,sans-serif;margin:16px;color:#111;background:#fff}</style>' + withImages(r);
@@ -1248,7 +1321,7 @@ export class GameUI {
     addr.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); if (e.key === 'Enter') load(addr.value); });
     const go = el('button', { class: 'btn', onclick: () => load(addr.value) }, 'Laden');
     if (mem.url && mem.url !== 'http://') setTimeout(() => load(mem.url, false), 0);
-    return el('div', { class: 'ui-browser' }, el('div', { class: 'br-bar' }, backBtn, addr, go, viewBtn), steps, page);
+    return el('div', { class: 'ui-browser' }, el('div', { class: 'br-bar' }, backBtn, lock, addr, go, viewBtn), steps, page);
   }
 
   _termTab(nb) {

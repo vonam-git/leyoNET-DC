@@ -1216,6 +1216,27 @@ export const LEVELS = [
     },
   },
   {
+    // Nachtsitzung 2026-12-23 (leyoNET 1.23): HTTPS mit eigener Zertifizierungsstelle - CA, Zertifikat, Trust Store, Schloss im Browser
+    id: 'L42', tags: ['HTTPS', 'Zertifikate', 'CA', 'Sicherheit'], title: 'Level 42 - HTTPS mit eigener Zertifizierungsstelle',
+    text: 'Das Intranet auf SRV1 (192.168.1.80) läuft nur über http – Passwörter gingen im Klartext durchs Netz. Mach daraus https: '
+      + 'SRV2 wird die Zertifizierungsstelle der Firma (Server-Fenster → Zertifikate → CA einschalten) und stellt ein Zertifikat für 192.168.1.80 aus, '
+      + 'installiert auf SRV1. Ruf auf NB1 https://192.168.1.80/ auf: Der Browser warnt, weil er der neuen CA noch nicht vertraut. '
+      + 'Trag die CA im Notebook unter «Zertifikate» als vertrauenswürdig ein – dann erscheint das Schloss 🔒. Achtung: Der Name im Zertifikat muss zur Adresse passen.',
+    scenario: {
+      id: 'L42-https', modus: 'katalog', budget: 300, hardware_katalog: KATALOG, inventar: {},
+      aufbau: BETRIEB_RZ.aufbau, kabel: BETRIEB_RZ.kabel,
+      konfig: [
+        { action: 'power', device: 'nb1', on: true },
+        ...[['nb1', 10], ['srv1', 80], ['srv2', 81], ['srv3', 82]].map(([device, x]) => ({ action: 'set_ip', device, ip: `192.168.1.${x}`, mask: '255.255.255.0', gateway: '' })),
+        { action: 'server_web', device: 'srv1', enabled: true, file: { path: '/index.html', content: '<h1>Intranet der Shop AG</h1><p>Anmeldung für Mitarbeitende</p><form><input placeholder="Benutzer"> <input type="password" placeholder="Passwort"></form>' } },
+      ],
+      ziele: [
+        { id: 'g1', typ: 'core', text: 'SRV2 ist Zertifizierungsstelle und hat ein Zertifikat für 192.168.1.80 ausgestellt', check: { type: 'certIssued', ca: 'srv2', subject: '192.168.1.80' } },
+        { id: 'g2', typ: 'core', text: 'NB1 öffnet https://192.168.1.80/ mit Schloss (Zertifikat installiert und vertraut)', check: { type: 'http', from: 'nb1', url: 'https://192.168.1.80/' } },
+      ],
+    },
+  },
+  {
     id: 'SB', tags: ['Sandbox', 'Budget ∞'], title: 'Sandbox - einfach drauflos bauen',
     text: 'Unbeschränktes Budget, leerer Raum: kaufe Racks, Switches, Router, Firewalls, Patchpanels, KVM und Notebooks '
       + 'und baue dein eigenes Netz. Keine Ziele - alles, was der leyoNET-Kern kann, funktioniert. ' + BAU,

@@ -120,7 +120,7 @@ export function validateLevel(def) {
       if (!KNOWN_TYPES.has(g.typ)) errors.push(`${n}: unbekannte Ziel-Art «${g.typ}».`);
       if (typeof g.text !== 'string' || !g.text.trim() || g.text.length > LIMITS.goalText) errors.push(`${n}: Text 1–${LIMITS.goalText} Zeichen.`);
       if (g.typ === 'core' && (!isObj(g.check) || !CHECK_TYPES.has(g.check.type))) errors.push(`${n}: Netz-Prüfung «${g.check?.type ?? '?'}» wird nicht unterstützt.`);
-      if (g.typ === 'core' && g.check?.type === 'http' && !/^http:\/\/[^\s/]+\/\S*$/.test(g.check.url ?? '')) errors.push(`${n}: Adresse der Webseite, z. B. http://192.168.1.80/`);
+      if (g.typ === 'core' && g.check?.type === 'http' && !/^https?:\/\/[^\s/]+\/\S*$/.test(g.check.url ?? '')) errors.push(`${n}: Adresse der Webseite, z. B. http://192.168.1.80/ oder https://…`);
     });
   }
   if (def.sterne !== undefined) {

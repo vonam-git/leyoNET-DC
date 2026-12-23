@@ -216,6 +216,16 @@ const BROWSER_TEXT = {
   'browser.noAddress': 'Dieses Gerät hat keine Adresse oder keine Route zum Ziel.',
   'browser.invalidUrl': '«{url}» ist keine gültige Adresse. Beispiel: 192.168.1.80/index.html',
   'browser.httpsUnsupported': 'HTTPS (Verschlüsselung) wird nicht simuliert. Verwende http://',
+  // leyoNET 1.23: HTTPS mit Zertifikat (Nachtsitzung 2026-12-23)
+  'browser.tls': 'TLS: {host} zeigt sein Zertifikat vor – prüfe die Vertrauenskette …',
+  'browser.ocsp': 'TLS: frage per OCSP, ob Zertifikat {serial} widerrufen ist …',
+  'browser.secure': 'TLS: Zertifikat für {subject} gültig und vertraut – Verbindung ist sicher (Schloss).',
+  'browser.cert.none': 'TLS: {host} hat kein gültiges Zertifikat vorgezeigt. Abgebrochen.',
+  'browser.cert.untrusted': 'TLS-Warnung: Das Zertifikat für {host} stammt von einer CA ({issuer}), der dieses Gerät nicht vertraut.',
+  'browser.cert.expired': 'TLS-Warnung: Das Zertifikat für {host} ist abgelaufen.',
+  'browser.cert.notYet': 'TLS-Warnung: Das Zertifikat für {host} ist noch nicht gültig.',
+  'browser.cert.nameMismatch': 'TLS-Warnung: Das Zertifikat passt nicht zum Namen {host}.',
+  'browser.cert.revoked': 'TLS-Warnung: Das Zertifikat für {host} wurde widerrufen (OCSP: revoked).',
   'browser.dns.invalidName': 'DNS: «{host}» ist kein gültiger Name.',
   'browser.dns.noDnsServer': 'DNS: Kein DNS-Server eingetragen, «{host}» kann nicht aufgelöst werden.',
   'browser.dns.nxdomain': 'DNS: Der Server {server} kennt «{host}» nicht.',
@@ -231,6 +241,14 @@ const BROWSER_TEXT = {
   'browser.tcp.hostUnreachable': 'TCP: {ip} nicht erreichbar (keine ARP-Antwort).',
   'browser.tcp.gatewayUnreachable': 'TCP: Standardgateway antwortet nicht; {ip} nicht erreichbar.',
 };
+/** leyoNET-Fehlercodes der Zertifikate als Satz */
+function certError(code) {
+  return { caUnsupported: 'nur ein Server kann Zertifizierungsstelle sein', noCa: 'zuerst die Zertifizierungsstelle (CA) einschalten',
+    certSubjectInvalid: 'Name fehlt oder ist zu lang (z.B. www.firma.example oder die IP-Adresse des Servers)',
+    certValidityInvalid: 'Gültigkeit 1 bis 3650 Tage', tooManyCerts: 'zu viele Zertifikate auf dieser CA', unknownSerial: 'diese Seriennummer gibt es nicht',
+    notAComputer: 'nur auf einem Rechner', tooManyTrusted: 'zu viele vertrauenswürdige CAs' }[code] ?? `nicht möglich (${code})`;
+}
+
 function browserLine(code, p = {}) {
   const t = BROWSER_TEXT[code];
   if (!t) return code.startsWith('browser.image') ? null : `% ${code}`;
@@ -2765,6 +2783,17 @@ export class EmbeddedKern extends LocalKern {
       // Plan v5 F: Schutz (ARP-Waechter, SYN-Cookies, Syslog-Server), Warnungen und empfangene Syslog-Meldungen
       const sec = ['notebook', 'server'].includes(d.type) ? this._security(d, on) : {};
       if (d.type === 'server') sec.disks = [...this._disks(intent.device)];
+      // leyoNET 1.23: Zertifizierungsstelle, Server-Zertifikat, Trust Store (Nachtsitzung 2026-12-23)
+      if (d.type === 'server') {
+        sec.ca = d.ca ? { root: d.ca.root.subject, until: d.ca.root.notAfter, issued: d.ca.issued.map((x) => ({ subject: x.cert.subject, serial: x.cert.serial,
+          until: x.cert.notAfter, revoked: !!x.revoked })) } : null;
+        sec.servers = [...this.coreId].filter(([, c]) => core.getDevice(this.t, c)?.type === 'server').map(([id]) => id);
+        sec.serverCert = d.serverCert ? { subject: d.serverCert.subject, issuer: d.serverCert.issuer, until: d.serverCert.notAfter, serial: d.serverCert.serial } : null;
+      }
+      if (['notebook', 'server', 'pc', 'smartphone'].includes(d.type)) {
+        sec.trusted = [...(d.trustedCas ?? [])];
+        sec.cas = this.t.devices.filter((x) => x.ca).map((x) => ({ id: [...this.coreId].find(([, c]) => c === x.id)?.[0] ?? x.name, root: x.ca.root.subject }));
+      }
       if (d.type === 'server') { // Plan v10 B4: Dienste und abgelegte Dateien
         sec.services = Object.fromEntries(HOST_SERVICES.map((k) => [k, !!d[k]]));
         sec.backupJob = d.backupJob ? { ...d.backupJob } : null; // Plan v10 N5
@@ -3024,6 +3053,39 @@ export class EmbeddedKern extends LocalKern {
       this._delta(before, [], []);
       return { type: 'ack', seq, rev: this.rev };
     }
+    if (intent.action === 'server_ca' || intent.action === 'server_cert' || intent.action === 'cert_revoke') {
+      // leyoNET 1.23: Server als Zertifizierungsstelle (CA), Zertifikat ausstellen (und gleich installieren), widerrufen
+      const d = this._dev(intent.device);
+      if (!d || d.type !== 'server') return reject('rule', 'eine Zertifizierungsstelle gibt es nur auf einem Server');
+      if (!this.powered.has(intent.device)) return reject('rule', `${intent.device.toUpperCase()} hat keinen Strom – Stromkabel von der PDU an das Netzteil (PSU)`);
+      const before = this._leds();
+      let r;
+      if (intent.action === 'server_ca') r = core.setCertAuthority(this.t, d.id, !!intent.on);
+      else if (intent.action === 'cert_revoke') r = core.revokeCertificate(this.t, d.id, String(intent.serial ?? ''), intent.revoked !== false);
+      else {
+        const target = intent.install ? this._dev(intent.install) : null;
+        if (intent.install && (!target || target.type !== 'server')) return reject('rule', 'Zertifikate für Webseiten gehören auf einen Server');
+        const days = Math.round(Number(intent.days ?? 365));
+        r = core.issueCertificate(this.t, d.id, String(intent.subject ?? '').trim().slice(0, 64), days, target?.id);
+      }
+      if (!r.ok) return reject('rule', certError(r.error.code));
+      this.t = r.value;
+      this._delta(before, [], []);
+      return { type: 'ack', seq, rev: this.rev };
+    }
+    if (intent.action === 'ca_trust') {
+      // leyoNET 1.23: der Wurzel einer CA vertrauen (Trust Store des Geraets) - sonst warnt der Browser
+      const d = this._dev(intent.device);
+      if (!d || !['notebook', 'server', 'pc', 'smartphone'].includes(d.type)) return reject('rule', 'nur für Notebooks, PCs, Tablets und Server');
+      const ca = this._dev(intent.ca);
+      if (!ca?.ca) return reject('rule', `${String(intent.ca ?? '').toUpperCase()} ist keine Zertifizierungsstelle`);
+      const before = this._leds();
+      const r = core.setCaTrust(this.t, d.id, ca.ca.root.subject, intent.trust !== false);
+      if (!r.ok) return reject('rule', certError(r.error.code));
+      this.t = r.value;
+      this._delta(before, [], []);
+      return { type: 'ack', seq, rev: this.rev };
+    }
     if (intent.action === 'server_web' || intent.action === 'server_lb') {
       // Plan v5 D: Webserver (ein/aus, Seite speichern) und Load Balancer (Port, Verfahren, Backends) am Server
       const d = this._dev(intent.device);
@@ -3115,10 +3177,14 @@ export class EmbeddedKern extends LocalKern {
         this._delta(before, [], []);
       }
       const steps = (b?.steps ?? []).map((st) => browserLine(st.code, st.params)).filter(Boolean);
+      // Grund des Scheiterns (TLS-Warnung, RST ...): nicht der Abbau danach (FIN)
+      const fk = ok ? -1 : (b?.steps ?? []).filter((st) => BROWSER_TEXT[st.code]).findLastIndex((st) => /^browser\.(cert|tcp|dns)\.|^browser\.(noAddress|invalidUrl|incomplete|httpsUnsupported)$/.test(st.code));
+      const why = fk >= 0 ? steps[fk] : steps.at(-1);
       const body = res && !res.dataUrl ? String(res.body ?? '').slice(0, 200_000) : '';
       const lines = ok ? [`HTTP/1.1 ${res.status} ${res.reason ?? 'OK'}`, '', ...body.split('\n').slice(0, 60)]
-        : [res ? `HTTP/1.1 ${res.status} ${res.reason ?? ''}` : `curl: keine Antwort von ${b?.url ?? url}`, ...steps.slice(-1)];
+        : [res ? `HTTP/1.1 ${res.status} ${res.reason ?? ''}` : `curl: keine Antwort von ${b?.url ?? url}`, ...(why ? [why] : [])];
       return { type: 'ack', seq, rev: this.rev, ok, lines, url: b?.url ?? url, status: res?.status ?? null, reason: res?.reason ?? '',
+        secure: !!b?.secure, why: why ?? null, failAt: fk, cert: b?.cert ? { subject: b.cert.subject, issuer: b.cert.issuer, until: b.cert.notAfter } : null,
         body, dataUrl: res?.dataUrl ?? null, images: b?.images ?? {}, source: String(b?.raw ?? '').slice(0, 200_000), steps };
     }
     if (intent.action === 'ssh') {
