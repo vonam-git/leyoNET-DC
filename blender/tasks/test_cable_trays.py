@@ -1,4 +1,4 @@
-"""lib test (Ref-Vergleich Raum v3): Kabeltrassen room_v3.build_cable_trays + Abgangskaesten props.build_power_box. Polycount, Front + Turntable.
+"""lib test (Ref-Vergleich Raum v3): Kabeltrassen room_v3.build_cable_trays (Rundraht, 2026-12-23). Polycount, Front + Turntable.
 
 blender -b -P blender/tasks/test_cable_trays.py
 """
@@ -10,13 +10,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import bpy  # noqa: E402
 
 import check_mesh  # noqa: E402
-from lib import props, render, room, room_v3  # noqa: E402
+from lib import render, room, room_v3  # noqa: E402
 
 render.reset_scene()
 tray = room_v3.build_cable_trays()
-room.bevel(tray)
-for r, (x, z) in room_v3.power_taps().items():
-    room.bevel(props.build_power_box((x, -z), room_v3.H, name=f"power_box_{r.lower()}"), width=0.0005, segments=2)
+room.bevel(tray, width=0.0005, segments=2, angle=room_v3.TRAY_BEVEL_ANGLE)   # wie room_v3.build_room
 bpy.context.view_layer.update()
 ok, poly = check_mesh.report(render.RENDER_DIR / "test_cable_trays_polycount.json")
 objs = [o for o in bpy.context.scene.objects if o.type == "MESH"]

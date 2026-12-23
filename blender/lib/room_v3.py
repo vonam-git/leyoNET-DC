@@ -165,59 +165,64 @@ TRAY_W, TRAY_H = 0.30, 0.06
 POWER_OFF = 0.104                   # Strom-Spur neben der Rinnenmitte
 
 
+WIRE_R, WIRE_SIDES = 0.0022, 8       # Gitterrinne: runder Stahldraht 4.4 mm, 8 Seiten (45 Grad, glatt schattiert)
+TRAY_BEVEL_ANGLE = 0.87              # 50 Grad: Draht-Rundung bleibt glatt, Kanten der Konsolen/Stangen-Enden bekommen die Fase
+
+
 def build_cable_trays():
     """Kabeltrassen (Ref-Vergleich 2026-11-20, ref_pdc_server_room): Gitterrinnen ueber beiden Rack-Reihen
-    + Querverbindung ueber dem Kaltgang, an Gewindestangen von der Decke (alle 1.2 m). Drahtgitter als
-    duenne Boxen (Quer- alle 10 cm, 4 Laengsdraehte). Kabel zeichnet das Spiel (placement.js): nur was wirklich in ein
-    Rack fuehrt (Zuleitungen der PDUs, Trunks, Tischdose). Returns tray_obj."""
+    + Querverbindung ueber dem Kaltgang, an Gewindestangen von der Decke (alle 1.2 m). Drahtgitter aus runden Draehten
+    (U-Buegel alle 10 cm als ein gebogener Draht, 4 Laengsdraehte unten + 2 oben) ohne Endkappen - sie stecken im Gitter.
+    STATUS 2026-12-16: als Boxen mit Fase 68.7k Tris (Grenze 50k); als Rundraht ein Bruchteil davon.
+    Bevel: room.bevel(..., angle=TRAY_BEVEL_ANGLE) - der Draht ist rund (keine scharfe Kante), nur Konsolen und Stangen
+    bekommen die Fase. Kabel zeichnet das Spiel (placement.js). Returns tray_obj."""
+    from mathutils import Vector
+    from .props import tube
     mb = MeshBuilder("cable_trays")
-    w, d, x0, x1 = 0.004, 0.004, RACK_X0 - 0.30, RACK_X0 + N_PER_ROW * RACK_W + 0.45
+    x0, x1 = RACK_X0 - 0.30, RACK_X0 + N_PER_ROW * RACK_W + 0.45
     rows = [(ROW_A_FRONT - CM_DEPTH), (ROW_B_FRONT + CM_DEPTH)]           # ueber dem Dachschlitz der Racks (Plan v11)
+    zinc = mb._mi("steel_zinc")
 
-    def tray_x(yc, xa, xb):
-        z0, z1 = TRAY_Z, TRAY_Z + TRAY_H
-        for yy in (yc - TRAY_W / 2, yc - TRAY_W / 6, yc + TRAY_W / 6, yc + TRAY_W / 2):     # Laengsdraehte unten
-            mb.box(xa, xb, yy - w / 2, yy + w / 2, z0, z0 + d, "steel_zinc")
-        for yy in (yc - TRAY_W / 2, yc + TRAY_W / 2):                                     # Oberkante Seiten
-            mb.box(xa, xb, yy - w / 2, yy + w / 2, z1 - d, z1, "steel_zinc")
-        x = xa
-        while x <= xb + 1e-6:                                                             # U-Buegel
-            mb.box(x - w / 2, x + w / 2, yc - TRAY_W / 2, yc + TRAY_W / 2, z0, z0 + d, "steel_zinc")
-            for yy in (yc - TRAY_W / 2, yc + TRAY_W / 2):
-                mb.box(x - w / 2, x + w / 2, yy - w / 2, yy + w / 2, z0, z1, "steel_zinc")
-            x += 0.10
-        k = xa + 0.25
-        while k < xb:                                                                     # Abhaengung
-            for yy in (yc - TRAY_W / 2 - 0.02, yc + TRAY_W / 2 + 0.02):
-                mb.box(k - 0.004, k + 0.004, yy - 0.004, yy + 0.004, z0 - 0.02, H, "steel_zinc")
-            mb.box(k - 0.015, k + 0.015, yc - TRAY_W / 2 - 0.04, yc + TRAY_W / 2 + 0.04, z0 - 0.03, z0 - 0.0, "painted_steel")
-            k += 1.2
+    def wire(*pts):
+        tube(mb.bm, [Vector(p) for p in pts], WIRE_R, zinc, sides=WIRE_SIDES)
 
-    def tray_y(xc, ya, yb):
-        z0, z1 = TRAY_Z, TRAY_Z + TRAY_H
-        for xx in (xc - TRAY_W / 2, xc - TRAY_W / 6, xc + TRAY_W / 6, xc + TRAY_W / 2):
-            mb.box(xx - w / 2, xx + w / 2, ya, yb, z0, z0 + d, "steel_zinc")
-        for xx in (xc - TRAY_W / 2, xc + TRAY_W / 2):
-            mb.box(xx - w / 2, xx + w / 2, ya, yb, z1 - d, z1, "steel_zinc")
-        y = ya
-        while y <= yb + 1e-6:
-            mb.box(xc - TRAY_W / 2, xc + TRAY_W / 2, y - w / 2, y + w / 2, z0, z0 + d, "steel_zinc")
-            for xx in (xc - TRAY_W / 2, xc + TRAY_W / 2):
-                mb.box(xx - w / 2, xx + w / 2, y - w / 2, y + w / 2, z0, z1, "steel_zinc")
-            y += 0.10
-        ym = (ya + yb) / 2
-        for xx in (xc - TRAY_W / 2 - 0.02, xc + TRAY_W / 2 + 0.02):
-            mb.box(xx - 0.004, xx + 0.004, ym - 0.004, ym + 0.004, z0 - 0.02, H, "steel_zinc")
+    def tray(a, b, c0, along_x):
+        """Rinne entlang x (along_x) oder y von a bis b, Mitte quer bei c0."""
+        P = (lambda u, v, z: (u, v, z)) if along_x else (lambda u, v, z: (v, u, z))
+        z0, z1 = TRAY_Z + WIRE_R, TRAY_Z + TRAY_H - WIRE_R
+        lo, hi = c0 - TRAY_W / 2, c0 + TRAY_W / 2
+        for v in (lo, c0 - TRAY_W / 6, c0 + TRAY_W / 6, hi):                              # Laengsdraehte unten
+            wire(P(a, v, z0), P(b, v, z0))
+        for v in (lo, hi):                                                                # Oberkante Seiten
+            wire(P(a, v, z1), P(b, v, z1))
+        u = a
+        while u <= b + 1e-6:                                                              # U-Buegel: ein gebogener Draht
+            wire(P(u, lo, z1), P(u, lo, z0), P(u, hi, z0), P(u, hi, z1))
+            u += 0.10
+
+    def hanger(u, c0, along_x):
+        P = (lambda a, b, z: (a, b, z)) if along_x else (lambda a, b, z: (b, a, z))
+        for v in (c0 - TRAY_W / 2 - 0.02, c0 + TRAY_W / 2 + 0.02):                       # Gewindestangen
+            (xa, ya, _), (xb, yb, _) = P(u - 0.004, v - 0.004, 0), P(u + 0.004, v + 0.004, 0)
+            mb.box(xa, xb, ya, yb, TRAY_Z - 0.02, H, "steel_zinc")
+        (xa, ya, _), (xb, yb, _) = P(u - 0.015, c0 - TRAY_W / 2 - 0.04, 0), P(u + 0.015, c0 + TRAY_W / 2 + 0.04, 0)
+        mb.box(xa, xb, ya, yb, TRAY_Z - 0.03, TRAY_Z, "painted_steel")                     # Konsole
 
     for yc, xe in zip(rows, (x1, POLE[0] + TRAY_W / 2)):      # Reihe B verlaengert bis ueber das Pult (Tischdose)
-        tray_x(yc, x0, xe)
-    tray_y(POLE[0], rows[1] + TRAY_W / 2, POLE[1] - 0.04)
-    xq = x1 - TRAY_W / 2                       # Querverbindung ueber dem Kaltgang (Rack-Reihenende)
-    tray_y(xq, rows[0] + TRAY_W / 2, rows[1] - TRAY_W / 2)
-    tray = mb.finish("room")
-    uvtools.box_project(tray, 1.0)
-
-    return tray
+        tray(x0, xe, yc, True)
+        k = x0 + 0.25
+        while k < xe:
+            hanger(k, yc, True)
+            k += 1.2
+    for xc, ya, yb in ((POLE[0], rows[1] + TRAY_W / 2, POLE[1] - 0.04),
+                       (x1 - TRAY_W / 2, rows[0] + TRAY_W / 2, rows[1] - TRAY_W / 2)):   # zum Pult + Querverbindung ueber dem Kaltgang
+        tray(ya, yb, xc, False)
+        hanger((ya + yb) / 2, xc, False)
+    tray_obj = mb.finish("room")
+    uvtools.box_project(tray_obj, 1.0)
+    for f in tray_obj.data.polygons:                       # Draht glatt, Konsolen/Stangen flach
+        f.use_smooth = f.material_index == zinc and len(f.vertices) == 4 and abs(f.normal.z) < 0.999 and f.area < 0.002
+    return tray_obj
 
 
 def uf_rows():
@@ -560,8 +565,9 @@ def build_room_v3():
              exit_sign]
     for o in parts:
         room.bevel(o)
-    for o in (display, switch, switch_gang, hydrant, pole, under, under_trays, trays, uv_box, holder, lifter, garden_switch, *[x for x in corr_signs if x.name.endswith("_plate")]):       # Detailteile: 0.5 mm / 2 Segmente
+    for o in (display, switch, switch_gang, hydrant, pole, under, under_trays, uv_box, holder, lifter, garden_switch, *[x for x in corr_signs if x.name.endswith("_plate")]):       # Detailteile: 0.5 mm / 2 Segmente
         room.bevel(o, width=0.0005, segments=2)
+    room.bevel(trays, width=0.0005, segments=2, angle=TRAY_BEVEL_ANGLE)    # Rundraht ohne Fase, Konsolen/Stangen mit
     for o in (loose, statue_base):
         room.bevel(o)
 

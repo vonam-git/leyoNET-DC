@@ -299,13 +299,14 @@ def build_raised_floor(w=W, d=D, cell=0.60, origin=(RACK_FRONT_X, ROW_Y0), joint
     return tiles, perf_obj, sub
 
 
-def bevel(obj, width=0.002, segments=3):
-    """Realismus-Regel 1: bevel modifier (applied before lightmap unwrap/export)."""
+def bevel(obj, width=0.002, segments=3, angle=0.5236):
+    """Realismus-Regel 1: bevel modifier (applied before lightmap unwrap/export). angle: Kanten ab diesem Winkel
+    (Standard 30 Grad); groesser nur fuer runde Teile aus Facetten (Rundraht), deren Rundung glatt bleiben soll."""
     m = obj.modifiers.new("Bevel", "BEVEL")
     m.width = width
     m.segments = segments
     m.limit_method = "ANGLE"
-    m.angle_limit = 0.5236           # 30 deg: every real edge, no coplanar seams
+    m.angle_limit = angle            # 30 deg: every real edge, no coplanar seams
     m.use_clamp_overlap = True
     # flat shading: smooth + harden_normals produced blotchy normals on the
     # 600 mm tiles; 2 mm / 3 segment facets are invisible at viewing distance

@@ -33,7 +33,9 @@
   Lohnt sich vor allem bei Geraeten, weniger beim Raum. Ansehen: Dev-Server mit `?hd=1`.
   WERKZEUGE nach dem Umzug: Blender = `/snap/bin/blender` (offiziell, 5.3.1). Das Ubuntu-Paket `blender` 5.0.1 hat weder numpy noch
   OpenImageDenoise: Lightmaps blieben verrauscht, bake.py bricht dort jetzt ab. KTX-Software 4.4.2 neu in ~/.local/opt.
-  ACHTUNG Web-Neubau room_v3: `cable_trays` kommt mit dem neuen Blender auf 68 712 Tris (Grenze 50k) -> vor dem naechsten Bau vereinfachen.
+  ~~ACHTUNG Web-Neubau room_v3: `cable_trays` 68 712 Tris (Grenze 50k)~~ erledigt 2026-12-23: Gitterrinne aus Rundraht (8 Seiten,
+  glatt, ohne Endkappen; Fase nur an Konsolen/Stangen, room.bevel angle=50 Grad) -> 18 436 Tris (test_cable_trays.py). room_v3.glb
+  selbst ist noch nicht neu gebaut (wirkt beim naechsten Bau).
   OFFEN: Entscheide v15 (HD-Grenzen, Tauri auf Windows messen, Verteilung), H2, loesungen.json auf dem Server. (PR #28 gemergt, v2.2.0 getaggt.)
 
 - 2026-12-15: Web-Umbau auf develop (User-Liste): Buerotrakt + L28-L35/SBB nur Desktop-App (`BUERO_OFFEN` in desktop.js, im Dev-Server
