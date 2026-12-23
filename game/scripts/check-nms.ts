@@ -5,6 +5,7 @@ import { EmbeddedKern } from '../src/embedded-kern.js';
 import { levelById } from '../src/levels.js';
 import { replay } from '../src/server-kern.js';
 import { siteManifest } from '../src/site.js';
+import { drawWall } from '../src/netplan.js';
 
 let ok = true;
 const check = (name: string, cond: boolean, extra: any = '') => { ok &&= !!cond; console.log(`${cond ? 'OK  ' : 'FAIL'} ${name} ${extra}`); };
@@ -37,6 +38,14 @@ async function play(id: string) {
   await cons('rt1', ['enable', 'configure terminal', 'lldp run', 'end']);
   const full = (await k.send({ action: 'nms_status' })).nms.lldpMap;
   check('L36: LLDP-Karte vollständig', full && !full.missing.length && full.found.length === full.expected, JSON.stringify(full));
+  // Wandbildschirm mit LLDP-Karte zeichnen (Attrappe der Zeichenflaeche: jede Methode tut nichts) - faengt Laufzeitfehler ohne Browser
+  const ctx: any = new Proxy({}, { get: (o: any, k) => (k in o ? o[k] : k === 'measureText' ? () => ({ width: 10 }) : () => {}), set: (o: any, k, v) => { o[k] = v; return true; } });
+  const plan = { nodes: [['sw1', 'switch', 0, 0], ['sw2', 'switch', 200, 0], ['rt1', 'router', 0, -150]].map(([id, type, x, y]) => ({ id, type, variant: '', role: 'distribution', tier: 1, label: String(id).toUpperCase(), sub: '', on: true, x, y })),
+    edges: [{ a: 'sw1', b: 'sw2', kind: 'copper', n: 1, up: 1, pa: '24', pb: '24' }, { a: 'rt1', b: 'sw1', kind: 'copper', n: 1, up: 1, pa: '1', pb: '23' }] };
+  (globalThis as any).Path2D ??= function Path2D() { return new Proxy({}, { get: () => () => {} }); }; // Symbole als Pfade (im Browser Path2D)
+  let drew = '';
+  try { drawWall(ctx, plan, { w: 1600, h: 900, title: 'L36', nms: { lldp: [{ device: 'sw1', n: 1 }], lldpMap: half } }); drew = 'ok'; } catch (e: any) { drew = String(e?.message ?? e); }
+  check('Wandbildschirm zeichnet die LLDP-Karte ohne Fehler', drew === 'ok', drew);
   const out = await cons('sw1', ['enable', 'show lldp neighbors']);
   check('L36: show lldp neighbors nennt SW2 und RT1', /sw2/i.test(out.lines.join('\n')) && /rt1/i.test(out.lines.join('\n')), out.lines.join(' | '));
   check('L36: alle Ziele', g().g1 && g().g2 && g().g3, JSON.stringify(g()));
