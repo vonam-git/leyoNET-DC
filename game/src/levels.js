@@ -1292,6 +1292,33 @@ export const LEVELS = [
     },
   },
   {
+    // Nachtsitzung 2026-12-24 (leyoNET 1.23): Verschluesseltes DNS - DoH/DoT mit Server-Zertifikat der eigenen CA
+    id: 'L45', tags: ['DNS', 'DoH', 'DoT', 'Zertifikate', 'Datenschutz'], title: 'Level 45 - Verschlüsseltes DNS (DoH und DoT)',
+    text: 'Der DNS-Server SRV3 (192.168.1.82) beantwortet Anfragen im Klartext: Wer im Netz mithört, sieht jeden Namen, den ein Notebook nachschlägt. '
+      + 'Teste zuerst im Terminal von NB1: nslookup intranet.shop.example 192.168.1.82 – klappt, aber unverschlüsselt. '
+      + 'Schalte auf SRV3 im Reiter «DNS» DNS over HTTPS und DNS over TLS ein und prüfe im Terminal: doh 192.168.1.82 intranet.shop.example (und dot …). '
+      + 'Ohne Zertifikat ist die Verbindung zwar verschlüsselt, aber NB1 weiss nicht, ob wirklich SRV3 antwortet – ein Angreifer könnte sich dazwischenschalten. '
+      + 'Die Firmen-CA läuft schon auf SRV2, und NB1 vertraut ihr: Stelle dort ein Zertifikat für 192.168.1.82 aus und installiere es auf SRV3. Danach meldet doh «Verbindung ist sicher».',
+    scenario: {
+      id: 'L45-doh', modus: 'katalog', budget: 0, hardware_katalog: KATALOG, inventar: {},
+      aufbau: BETRIEB_RZ.aufbau, kabel: BETRIEB_RZ.kabel,
+      konfig: [
+        { action: 'power', device: 'nb1', on: true },
+        ...[['nb1', 10], ['srv1', 80], ['srv2', 81], ['srv3', 82]].map(([device, x]) => ({ action: 'set_ip', device, ip: `192.168.1.${x}`, mask: '255.255.255.0', gateway: '' })),
+        { action: 'server_web', device: 'srv1', enabled: true, file: { path: '/index.html', content: '<h1>Intranet der Shop AG</h1>' } },
+        { action: 'server_dns', device: 'srv3', enabled: true },
+        { action: 'server_dns', device: 'srv3', add: { name: 'intranet.shop.example', type: 'A', value: '192.168.1.80' } },
+        { action: 'server_ca', device: 'srv2', on: true },
+        { action: 'ca_trust', device: 'nb1', ca: 'srv2', trust: true },
+      ],
+      ziele: [
+        { id: 'g1', typ: 'core', text: 'NB1 löst intranet.shop.example verschlüsselt über DoH bei SRV3 auf', check: { type: 'secureDns', from: 'nb1', server: 'srv3', name: 'intranet.shop.example', protocol: 'doh' } },
+        { id: 'g2', typ: 'core', text: '… und auch über DoT (TLS auf Port 853)', check: { type: 'secureDns', from: 'nb1', server: 'srv3', name: 'intranet.shop.example', protocol: 'dot' } },
+        { id: 'g3', typ: 'core', text: 'SRV3 weist sich mit einem Zertifikat der Firmen-CA aus (192.168.1.82)', check: { type: 'certIssued', ca: 'srv2', subject: '192.168.1.82' } },
+      ],
+    },
+  },
+  {
     id: 'SB', tags: ['Sandbox', 'Budget ∞'], title: 'Sandbox - einfach drauflos bauen',
     text: 'Unbeschränktes Budget, leerer Raum: kaufe Racks, Switches, Router, Firewalls, Patchpanels, KVM und Notebooks '
       + 'und baue dein eigenes Netz. Keine Ziele - alles, was der leyoNET-Kern kann, funktioniert. ' + BAU,

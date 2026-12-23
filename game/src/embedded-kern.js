@@ -241,6 +241,36 @@ const BROWSER_TEXT = {
   'browser.tcp.hostUnreachable': 'TCP: {ip} nicht erreichbar (keine ARP-Antwort).',
   'browser.tcp.gatewayUnreachable': 'TCP: Standardgateway antwortet nicht; {ip} nicht erreichbar.',
 };
+/** leyoNET 1.23: Konsolen-Ausgaben der Namensaufloesung (nslookup, DoH/DoT, TLS) - Texte wie im leyoNET-Kern (de.json) */
+const CONSOLE_TEXT = {
+  'cmd.usage.nslookup': 'Syntax: nslookup <Name> [DNS-Server]', 'cmd.usage.doh': 'Syntax: doh <DNS-Server> <Name>', 'cmd.usage.dot': 'Syntax: dot <DNS-Server> <Name>',
+  'nslookup.server': 'Server: {server}', 'nslookup.answer': 'Name: {name}   Adresse: {ip}', 'nslookup.nxdomain': '*** {server} kennt «{name}» nicht (NXDOMAIN).',
+  'nslookup.failed': '*** Keine Antwort von {server} für «{name}».', 'nslookup.noServer': 'Kein DNS-Server eingetragen.',
+  'nslookup.badServer': '«{server}» ist keine IP-Adresse eines DNS-Servers.', 'nslookup.nonAuthoritative': 'Nicht autorisierende Antwort (weitergeleitet oder aus dem Cache des Servers):',
+  'nslookup.nodata': '*** {server} kennt «{name}», hat aber keinen Eintrag vom Typ {type}.', 'nslookup.servfail': '*** {server} konnte «{name}» nicht auflösen (SERVFAIL).',
+  'nslookup.cname': '{name}   Alias für {value}', 'nslookup.aliases': 'Aliase: {names}', 'nslookup.reverse': 'Rückwärtsauflösung: {address} → {name}',
+  'doh.connecting': 'Frage {name} verschlüsselt bei {server} an (DoH, TLS auf 443) …', 'dot.connecting': 'Frage {name} verschlüsselt bei {server} an (DoT, TLS auf 853) …',
+  'doh.answer': '{name} → {value} (verschlüsselt über DoH)', 'dot.answer': '{name} → {value} (verschlüsselt über DoT)',
+  'doh.nxdomain': '{name} ist unbekannt (NXDOMAIN).', 'dot.nxdomain': '{name} ist unbekannt (NXDOMAIN).',
+  'doh.servfail': 'Keine Antwort für {name} (Serverfehler).', 'dot.servfail': 'Keine Antwort für {name} (Serverfehler).',
+  'doh.noHost': 'DoH-Server {target} nicht erreichbar.', 'dot.noHost': 'DoT-Server {target} nicht erreichbar.',
+  'doh.off': '{target} bietet kein DNS over HTTPS an (Dienst aus).', 'dot.off': '{target} bietet kein DNS over TLS an (Dienst aus).',
+  'encdns.secure': 'TLS: Zertifikat von {server} geprüft ({subject}) – Verbindung ist sicher.',
+  'encdns.cert.none': 'TLS: {server} hat kein gültiges Zertifikat vorgezeigt. Abgebrochen.',
+  'encdns.cert.untrusted': 'TLS-Warnung: Das Zertifikat von {server} stammt von einer nicht vertrauten CA. Abgebrochen.',
+  'encdns.cert.expired': 'TLS-Warnung: Das Zertifikat von {server} ist abgelaufen. Abgebrochen.',
+  'encdns.cert.notYet': 'TLS-Warnung: Das Zertifikat von {server} ist noch nicht gültig. Abgebrochen.',
+  'encdns.cert.nameMismatch': 'TLS-Warnung: Das Zertifikat von {server} passt nicht zum Namen. Abgebrochen.',
+  'encdns.cert.revoked': 'TLS-Warnung: Das Zertifikat von {server} wurde widerrufen (OCSP). Abgebrochen.',
+  'ocsp.asking': 'OCSP: frage CA {target} nach Zertifikat {serial} …', 'ocsp.good': 'OCSP: Zertifikat {serial} ist gültig (good).',
+  'ocsp.revoked': 'OCSP: Zertifikat {serial} ist widerrufen (revoked).',
+};
+function consoleLine(code, p = {}) {
+  const t = CONSOLE_TEXT[code];
+  if (!t) return /served$|^cmd\.echo$/.test(code) ? null : `[${code}]`;
+  return t.replace(/\{(\w+)\}/g, (m, k) => (p[k] ?? m));
+}
+
 /** leyoNET 1.24: Bluetooth-Gruende als Satz */
 function btWhy(code) {
   return { btOff: 'Bluetooth ist auf einem der beiden Geräte aus.', bluetoothOff: 'Bluetooth ist auf einem der beiden Geräte aus.',
@@ -2940,7 +2970,8 @@ export class EmbeddedKern extends LocalKern {
         sec.pbx = d.pbx ? structuredClone(d.pbx) : null; // Plan v17 K7: Trunk + Waehlplan, Zustand des Trunks
         sec.sipTrunk = d.sipServer && on && d.pbx?.trunk ? this._liveSim().getDeviceState(d.id)?.sipTrunk ?? null : null;
       }
-      if (d.type === 'server') sec.dnsServer = d.dnsServer ? { records: d.dnsServer.records.map((x) => ({ ...x })), forwarder: d.dnsServer.forwarder ?? '' } : null; // Plan v10 N2
+      if (d.type === 'server') sec.dnsServer = d.dnsServer ? { records: d.dnsServer.records.map((x) => ({ ...x })), forwarder: d.dnsServer.forwarder ?? '',
+        doh: !!d.dnsServer.doh, dot: !!d.dnsServer.dot } : null; // Plan v10 N2, leyoNET 1.23: DoH/DoT
       return { type: 'ack', seq, rev: this.rev, ip: i.ip ?? '', mask: i.mask ?? '', gateway: d.gateway ?? '', dns: d.dns ?? '',
         ...(d.dhcp ? { dhcp: true, lease: lease?.ip ? { ip: lease.ip, mask: lease.mask ?? '', gateway: lease.gateway ?? '' } : null } : {}),
         console: this.consoleOf(intent.device), power: on ? 'on' : 'off', ...srv, ...sec };
@@ -2994,6 +3025,7 @@ export class EmbeddedKern extends LocalKern {
       else if (intent.add) r = core.addDnsRecord(this.t, d.id, { name: String(intent.add.name ?? '').trim().toLowerCase(), type: intent.add.type ?? 'A', value: String(intent.add.value ?? '').trim(), ttl: 3600 });
       else if (Number.isInteger(intent.remove)) r = core.removeDnsRecord(this.t, d.id, intent.remove);
       else if ('forwarder' in intent) r = core.setDnsForwarder(this.t, d.id, String(intent.forwarder ?? ''));
+      else if (intent.encrypted === 'doh' || intent.encrypted === 'dot') r = core.setDnsEncrypted(this.t, d.id, intent.encrypted, !!intent.on); // leyoNET 1.23: DoH/DoT
       else return reject('rule', 'nichts zu tun');
       if (!r.ok) return reject('rule', DNS_ERR[r.error.code] ?? `nicht möglich (${r.error.code})`);
       this.t = r.value;
@@ -3270,6 +3302,23 @@ export class EmbeddedKern extends LocalKern {
       this.t = r.value;
       this._delta(before, [], []);
       return { type: 'ack', seq, rev: this.rev };
+    }
+    if (intent.action === 'host_cmd') {
+      // leyoNET 1.23: Namensaufloesung am Notebook - nslookup (klassisch, Klartext) und doh/dot (verschluesselt, mit Zertifikatspruefung)
+      const d = this._dev(intent.device);
+      if (!d || !['notebook', 'pc', 'server', 'smartphone'].includes(d.type)) return reject('rule', 'nur an einem Rechner');
+      const line = String(intent.line ?? '').trim().replace(/\s+/g, ' ').slice(0, 120);
+      const cmd = line.split(' ')[0].toLowerCase();
+      if (!['nslookup', 'doh', 'dot'].includes(cmd)) return reject('rule', 'Befehl nicht erlaubt');
+      if (this.quiet) return { type: 'ack', seq, rev: this.rev, lines: [] };
+      const sim = this._liveSim();
+      const id = this.scenario?.verbund ? this._simT().devices.find((x) => x.name === intent.device)?.id : d.id;
+      if (!id) return reject('unknown_port', 'unbekanntes Geraet');
+      const n0 = sim.getDeviceState(id)?.console?.length ?? 0;
+      sim.runCommand(id, line);
+      sim.runUntil(sim.now + SIM_ACTION_MS);
+      const out = (sim.getDeviceState(id)?.console ?? []).slice(n0).map((l) => consoleLine(l.code, l.params)).filter(Boolean);
+      return { type: 'ack', seq, rev: this.rev, lines: out.length ? out : ['(keine Antwort)'] };
     }
     if (intent.action === 'host_ping') {
       const d = this._dev(intent.device);

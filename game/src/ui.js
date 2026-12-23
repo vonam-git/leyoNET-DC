@@ -1248,7 +1248,15 @@ export class GameUI {
               el('td', {}, el('button', { class: 'btn secondary', onclick: () => send({ remove: k }) }, 'löschen')))))),
           el('div', { class: 'row' }, name, type, value, el('button', { class: 'btn', onclick: () => send({ add: { name: name.value, type: type.value, value: value.value } }) }, 'Eintrag hinzufügen')),
           el('label', { class: 'field' }, el('span', {}, 'Weiterleitung (Forwarder)'), fwd),
-          el('div', {}, el('button', { class: 'btn', onclick: () => send({ forwarder: fwd.value }) }, 'Weiterleitung speichern'))] : []),
+          el('div', {}, el('button', { class: 'btn', onclick: () => send({ forwarder: fwd.value }) }, 'Weiterleitung speichern')),
+          // leyoNET 1.23: verschluesseltes DNS - braucht ein Server-Zertifikat (Reiter «Zertifikate»), dem die Clients vertrauen
+          el('h4', {}, 'Verschlüsseltes DNS'),
+          ...[['doh', 'DNS over HTTPS (DoH)', 'TCP 443 – sieht aus wie normaler Webverkehr'], ['dot', 'DNS over TLS (DoT)', 'TCP 853']].map(([k, lab, hint]) => {
+            const c = el('input', { type: 'checkbox', ...(d[k] ? { checked: '' } : {}) });
+            c.addEventListener('change', () => send({ encrypted: k, on: c.checked }));
+            return el('label', { class: 'check' }, c, el('span', {}, lab, el('small', { class: 'hint' }, hint)));
+          }),
+          el('p', { class: 'muted' }, 'Ohne Verschlüsselung sieht jeder im Netz, welche Namen gefragt werden. Für DoH/DoT braucht der Server ein Zertifikat (Reiter «Zertifikate»), dem die Notebooks vertrauen. Test im Terminal: doh <Server-IP> <Name>.')] : []),
         msg);
     };
     render();
@@ -1425,7 +1433,8 @@ export class GameUI {
         const [cmd, ...args] = line.split(/\s+/);
         if (!cmd) return;
         if (cmd === 'help' || cmd === '?') {
-          t.print('Befehle: ipconfig | ping <adresse> | curl <url> | ssh <benutzer>@<adresse> | cls', 'Webseiten ansehen: Reiter «Browser».');
+          t.print('Befehle: ipconfig | ping <adresse> | curl <url> | nslookup <name> [server] | doh <server> <name> | dot <server> <name> | ssh <benutzer>@<adresse> | cls',
+            'Webseiten ansehen: Reiter «Browser». doh/dot fragen den DNS-Server verschlüsselt (HTTPS bzw. TLS) – der Server braucht ein Zertifikat, dem dieses Gerät vertraut.');
         } else if (cmd === 'cls' || cmd === 'clear') {
           t.clear();
         } else if (cmd === 'ipconfig') {
@@ -1439,6 +1448,9 @@ export class GameUI {
         } else if (cmd === 'curl') {
           if (!args[0]) { t.print('Syntax: curl http://<adresse>/'); return; }
           const r = await kern.send({ action: 'host_http', device: nb, url: args[0] });
+          t.print(...(r.lines ?? [r.reason]));
+        } else if (cmd === 'nslookup' || cmd === 'doh' || cmd === 'dot') { // leyoNET 1.23
+          const r = await kern.send({ action: 'host_cmd', device: nb, line });
           t.print(...(r.lines ?? [r.reason]));
         } else if (cmd === 'ssh') {
           const m = /^([^@\s]+)@(\S+)$/.exec(args[0] ?? '');
