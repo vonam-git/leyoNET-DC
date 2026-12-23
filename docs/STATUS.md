@@ -22,6 +22,17 @@
       Umgesetzt: desktop-hd.yml (privat) Cache fuer LFS-Dateien und cargo-about, neuer Start bricht alten ab; desktop.yml Cache cargo-about;
       im Archiv-Repo die taeglichen Bots leyoNET-Sync (scheiterte taeglich) und Herkunft abgeschaltet (gh workflow enable stellt sie wieder her)
 
+- 2026-12-23/24 Nachtsitzung (selbstaendig, User-Auftrag «alles optimieren, Kern nachziehen, neue Funktionen»):
+  Kern 00c4ef6 -> 479580a (leyoNET 1.23/1.24), Tablet und Handy als echtes Smartphone. Neu im Spiel, je mit Level, Test (npm run check),
+  Hilfe, Hinweisen und Browser-Kontrolle (Bilder blender/render/{https,wlan,bluetooth,doh}/):
+  L42 HTTPS mit eigener CA (Server-Reiter «Zertifikate»: CA, ausstellen/installieren, widerrufen; Notebook-Reiter «Zertifikate» = Trust Store;
+  Schloss/Warnung im Browser; check-https.ts) - L43 WPA3-Enterprise mit RADIUS (Controller: Sicherheit, RADIUS-IP, Gaeste-Isolation;
+  Notebook: Benutzer + Passwort; check-wlan-enterprise.ts) - L44 Bluetooth (Reiter «Bluetooth»: koppeln mit PIN, drucken/Datei senden
+  ohne Netz, Reichweite ~7 m; eigener Funk-Anschluss ab Index 1, Anschluss 0 bleibt Kabel/WLAN; check-bluetooth.ts) - L45 DoH/DoT
+  (DNS-Reiter, Terminal nslookup/doh/dot ueber host_cmd = nur lesen; check-doh.ts). Kern-Eigenheiten: DoH ohne Zertifikat =
+  opportunistisch verschluesselt; Name im Zertifikat wird nur geprueft, wenn der Server per Name angesprochen wird.
+  Nebenbei: team.js READ_ONLY um nms_status/host_cmd ergaenzt. Bundle (2 MB, 623 kB gzip) bewusst nicht aufgeteilt (GLBs dominieren).
+
 - 2026-12-16: H2 fertig: Grafikstufe «HD» (nur mit HD-Paket), HD-Bausatz (35 Vorlagen, 34.7 MB), feine Kabel und Stecker, Test check-hd.mjs.
   HD-Grenzen bestaetigt (User). App mit HD wird im PRIVATEN Repo gebaut (desktop-hd.yml), nie im oeffentlichen (Artefakte waeren oeffentlich).
   FEHLER in v2.2.0 (Linux-App, WebKitGTK): Texturen schwarz/weiss, weil ASTC gemeldet, aber falsch dargestellt wird. Behoben (main.js: BC7 vor ASTC),
