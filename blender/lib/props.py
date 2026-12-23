@@ -348,9 +348,9 @@ def build_exit_sign(loc=(3.40, 0.0, 2.30), name="exit_sign"):
     mb = MeshBuilder(name)
     w, h, d = 0.30, 0.15, 0.030
     mb.box(-w / 2, w / 2, 0.0, d, -h / 2, h / 2, "sign_housing", skip=("-y",))
-    yf = d + 0.0005
+    yf = d + 0.001                              # Plan v17 Q2: Schichten >= 1 mm (0.4 mm flimmerte)
     mb.box(-w / 2 + 0.008, w / 2 - 0.008, d, yf, -h / 2 + 0.008, h / 2 - 0.008, "sign_green")
-    yp = yf + 0.0004
+    yp = yf + 0.0012
 
     def q(x0, x1, z0, z1):                     # white pictogram element (faces +y)
         mb.box(x0, x1, yf, yp, z0, z1, "sign_white", skip=("-y",))
@@ -407,7 +407,7 @@ def build_wall_display(loc=(8.0, 3.0, 1.55), size=(2.20, 1.2375), name="wall_dis
     xf = x1 - 0.030
     for y0, y1, z0, z1 in ((-hw - b, hw + b, hh, hh + b), (-hw - b, hw + b, -hh - 2 * b, -hh),
                            (-hw - b, -hw, -hh, hh), (hw, hw + b, -hh, hh)):     # Rahmen (unten breiter)
-        mb.box(xf - 0.004, x1, y0, y1, z0, z1, "painted_steel")
+        mb.box(xf - 0.004, x1 - 0.001, y0, y1, z0, z1, "painted_steel")   # 1 mm vor der Gehaeuse-Rueckseite (Plan v17 Q2)
     for yy in (-0.35, 0.35):                                        # Wandhalter
         mb.box(x1, 0.0, yy - 0.03, yy + 0.03, -0.25, 0.25, "steel_zinc", skip=("+x",))
     mb.box(xf - 0.0046, xf - 0.004, hw - 0.060, hw - 0.054, -hh - 0.015, -hh - 0.011, "led_green")
@@ -429,7 +429,7 @@ def build_light_switch(loc=(7.42, 0.0, 1.10), name="light_switch_1"):
     for x0, x1 in ((-0.031, -0.001), (0.001, 0.031)):                             # zwei Wippen
         mb.box(x0, x1, 0.010, 0.0135, 0.001, 0.031, "switch_white", skip=("-y",))
         mb.box(x0, x1, 0.010, 0.0155, -0.031, 0.001, "switch_white", skip=("-y",))
-    mb.box(0.0145, 0.0175, 0.0155, 0.0158, -0.026, -0.023, "led_amber", skip=("-y",))   # Orientierungslicht
+    mb.box(0.0145, 0.0175, 0.0155, 0.0170, -0.026, -0.023, "led_amber", skip=("-y",))   # Orientierungslicht (1.5 mm erhaben)
     obj = mb.finish("room")
     uvtools.box_project(obj, 1.0)
     obj.location = loc

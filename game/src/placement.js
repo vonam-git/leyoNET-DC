@@ -178,6 +178,11 @@ export class Placement {
     this.root = root;
     this._labelSpots = this._measureLabelSpots(placed);
     // jetzt messen: batchRoom nimmt die Meshes gleich aus der Gruppe, danach waeren die Boxen leer
+    // Plan v17 Q2: Welt-Huellen aller platzierten Geraete fuer die Ueberlappungspruefung (scripts/ueberlappung.mjs)
+    this.devBoxes = placed.map((p) => {
+      const n = p.rack ? this.racks.get(p.rack)?.getObjectByName(p.node) : root.getObjectByName(p.node);
+      return n ? { node: p.node, rack: p.rack ?? null, box: new THREE.Box3().setFromObject(n) } : null;
+    }).filter((x) => x && !x.box.isEmpty());
     this._rackRects = [...[...this.racks].filter(([node]) => node.startsWith('rack_')), ...this._coolers].map(([, r]) => {
       const b = bodyBox(r);
       return { x0: b.min.x, x1: b.max.x, z0: b.min.z, z1: b.max.z };

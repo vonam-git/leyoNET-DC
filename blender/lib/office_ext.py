@@ -127,12 +127,15 @@ def build_shell():
             for a0, a1, z0, z1 in segs:
                 if a1 - a0 > 1e-4 and z1 - z0 > 1e-4:
                     if ext and wm != "corridor_paint":               # Plan v17 W: innen Raumfarbe, aussen Fassade
-                        _box_on_wall(mb, r, side, a0, a1, z0, z1, -T, 0.0, wm, skip=KEEP(n))
+                        i0, i1 = max(a0, lo), min(a1, hi)            # innen nicht in die Ecken verlaengern (Plan v17 Q2)
+                        if i1 - i0 > 1e-4:
+                            _box_on_wall(mb, r, side, i0, i1, z0, z1, -T, 0.0, wm, skip=KEEP(n))
                         _box_on_wall(mb, r, side, a0, a1, z0, z1, -T, 0.0, "corridor_paint", skip=KEEP(_opp(n)))
                     else:
                         _box_on_wall(mb, r, side, a0, a1, z0, z1, -T, 0.0, wm, skip=keep)
-            a = lo                                                     # Sockelleiste ausser in Oeffnungen am Boden
-            for o0, o1, z0, z1, kind in ops + [(hi, hi, 0, 0, "end")]:
+            ein = 0.010 if side in "WE" else 0.0                       # W/E enden an der N/S-Leiste (Plan v17 Q2: Ecken)
+            a = lo + ein                                               # Sockelleiste ausser in Oeffnungen am Boden
+            for o0, o1, z0, z1, kind in ops + [(hi - ein, hi - ein, 0, 0, "end")]:
                 if kind == "win":
                     continue
                 fw = ZARGE_W if kind in ("door", "pass") else 0.0       # Leiste endet an der Zarge (nicht darunter: Z-Fighting)
@@ -155,7 +158,7 @@ def build_shell():
                 if kind == "pass":
                     continue
                 if kind == "win":
-                    _box_on_wall(mb, r, side, o0 - 0.03, o1 + 0.03, z0 - 0.019, z0 + SILL_UP, -T / 2 + 0.035, 0.06, "stone_sill")   # Fensterbank Stein
+                    _box_on_wall(mb, r, side, o0 - 0.03, o1 + 0.03, z0, z0 + SILL_UP, -T / 2 + 0.035, 0.06, "stone_sill")   # Fensterbank Stein
                 window_unit(wf, gl, r, side, o0, o1, z0, z1, kind)
     shell = mb.finish("room")
     uvtools.box_project(shell, 1.0)
@@ -224,7 +227,7 @@ def build_trunking():
                     continue
                 if o0 - a > 0.1:
                     _box_on_wall(tb, r, side, a, o0, TRUNK_Z[0], TRUNK_Z[1], 0.0, TRUNK_D, "trunking_white")
-                    _box_on_wall(tb, r, side, a, o0, TRUNK_Z[0] + 0.080, TRUNK_Z[0] + 0.090, TRUNK_D, TRUNK_D + 0.002, "plastic_grey")
+                    _box_on_wall(tb, r, side, a + 0.003, o0 - 0.003, TRUNK_Z[0] + 0.080, TRUNK_Z[0] + 0.090, TRUNK_D, TRUNK_D + 0.002, "plastic_grey")
                 a = o1
     labels, slots = [], []
     for key, side, pos, id_a, id_b in _outlet_ids():
@@ -232,12 +235,12 @@ def build_trunking():
         ax, c, n, _ = _wall_plane(r, side)
         zc = (TRUNK_Z[0] + TRUNK_Z[1]) / 2
         d = TRUNK_D
-        _box_on_wall(tb, r, side, pos - 0.043, pos + 0.043, zc - 0.043, zc + 0.043, d, d + 0.010, "switch_white")
+        _box_on_wall(tb, r, side, pos - 0.043, pos + 0.043, zc - 0.043, zc + 0.043, d - 0.001, d + 0.010, "switch_white")
         for aa, ident in ((pos - 0.020, id_a), (pos + 0.020, id_b)):
-            _box_on_wall(tb, r, side, aa - 0.008, aa + 0.008, zc - 0.022, zc - 0.008, d + 0.009, d + 0.0105, "port_black")
+            _box_on_wall(tb, r, side, aa - 0.008, aa + 0.008, zc - 0.022, zc - 0.008, d + 0.009, d + 0.011, "port_black")
             _box_on_wall(tb, r, side, aa - 0.017, aa + 0.017, zc + 0.008, zc + 0.026, d + 0.010, d + 0.0108, "label_white")
             s = 1 if n[0] == "+" else -1
-            dd = c + s * (d + 0.0112)
+            dd = c + s * (d + 0.0120)   # Plan v17 Q2: 1.2 mm vor dem Schild (0.4 mm flimmerte auf Distanz)
             if ax == "y":
                 loc, rz = (aa, dd, zc + 0.017), (math.pi if n == "+y" else 0.0)
             else:
@@ -297,9 +300,9 @@ def build_furniture():
     # Empfang: Theke quer im Raum (Besucher von Norden/Gang, Platz E1 dahinter)
     counter = buero_moebel.build_reception("reception_counter")                         # Plan v17 M
     roots.append(counter)
-    slots.append(_empty("slot_ws_E1", (15.0, -4.62, 0.73), _yaw_to("+y"), leyonet_slot="workstation", leyonet_slot_index=1,
+    slots.append(_empty("slot_ws_E1", (15.0, -4.66, 0.73), _yaw_to("+y"), leyonet_slot="workstation", leyonet_slot_index=1,
                         leyonet_room="E", leyonet_ws="notebook"))
-    slots.append(_empty("slot_phone_E1", (15.6, -4.62, 0.73), _yaw_to("+y"), leyonet_slot="phone", leyonet_slot_index=1,
+    slots.append(_empty("slot_phone_E1", (15.6, -4.66, 0.73), _yaw_to("+y"), leyonet_slot="phone", leyonet_slot_index=1,
                         leyonet_room="E", leyonet_ws="slot_ws_E1"))
     ch = buero_moebel.build_office_chair("chair_E1")
     ch.location, ch.rotation_euler = (15.0, -5.35, 0.0), (0.0, 0.0, _yaw_to("+y"))

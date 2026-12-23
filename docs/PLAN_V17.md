@@ -207,4 +207,21 @@ Web realistisch ~8/10 (Textur-/Dateigrenzen). Reihenfolge verbindlich (User):
 6. **Aussen** – Nebelstreifen dünner, Baumvarianten.
 7. **Filme** neu aufnehmen (Web + HD).
 
+**Q1 Messung (Grundlinie 2026-12-23, `game/scripts/qualitaet.mjs`, Bericht in blender/render/qualitaet/):**
+SSIM gegen Cycles (Fenster ausgeblendet) Web 0.867, HD 0.877. Büros zu hell (+10…30 Stufen), zu kalt (Rot/Blau
+1.03–1.19 statt 1.23–1.55 in Cycles), zu wenig Kontrast (Spanne 139 statt 202 im Empfang). Ursache gefunden:
+das bläuliche HemisphereLight (0.6, #dfe6ff) wirkt auch auf gebackene Flächen (doppelt, kalt) -> Etappe 3.
+`setLights` dimmt nur den Serverraum; in den Büros schaltet der Schalter nichts -> Etappe 4.
+Neue Referenzfotos Büro (CC0) in docs/refs/.
+
+**Q2 Überlappung (2026-12-23):** `blender/check_overlap.py` (Durchdringung mit Strahl-Test, Z-Fighting < 0.5 mm nur bei
+echter Deckung, Schweben > 2 mm inkl. Dreieck-Schnitt), Test `tasks/test_check_overlap.py`, Raum-Tasks brechen bei Funden
+ab. Erstlauf: office_v1 11/28/5, office_ext 15/16/6, room_v3 3/0/4 (Durchdringung/Z-Fighting/schwebt). Behoben: Lehnenträger
+durch die Lehne, Fensterbank 19 mm im Kabelkanal, Feuerlöscher 15 mm vor der Wand, Plattenheber im Haken, Sockelleisten
+in den Ecken, Etiketten/Buchsen/Deckelfuge am Kanal, Griffleisten Sideboard/Drucktisch, Notausgang-Schild, Schalter-LED,
+Bodendurchführungen, Wanddisplay-Rahmen, Innenfarbe in der Trennwand, Stifte im Becher. Jetzt alle drei Räume 0/0/0
+(erlaubt: Scheibe in der Rahmenfalz). Spiel: `game/scripts/ueberlappung.mjs` (Geräte gegen alle statischen Dreiecke und
+gegeneinander, Hüllen aus `placement.devBoxes`): Rack-Scharniere ragten 6 mm ins Nachbar-Rack, Empfangs-Notebook 2 cm in
+der Theke (Slot E1 4 cm nach hinten). Wirksam nach dem nächsten Bake (Räume, Bausatz).
+
 HD-Grenze (User 2026-12-23): 200 MB je GLB, dazu Grafikspeicher-Schätzung der Texturen < 512 MB je GLB (check-hd.mjs).

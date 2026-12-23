@@ -258,24 +258,40 @@ def build_pen_cup(name="stifte_1", seed=3, collection=None):
            inside=[(0.034, 0.100), (0.0335, 0.008)])
     pens = [("pen_blue", 0.0045, 0.142), ("pen_black", 0.0045, 0.142), ("pen_red", 0.0045, 0.140), ("pencil_yellow", 0.0040, 0.175),
             ("pen_black", 0.0065, 0.120)]
+    placed = []                                             # (foot, tip, radius): Stifte duerfen sich nicht schneiden (Plan v17 Q2)
     for i, (mat, r, length) in enumerate(pens):
-        ang = 2 * math.pi * i / len(pens) + rnd.uniform(-0.3, 0.3)
-        tilt = math.radians(rnd.uniform(8, 16))
-        foot = Vector((0.016 * math.cos(ang + math.pi), 0.016 * math.sin(ang + math.pi), 0.009))
-        d = Vector((math.sin(tilt) * math.cos(ang), math.sin(tilt) * math.sin(ang), math.cos(tilt)))
-        tip = foot + d * length
+        for _try in range(40):
+            ang = 2 * math.pi * i / len(pens) + rnd.uniform(-0.3, 0.3)
+            tilt = math.radians(rnd.uniform(8, 16))
+            foot = Vector((0.016 * math.cos(ang + math.pi), 0.016 * math.sin(ang + math.pi), 0.009))
+            d = Vector((math.sin(tilt) * math.cos(ang), math.sin(tilt) * math.sin(ang), math.cos(tilt)))
+            tip = foot + d * length
+            if all(_seg_dist(foot, tip, f2, t2) > r * 1.12 + r2 * 1.12 + 0.0008 + 0.0015 for f2, t2, r2 in placed):
+                break
+        placed.append((foot, tip, r))
         sides = 6 if mat == "pencil_yellow" else 10
         tube(m.bm, [foot, foot + d * (length * 0.5), tip], r, m.mi(mat), sides=sides, uv_layer=m.uv)
         if mat == "pencil_yellow":                          # Bleistift: angespitztes Holz unten (steckt im Becher, nicht sichtbar) - oben Endkappe
             _disc_at(m, tip, d, r, "pencil_wood", sides)
         else:                                               # Kappe mit Clip
             tube(m.bm, [tip - d * 0.045, tip], r * 1.12, m.mi("pen_black" if mat != "pen_black" else "pen_blue"), sides=sides, uv_layer=m.uv)
-            _disc_at(m, tip, d, r * 1.12, "pen_black", sides)
+            _disc_at(m, tip, d, r * 1.12, "pen_black" if mat != "pen_black" else "pen_blue", sides)   # wie das Spitzenrohr (Plan v17 Q2)
             side = d.cross(Vector((0, 0, 1))).normalized() if abs(d.z) < 0.999 else Vector((1, 0, 0))
             off = side.cross(d).normalized() * (r * 1.12 + 0.0008)
             tube(m.bm, [tip - d * 0.040 + off, tip - d * 0.004 + off], 0.0007, m.mi("brushed_steel"), sides=4, uv_layer=m.uv)
     obj = m.finish("furniture", collection)
     return obj
+
+
+def _seg_dist(p1, q1, p2, q2):
+    """Kleinster Abstand zweier Strecken (abgetastet, 40 Schritte reichen fuer Stifte)."""
+    best = 1e9
+    for k in range(41):
+        a = p1 + (q1 - p1) * (k / 40)
+        u = q2 - p2
+        t = max(0.0, min(1.0, (a - p2).dot(u) / max(u.dot(u), 1e-12)))
+        best = min(best, (a - (p2 + u * t)).length)
+    return best
 
 
 def _disc_at(m, centre, d, r, mat, sides):

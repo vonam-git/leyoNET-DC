@@ -879,8 +879,9 @@ def build_rack_doors(rack, depth=1.200, width=0.600, height=2.000, plinth_h=0.05
         ym = (y0 + y1) / 2
         dm.box(x0 + fw, x1 - fw, ym - 0.0008, ym + 0.0008, z0 + fw, z1 - fw, "rack_door_perf")
         # Scharniere (3) am Drehpunkt
+        hx0, hx1 = (0.0, 0.012) if sgn > 0 else (-0.012, 0.0)   # innerhalb der Rack-Breite (Plan v17 Q2: ragte 6 mm ins Nachbar-Rack)
         for zh in (0.25, 1.0, 1.75):
-            dm.box(-0.006 if sgn > 0 else -0.006, 0.006, y0 - 0.004, y1 + 0.004, zh - 0.04, zh + 0.04, "steel_zinc")
+            dm.box(hx0, hx1, y0 - 0.004, y1 + 0.004, zh - 0.04, zh + 0.04, "steel_zinc")
         # Schwenkhebelgriff mit Schloss auf der Oeffnungsseite
         xg = sgn * (width - 0.060)
         go = -1 if side == "front" else 1                       # nach aussen

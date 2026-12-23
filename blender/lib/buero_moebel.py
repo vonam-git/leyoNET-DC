@@ -91,7 +91,7 @@ def build_office_chair(name="chair_1", collection=None):
         base.box(sx * 0.19, sx * 0.25, -0.11, -0.04, 0.400, 0.418, "plastic_black")
         _prism(base, _rr(sx * 0.235 - 0.04, sx * 0.235 + 0.04, -0.17, 0.10, 0.03, 4), 0.650, 0.675, "plastic_black")
     base.box(-0.035, 0.035, -0.27, -0.12, 0.402, 0.425, "plastic_black")                    # Lehnentraeger
-    base.box(-0.035, 0.035, -0.29, -0.255, 0.402, 0.62, "plastic_black")
+    base.box(-0.035, 0.035, -0.29, -0.255, 0.402, 0.497, "plastic_black")                 # endet unter der Rahmenleiste (Plan v17 Q2)
     base_obj = _finish(base, collection, (0.0015, 2), angle=50)
 
     seat = MeshBuilder(f"{name}_seat")
@@ -196,7 +196,7 @@ def build_sideboard(name, x0, x1, y0, y1, height=0.72, front="-y", collection=No
             a, b = x0 + k * wd + 0.0015, x0 + (k + 1) * wd - 0.0015
             yy = (fy - 0.02, fy) if s > 0 else (fy, fy + 0.02)
             mb.box(a, b, yy[0], yy[1], 0.063, height - 0.045, WHITE)                                   # Tuer
-            mb.box(a + 0.02, b - 0.02, *(sorted((fy + s * 0.0005, fy - s * 0.004))), height - 0.060, height - 0.045, STEEL)  # Griffleiste
+            mb.box(a + 0.02, b - 0.02, *(sorted((fy + s * 0.0015, fy - s * 0.004))), height - 0.062, height - 0.047, STEEL)  # Griffleiste (2 mm unter Tuerkante, Plan v17 Q2)
         mb.box(x0 - 0.005, x1 + 0.005, y0 - (0.005 if s < 0 else 0), y1 + (0.005 if s > 0 else 0), height - 0.025, height, WHITE)
     obj = _finish(mb, collection)
     return obj

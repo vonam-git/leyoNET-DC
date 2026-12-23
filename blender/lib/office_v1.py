@@ -44,7 +44,7 @@ WIN_Z = (0.95, 2.35)                       # Bruestung / Sturz
 TRUNK_Z = (0.78, 0.95)                     # Bruestungskanal 170 x 65 mm
 TRUNK_D = 0.065
 ZARGE_W = 0.05                             # Zargenbreite neben der Oeffnung (room.build_door, f = 0.05)
-SILL_UP = 0.006                            # Fensterbank 6 mm ueber Bruestung: Oberkante nicht in der Kanal-Oberkante (Z-Fighting, 2026-12-10)
+SILL_UP = 0.022                            # Plan v17 Q2: Stein-Fensterbank 22 mm, liegt auf der Brüstung (Kanal-Oberkante) statt 19 mm hinein
 KEEP = lambda f: tuple(k for k in ("+x", "-x", "+y", "-y", "+z", "-z") if k != f)
 
 # Doppeldosen: (Raum, Wand, Position entlang der Wand) -> IDs fortlaufend je Raum (B-01, B-02, ...)
@@ -172,9 +172,10 @@ def build_shell():
             for a0, a1, z0, z1 in segs:
                 if a1 - a0 > 1e-4 and z1 - z0 > 1e-4:
                     _box_on_wall(mb, r, side, a0, a1, z0, z1, -T, 0.0, wall_mat(key, side), skip=KEEP(face))
-            # Sockelleiste ausser in Tueroeffnungen
-            a = lo
-            for o0, o1, z0, z1, kind in ops + [(hi, hi, 0, 0, "end")]:
+            # Sockelleiste ausser in Tueroeffnungen; W/E enden an der N/S-Leiste (Ecken ueberlappten, Plan v17 Q2)
+            ein = 0.010 if side in "WE" else 0.0
+            a = lo + ein
+            for o0, o1, z0, z1, kind in ops + [(hi - ein, hi - ein, 0, 0, "end")]:
                 if kind == "win":
                     continue
                 fw = ZARGE_W if kind == "door" else 0.0                # Leiste endet an der Zarge (nicht darunter: Z-Fighting)
@@ -198,7 +199,7 @@ def build_shell():
                         mb.box(min(c, c - (T if n == "+x" else -T)), max(c, c - (T if n == "+x" else -T)), a - 0.001, a + 0.001,
                                z0, z1, wall_mat(key, side), skip=KEEP("+y" if a == o0 else "-y"))
                 _box_on_wall(mb, r, side, o0, o1, z1 - 0.001, z1, -T, 0.0, wall_mat(key, side), skip=KEEP("-z"))        # Sturz
-                _box_on_wall(mb, r, side, o0 - 0.03, o1 + 0.03, z0 - 0.019, z0 + SILL_UP, -T / 2 + 0.035, 0.06, "stone_sill")   # Fensterbank Stein
+                _box_on_wall(mb, r, side, o0 - 0.03, o1 + 0.03, z0, z0 + SILL_UP, -T / 2 + 0.035, 0.06, "stone_sill")   # Fensterbank Stein
                 window_unit(wf, gl, r, side, o0, o1, z0, z1)
     shell = mb.finish("room")
     uvtools.box_project(shell, 1.0)
@@ -259,7 +260,7 @@ def build_trunking():
                     continue
                 if o0 - a > 0.1:
                     _box_on_wall(tb, r, side, a, o0, TRUNK_Z[0], TRUNK_Z[1], 0.0, TRUNK_D, "trunking_white")
-                    _box_on_wall(tb, r, side, a, o0, TRUNK_Z[0] + 0.080, TRUNK_Z[0] + 0.090, TRUNK_D, TRUNK_D + 0.002,
+                    _box_on_wall(tb, r, side, a + 0.003, o0 - 0.003, TRUNK_Z[0] + 0.080, TRUNK_Z[0] + 0.090, TRUNK_D, TRUNK_D + 0.002,
                                  "plastic_grey")                                                          # Deckelfuge
                 a = o1
     labels, slots = [], []
@@ -268,13 +269,13 @@ def build_trunking():
         ax, c, n, _ = _wall_plane(r, side)
         zc = (TRUNK_Z[0] + TRUNK_Z[1]) / 2
         d = TRUNK_D
-        _box_on_wall(tb, r, side, pos - 0.043, pos + 0.043, zc - 0.043, zc + 0.043, d, d + 0.010, "switch_white")      # Dosenrahmen
+        _box_on_wall(tb, r, side, pos - 0.043, pos + 0.043, zc - 0.043, zc + 0.043, d - 0.001, d + 0.010, "switch_white")      # Dosenrahmen
         for k, (aa, ident) in enumerate(((pos - 0.020, id_a), (pos + 0.020, id_b))):
-            _box_on_wall(tb, r, side, aa - 0.008, aa + 0.008, zc - 0.022, zc - 0.008, d + 0.009, d + 0.0105, "port_black")
+            _box_on_wall(tb, r, side, aa - 0.008, aa + 0.008, zc - 0.022, zc - 0.008, d + 0.009, d + 0.011, "port_black")
             _box_on_wall(tb, r, side, aa - 0.017, aa + 0.017, zc + 0.008, zc + 0.026, d + 0.010, d + 0.0108, "label_white")
             # Etikett: Schrift parallel zur Wand, lesbar aus dem Raum
             s = 1 if n[0] == "+" else -1
-            dd = c + s * (d + 0.0112)
+            dd = c + s * (d + 0.0120)   # Plan v17 Q2: 1.2 mm vor dem Schild (0.4 mm flimmerte auf Distanz)
             if ax == "y":
                 loc, rz = (aa, dd, zc + 0.017), (math.pi if n == "+y" else 0.0)
             else:

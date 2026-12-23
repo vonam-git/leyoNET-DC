@@ -154,8 +154,8 @@ def build_markings():
         # Bodendurchfuehrung (Buerste) unter dem Bodenblech des Racks, ueber der Stromrinne (Plan v11), 520 x 120 mm
         gc = yf - FEED_DEPTH if row == "A" else yf + FEED_DEPTH
         gy = gc - 0.06
-        gr.box(cx - 0.260, cx + 0.260, gy, gy + 0.12, 0.0, z + 0.0004, "plastic_black", skip=("-z",))
-        gr.box(cx - 0.245, cx + 0.245, gy + 0.015, gy + 0.105, z + 0.0004, z + 0.0008, "port_black", skip=("-z",))
+        gr.box(cx - 0.260, cx + 0.260, gy, gy + 0.12, 0.0, 0.003, "plastic_black", skip=("-z",))           # Rahmen 3 mm
+        gr.box(cx - 0.245, cx + 0.245, gy + 0.015, gy + 0.105, 0.003, 0.0045, "port_black", skip=("-z",))  # Buerste (Plan v17 Q2)
     return mk.finish("room"), gr.finish("room")
 
 
@@ -524,7 +524,7 @@ def build_room_v3():
     holder = props.build_lifter_holder(LIFTER_HOLDER)
     holder.rotation_euler = (0.0, 0.0, math.pi / 2)    # Blick -x (rechte Wand)
     lifter = props.build_tile_lifter("tile_lifter")
-    lifter.location = (LIFTER_HOLDER[0] - 0.070, LIFTER_HOLDER[1], LIFTER_HOLDER[2] + 0.052 - 0.130)   # Griff liegt auf den Haken, Naepfe unten
+    lifter.location = (LIFTER_HOLDER[0] - 0.075, LIFTER_HOLDER[1], LIFTER_HOLDER[2] + 0.052 - 0.130)   # Griff liegt auf den Haken, Naepfe unten
     lifter.rotation_euler = (0.0, 0.0, math.pi / 2)
     loose = build_loose_tile()
     meadow = build_meadow()
@@ -532,7 +532,7 @@ def build_room_v3():
     # Easter Egg: Schalter fuer die Leuchtbuchstaben an der linken Wand bei der Glasfront (Blick +x)
     garden_switch = props.build_light_switch(loc=GARDEN_SWITCH, name="light_switch_garden")
     garden_switch.rotation_euler = (0.0, 0.0, -math.pi / 2)
-    extinguisher = props.build_fire_extinguisher(loc=(W - 0.015, 1.10, 0.0))   # rechte Wand, beim Tisch-Bereich
+    extinguisher = props.build_fire_extinguisher(loc=(W, 1.10, 0.0))   # rechte Wand, beim Tisch-Bereich; Wandplatte an der Wand (Plan v17 Q2: schwebte 15 mm)
     exit_sign = props.build_exit_sign(loc=((DOOR[0] + DOOR[1]) / 2, 0.0, DOOR[2] + 0.20))
     # Plan v4: Wandbildschirm (Netzplan) an der rechten Wand, Lichtschalter innen neben der Tuer
     display, screen = props.build_wall_display(loc=(W, 3.0, 1.60))
