@@ -154,8 +154,9 @@ def build_markings():
         # Bodendurchfuehrung (Buerste) unter dem Bodenblech des Racks, ueber der Stromrinne (Plan v11), 520 x 120 mm
         gc = yf - FEED_DEPTH if row == "A" else yf + FEED_DEPTH
         gy = gc - 0.06
-        gr.box(cx - 0.260, cx + 0.260, gy, gy + 0.12, 0.0, 0.003, "plastic_black", skip=("-z",))           # Rahmen 3 mm
-        gr.box(cx - 0.245, cx + 0.245, gy + 0.015, gy + 0.105, 0.003, 0.0045, "port_black", skip=("-z",))  # Buerste (Plan v17 Q2)
+        # bodenbuendig (Plan v17 Q2/Q7): der Rack-Sockel steht massiv darueber - Rahmen 1.2 mm, Buerste 2.4 mm
+        gr.box(cx - 0.260, cx + 0.260, gy, gy + 0.12, 0.0, 0.0012, "plastic_black", skip=("-z",))
+        gr.box(cx - 0.245, cx + 0.245, gy + 0.015, gy + 0.105, 0.0012, 0.0024, "port_black", skip=("-z",))
     return mk.finish("room"), gr.finish("room")
 
 
