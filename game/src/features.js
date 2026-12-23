@@ -19,7 +19,7 @@ export const FEATURES = [
   f('net.stp', 'netz', 3, 'Spanning Tree', 'Redundante Switch-Verbindungen, Broadcast-Sturm, RSTP.', ['Spanning Tree', 'RSTP', 'Broadcast-Sturm']),
   f('net.nat', 'netz', 3, 'NAT und Internet', 'Anschluss ans Internet, Adressübersetzung.', ['NAT', 'Internet']),
   f('net.firewall', 'netz', 3, 'Firewall und ACL', 'Firewall, DMZ, Regeln, Zugriffslisten.', ['Firewall', 'DMZ', 'Regeln', 'ACL']),
-  f('net.redundanz', 'netz', 4, 'Hochverfügbarkeit', 'VRRP und Load Balancer.', ['VRRP', 'Load Balancer']),
+  f('net.redundanz', 'netz', 4, 'Hochverfügbarkeit', 'VRRP, Load Balancer und Reverse Proxy.', ['VRRP', 'Load Balancer', 'Reverse Proxy']),
   f('net.ipv6', 'netz', 5, 'IPv6', 'IPv6-Adressen und SLAAC.', ['IPv6', 'SLAAC']),
   f('net.vpn', 'netz', 5, 'VPN', 'IPsec-Tunnel zwischen Standorten.', ['VPN', 'IPsec']),
   f('svc.dhcp', 'dienste', 2, 'DHCP', 'Adressen automatisch verteilen.', ['DHCP']),

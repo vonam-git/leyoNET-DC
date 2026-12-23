@@ -203,6 +203,7 @@ export class GameUI {
       Webserver: () => this._webTab(srv, info),
       ...(this.featureOn('sec.pki') ? { Zertifikate: () => this._certTab(srv, info) } : {}), // leyoNET 1.23: CA, HTTPS
       'Load Balancer': () => this._lbTab(srv, info),
+      ...(this.featureOn('net.redundanz') ? { 'Reverse Proxy': () => this._proxyTab(srv, info) } : {}), // leyoNET 1.23
       Speicher: () => this._diskTab(srv, info),
       Dienste: () => this._svcTab(srv, info),
       DNS: () => this._dnsTab(srv, info),
@@ -770,6 +771,33 @@ export class GameUI {
     };
     render();
     return box;
+  }
+
+  /** leyoNET 1.23: Reverse Proxy - Regeln (Host, Pfad-Praefix -> Webserver); mit Zertifikat auch https (TLS endet am Proxy) */
+  _proxyTab(srv, info) {
+    const rows = (info.proxy?.rules ?? []).map((x) => ({ ...x }));
+    const body = el('tbody');
+    const msg = el('div', { class: 'ui-msg' });
+    const inp = (r, k, attrs) => {
+      const i = el('input', { value: r[k] ?? '', spellcheck: 'false', ...attrs, oninput: (e) => { r[k] = e.target.value; } });
+      i.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); });
+      return i;
+    };
+    const draw = () => body.replaceChildren(...rows.map((r, k) => el('tr', {}, el('td', {}, inp(r, 'host', { size: 16, placeholder: '(jeder Host)' })),
+      el('td', {}, inp(r, 'path', { size: 10, placeholder: '/shop' })), el('td', {}, inp(r, 'backend', { size: 13, placeholder: '192.168.1.81' })),
+      el('td', {}, el('button', { class: 'btn secondary', onclick: () => { rows.splice(k, 1); draw(); } }, '✕')))));
+    draw();
+    const add = el('button', { class: 'btn secondary', onclick: () => { if (rows.length < 16) { rows.push({ host: '', path: '', backend: '' }); draw(); } } }, '+ Regel');
+    const save = el('button', { class: 'btn', onclick: async () => {
+      const r = await this.kern().send({ action: 'server_proxy', device: srv, rules: rows.filter((x) => x.host || x.path || x.backend) });
+      msg.className = `ui-msg ${r.type === 'ack' ? 'ok' : 'err'}`;
+      msg.textContent = r.type === 'ack' ? (rows.length ? `Gespeichert. Der Proxy nimmt Anfragen auf http://${info.ip || '<IP>'}/ an${info.serverCert ? ' (und https, Zertifikat installiert)' : ''}.` : 'Reverse Proxy aus.') : r.reason;
+    } }, 'Speichern');
+    return el('div', { class: 'ui-form wide' },
+      el('div', { class: 'lead' }, 'Reverse Proxy (Schicht 7): ein Eingang für mehrere Webserver. Jede Anfrage geht an die erste passende Regel – nach Host (Name in der Adresse) '
+        + 'und Pfad-Anfang (z.B. /shop passt auf /shop.html). Mit einem Zertifikat auf diesem Server spricht er auch https: TLS endet hier, dahinter reicht http.'),
+      el('table', { class: 'mon' }, el('thead', {}, el('tr', {}, ...['Host', 'Pfad beginnt mit', 'Ziel (Webserver)', ''].map((h) => el('th', {}, h)))), body),
+      el('div', {}, add, ' ', save), msg);
   }
 
   _lbTab(srv, info) {

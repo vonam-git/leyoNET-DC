@@ -2885,7 +2885,8 @@ export class EmbeddedKern extends LocalKern {
       const d = this._dev(intent.device);
       if (!d) return reject('unknown_port', 'unbekanntes Geraet');
       const i = d.interfaces[0] ?? {};
-      const srv = d.type === 'server' ? { web: d.webServer ? { files: d.webServer.files.map((f) => ({ ...f })) } : null, lb: d.loadBalancer ?? null } : {};
+      const srv = d.type === 'server' ? { web: d.webServer ? { files: d.webServer.files.map((f) => ({ ...f })) } : null, lb: d.loadBalancer ?? null,
+        proxy: d.reverseProxy ? { rules: d.reverseProxy.rules.map((x) => ({ host: x.host ?? '', path: x.pathPrefix ?? '', backend: x.backend })) } : null } : {};
       const pd = d.type === 'ipphone' || d.type === 'accesspoint'; // Plan v14 C4/C6: Strom per PoE
       const poeSt = pd ? core.poeReport(this.t).devices.get(d.id) ?? { powered: false, reason: 'noCable' } : null;
       const on = pd ? !!poeSt.powered : !['notebook', 'server'].includes(d.type) || this.powered.has(intent.device);
@@ -3220,6 +3221,21 @@ export class EmbeddedKern extends LocalKern {
       const before = this._leds();
       const r = intent.key === 'syslogServer' ? core.setSyslogServer(this.t, d.id, !!intent.on) : core.setProtection(this.t, d.id, intent.key, !!intent.on);
       if (!r.ok) return reject('rule', `nicht moeglich (${r.error.code})`);
+      this.t = r.value;
+      this._delta(before, [], []);
+      return { type: 'ack', seq, rev: this.rev };
+    }
+    if (intent.action === 'server_proxy') {
+      // leyoNET 1.23: Reverse Proxy (Schicht 7) - Regeln nach Host und Pfad-Praefix; mit Server-Zertifikat auch HTTPS (TLS-Terminierung)
+      const d = this._dev(intent.device);
+      if (!d || d.type !== 'server') return reject('rule', 'einen Reverse Proxy gibt es nur auf einem Server');
+      if (!this.powered.has(intent.device)) return reject('rule', `${intent.device.toUpperCase()} hat keinen Strom`);
+      const rules = Array.isArray(intent.rules) ? intent.rules.slice(0, 16).map((x) => ({ host: String(x?.host ?? '').trim().slice(0, 60),
+        pathPrefix: String(x?.path ?? '').trim().slice(0, 60), backend: String(x?.backend ?? '').trim().slice(0, 60) })) : null;
+      const r = core.setReverseProxy(this.t, d.id, rules?.length ? { rules } : null);
+      if (!r.ok) return reject('rule', { noProxyRule: 'Jede Regel braucht ein Ziel (IP des Webservers); ein Pfad beginnt mit /.', textTooLong: 'Host oder Pfad zu lang (höchstens 60 Zeichen).',
+        tooMany: 'Höchstens 16 Regeln.' }[r.error.code] ?? `nicht möglich (${r.error.code})`);
+      const before = this._leds();
       this.t = r.value;
       this._delta(before, [], []);
       return { type: 'ack', seq, rev: this.rev };

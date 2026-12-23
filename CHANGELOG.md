@@ -14,6 +14,7 @@ Alle Versionen von leyoNET DC. Copyright © 2026 Mark v. A., AGPL-3.0-or-later.
 - WLAN-Sicherheit (leyoNET 1.23): WPA3-Personal, WPA2/WPA3-Enterprise mit eigener Anmeldung über RADIUS und Gäste-Isolation am WLAN-Controller. Neues Level 43
 - Bluetooth (leyoNET 1.24): koppeln mit PIN, drucken und Dateien senden ohne Netz, Reichweite etwa 7 m. Neues Level 44
 - Verschlüsseltes DNS (leyoNET 1.23): DoH und DoT am DNS-Server, Terminal-Befehle nslookup, doh und dot. Neues Level 45
+- Reverse Proxy (leyoNET 1.23): Weiterleitung nach Host und Pfad, mit Zertifikat auch https (TLS-Terminierung am Proxy). Neues Level 46
 - Funktionsprofile: neue Schalter «Zertifikate und HTTPS» (ab Stufe 4) und «Bluetooth» (ab Stufe 3) – die neuen Reiter erscheinen nur, wenn eingeschaltet
 - Netzüberwachung: Der Wandbildschirm zeigt die LLDP-Netzkarte – erkannte Leitungen grün, Lücken orange gestrichelt
 

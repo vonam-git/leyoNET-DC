@@ -1319,6 +1319,32 @@ export const LEVELS = [
     },
   },
   {
+    // Nachtsitzung 2026-12-24 (leyoNET 1.23): Reverse Proxy - ein Eingang, Weiterleitung nach Pfad, TLS-Terminierung am Proxy
+    id: 'L46', tags: ['Reverse Proxy', 'HTTPS', 'Webserver', 'Zertifikate'], title: 'Level 46 - Reverse Proxy: ein Eingang für zwei Kunden',
+    text: 'Die Shop AG (Webserver SRV2, Seite /shop.html) und die Praxis Meier (SRV3, Seite /praxis.html) sollen beide unter einer einzigen Adresse erreichbar sein: 192.168.1.80. '
+      + 'Mach SRV1 zum Reverse Proxy (Server-Fenster → «Reverse Proxy»): Pfad /shop geht an 192.168.1.81, Pfad /praxis an 192.168.1.82. '
+      + 'Teste auf NB1: http://192.168.1.80/shop.html und …/praxis.html. Danach soll alles verschlüsselt laufen – aber nur einmal, am Eingang: '
+      + 'Die Firmen-CA auf SRV3 stellt ein Zertifikat für 192.168.1.80 aus, installiert auf SRV1 (NB1 vertraut der CA schon). Die Webserver dahinter bleiben bei http.',
+    scenario: {
+      id: 'L46-proxy', modus: 'katalog', budget: 0, hardware_katalog: KATALOG, inventar: {},
+      aufbau: BETRIEB_RZ.aufbau, kabel: BETRIEB_RZ.kabel,
+      konfig: [
+        { action: 'power', device: 'nb1', on: true },
+        ...[['nb1', 10], ['srv1', 80], ['srv2', 81], ['srv3', 82]].map(([device, x]) => ({ action: 'set_ip', device, ip: `192.168.1.${x}`, mask: '255.255.255.0', gateway: '' })),
+        { action: 'server_web', device: 'srv2', enabled: true, file: { path: '/shop.html', content: '<h1>Shop AG</h1><p>Willkommen im Shop</p>' } },
+        { action: 'server_web', device: 'srv3', enabled: true, file: { path: '/praxis.html', content: '<h1>Praxis Meier</h1><p>Termine online buchen</p>' } },
+        { action: 'server_ca', device: 'srv3', on: true },
+        { action: 'ca_trust', device: 'nb1', ca: 'srv3', trust: true },
+      ],
+      ziele: [
+        { id: 'g1', typ: 'core', text: 'NB1 öffnet den Shop über den Proxy: http://192.168.1.80/shop.html', check: { type: 'http', from: 'nb1', url: 'http://192.168.1.80/shop.html' } },
+        { id: 'g2', typ: 'core', text: 'NB1 öffnet die Praxis über den Proxy: http://192.168.1.80/praxis.html', check: { type: 'http', from: 'nb1', url: 'http://192.168.1.80/praxis.html' } },
+        { id: 'g3', typ: 'core', text: 'Beide auch verschlüsselt: https://192.168.1.80/shop.html mit Schloss', requires: 'g1', check: { type: 'http', from: 'nb1', url: 'https://192.168.1.80/shop.html' } },
+        { id: 'g4', typ: 'core', text: '… und https://192.168.1.80/praxis.html', requires: 'g2', check: { type: 'http', from: 'nb1', url: 'https://192.168.1.80/praxis.html' } },
+      ],
+    },
+  },
+  {
     id: 'SB', tags: ['Sandbox', 'Budget ∞'], title: 'Sandbox - einfach drauflos bauen',
     text: 'Unbeschränktes Budget, leerer Raum: kaufe Racks, Switches, Router, Firewalls, Patchpanels, KVM und Notebooks '
       + 'und baue dein eigenes Netz. Keine Ziele - alles, was der leyoNET-Kern kann, funktioniert. ' + BAU,
