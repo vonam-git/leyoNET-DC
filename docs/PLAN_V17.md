@@ -264,7 +264,9 @@ ETC1S - dessen Block- und Farbfehler werden so verstaerkt. Neu in `bake.OPTIMIZE
 (Stufe 2, RDO Lambda 2, zstd), alles andere wie bisher. Neu optimiert aus den Roh-GLBs (kein neuer Bake):
 office_ext 11.4 -> 13.4 MB, office_v1 11.2 -> 13.3 MB, room_v3 12.0 -> 13.7 MB. Grafikspeicher gleich (BC7/ASTC).
 SSIM Web 0.861 -> 0.863. Ladebudget: Der erste Aufruf (Serverraum + Bausatz + Aussen + Code) lag schon vorher bei
-rund 29.5 MB, ueber der Konzept-Grenze von 25 MB; jetzt etwa 31 MB. Hebel, falls noetig: Aussen-GLB nachladen.
+rund 29.5 MB, ueber der Konzept-Grenze von 25 MB; jetzt etwa 31 MB. Darum laedt aussen_natur.glb (4.7 MB) erst nach
+dem Bausatz: bis das Spiel bereit ist, laedt der Build 26.5 MB (Code 0.6, Umgebung 0.3, Raum 13.7, Bausatz 11.9), die
+Landschaft kommt danach (gemessen mit vite preview).
 
 ### VR – 3D-Brille vorbereitet (User 2026-12-23: «auch mit einer 3D-Brille spielen», Web und Desktop-App, am Schluss)
 

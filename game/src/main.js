@@ -905,7 +905,8 @@ async function loadRoom() {
   const himmel = await assetUrl('himmel', himmelUrl, hdNow && !!HD_BYTES.himmel, 'jpg');
   room.aussen = new Aussen({ scene, root: gltf.scene, uf: roomManifest.underfloor, himmel: himmel.url, gras: hdNow ? 40000 : 20000,
     quality: settings.quality });
-  assetUrl('aussen_natur', naturUrl, hdNow && !!HD_BYTES.natur).then((u) => loader.loadAsync(u.url))
+  // erst nach dem Bausatz: Raum + Bausatz zuerst durch die Leitung, die Landschaft kommt danach (Ladebudget, Plan v17)
+  loadKit().catch(() => null).then(() => assetUrl('aussen_natur', naturUrl, hdNow && !!HD_BYTES.natur)).then((u) => loader.loadAsync(u.url))
     .then((g) => room.aussen.setNatur(g.scene, { fern: settings.quality === 'niedrig' ? 90 : 260 }))
     .catch((e) => console.warn('[aussen] Natur fehlt', e));
   room.aussen.dayMinutes = settings.dayMinutes;
