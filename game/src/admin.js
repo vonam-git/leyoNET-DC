@@ -237,7 +237,7 @@ async function classView() {
   const drawRace = (race) => {
     if (!race) { raceList.replaceChildren('Kein Wettkampf. Starten: Alle Teams der Klasse auf diesem Level (auch die, die danach öffnen) sehen eine gemeinsame Rangliste.'); return; }
     const lvTitle = me.levels.find((l) => l.id === race.level)?.title ?? race.level;
-    raceList.replaceChildren(el('p', {}, `Läuft seit ${mmss(Date.now() - race.start)} · ${lvTitle} · ${race.teams.length} Teams`),
+    raceList.replaceChildren(el('p', {}, `Läuft seit ${mmss(race.since ?? 0)} · ${lvTitle} · ${race.teams.length} Teams`),
       race.teams.length ? el('ol', { class: 'race-list' }, ...race.teams.map((r) => el('li', {}, el('b', {}, r.code), el('span', {}, r.names.join(', ')),
         el('span', { class: 'race-st' }, r.ms !== null ? `✓ ${mmss(r.ms)}${r.verified ? ' (geprüft)' : ' (gemeldet)'}` : `${r.done} von ${r.total || '?'} Zielen`))))
         : el('p', { class: 'muted' }, 'Noch kein Team auf diesem Level. Die Lernenden öffnen im Spiel unter Esc → Team ein Team.'));

@@ -421,8 +421,9 @@ body:has(.ui-overlay):not(:has(.ui-win.shop)) #hotbar { z-index: 5; }
 /* Plan v16 T3: Wettkampf-Rangliste im HUD, im Team-Fenster und im Admin-Board */
 .hud-race { display: flex; flex-direction: column; gap: 2px; margin: -4px 0 8px; font-size: 12px; }
 .hud-race .me { font-weight: 600; }
-.race-list { margin: 6px 0; padding-left: 22px; }
+.race-list { margin: 6px 0; padding-left: 0; list-style: none; counter-reset: rang; }
 .race-list li { display: flex; gap: 10px; align-items: baseline; padding: 3px 0; }
+.race-list li::before { counter-increment: rang; content: counter(rang) "."; font-weight: 600; min-width: 1.6em; }
 .race-list li.me b { text-decoration: underline; }
 .race-list .race-st { margin-left: auto; font-variant-numeric: tabular-nums; }
 /* Plan v16 T2: Team-Chat */

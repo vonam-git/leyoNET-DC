@@ -46,7 +46,11 @@ Wunsch des Users vom 2026-12-23: «weiter machen mit Plan v16».
 - `game/scripts/team-test.mjs` (lokal, Server + Dev-Server, drei Browser): Team, Puppe, Chat mit Enter, «Hier!», Herausfordern,
   Rangliste im HUD. 11/11, keine Konsolenfehler. VR-Test weiterhin 18/18.
 
+## Admin-Board im Browser (2026-12-23)
+
+- Mit eigenem Test-Server angemeldet (Einladung + TOTP): Wettkampf starten, Rangliste mit Rang, «Läuft seit» (Zeit vom Server),
+  Beenden, Einstellung «Team-Chat erlaubt». Keine Konsolenfehler.
+
 ## Offen
 
 - Mit echten Schulklassen testen (mehrere Teams gleichzeitig, Plesk).
-- Admin-Board: Wettkampf-Panel nur ueber den Server-Test geprueft, nicht im Browser angeschaut (Anmeldung mit TOTP).

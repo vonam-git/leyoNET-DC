@@ -794,7 +794,7 @@ function createApp(opts = {}) {
       done: t.progress?.done ?? 0, total: t.progress?.total ?? 0, ms: t.finished ? Math.max(0, t.finished - race.start) : null, verified: !!t.verified,
       me: t === meTeam }));
     rows.sort((a, b) => (a.ms === null) - (b.ms === null) || (a.ms ?? 0) - (b.ms ?? 0) || b.done - a.done || a.code.localeCompare(b.code));
-    return { id: race.id, level: race.level, ready: race.ready, start: race.start, teacher: !!race.cls, teams: rows };
+    return { id: race.id, level: race.level, ready: race.ready, start: race.start, since: Math.max(0, now() - race.start), teacher: !!race.cls, teams: rows };
   }
   function teamVerified(pid, level) {
     for (const t of teams.values()) {
