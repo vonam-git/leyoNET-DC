@@ -31,11 +31,13 @@ export const FEATURES = [
   f('svc.nms', 'dienste', 4, 'Netzüberwachung (NMS)', 'LLDP, IP SLA, Port-Mirroring, Kennzahlen mit Alarmen, Telemetrie, Flussdaten, NETCONF.', ['NMS', 'LLDP', 'IP SLA', 'SPAN', 'Telemetrie', 'Kennzahlen', 'Alarm', 'NETCONF']), // Plan v17 K3
   f('sec.angriffe', 'sicherheit', 4, 'Angriffe (STRIDE)', 'Virtueller Angreifer und Abwehr am Gerät.', ['STRIDE', 'DoS', 'ARP', 'Snooping', 'Sicherheit']),
   f('sec.dot1x', 'sicherheit', 4, 'Portzugang 802.1X', 'Anmeldung an der Datendose mit RADIUS-Server.', ['802.1X', 'RADIUS']), // Plan v17 K4
+  f('sec.pki', 'sicherheit', 4, 'Zertifikate und HTTPS', 'Eigene Zertifizierungsstelle, Server-Zertifikate, HTTPS mit Schloss, verschlüsseltes DNS (DoH/DoT).', ['HTTPS', 'Zertifikate', 'CA', 'DoH', 'DoT']), // leyoNET 1.23
   f('sec.zutritt', 'sicherheit', 3, 'Zutritt und Badges', 'Badge-Leser, Rack-Schlösser, physische Sicherheit.', ['Zutritt', 'Badge', 'Schloss', 'Least Privilege', 'Physische Sicherheit']),
   f('infra.strom', 'infra', 3, 'Strom-Redundanz', 'A/B-Speisung, USV, Strombudget je PDU.', ['Strom', 'USV', 'Strombudget']),
   f('infra.kuehlung', 'infra', 4, 'Kühlung', 'Wärme, Kühler, Einhausung.', ['Kühlung', 'Wärme', 'Einhausung']),
   f('infra.buero', 'infra', 3, 'Bürotrakt', 'Arbeitsplätze, Datendosen, Servicedesk.', ['Büro', 'Datendose', 'Servicedesk', 'Gäste']),
   f('infra.wlan', 'infra', 3, 'WLAN mit Controller', 'Access Points an der Decke, WLAN-Controller, Funkabdeckung (Taste V).', ['WLAN', 'WLC', 'CAPWAP']), // Plan v14 C6
+  f('net.bluetooth', 'netz', 3, 'Bluetooth', 'Geräte direkt koppeln (PIN), drucken und Dateien senden ohne Netz.', ['Bluetooth', 'Funk']), // leyoNET 1.24
   f('svc.telefonie', 'dienste', 3, 'Telefonie und PoE', 'IP-Telefone mit Strom über das Kabel, Telefonanlage (SIP), QoS für Sprache.', ['Telefonie', 'PoE', 'QoS', 'SIP']), // Plan v14 C4
   f('infra.hausplan', 'infra', 3, 'Hausinstallation', 'Hausinstallationsplan: Dosen und AP-Punkte planen, Elektriker beauftragen, Messprotokoll.', ['Hausinstallation', 'Elektriker']), // Plan v14 C3b
   f('ops.tickets', 'betrieb', 2, 'Störungen und Tickets', 'Störungen im Betrieb, Ticketsystem.', ['Tickets']),

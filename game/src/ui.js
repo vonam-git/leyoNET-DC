@@ -159,9 +159,9 @@ export class GameUI {
       Konsole: () => this._consoleTab(nb),
       Sicherheit: () => this._secTab(nb, info),
     };
-    if (info.cas?.length || info.trusted?.length) tabs.Zertifikate = () => this._trustTab(nb, info); // leyoNET 1.23: Trust Store
+    if ((info.cas?.length || info.trusted?.length) && this.featureOn('sec.pki')) tabs.Zertifikate = () => this._trustTab(nb, info); // leyoNET 1.23: Trust Store
     if (info.wifi) tabs.WLAN = () => this._wifiTab(nb, info); // Plan v14 C6
-    if (info.bt) tabs.Bluetooth = () => this._btTab(nb, info); // leyoNET 1.24
+    if (info.bt && this.featureOn('net.bluetooth')) tabs.Bluetooth = () => this._btTab(nb, info); // leyoNET 1.24
     if (info.printers?.length) tabs.Drucken = () => this._printTab(nb, info); // Plan v17 K5
     // Plan v5 I/J: Helpdesk (Tickets), sobald es Tickets gibt oder das Level Betrieb hat; Monitoring nur im Betrieb
     const st = this.state();
@@ -201,7 +201,7 @@ export class GameUI {
     const tabs = {
       Netzwerk: () => this._netTab(srv, info),
       Webserver: () => this._webTab(srv, info),
-      Zertifikate: () => this._certTab(srv, info), // leyoNET 1.23: CA, HTTPS
+      ...(this.featureOn('sec.pki') ? { Zertifikate: () => this._certTab(srv, info) } : {}), // leyoNET 1.23: CA, HTTPS
       'Load Balancer': () => this._lbTab(srv, info),
       Speicher: () => this._diskTab(srv, info),
       Dienste: () => this._svcTab(srv, info),
@@ -367,7 +367,7 @@ export class GameUI {
     const info = await this.kern().send({ action: 'device_info', device: 'hd1' });
     if (info.type === 'reject' || !info.wifi) return;
     const st = this.state();
-    const tabs = { WLAN: () => this._handyWifi(info), Abdeckung: () => this._coverageTab(), ...(info.bt ? { Bluetooth: () => this._btTab('hd1', info) } : {}) };
+    const tabs = { WLAN: () => this._handyWifi(info), Abdeckung: () => this._coverageTab(), ...(info.bt && this.featureOn('net.bluetooth') ? { Bluetooth: () => this._btTab('hd1', info) } : {}) };
     if (st?.tickets?.length || st?.betrieb) tabs.Tickets = () => this._opsTab('helpdesk');
     tabs.Browser = () => this._browserTab('hd1');
     const w = this._win('Handy', tabs, { icon: 'TEL', sub: info.wifi.ap ? `WLAN «${info.wifi.ssid}» · ${info.wifi.ap.id.toUpperCase()} · ${info.wifi.ap.signal} %` : 'kein WLAN' });
@@ -509,7 +509,7 @@ export class GameUI {
     if (kind === 'tb' && info.wifi) tabs.WLAN = () => this._wifiTab(id, info);
     tabs.Netzwerk = () => this._netTab(id, info);
     if (kind === 'tb') { tabs.Browser = () => this._browserTab(id); if (info.printers?.length) tabs.Drucken = () => this._printTab(id, info); }
-    if (info.bt && kind !== 'dp') tabs.Bluetooth = () => this._btTab(id, info); // leyoNET 1.24
+    if (info.bt && kind !== 'dp' && this.featureOn('net.bluetooth')) tabs.Bluetooth = () => this._btTab(id, info); // leyoNET 1.24
     const name = { pr: 'Multifunktionsdrucker', tb: 'Tablet', dp: 'Raum-Display' }[kind];
     const w = this._win(id.toUpperCase(), tabs, { icon: { pr: 'DR', tb: 'TAB', dp: 'RD' }[kind], sub: `${name} · ${ip ? `${ip}${info.dhcp ? ' (DHCP)' : ''}` : 'noch keine IP'}` });
     this._show(w.win);
@@ -1250,13 +1250,13 @@ export class GameUI {
           el('label', { class: 'field' }, el('span', {}, 'Weiterleitung (Forwarder)'), fwd),
           el('div', {}, el('button', { class: 'btn', onclick: () => send({ forwarder: fwd.value }) }, 'Weiterleitung speichern')),
           // leyoNET 1.23: verschluesseltes DNS - braucht ein Server-Zertifikat (Reiter «Zertifikate»), dem die Clients vertrauen
-          el('h4', {}, 'Verschlüsseltes DNS'),
+          ...(this.featureOn('sec.pki') ? [el('h4', {}, 'Verschlüsseltes DNS'),
           ...[['doh', 'DNS over HTTPS (DoH)', 'TCP 443 – sieht aus wie normaler Webverkehr'], ['dot', 'DNS over TLS (DoT)', 'TCP 853']].map(([k, lab, hint]) => {
             const c = el('input', { type: 'checkbox', ...(d[k] ? { checked: '' } : {}) });
             c.addEventListener('change', () => send({ encrypted: k, on: c.checked }));
             return el('label', { class: 'check' }, c, el('span', {}, lab, el('small', { class: 'hint' }, hint)));
           }),
-          el('p', { class: 'muted' }, 'Ohne Verschlüsselung sieht jeder im Netz, welche Namen gefragt werden. Für DoH/DoT braucht der Server ein Zertifikat (Reiter «Zertifikate»), dem die Notebooks vertrauen. Test im Terminal: doh <Server-IP> <Name>.')] : []),
+          el('p', { class: 'muted' }, 'Ohne Verschlüsselung sieht jeder im Netz, welche Namen gefragt werden. Für DoH/DoT braucht der Server ein Zertifikat (Reiter «Zertifikate»), dem die Notebooks vertrauen. Test im Terminal: doh <Server-IP> <Name>.')] : [])] : []),
         msg);
     };
     render();
