@@ -156,7 +156,9 @@ const vr = new VR({ renderer, scene, camera, on: {
     selectSlot((k + step + hotbarItems.length) % hotbarItems.length);
   },
   menu: () => ui && openMenu(),
-  uiOpen: () => !!ui?.open || !!classroom.blocked,
+  panel: () => ui?.overlay?.querySelector('.ui-win') ?? null, // offenes Fenster -> Tafel in der Brille
+  closeUi: () => ui?.close(),
+  blocked: () => classroom.blocked,
   flash: (t, ms, kind) => flash(t, ms, kind),
   started: () => {
     if (document.pointerLockElement) document.exitPointerLock();
@@ -280,7 +282,7 @@ addEventListener('keydown', (e) => {
 let menuAt = -1e9; // Zeitpunkt, zu dem Esc (Maus frei) das Menue geoeffnet hat
 /** Maus einfangen; der Browser darf ablehnen (kurz nach Esc, ohne Klick/Taste) */
 function lockPointer() {
-  if (touch.active || document.pointerLockElement) return;
+  if (touch.active || document.pointerLockElement || vr.active) return; // in VR bleibt die Maus frei
   try { renderer.domElement.requestPointerLock?.()?.catch?.(() => {}); } catch { /* abgelehnt */ }
 }
 addEventListener('keyup', (e) => keys.delete(normCode(e.code)));

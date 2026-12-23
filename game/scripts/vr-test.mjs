@@ -1,6 +1,7 @@
 // Plan v18 VR: Test ohne Brille - IWER (Meta, MIT, nur devDependency) emuliert eine Meta Quest 3 im Chromium von playwright.
 // Prueft: WebXR erkannt, Sitzung, Kopfhoehe, Laufen (linker Stick), Drehen (rechter Stick), echtes Gehen, Zielstrahl,
-// Lichtschalter per Strahl + Abzug (nur der eigene Raum), Hinweistafel, Menue pausiert VR, Kamera danach normal.
+// Lichtschalter per Strahl + Abzug (nur der eigene Raum), Hinweistafel, Fenster als Tafel (Klick, Scrollen, Tastatur,
+// Schliessen), Kamera danach normal.
 // Nur lokal (braucht Dev-Server): DC_URL=http://localhost:5199 node scripts/vr-test.mjs
 import { chromium } from 'playwright-core';
 import { buildSync } from 'esbuild';
@@ -106,18 +107,106 @@ await p.screenshot({ path: OUT + 'vr_2.png' });
 // Tafel im Blickfeld
 const hud = await p.evaluate(() => ({ vis: __dc.vr.hudMesh.visible, text: __dc.vr.hudText }));
 ok('Hinweistafel', hud.vis && hud.text.length > 0, JSON.stringify(hud));
-// Menue (Y links) -> VR pausiert
-await p.evaluate(() => __xrdev.controllers.left.updateButtonValue('y-button', 1));
+// Fenster in der Brille: Y oeffnet das Menue als Tafel, VR laeuft weiter
+const press = async (hand, btn) => {
+  await p.evaluate(([h, b]) => __xrdev.controllers[h].updateButtonValue(b, 1), [hand, btn]);
+  await p.waitForTimeout(250);
+  await p.evaluate(([h, b]) => __xrdev.controllers[h].updateButtonValue(b, 0), [hand, btn]);
+  await p.waitForTimeout(400);
+};
+// Rechten Controller auf einen Weltpunkt richten (Pose im Rig-Raum = XR-Raum)
+await p.evaluate(() => {
+  window.__aimAt = (target) => {
+    const d = __dc, T = d.THREE, rig = d.vr.rig;
+    rig.updateMatrixWorld(true);
+    const tl = target.clone().applyMatrix4(rig.matrixWorld.clone().invert());
+    const c = __xrdev.controllers.right, head = d.camera.position;
+    c.position.set(head.x + 0.15, head.y - 0.3, head.z);
+    const dir = tl.sub(new T.Vector3(c.position.x, c.position.y, c.position.z)).normalize();
+    const q = new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 0, -1), dir);
+    c.quaternion.set(q.x, q.y, q.z, q.w);
+  };
+  // Mitte eines Elements im echten Fenster -> Punkt auf der Tafel
+  window.__aimEl = (el) => {
+    const pn = __dc.vr.panel, win = pn.win, r = el.getBoundingClientRect(), w = win.getBoundingClientRect();
+    const u = (r.left + r.width / 2 - w.left) / w.width, v = 1 - (r.top + r.height / 2 - w.top) / w.height;
+    pn.view.mesh.updateMatrixWorld(true);
+    __aimAt(pn.view.mesh.localToWorld(new __dc.THREE.Vector3(u - 0.5, v - 0.5, 0)));
+  };
+  window.__aimKey = (ch) => {
+    const pn = __dc.vr.panel, k = pn.keys.find((q) => q.layer === pn.layer && q.ch === ch);
+    pn.kbd.mesh.updateMatrixWorld(true);
+    __aimAt(pn.kbd.mesh.localToWorld(new __dc.THREE.Vector3((k.x + k.w / 2) / 1200 - 0.5, 0.5 - (k.y + k.h / 2) / 520, 0)));
+  };
+});
+const panelPng = async (name) => {
+  const url = await p.evaluate(() => __dc.vr.panel.view.canvas.toDataURL('image/png'));
+  fs.writeFileSync(OUT + name, Buffer.from(url.split(',')[1], 'base64'));
+};
+await press('left', 'y-button');
+await p.waitForTimeout(600);
+const m = await p.evaluate(() => { const pn = __dc.vr.panel; return { pres: __dc.renderer.xr.isPresenting, ui: !!__dc.ui?.open, panel: pn.open, renders: pn.renders, err: pn.error ?? null, ms: Math.round(pn.drawMs), size: [pn.view.canvas.width, pn.view.canvas.height], vis: pn.group.visible }; });
+ok('Y oeffnet Menue als Tafel, VR laeuft weiter', m.pres && m.ui && m.panel && m.vis && m.renders > 0 && !m.err, JSON.stringify(m));
+await panelPng('vr_menue.png');
+// Strahl auf «Einstellungen» und Abzug
+const titel = () => p.evaluate(() => document.querySelector('.ui-win .ui-head .t')?.textContent ?? null);
+await p.evaluate(() => __aimEl([...document.querySelectorAll('.ui-win .menu-btn')].find((b) => /Einstellungen/.test(b.textContent))));
 await p.waitForTimeout(400);
-await p.evaluate(() => __xrdev.controllers.left.updateButtonValue('y-button', 0));
+const hv = await p.evaluate(() => { const pn = __dc.vr.panel, e = pn.pt && document.elementFromPoint(pn.pt.x, pn.pt.y); return { dot: pn.dot.visible, pt: pn.pt, win: JSON.stringify(pn.win.getBoundingClientRect()), at: e ? e.tagName + '.' + e.className : null, hover: pn.hover?.closest('.menu-btn')?.textContent?.slice(0, 20) ?? null }; });
+await press('right', 'trigger');
+const t1 = await titel();
+ok("Strahl + Abzug klickt im Fenster", hv.dot && /Einstellungen/.test(hv.hover ?? '') && /Einstellungen/.test(t1 ?? ''), JSON.stringify({ hv, t1 }));
+await p.waitForTimeout(400);
+await panelPng('vr_einstellungen.png');
+// Scrollen mit dem rechten Stick
+await p.evaluate(() => __aimEl(document.querySelector('.ui-win .ui-body')));
+await p.waitForTimeout(300);
+const sc0 = await p.evaluate(() => document.querySelector('.ui-win .ui-body').scrollTop);
+await p.evaluate(() => __xrdev.controllers.right.updateAxes('thumbstick', 0, 1));
+await p.waitForTimeout(500);
+await p.evaluate(() => __xrdev.controllers.right.updateAxes('thumbstick', 0, 0));
+await p.waitForTimeout(300);
+const sc1 = await p.evaluate(() => { const b = document.querySelector('.ui-win .ui-body'); return { top: b.scrollTop, max: b.scrollHeight - b.clientHeight }; });
+ok('rechter Stick scrollt', sc1.max <= 0 || sc1.top > sc0, JSON.stringify({ sc0, sc1 }));
+await panelPng('vr_einstellungen_scroll.png');
+// B schliesst, VR bleibt
+await press('right', 'b-button');
+const c1 = await p.evaluate(() => ({ ui: !!__dc.ui?.open, panel: __dc.vr.panel.open, pres: __dc.renderer.xr.isPresenting }));
+ok('B schliesst das Fenster, VR bleibt', !c1.ui && !c1.panel && c1.pres, JSON.stringify(c1));
+// Notebook-Terminal mit der Tastatur in der Brille
+const nbinfo = await p.evaluate(async () => { await __dc.ui.openNotebook('nb1'); return { t: document.querySelector('.ui-win .ui-head .t')?.textContent, tabs: [...document.querySelectorAll('.ui-win .ui-tabs button')].map((b) => b.textContent) }; });
+console.log('nb1', JSON.stringify(nbinfo));
+await p.waitForTimeout(500);
+await p.evaluate(() => __aimEl(document.querySelector('.ui-win .boot .pwr')));
+await p.waitForTimeout(300);
+await press('right', 'trigger'); // Einschaltknopf per Strahl
+await panelPng('vr_boot.png');
+await p.waitForFunction(() => [...document.querySelectorAll('.ui-win .ui-tabs button')].some((b) => b.textContent === 'Terminal'), null, { timeout: 20000 });
+await p.waitForTimeout(500);
 await p.waitForTimeout(800);
-const end = await p.evaluate(() => ({ pres: __dc.renderer.xr.isPresenting, active: __dc.vr.active, ui: !!__dc.ui?.open, parent: __dc.camera.parent?.name ?? null }));
-ok('Y oeffnet Menue, VR pausiert sauber', !end.pres && !end.active && end.ui && !end.parent, JSON.stringify(end));
-await p.evaluate(() => __dc.ui.close());
+await p.evaluate(() => __aimEl([...document.querySelectorAll('.ui-win .ui-tabs button')].find((b) => b.textContent === 'Terminal')));
+await p.waitForTimeout(300);
+await press('right', 'trigger');
+await p.waitForTimeout(600);
+const k0 = await p.evaluate(() => ({ kbd: __dc.vr.panel.kbdShown, focus: document.activeElement?.tagName, tab: document.querySelector('.ui-win .ui-tabs .on')?.textContent }));
+ok('Terminal-Reiter per Strahl, Tastatur erscheint', k0.kbd && k0.focus === 'INPUT' && k0.tab === 'Terminal', JSON.stringify(k0));
+for (const ch of 'help') { await p.evaluate((c) => __aimKey(c), ch); await p.waitForTimeout(150); await press('right', 'trigger'); }
+const typed = await p.evaluate(() => document.activeElement?.value);
+await p.evaluate(() => __dc.vr.panel.type('\n'));
 await p.waitForTimeout(800);
+const term = await p.evaluate(() => document.querySelector('.ui-win .ui-term pre')?.textContent ?? '');
+ok('Tippen in der Brille, Enter fuehrt aus', typed === 'help' && /help/.test(term) && term.split('\n').length > 3, JSON.stringify({ typed, term: term.slice(0, 160) }));
+await p.waitForTimeout(400);
+await panelPng('vr_terminal.png');
 await p.screenshot({ path: OUT + 'vr_3.png' });
-const back = await p.evaluate(() => ({ head: __dc.camera.position.toArray().map((v) => +v.toFixed(2)), pl: __dc.player.position.toArray().map((v) => +v.toFixed(2)) }));
-ok('nach VR wieder normale Kamera', Math.hypot(back.head[0] - back.pl[0], back.head[2] - back.pl[2]) < 0.1, JSON.stringify(back));
+await press('left', 'y-button'); // Y schliesst das Fenster
+const c2 = await p.evaluate(() => ({ ui: !!__dc.ui?.open, pres: __dc.renderer.xr.isPresenting }));
+ok('Y schliesst das Fenster', !c2.ui && c2.pres, JSON.stringify(c2));
+// Sitzung beenden -> normale Kamera
+await p.evaluate(() => __dc.vr.stop());
+await p.waitForTimeout(800);
+const back = await p.evaluate(() => ({ active: __dc.vr.active, parent: __dc.camera.parent?.name ?? null, head: __dc.camera.position.toArray().map((v) => +v.toFixed(2)), pl: __dc.player.position.toArray().map((v) => +v.toFixed(2)) }));
+ok('nach VR wieder normale Kamera', !back.active && !back.parent && Math.hypot(back.head[0] - back.pl[0], back.head[2] - back.pl[2]) < 0.1, JSON.stringify(back));
 console.log(errs.length ? errs.join('\n') : 'keine Fehler in der Konsole');
 await br.close();
 process.exitCode = fehler || errs.length ? 1 : 0;

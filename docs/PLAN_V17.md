@@ -263,12 +263,20 @@ Wasserloeschposten ohne Sichtfenster (wirkte im Spiel wie ein Loch), stattdessen
   verschiebt den Spieler mit Kollision. Rechter Abzug benutzen, rechter Griff/B abbrechen, linker Abzug naechstes Teil,
   Y Menue. Gezielt wird mit dem Strahl des rechten Controllers: alle Treffer-Abfragen laufen ueber `vr.aim`
   (ohne VR = Fadenkreuz, also unveraendert). Hinweiszeile und Meldungen erscheinen auf einer Tafel im Blickfeld.
-- **Fenster** (Terminal, Shop, Menue) sind HTML und in der Brille unsichtbar: oeffnet sich eines, pausiert VR mit
-  Hinweis; weiter ueber Einstellungen → Grafik → «VR starten». Ein 3D-Fenster in der Brille waere der naechste Schritt.
+- **Fenster in der Brille (`game/src/vr-panel.js`, User 2026-12-23):** Das offene Fenster (.ui-win) erscheint als Tafel
+  1.25 m vor dem Kopf. Es bleibt HTML: ein Klon mit allen Stilregeln, Eingabewerten, Scroll-Stand und Leinwaenden wird
+  per SVG foreignObject gezeichnet (Chromium sperrt die Leinwand dabei nicht) - bei jeder Aenderung (hoechstens alle
+  150 ms), sonst jede Sekunde. Bedienen: Strahl trifft die Tafel, der Punkt geht per elementsFromPoint an das echte
+  Fenster (nachgestellte Maus-Ereignisse, alle Handler unveraendert); Auswahllisten schalten weiter, Schieberegler
+  ziehen. Rechter Stick scrollt, Griff/B/Y schliessen. Ist ein Textfeld aktiv, erscheint eine Tastatur (QWERTZ +
+  Zeichen, Tab, Pfeile, Enter als keydown wie die Touch-Tasten des Terminals); eine echte Tastatur am PC geht auch.
+  Solange ein Fenster offen ist, laeuft und benutzt der Spieler nichts. Klassen-Sperre: Hinweis auf der Tafel.
 - **Desktop-App:** WebView2/WebKitGTK koennen kein WebXR. «VR starten» ruft den Tauri-Befehl `vr_im_browser`: ein
   Server nur auf 127.0.0.1 (zufaelliger Port, fremde Host-Namen abgewiesen) liefert die eingebetteten Dateien aus und
   oeffnet das Spiel im Standardbrowser (Chrome/Edge mit SteamVR, Meta Link oder Windows Mixed Reality). Dort gilt es
   als Desktop-Version (`?app=vr`, Buero offen, HD waehlbar). Spielstaende des Browsers sind getrennt von denen der App.
-- **Test ohne Brille:** `node scripts/vr-test.mjs` (IWER emuliert eine Meta Quest 3): 12/12. Lokaler App-Server als
+- **Test ohne Brille:** `node scripts/vr-test.mjs` (IWER emuliert eine Meta Quest 3): 18/18 - dazu Menue per Y als
+  Tafel, Klick per Strahl, Scrollen, Notebook per Strahl einschalten, Terminal-Reiter, «help» auf der Tastatur
+  tippen und ausfuehren, Schliessen per B und Y. Bilder der Tafel in blender/render/vr/. Lokaler App-Server als
   Kopie gegen game/dist getestet (Spiel laedt ohne Fehler, fremder Host 404, `..` 404). Die Rust-Huelle ist fuer
   Windows typgeprueft (`cargo check`), aber noch nicht gebaut - auf dem Notebook mit echter Brille ausprobieren.

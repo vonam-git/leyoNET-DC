@@ -6,11 +6,13 @@
 //   Y (links oben) = Menue. Ohne Controller zielt der Blick (Mitte der Brille).
 // Gezielt wird mit dem Strahl des rechten Controllers: `aim` ist eine Kamera fuer Raycaster.setFromCamera, ausserhalb
 // von VR folgt sie einfach der Spielkamera (Fadenkreuz) - alle Treffer-Abfragen laufen darum ueber `aim`.
-// Fenster (Terminal, Shop, Menue ...) sind HTML: in der Brille nicht sichtbar. Oeffnet sich eines, pausiert VR
-// (Sitzung endet, Hinweis am Bildschirm); danach mit «VR starten» weiter.
+// Fenster (Terminal, Shop, Menue ...) sind HTML: vr-panel.js zeigt das offene Fenster als Tafel vor dem Spieler,
+// bedienbar mit dem Strahl (Abzug klickt, rechter Stick scrollt, Griff/B/Y schliesst), Textfelder mit Tastatur.
+// Solange ein Fenster offen ist, laeuft und benutzt der Spieler nichts (wie am Bildschirm).
 // Desktop-App: die WebView (WebView2/WebKitGTK) kann kein WebXR. Die App startet dann einen Server nur auf 127.0.0.1
 // und oeffnet das Spiel im Standardbrowser (Chrome/Edge mit SteamVR, Meta Link oder Windows Mixed Reality).
 import * as THREE from 'three';
+import { VRPanel } from './vr-panel.js';
 
 const TURN = Math.PI / 6; // Schritt der Drehung
 const DEAD = 0.2; // Totzone der Sticks
@@ -24,7 +26,8 @@ export const IN_APP_WEBVIEW = !!tauri();
 
 /**
  * on: { moveBy(dx, dz) - Spieler mit Kollision verschieben, player() -> Object3D|null,
- *       use(), cancel(), hotbar(step), menu(), uiOpen() -> bool, flash(text, ms, kind), started(), ended() }
+ *       use(), cancel(), hotbar(step), menu(), panel() -> offenes .ui-win|null, closeUi(), blocked() -> Text|null,
+ *       flash(text, ms, kind), started(), ended() }
  */
 export class VR {
   constructor({ renderer, scene, camera, on }) {
@@ -54,6 +57,7 @@ export class VR {
       return c;
     });
     this.hudMesh = this._hud();
+    this.panel = new VRPanel();
     this.prev = new Map(); // Tasten je Hand vom letzten Bild (Flanken)
     this.turnArmed = true;
     this.hudText = '';
@@ -113,7 +117,7 @@ export class VR {
     const p = this.on.player?.();
     this.rig.position.set(p?.position.x ?? 0, 0, p?.position.z ?? 0);
     this.rig.rotation.set(0, this.on.yaw?.() ?? 0, 0);
-    this.scene.add(this.rig);
+    this.scene.add(this.rig, this.panel.group);
     this.rig.add(this.camera);
     this.camera.position.set(0, 1.6, 0);
     this.camera.quaternion.identity();
@@ -130,6 +134,8 @@ export class VR {
 
   _ended() {
     this.session = null;
+    this.panel.hide();
+    this.scene.remove(this.panel.group);
     this.camera.remove(this.hudMesh);
     this.rig.remove(this.camera);
     this.scene.remove(this.rig);
@@ -164,11 +170,10 @@ export class VR {
       aim.projectionMatrixInverse.copy(this.camera.projectionMatrixInverse);
       return null;
     }
-    if (this.on.uiOpen()) { // Fenster sind HTML - in der Brille unsichtbar
-      this.on.flash('VR pausiert: Das Fenster ist am Bildschirm offen. Danach im Menü → Einstellungen → Grafik «VR starten».', 7000);
-      this.stop();
-      return null;
-    }
+    const win = this.on.panel?.() ?? null;
+    if (win) this.panel.show(win, this.camera); else this.panel.hide();
+    const blocked = this.on.blocked?.() ?? null;
+    if (blocked) this.note(blocked, 500);
     // Physisch gehen: Kopf-Verschiebung seit dem letzten Bild (im Rig) -> Spieler (mit Kollision); danach das Rig so setzen,
     // dass der Kopf ueber dem Spieler steht. Nur die Aenderung zaehlt, sonst zoege es den Spieler nach dem Laufen zurueck.
     const p = this.on.player?.();
@@ -183,30 +188,6 @@ export class VR {
     }
     this.lastHead = { x: lx, z: lz };
 
-    const move = { x: 0, y: 0 };
-    for (const c of this.ctl) {
-      const src = c.userData.src, gp = src?.gamepad;
-      if (!gp) continue;
-      const hand = c.userData.hand;
-      const now = gp.buttons.map((b) => b.pressed || b.value > 0.6);
-      const was = this.prev.get(hand) ?? [];
-      const hit = (k) => now[k] && !was[k];
-      this.prev.set(hand, now);
-      const ax = gp.axes.length >= 4 ? [gp.axes[2], gp.axes[3]] : [gp.axes[0] ?? 0, gp.axes[1] ?? 0];
-      const sx = Math.abs(ax[0]) < DEAD ? 0 : ax[0], sy = Math.abs(ax[1]) < DEAD ? 0 : ax[1];
-      if (hand === 'left') {
-        move.x = sx;
-        move.y = -sy;
-        if (hit(BTN.trigger)) this.on.hotbar?.(1);
-        if (hit(BTN.b)) this.on.menu?.();
-      } else {
-        if (Math.abs(sx) > 0.6 && this.turnArmed) { this.turn(-Math.sign(sx) * TURN); this.turnArmed = false; }
-        if (Math.abs(sx) < 0.3) this.turnArmed = true;
-        if (hit(BTN.trigger) || hit(BTN.a)) this.on.use?.();
-        if (hit(BTN.squeeze) || hit(BTN.b)) this.on.cancel?.();
-      }
-    }
-
     // Zielen: Strahl des Controllers, sonst Blick
     const ptr = this.pointer();
     const src = ptr ?? this.camera;
@@ -218,13 +199,53 @@ export class VR {
       aim.projectionMatrixInverse.copy(aim.projectionMatrix).invert();
     }
     for (const c of this.ctl) c.children[0].visible = c === ptr;
+
+    const move = { x: 0, y: 0 };
+    const ui = this.panel.open;
+    let click = false, scroll = 0;
+    for (const c of this.ctl) {
+      const src = c.userData.src, gp = src?.gamepad;
+      if (!gp) continue;
+      const hand = c.userData.hand;
+      const now = gp.buttons.map((b) => b.pressed || b.value > 0.6);
+      const was = this.prev.get(hand) ?? [];
+      const hit = (k) => now[k] && !was[k];
+      this.prev.set(hand, now);
+      const ax = gp.axes.length >= 4 ? [gp.axes[2], gp.axes[3]] : [gp.axes[0] ?? 0, gp.axes[1] ?? 0];
+      const sx = Math.abs(ax[0]) < DEAD ? 0 : ax[0], sy = Math.abs(ax[1]) < DEAD ? 0 : ax[1];
+      if (hand === 'left') {
+        if (ui) { if (hit(BTN.b)) this.on.closeUi?.(); continue; } // Y schliesst das Fenster wieder (wie Esc)
+        if (blocked) continue;
+        move.x = sx;
+        move.y = -sy;
+        if (hit(BTN.trigger)) this.on.hotbar?.(1);
+        if (hit(BTN.b)) this.on.menu?.();
+      } else {
+        if (Math.abs(sx) > 0.6 && this.turnArmed) { this.turn(-Math.sign(sx) * TURN); this.turnArmed = false; if (ui) this.panel.place(this.camera); }
+        if (Math.abs(sx) < 0.3) this.turnArmed = true;
+        if (ui) { // Fenster bedienen
+          click = now[BTN.trigger] || now[BTN.a];
+          if (Math.abs(sy) > 0.3) scroll = sy;
+          if (hit(BTN.squeeze) || hit(BTN.b)) this.on.closeUi?.();
+          continue;
+        }
+        if (blocked) continue;
+        if (hit(BTN.trigger) || hit(BTN.a)) this.on.use?.();
+        if (hit(BTN.squeeze) || hit(BTN.b)) this.on.cancel?.();
+      }
+    }
+
+    if (this.panel.open) {
+      const d = this.panel.update(aim, click, scroll, dt);
+      if (ptr) ptr.children[0].scale.z = d ?? RAY_LEN;
+    }
     return { move, yaw: this.headYaw() };
   }
 
   /** Laenge des Strahls bis zum Treffer (aus der Spiellogik, z. B. interact.lastHit.point) */
   setRayEnd(point) {
     const ptr = this.pointer();
-    if (!ptr) return;
+    if (!ptr || this.panel.open) return; // am Fenster setzt die Tafel die Laenge
     const len = point ? Math.min(RAY_LEN, ptr.getWorldPosition(this._v).distanceTo(point)) : RAY_LEN;
     ptr.children[0].scale.z = len;
   }
@@ -243,7 +264,7 @@ export class VR {
   hud(prompt) {
     if (!this.session) return;
     const note = performance.now() < this.noteUntil ? this.noteText : '';
-    const text = [prompt, note].filter(Boolean).join('\n');
+    const text = [this.panel.open ? '' : prompt, note].filter(Boolean).join('\n');
     if (text === this.hudText) return;
     this.hudText = text;
     const { ctx, tex, mesh } = this.hudMesh.userData;

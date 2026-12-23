@@ -254,11 +254,11 @@ function vrBlock(ui, vr) {
   const btn = el('button', { type: 'button', class: 'btn' }, 'VR starten');
   vr.supported.then(() => { info.textContent = vr.statusText(); btn.disabled = vr.status !== 'ja' && vr.status !== 'app'; });
   btn.addEventListener('click', () => {
-    if (vr.status === 'ja') ui.close(true); // Fenster still zu (ohne Maus fangen), sonst pausiert VR sofort wieder
+    if (vr.status === 'ja') ui.close(true); // Fenster still zu (ohne Maus fangen): VR beginnt im Raum, nicht in den Einstellungen
     vr.start();
   });
   return el('div', {}, el('h3', {}, 'VR-Brille'), info, btn,
-    el('p', { class: 'muted' }, 'In der Brille: linker Stick laufen, rechter Stick drehen, rechter Abzug benutzen, rechter Griff abbrechen, linker Abzug nächstes Teil, Y Menü. Fenster wie Terminal oder Shop erscheinen am Bildschirm; VR pausiert solange.'));
+    el('p', { class: 'muted' }, 'In der Brille: linker Stick laufen, rechter Stick drehen, rechter Abzug benutzen, rechter Griff abbrechen, linker Abzug nächstes Teil, Y Menü. Fenster wie Terminal oder Shop erscheinen als Tafel vor dir: zielen und Abzug klickt, rechter Stick scrollt, Griff, B oder Y schliesst. In Textfeldern erscheint eine Tastatur; eine echte Tastatur am PC geht auch.'));
 }
 
 export function openSaves(ui, a) {
