@@ -64,7 +64,7 @@ import { openDownload, openHelp, openSaves, openSettings, openUnlock, openWelcom
 import { Sound } from './sound.js';
 import { ZutrittView } from './zutritt.js';
 import { Boden, LIFT_REACH } from './boden.js';
-import { VR } from './vr.js';
+import { VR, IN_APP_WEBVIEW } from './vr.js';
 import { Gang, DOOR_REACH } from './gang.js';
 import { bauzaun } from './bauzaun.js';
 import { ladeanzeige } from './ladeanzeige.js';
@@ -407,6 +407,7 @@ function openMenu() {
     openVerbund: () => openVerbund(),
     team: { team, open: openTeam, join: joinTeam, leave: leaveTeam, list: () => team.list(), canList: () => classroom.joined, level: () => currentLevel },
     // Plan v10 E1: Aufbau dieses Laufs fuer den Level-Editor merken (nur auf diesem Geraet, das Admin-Board liest ihn)
+    quit: IN_APP_WEBVIEW ? () => quitGame() : null, // nur in der Desktop-App (im Browser schliesst man den Tab)
     startzustand: currentLevel && !currentLevel.verbund && !currentLevel.uebung ? () => {
       const intents = classroom.log.filter((i) => i.action !== 'hello');
       try { localStorage.setItem('leyonet-dc.startzustand', JSON.stringify({ level: currentLevel.id, ready: currentReady, title: currentLevel.title, intents, at: Date.now() })); } catch { return 'Konnte nicht gemerkt werden (Speicher voll oder gesperrt).'; }
@@ -508,6 +509,18 @@ function showSettings(onBack) {
 function askCode(level, onOk, onBack) { openUnlock(ui, { unlock, title: level.title, onOk, onBack }); }
 
 const levelIds = () => LEVELS.map((l) => l.id);
+// Desktop-App «Spiel beenden» (STATUS 2026-12-16): Rueckfrage, wenn seit dem letzten Speichern/Laden Schritte dazukamen
+const AUTO = new Set(['hello', 'trip']); // schickt das Spiel selbst (trip: Stolperfallen-Abgleich), kein Schritt des Spielers
+const steps = () => classroom.log.filter((i) => !AUTO.has(i.action)).length;
+let saved = { log: null, n: 0 };
+function markSaved() { saved = { log: classroom.log, n: steps() }; }
+const unsaved = () => !!(currentLevel && !currentLevel.verbund && !currentLevel.uebung && room?.kernState
+  && (classroom.log !== saved.log || steps() > saved.n));
+function quitGame() {
+  const quit = () => window.__TAURI_INTERNALS__?.invoke('beenden').catch((e) => flash(`Beenden ging nicht: ${e}`, 4000, 'err'));
+  if (!unsaved()) { quit(); return; }
+  openUi(() => ui.openQuit({ steps: steps() - (classroom.log === saved.log ? saved.n : 0), save: () => showSaves(() => openMenu()), quit, back: () => openMenu() }));
+}
 function makeSave() {
   const p = player?.position;
   return buildSave({ version: VERSION, level: currentLevel.id, ready: currentReady, intents: classroom.log, state: room.kernState, ms: timer.ms, player: p ? [p.x, p.z, yaw, pitch].map((v) => +v.toFixed(3)) : null });
@@ -527,11 +540,12 @@ async function storeSave() {
   if (currentLevel.uebung) return { text: 'Die Übung lässt sich nicht speichern – der Stand des Levels davor bleibt, wie er ist.' };
   const save = makeSave();
   const size = saveSize(save);
-  const asFile = (why) => ({ text: `${why}Als Datei gespeichert: ${downloadSave(save)} (${sizeText(size)}).` });
+  const asFile = (why) => { const t = `${why}Als Datei gespeichert: ${downloadSave(save)} (${sizeText(size)}).`; markSaved(); return { text: t }; };
   if (!classroom.canSave) return asFile('');
   if (size > classroom.saveMax - 512) return asFile(`Der Spielstand ist zu gross für den Server (${sizeText(size)}, möglich sind ${sizeText(classroom.saveMax)}). `);
   try {
     const r = await classroom.storeSave(save);
+    markSaved();
     return { text: `Auf dem Server gespeichert (${sizeText(size)}).`, saves: r.saves, max: r.max };
   } catch (e) { return asFile(`${errorText(e.message)} `); }
 }
@@ -575,7 +589,7 @@ function showSaves(onBack = null) {
     title: (s) => `${LEVELS.find((l) => l.id === s.level)?.title ?? s.level}${s.ready ? ' (fertig aufgebaut)' : ''}`,
     list: () => text(classroom.listSaves()),
     store: () => storeSave(),
-    download: () => `Als Datei gespeichert: ${downloadSave(makeSave())}.`,
+    download: () => { const t = `Als Datei gespeichert: ${downloadSave(makeSave())}.`; markSaved(); return t; },
     remove: (id) => text(classroom.deleteSave(id)),
     openServer: async (id) => {
       const r = await text(classroom.openSave(id));
@@ -1411,6 +1425,7 @@ async function startSession(levelId, ready = false, verbund = null, load = null,
   if (verbund) { room.kern.partner = verbund.partner ?? null; room.kern.deferGoals(); }
   classroom.setRun(load?.run ?? null); // der Lauf des verlassenen Levels gilt nicht mehr
   classroom.record(room.kern, intents);
+  markSaved(); // eingespielter Stand (Level-Start, Spielstand) gilt als gespeichert
   standUp();
   room.kernState = null;
   room.celebrated = false;

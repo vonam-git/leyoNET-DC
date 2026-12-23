@@ -74,6 +74,12 @@ fn browser_oeffnen(url: &str) -> std::io::Result<()> {
 }
 
 /// Startet (einmal) den lokalen Server und oeffnet das Spiel im Browser. Rueckgabe: die Adresse.
+/// «Spiel beenden» im Menue (STATUS 2026-12-16). Eigener Befehl statt Fenster-API: die App braucht dafuer keine Rechte.
+#[tauri::command]
+fn beenden(app: AppHandle) {
+    app.exit(0);
+}
+
 #[tauri::command]
 fn vr_im_browser(app: AppHandle) -> Result<String, String> {
     let mut g = VR_URL.lock().map_err(|e| e.to_string())?;
@@ -101,7 +107,7 @@ fn vr_im_browser(app: AppHandle) -> Result<String, String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![vr_im_browser])
+        .invoke_handler(tauri::generate_handler![vr_im_browser, beenden])
         .run(tauri::generate_context!())
         .expect("leyoNET DC konnte nicht gestartet werden");
 }

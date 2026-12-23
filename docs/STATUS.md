@@ -11,8 +11,11 @@
 - [x] Netzwerkschrank an der Wand (Wandschrank 12 HE, Etagenverteiler): Tür soll sich schliessen lassen
       (2026-12-23: E auf die Glastür öffnet/schliesst, game/src/wandschrank.js; zu verdeckt sie die Ports; startet offen wie bisher;
       kein Kern-Zustand, da kein Zutrittssystem im Verteiler. Test scripts/check-wandschrank.ts)
-- [ ] Desktop-App: Möglichkeit zum Beenden (z. B. «Spiel beenden» im Menü, Rückfrage bei ungespeichertem Stand). Die Tauri-Hülle hat
+- [x] Desktop-App: Möglichkeit zum Beenden (z. B. «Spiel beenden» im Menü, Rückfrage bei ungespeichertem Stand). Die Tauri-Hülle hat
       heute keine Rechte (capabilities leer), dafür braucht es das Recht zum Schliessen des Fensters
+      (2026-12-23: Menü «Spiel beenden» nur in der App; Rückfrage mit Anzahl ungespeicherter Schritte (Zuerst speichern / Ohne
+      Speichern beenden / Zurück). Schliessen über eigenen Tauri-Befehl `beenden` (app.exit) - capabilities bleiben leer.
+      Nebenbei: nms_status fehlte in READ_ONLY von classroom.js und landete in jedem Spielstand. Rust nur typgeprüft)
 - [x] GitHub-Actions-Minuten sparen (User 2026-12-21/22). Gemessen Dezember bis 22.: ca. 940 abgerechnete Minuten in privaten Repos,
       davon Deep-Check 735 (anderes Projekt), leyoNET-DC-hd 81, leyoNET-DC-archiv 22. leyoNET-DC selbst ist oeffentlich = kostenlos,
       darum dort KEINE Prueflaeufe gestrichen (paths-ignore wuerde zudem den Pflicht-Check im PR blockieren).

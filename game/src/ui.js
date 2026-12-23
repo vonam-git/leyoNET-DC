@@ -1710,7 +1710,8 @@ export class GameUI {
           ...(actions.team ? [btn('Team', actions.team.team.active ? `Team ${actions.team.team.me.code} · ${actions.team.team.members.length} von 4` : 'zu zweit bis zu viert im selben Rechenzentrum', () => w.select('Team'))] : []),
           btn('Klasse', actions.classroom?.joined ? `${actions.classroom.me.name} · ${actions.classroom.me.label}` : 'mit einem Klassencode beitreten', () => w.select('Klasse')),
           btn('Admin-Board', 'für Lehrpersonen: Klassen, Statistik, live zuschauen', () => w.select('Admin')),
-          link('Unterstützen', 'patreon.com/leyonet – freiwillig, leyoNET bleibt kostenlos', LINKS.patreon));
+          link('Unterstützen', 'patreon.com/leyonet – freiwillig, leyoNET bleibt kostenlos', LINKS.patreon),
+          ...(actions.quit ? [btn('Spiel beenden', 'Desktop-App schliessen', () => actions.quit())] : []));
       },
       Über: () => {
         const d = doc(UEBER);
@@ -1747,6 +1748,22 @@ export class GameUI {
     const w = this._win('Menü', tabs, { icon: 'ly', sub: `leyoNET DC ${VERSION} · Esc: weiterspielen` });
     this._show(w.win);
     w.select('Spiel');
+  }
+
+  /** Desktop-App: Rueckfrage vor dem Beenden mit ungespeichertem Stand. o: { steps, save(), quit(), back() } */
+  openQuit(o) {
+    const w = this._win('Spiel beenden', {
+      Beenden: () => el('div', { class: 'ui-doc' },
+        el('h3', {}, 'Ungespeicherter Stand'),
+        el('p', {}, o.steps === 1 ? 'Seit dem letzten Speichern hast du einen Schritt gemacht. Beim Beenden geht er verloren.'
+          : `Seit dem letzten Speichern hast du ${o.steps} Schritte gemacht. Beim Beenden gehen sie verloren.`),
+        el('div', { class: 'row' },
+          el('button', { class: 'btn', onclick: () => o.save() }, 'Zuerst speichern'),
+          el('button', { class: 'btn secondary', onclick: () => o.quit() }, 'Ohne Speichern beenden'),
+          el('button', { class: 'btn secondary', onclick: () => o.back() }, 'Zurück'))),
+    }, { icon: 'ly', sub: 'leyoNET DC', onBack: () => o.back(), backLabel: 'Menü' });
+    this._show(w.win);
+    w.select('Beenden');
   }
 
   // ---------- Level-Menue ----------
