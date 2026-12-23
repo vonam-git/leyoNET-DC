@@ -15,9 +15,10 @@ export const TEAM_ERRORS = {
 export const teamError = (e) => TEAM_ERRORS[e] ?? `Fehler (${e})`;
 
 export class Team {
-  /** token(): Klassen-Token oder null; onChange(): Anzeige; onPose(): eigene Position { x, y, z, yaw, pitch, crouch } */
-  constructor({ base = './api/', token = () => null, onChange = () => {}, onPose = () => null, fetchFn = (...a) => fetch(...a) }) {
-    Object.assign(this, { base, token, onChange, onPose, fetchFn });
+  /** token(): Klassen-Token oder null; onChange(): Anzeige; onPose(): eigene Position { x, y, z, yaw, pitch, crouch };
+   *  onAct(memberId, intent): eine andere Person hat etwas getan (Plan v16) */
+  constructor({ base = './api/', token = () => null, onChange = () => {}, onPose = () => null, onAct = () => {}, fetchFn = (...a) => fetch(...a) }) {
+    Object.assign(this, { base, token, onChange, onPose, onAct, fetchFn });
     this.me = null; // { member, code, level, ready }
     this.members = [];
     this.host = false;
@@ -99,6 +100,7 @@ export class Team {
           this.seq = seq;
           const res = await this.apply(entry.intent);
           if (entry.by === this.mine() && batch.length) batch.shift().res(res);
+          else if (entry.by !== this.mine()) this.onAct(entry.by, entry.intent); // Plan v16 T1: Figur greift
         }
         for (const b of batch) b.res({ type: 'reject', code: 'team', reason: 'Der Team-Server hat die Aktion nicht bestätigt.' });
         this.onChange();

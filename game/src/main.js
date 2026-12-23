@@ -13,6 +13,7 @@ import kitUrl from '../../assets/out/kit.glb?url';
 import envUrl from '../../assets/out/room_v3_env.hdr?url';
 import himmelUrl from '../../assets/out/himmel.jpg?url'; // Plan v17 A: HDRI-Himmel (Poly Haven, CC0)
 import naturUrl from '../../assets/out/aussen_natur.glb?url'; // Plan v17 A: Baeume, Buesche, Weg
+import figurUrl from '../../assets/out/figur.glb?url'; // Plan v16 T1: Gliederpuppe der Mitspieler (erst im Team geladen)
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 import officeUrl from '../../assets/out/office_v1.glb?url';
 import officeExtUrl from '../../assets/out/office_ext.glb?url'; // Plan v14 C3: Ostfluegel
@@ -643,9 +644,16 @@ let teamDetach = null;
 const team = new Team({
   base: apiBase(), fetchFn: apiFetch,
   token: () => classroom.me?.token ?? null,
-  onChange: () => { avatars.update(team.members); if (room?.kernState && currentLevel) renderGoals(room.kernState); },
+  onChange: () => { loadFigur(); avatars.update(team.members); if (room?.kernState && currentLevel) renderGoals(room.kernState); },
+  onAct: (by) => avatars.act(by),
   onPose: () => (player ? { x: +player.position.x.toFixed(3), y: +hop.y.toFixed(3), z: +player.position.z.toFixed(3), yaw: +yaw.toFixed(3), pitch: +pitch.toFixed(3), crouch: crouched } : null),
 });
+/** Plan v16 T1: Gliederpuppe erst laden, wenn jemand im Team ist (0.7 MB, nicht im Ladebudget des Spielstarts) */
+let figurLoad = null;
+function loadFigur() {
+  if (figurLoad || !team.active) return;
+  figurLoad = loader.loadAsync(figurUrl).then((g) => avatars.setFigur(g.scene)).catch((e) => console.warn('[team] Figur fehlt, Kapseln bleiben', e));
+}
 team.onLost = () => { teamDetach?.(); teamDetach = null; avatars.clear(); flash('Die Team-Verbindung ist weg – du spielst allein weiter.', 5000, 'err'); };
 function teamHtml() {
   if (!team.active) return '';
@@ -2673,6 +2681,7 @@ if (import.meta.env.DEV) {
     get room() { return room; },
     get player() { return player; },
     get anim() { return anim; },
+    avatars, team, loadFigurNow: () => loader.loadAsync(figurUrl).then((g) => avatars.setFigur(g.scene)),
     usePort,
     useTarget,
     sitDown: () => sitDown(),

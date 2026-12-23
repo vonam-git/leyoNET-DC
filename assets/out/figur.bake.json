@@ -1,0 +1,6 @@
+{
+  "name": "figur",
+  "raw_glb": "assets/out/figur.raw.glb",
+  "lightmaps": "none (Bausatz)",
+  "optimize": "npx gltf-transform optimize assets/out/figur.raw.glb assets/out/figur.opt.glb --compress false --texture-compress false --join false --palette false --instance false --simplify false && node game/scripts/lightmap-rgb.mjs assets/out/figur.opt.glb && nice -n 19 npx gltf-transform uastc assets/out/figur.opt.glb assets/out/figur.opt.glb --slots normalTexture --level 2 --zstd 18 --jobs 2 && nice -n 19 npx gltf-transform uastc assets/out/figur.opt.glb assets/out/figur.opt.glb --pattern 'LM_*' --level 2 --rdo --rdo-lambda 2 --zstd 18 --jobs 2 && nice -n 19 npx gltf-transform etc1s assets/out/figur.opt.glb assets/out/figur.opt.glb --slots '!normalTexture' --jobs 2 && node game/scripts/lightmap-rgb.mjs assets/out/figur.opt.glb --entfernen && npx gltf-transform draco assets/out/figur.opt.glb assets/out/figur.glb && rm assets/out/figur.opt.glb"
+}

@@ -119,6 +119,12 @@ SETS = {
                                 color=(0.70, 0.52, 0.04)),           # gelbes Bodenmarkierungsband
     "chair_fabric":        dict(asset="Fabric030", tile=0.3, size=512, rough=0.90, noise=0.02,
                                 color=(0.035, 0.037, 0.042)),        # Buerostuhl, anthrazit
+    # Plan v16 T1: Gliederpuppe der Mitspieler (lib.figur) - Jacke/Muetze hellgrau, das Spiel setzt die Teamfarbe
+    "figur_jacke":         dict(asset="Fabric030", tile=0.25, size=512, nsize=512, rough=0.88, noise=0.03, color=(0.62, 0.62, 0.62)),
+    "figur_hose":          dict(asset="Fabric030", tile=0.25, size=512, nsize=512, rough=0.90, noise=0.03, color=(0.05, 0.06, 0.08)),
+    "figur_haut":          dict(asset="Plastic012A", tile=0.2, size=256, nsize=256, rough=0.62, noise=0.02, color=(0.62, 0.45, 0.34)),
+    "figur_schuh":         dict(asset="Plastic012A", tile=0.2, size=256, nsize=256, rough=0.55, noise=0.03, color=(0.03, 0.03, 0.035)),
+    "figur_sohle":         dict(asset="Plastic012A", tile=0.2, size=256, nsize=256, rough=0.85, noise=0.03, color=(0.12, 0.12, 0.12)),
     # --- cabling + room props --------------------------------------------------------
     "cable_blue":          dict(asset="Plastic012A", tile=0.1, rough=0.45,
                                 color=(0.02, 0.10, 0.45)),           # Cat6 PVC jacket

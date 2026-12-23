@@ -31,7 +31,7 @@
    "lizenz": "AGPL-3.0-or-later"
   },
   {
-   "was": "3D-Raum, Gerätebausatz, Landschaft und Raum-Panorama (Spiegelungen)",
+   "was": "3D-Raum, Gerätebausatz, Landschaft, Team-Figur und Raum-Panorama (Spiegelungen)",
    "zweck": "",
    "quelle": "eigene Modelle, mit Blender-Skripten (blender/) erzeugt; Schriftzug der Statue aus der Schrift Courier Prime (SIL Open Font License 1.1, github.com/quoteunquoteapps/CourierPrime) in Geometrie umgewandelt, die Schriftdatei wird nicht ausgeliefert; Bilder an den Bürowänden (office_v1, office_ext): Cover des Mixtapes «Nr. 1» von Mark v. A. (vonam.ch/musik.html), eigene Grafiken des Urhebers, für das Spiel freigegeben (Quellen: blender/data/vonam_covers/)",
    "lizenz": "AGPL-3.0-or-later; Bilder in den Büros © 2026 Mark v. A., nicht Teil der AGPL"
