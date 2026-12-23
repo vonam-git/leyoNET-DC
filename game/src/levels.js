@@ -1269,6 +1269,29 @@ export const LEVELS = [
     },
   },
   {
+    // Nachtsitzung 2026-12-24 (leyoNET 1.24): Bluetooth - Gast druckt ohne Netzzugang (Koppeln mit PIN, Reichweite, BPP/OBEX)
+    id: 'L44', tags: ['Büro', 'Bluetooth', 'Drucker', 'Gäste', 'Funk'], title: 'Level 44 - Drucken ohne Netz: Bluetooth',
+    text: 'Im Besprechungsraum sitzt ein Gast mit seinem Notebook NB2 (Platz K1). Ins Firmennetz darf er nicht – drucken soll er trotzdem. '
+      + 'Bluetooth verbindet zwei Geräte direkt, ganz ohne Netz: Am Drucker PR1 (Grossraumbüro, am Fenster) im Reiter «Bluetooth» einschalten – das Display zeigt die PIN. '
+      + 'Auf NB2 Bluetooth einschalten, den Drucker in der Liste wählen, mit der PIN koppeln und im Reiter «Drucken» über Bluetooth drucken. '
+      + 'Dann schickt der Gast seine Präsentation per Bluetooth an NB1 (Platz B3): Auch NB1 muss Bluetooth einschalten und gekoppelt sein. Achtung: Bluetooth reicht nur etwa 7 m.',
+    scenario: {
+      id: 'L44-bluetooth', modus: 'katalog', budget: 0, hardware_katalog: KATALOG, buero: true, inventar: {},
+      aufbau: [{ vorlage: 'kit_rack', slot: 'slot_rack_8' }, { vorlage: 'kit_patchpanel', rack: 'rack_8', u: 42, etikett: 'PP1 Gebäude' },
+        { vorlage: 'kit_poeswitch', rack: 'rack_8', u: 41, strom: false, item: 'poe-switch-24', etikett: 'SW1' }, { vorlage: 'kit_router', rack: 'rack_8', u: 39, strom: false },
+        { vorlage: 'kit_server', rack: 'rack_8', u: 37, strom: false }, { vorlage: 'kit_kvm', rack: 'rack_8', u: 35, strom: false },
+        { vorlage: 'kit_printer', slot: 'slot_printer_B' }, { vorlage: 'kit_notebook', slot: 'slot_ws_B3' }, { vorlage: 'kit_notebook', slot: 'slot_ws_K1' }],
+      kabel: [...BUERO_KABEL],
+      konfig: [...BUERO_KONFIG, ...BUERO_START('nb1', 'nb2'), { action: 'bt', device: 'pr1', on: false, pin: '4711' }],
+      ziele: [
+        { id: 'g1', typ: 'core', text: 'Drucker PR1 ist per Bluetooth mit einem Gerät verbunden (gekoppelt, in Reichweite)', check: { type: 'btPiconet', device: 'pr1', min: 1 } },
+        { id: 'g2', typ: 'printed', printer: 'pr1', from: 'nb2', via: 'bluetooth', text: 'Der Gast (NB2) hat über Bluetooth gedruckt', requires: 'g1' },
+        { id: 'g3', typ: 'core', text: 'NB2 kann NB1 per Bluetooth eine Datei schicken', check: { type: 'btFile', from: 'nb2', to: 'nb1' } },
+        { id: 'g4', typ: 'core', text: 'NB2 bleibt trotzdem draussen: kein Ping ins Firmennetz (192.168.10.80)', requires: 'g2', check: { type: 'noPing', from: 'nb2', to: '192.168.10.80' } },
+      ],
+    },
+  },
+  {
     id: 'SB', tags: ['Sandbox', 'Budget ∞'], title: 'Sandbox - einfach drauflos bauen',
     text: 'Unbeschränktes Budget, leerer Raum: kaufe Racks, Switches, Router, Firewalls, Patchpanels, KVM und Notebooks '
       + 'und baue dein eigenes Netz. Keine Ziele - alles, was der leyoNET-Kern kann, funktioniert. ' + BAU,

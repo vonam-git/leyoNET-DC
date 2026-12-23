@@ -12,6 +12,7 @@ Alle Versionen von leyoNET DC. Copyright © 2026 Mark v. A., AGPL-3.0-or-later.
 - HTTPS mit Zertifikaten (leyoNET 1.23): Server als Zertifizierungsstelle, Zertifikat ausstellen, installieren und widerrufen; Notebooks vertrauen einer CA; der Browser zeigt Schloss oder Warnung. Neues Level 42
 - Tablet und Handy verhalten sich im WLAN wie echte Smartphones (leyoNET 1.24)
 - WLAN-Sicherheit (leyoNET 1.23): WPA3-Personal, WPA2/WPA3-Enterprise mit eigener Anmeldung über RADIUS und Gäste-Isolation am WLAN-Controller. Neues Level 43
+- Bluetooth (leyoNET 1.24): koppeln mit PIN, drucken und Dateien senden ohne Netz, Reichweite etwa 7 m. Neues Level 44
 
 ### Geändert
 

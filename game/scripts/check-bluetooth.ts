@@ -1,0 +1,77 @@
+// Nachtsitzung 2026-12-24 (leyoNET 1.24): Bluetooth im Buero (Level 44) - Drucker einschalten (PIN), koppeln, drucken ohne Netz,
+// Datei an NB1, Reichweite (Tablet im Besprechungsraum zu weit), WLAN bleibt auf Anschluss 0; Nachspielen auf dem Server.
+import { readFileSync } from 'node:fs';
+import { EmbeddedKern } from '../src/embedded-kern.js';
+import { LEVELS } from '../src/levels.js';
+import { READ_ONLY, replay } from '../src/server-kern.js';
+import { siteManifest } from '../src/site.js';
+
+let ok = true;
+const check = (name: string, cond: boolean, extra: any = '') => { ok &&= !!cond; console.log(`${cond ? 'OK  ' : 'FAIL'} ${name} ${extra}`); };
+const kit = JSON.parse(readFileSync(new URL('../../assets/out/kit.kit.json', import.meta.url), 'utf8'));
+const L44 = LEVELS.find((l: any) => l.id === 'L44')!;
+check('Level 44 vorhanden', !!L44);
+const k: any = new EmbeddedKern({ manifest: siteManifest(), scenario: L44.scenario, kit });
+const log: any[] = [];
+const send = async (i: any) => { const r = await k.send(i); if (!READ_ONLY.has(i.action)) log.push(i); return r; };
+await k.send({ action: 'hello' });
+const goals = () => Object.fromEntries(k.goals().map((x: any) => [x.id, x.done]));
+const bt = async (id: string) => (await k.send({ action: 'device_info', device: id })).bt;
+let b = await bt('pr1');
+check('Drucker: Bluetooth aus, PIN 4711', b && !b.on && b.pin === '4711', JSON.stringify(b));
+check('Start: keine Ziele erfüllt (ausser Folgeziel)', !goals().g1 && !goals().g2 && !goals().g3, JSON.stringify(goals()));
+check('Bluetooth am Server: abgelehnt', (await send({ action: 'bt', device: 'srv1', on: true })).type === 'reject');
+check('PIN mit Buchstaben: abgelehnt', (await send({ action: 'bt', device: 'pr1', on: true, pin: 'ab12' })).type === 'reject');
+await send({ action: 'bt', device: 'nb2', on: true });
+let r = await send({ action: 'bt_pair', device: 'nb2', peer: 'pr1', pin: '4711' });
+check('Koppeln mit ausgeschaltetem Drucker: abgelehnt', r.type === 'reject' && /aus/.test(r.reason), r.reason);
+await send({ action: 'bt', device: 'pr1', on: true });
+b = await bt('nb2');
+check('NB2 sieht den Drucker in der Nähe (Signal schwach, 6 m)', b.near.some((x: any) => x.id === 'pr1' && x.signal >= 15 && x.signal < 50), JSON.stringify(b.near));
+r = await send({ action: 'bt_pair', device: 'nb2', peer: 'pr1', pin: '0000' });
+check('falsche PIN: abgelehnt', r.type === 'reject' && /PIN/.test(r.reason), r.reason);
+r = await send({ action: 'print', device: 'nb2', printer: 'pr1', via: 'bluetooth' });
+check('Drucken ohne Kopplung: geht nicht', r.ok === false && /gekoppelt/.test(r.reason), r.reason);
+r = await send({ action: 'bt_pair', device: 'nb2', peer: 'pr1', pin: '4711' });
+check('Koppeln mit PIN 4711', r.type === 'ack' && r.bt.near.some((x: any) => x.id === 'pr1' && x.paired && x.up), JSON.stringify(r.bt?.near ?? r.reason));
+check('Ziel 1 erfüllt', goals().g1, JSON.stringify(goals()));
+r = await send({ action: 'print', device: 'nb2', printer: 'pr1', via: 'bluetooth', doc: 'Präsentation' });
+check('Drucken über Bluetooth', r.ok === true, r.reason ?? '');
+r = await send({ action: 'print', device: 'nb2', printer: 'pr1' });
+check('Drucken übers Netz geht für den Gast nicht', r.ok === false, r.reason);
+check('Ziel 2 und 4 erfüllt', goals().g2 && goals().g4, JSON.stringify(goals()));
+r = await send({ action: 'bt_pair', device: 'nb2', peer: 'nb1', pin: '0000' });
+check('NB1 noch aus (Bluetooth): Koppeln abgelehnt', r.type === 'reject', r.reason);
+await send({ action: 'bt', device: 'nb1', on: true });
+r = await send({ action: 'bt_pair', device: 'nb2', peer: 'nb1', pin: '0000' });
+check('NB2 ↔ NB1 gekoppelt', r.type === 'ack', r.reason ?? '');
+r = await send({ action: 'bt_send', device: 'nb2', peer: 'nb1' });
+check('Datei senden', r.ok === true, r.reason ?? '');
+check('alle Ziele erfüllt', Object.values(goals()).every(Boolean), JSON.stringify(goals()));
+// Anschluss 0 bleibt frei fuer Kabel/WLAN, Bluetooth auf eigenem Anschluss
+const nb2 = k.t.devices.find((d: any) => d.id === k.coreId.get('nb2'));
+const btc = k.t.cables.filter((c: any) => c.medium === 'bluetooth' && (c.a.device === nb2.id || c.b.device === nb2.id));
+check('Bluetooth auf eigenen Anschlüssen (nicht 0)', btc.length === 2 && btc.every((c: any) => (c.a.device === nb2.id ? c.a.iface : c.b.iface) > 0), JSON.stringify(btc.map((c: any) => [c.a.iface, c.b.iface])));
+// Entkoppeln
+r = await send({ action: 'bt_pair', device: 'nb2', peer: 'nb1', unpair: true });
+check('Entkoppeln: Verbindung weg', r.type === 'ack' && !goals().g3, JSON.stringify(goals()));
+await send({ action: 'bt_pair', device: 'nb2', peer: 'nb1', pin: '0000' });
+// Reichweite: Tablet im Besprechungsraum (8 m) - L40 mit Drucker und Tablet
+const L40 = LEVELS.find((l: any) => l.id === 'L40')!;
+const sc = structuredClone(L40.scenario);
+sc.aufbau.push({ vorlage: 'kit_printer', slot: 'slot_printer_B' }, { vorlage: 'kit_tablet', slot: 'slot_tablet_K' });
+const k2: any = new EmbeddedKern({ manifest: siteManifest(), scenario: sc, kit });
+await k2.send({ action: 'hello' });
+await k2.send({ action: 'bt', device: 'pr1', on: true, pin: '1234' });
+await k2.send({ action: 'bt', device: 'tb1', on: true });
+r = await k2.send({ action: 'bt_pair', device: 'tb1', peer: 'pr1', pin: '1234' });
+const far = r.bt?.near?.find((x: any) => x.id === 'pr1');
+check('Tablet (8 m): gekoppelt, aber ausser Reichweite', r.type === 'ack' && far && !far.up && far.why === 'outOfRange', JSON.stringify(far ?? r.reason));
+r = await k2.send({ action: 'print', device: 'tb1', printer: 'pr1', via: 'bluetooth' });
+check('Tablet: Drucken über Bluetooth meldet Reichweite', r.ok === false && /Reichweite/.test(r.reason), r.reason);
+const rp = await replay({ level: 'L44', intents: log });
+check('Nachspielen auf dem Server: Level gelöst', rp.done === rp.total && rp.total === 4, JSON.stringify(rp).slice(0, 160));
+const rp0 = await replay({ level: 'L44', intents: log.filter((i) => i.action !== 'print') });
+check('ohne Druck: Ziel 2 und 4 offen', rp0.done === 2, JSON.stringify(rp0).slice(0, 120));
+console.log(ok ? 'ALLE OK' : 'FEHLER');
+process.exit(ok ? 0 : 1);

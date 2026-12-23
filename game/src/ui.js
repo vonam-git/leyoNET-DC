@@ -161,6 +161,7 @@ export class GameUI {
     };
     if (info.cas?.length || info.trusted?.length) tabs.Zertifikate = () => this._trustTab(nb, info); // leyoNET 1.23: Trust Store
     if (info.wifi) tabs.WLAN = () => this._wifiTab(nb, info); // Plan v14 C6
+    if (info.bt) tabs.Bluetooth = () => this._btTab(nb, info); // leyoNET 1.24
     if (info.printers?.length) tabs.Drucken = () => this._printTab(nb, info); // Plan v17 K5
     // Plan v5 I/J: Helpdesk (Tickets), sobald es Tickets gibt oder das Level Betrieb hat; Monitoring nur im Betrieb
     const st = this.state();
@@ -366,7 +367,7 @@ export class GameUI {
     const info = await this.kern().send({ action: 'device_info', device: 'hd1' });
     if (info.type === 'reject' || !info.wifi) return;
     const st = this.state();
-    const tabs = { WLAN: () => this._handyWifi(info), Abdeckung: () => this._coverageTab() };
+    const tabs = { WLAN: () => this._handyWifi(info), Abdeckung: () => this._coverageTab(), ...(info.bt ? { Bluetooth: () => this._btTab('hd1', info) } : {}) };
     if (st?.tickets?.length || st?.betrieb) tabs.Tickets = () => this._opsTab('helpdesk');
     tabs.Browser = () => this._browserTab('hd1');
     const w = this._win('Handy', tabs, { icon: 'TEL', sub: info.wifi.ap ? `WLAN «${info.wifi.ssid}» · ${info.wifi.ap.id.toUpperCase()} · ${info.wifi.ap.signal} %` : 'kein WLAN' });
@@ -508,6 +509,7 @@ export class GameUI {
     if (kind === 'tb' && info.wifi) tabs.WLAN = () => this._wifiTab(id, info);
     tabs.Netzwerk = () => this._netTab(id, info);
     if (kind === 'tb') { tabs.Browser = () => this._browserTab(id); if (info.printers?.length) tabs.Drucken = () => this._printTab(id, info); }
+    if (info.bt && kind !== 'dp') tabs.Bluetooth = () => this._btTab(id, info); // leyoNET 1.24
     const name = { pr: 'Multifunktionsdrucker', tb: 'Tablet', dp: 'Raum-Display' }[kind];
     const w = this._win(id.toUpperCase(), tabs, { icon: { pr: 'DR', tb: 'TAB', dp: 'RD' }[kind], sub: `${name} · ${ip ? `${ip}${info.dhcp ? ' (DHCP)' : ''}` : 'noch keine IP'}` });
     this._show(w.win);
@@ -519,23 +521,67 @@ export class GameUI {
     return el('div', { class: 'ui-form' },
       el('div', { class: 'lead' }, 'Netzwerkdrucker: Rechner schicken Druckaufträge an seine IP-Adresse (bei DHCP am besten eine feste Zuweisung am DHCP-Server, sonst ändert sich die Adresse). Das Kabel geht zur Datendose am Druckerplatz.'),
       jobs.length ? el('table', { class: 'ui-table' }, el('tr', {}, el('th', {}, 'Nr.'), el('th', {}, 'von'), el('th', {}, 'Dokument')),
-        ...jobs.slice().reverse().map((j) => el('tr', {}, el('td', {}, String(j.n)), el('td', {}, j.from.toUpperCase()), el('td', {}, j.doc))))
+        ...jobs.slice().reverse().map((j) => el('tr', {}, el('td', {}, String(j.n)), el('td', {}, `${j.from.toUpperCase()}${j.via === 'bluetooth' ? ' (Bluetooth)' : ''}`), el('td', {}, j.doc))))
         : el('div', { class: 'lead' }, 'Noch keine Druckaufträge angekommen.'));
+  }
+
+  /** leyoNET 1.24: Bluetooth - ein/aus, Geraete in der Naehe, koppeln mit PIN, Datei senden; der Drucker zeigt seine PIN */
+  _btTab(id, info) {
+    const box = el('div', { class: 'ui-form ops' });
+    const msg = el('div', { class: 'ui-msg' });
+    const say = (ok, text) => { msg.className = `ui-msg ${ok ? 'ok' : 'err'}`; msg.textContent = text; };
+    const NAME = { notebook: 'Notebook', pc: 'PC', smartphone: 'Tablet/Handy', printer: 'Drucker' };
+    const render = () => {
+      const b = info.bt;
+      const on = el('input', { type: 'checkbox', ...(b.on ? { checked: '' } : {}), onchange: async () => {
+        const r = await this.kern().send({ action: 'bt', device: id, on: on.checked });
+        if (r.type === 'ack') info.bt = r.bt; else say(false, r.reason);
+        render();
+      } });
+      const rows = b.near.map((x) => {
+        const pin = el('input', { size: 6, maxlength: 6, placeholder: 'PIN', inputmode: 'numeric', value: x.type === 'printer' ? '' : '0000' });
+        pin.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); });
+        const act = async (payload, ok) => {
+          const r = await this.kern().send({ device: id, peer: x.id, ...payload });
+          if (r.type === 'reject') { say(false, r.reason); return; }
+          if (r.bt) info.bt = r.bt;
+          if (r.ok === false) say(false, r.reason); else say(true, ok);
+          render();
+        };
+        const state = x.up ? `verbunden · Signal ${x.signal} %` : x.paired ? (x.why === 'outOfRange' ? 'gekoppelt, ausser Reichweite' : x.why === 'btOff' ? 'gekoppelt, Bluetooth aus' : 'gekoppelt') : x.on ? `in der Nähe · Signal ${x.signal} %` : 'aus';
+        return el('tr', {}, el('td', { class: 'mono' }, x.id.toUpperCase()), el('td', {}, NAME[x.type] ?? x.type), el('td', {}, state),
+          el('td', {}, ...(x.paired ? [
+            ...(x.type !== 'printer' ? [el('button', { class: 'btn secondary', onclick: () => act({ action: 'bt_send' }, `Datei an ${x.id.toUpperCase()} gesendet (OBEX Push).`) }, 'Datei senden'), ' '] : []),
+            el('button', { class: 'btn secondary', onclick: () => act({ action: 'bt_pair', unpair: true }, 'Entkoppelt.') }, 'Entkoppeln')]
+            : [pin, ' ', el('button', { class: 'btn', onclick: () => act({ action: 'bt_pair', pin: pin.value }, `Mit ${x.id.toUpperCase()} gekoppelt.`) }, 'Koppeln')])));
+      });
+      box.replaceChildren(
+        el('div', { class: 'lead' }, 'Bluetooth verbindet zwei Geräte direkt, ohne Netz und ohne IP-Adresse – Reichweite etwa 7 m. Vor dem ersten Mal koppeln (Pairing) mit derselben PIN auf beiden Seiten.'),
+        el('label', { class: 'check' }, on, el('span', {}, 'Bluetooth eingeschaltet')),
+        ...(b.pin ? [el('div', { class: 'bt-pin' }, 'Display: PIN ', el('b', {}, b.on ? b.pin : '––––'))] : []),
+        ...(b.on ? [el('h4', {}, 'Geräte'), rows.length ? el('table', { class: 'mon' }, el('tbody', {}, ...rows))
+          : el('div', { class: 'lead' }, 'Kein Gerät mit eingeschaltetem Bluetooth in Reichweite.')] : []),
+        msg);
+    };
+    render();
+    return box;
   }
 
   _printTab(dev, info) {
     const sel = el('select', {}, ...info.printers.map((p) => el('option', { value: p }, p.toUpperCase())));
+    const via = el('select', {}, el('option', { value: 'net' }, 'Netzwerk (IP)'), el('option', { value: 'bluetooth' }, 'Bluetooth (gekoppelt)')); // leyoNET 1.24
+    if (info.bt?.near?.some((x) => x.type === 'printer' && x.paired) && !info.ip) via.value = 'bluetooth';
     const doc = el('input', { value: 'Testseite', maxlength: 40 });
     doc.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); });
     const msg = el('div', { class: 'ui-msg' });
     const go = el('button', { class: 'btn', onclick: async () => {
-      const r = await this.kern().send({ action: 'print', device: dev, printer: sel.value, doc: doc.value });
+      const r = await this.kern().send({ action: 'print', device: dev, printer: sel.value, doc: doc.value, ...(via.value === 'bluetooth' ? { via: 'bluetooth' } : {}) });
       msg.className = `ui-msg ${r.type === 'ack' && r.ok ? 'ok' : 'err'}`;
       msg.textContent = r.type !== 'ack' ? r.reason : r.ok ? `Gedruckt – der Auftrag ist bei ${sel.value.toUpperCase()} (${r.ip}) angekommen.` : r.reason;
       this.drawScreens();
     } }, 'Drucken');
-    return el('div', { class: 'ui-form' }, el('div', { class: 'lead' }, 'Dokument an einen Netzwerkdrucker schicken.'),
-      el('label', { class: 'field' }, el('span', {}, 'Drucker'), sel), el('label', { class: 'field' }, el('span', {}, 'Dokument'), doc), el('div', {}, go), msg);
+    return el('div', { class: 'ui-form' }, el('div', { class: 'lead' }, 'Dokument an einen Drucker schicken – übers Netz an seine IP-Adresse oder direkt per Bluetooth (vorher koppeln).'),
+      el('label', { class: 'field' }, el('span', {}, 'Drucker'), sel), el('label', { class: 'field' }, el('span', {}, 'Weg'), via), el('label', { class: 'field' }, el('span', {}, 'Dokument'), doc), el('div', {}, go), msg);
   }
 
   _panelTab(id, info) {

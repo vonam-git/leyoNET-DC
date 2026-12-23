@@ -599,3 +599,4 @@ button.link { background: none; border: 0; padding: 0 0 0 4px; color: var(--focu
 /* leyoNET 1.23: Schloss im Browser */
 .br-lock { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; font-size: 15px; cursor: help; }
 .br-lock.warn { filter: saturate(1.4); }
+.bt-pin { font: 15px/1.4 ui-monospace, monospace; background: #1d2b22; color: #9fe8b0; padding: 6px 10px; border-radius: 6px; display: inline-block; letter-spacing: .08em; }

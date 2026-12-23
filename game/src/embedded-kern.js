@@ -241,6 +241,14 @@ const BROWSER_TEXT = {
   'browser.tcp.hostUnreachable': 'TCP: {ip} nicht erreichbar (keine ARP-Antwort).',
   'browser.tcp.gatewayUnreachable': 'TCP: Standardgateway antwortet nicht; {ip} nicht erreichbar.',
 };
+/** leyoNET 1.24: Bluetooth-Gruende als Satz */
+function btWhy(code) {
+  return { btOff: 'Bluetooth ist auf einem der beiden Geräte aus.', bluetoothOff: 'Bluetooth ist auf einem der beiden Geräte aus.',
+    btNotPaired: 'Die Geräte sind nicht gekoppelt.', bluetoothPinMismatch: 'Falsche PIN – die PIN steht am Gerät (beim Drucker im Display).',
+    outOfRange: 'Ausser Reichweite: Bluetooth reicht nur etwa 7 m.', bluetoothSameDevice: 'Ein Gerät kann sich nicht mit sich selbst koppeln.',
+    bluetoothUnsupported: 'Dieses Gerät kann kein Bluetooth.' }[code] ?? `nicht möglich (${code})`;
+}
+
 /** leyoNET 1.23: Pruefung der WLAN-Profile als Satz */
 const WLC_ISSUE = { invalidPassword: 'Personal (WPA2/WPA3) braucht einen Schlüssel mit 8–63 Zeichen; offen und Enterprise haben keinen.',
   invalidRadius: 'Enterprise braucht die IP-Adresse des RADIUS-Servers (z.B. 192.168.10.80); die anderen Verfahren keine.', invalidSecurity: 'unbekanntes Sicherheitsverfahren',
@@ -639,6 +647,55 @@ export class EmbeddedKern extends LocalKern {
     return { ssid: cfg?.ssid ?? '', saved: !!cfg?.password, user: cfg?.user ?? '', ap: ap ? { id: ap.id, signal: cur?.signal ?? ap.signal } : null, nets, wrongKey: !!radio && !up && !!peer,
       why, security: nets.find((n) => n.ssid === cfg?.ssid)?.security ?? null,
       ...(nb === 'hd1' && this.handy ? { roam: this.handy.roam.map((x) => ({ ...x })), room: this.handy.room } : {}) };
+  }
+
+  // ---------- leyoNET 1.24: Bluetooth (Nachtsitzung 2026-12-24) ----------
+  /** Kern-Position eines Geraets aus seinem Ort im Raum (wie beim WLAN: 1 m = WLAN.corePx) */
+  _corePos(id) {
+    const w = this._where(id);
+    return w ? { x: w.pos[0] * WLAN.corePx, y: w.pos[2] * WLAN.corePx } : null;
+  }
+
+  /** Geraete im Kern an ihren Ort im Raum setzen (Reichweite der Funkverbindung) */
+  _place(ids) {
+    for (const id of ids) {
+      const cid = this.coreId.get(id), pos = this._corePos(id);
+      if (cid && pos) this.t = val(core.moveDevice(this.t, cid, pos));
+    }
+  }
+
+  /** Bluetooth-Verbindung zweier Geraete im Kern (oder undefined) */
+  _btCable(a, b) {
+    const ca = this.coreId.get(a), cb = this.coreId.get(b);
+    return this.t.cables.find((c) => c.medium === 'bluetooth' && ((c.a.device === ca && c.b.device === cb) || (c.a.device === cb && c.b.device === ca)));
+  }
+
+  /** Freier Funk-Anschluss fuer Bluetooth ab Index 1 (Anschluss 0 bleibt fuer Kabel und WLAN); bei Bedarf einer mehr */
+  _btPort(cid) {
+    const free = () => core.getDevice(this.t, cid).interfaces.find((i) => i.index > 0 && !core.cableAt(this.t, { device: cid, iface: i.index }) && core.portAccepts(core.getDevice(this.t, cid), i.index, 'bluetooth'));
+    let f = free();
+    if (!f) {
+      const r = core.setInterfaceCount(this.t, cid, core.getDevice(this.t, cid).interfaces.filter((i) => !i.sfpSlot).length + 1);
+      if (!r.ok) return null;
+      this.t = r.value;
+      f = free();
+    }
+    return f?.index ?? null;
+  }
+
+  /** Bluetooth eines Geraets fuer das Fenster: ein/aus, PIN (nur Drucker zeigt sie an), Geraete in der Naehe, Kopplungen */
+  _btInfo(id) {
+    const d = this._dev(id);
+    if (!d || !core.canBluetooth(d.type)) return null;
+    const me = this._corePos(id);
+    const near = [...this.coreId].filter(([x, c]) => x !== id && core.canBluetooth(core.getDevice(this.t, c)?.type)).map(([x, c]) => {
+      const o = core.getDevice(this.t, c), pos = this._corePos(x);
+      const signal = me && pos ? core.bluetoothSignal({ ...d, position: me }, { ...o, position: pos }) : 0;
+      const cab = this._btCable(id, x);
+      const st = cab ? core.linkStatus(this.t, cab) : null;
+      return { id: x, type: o.type, on: !!o.bluetooth?.on, signal, paired: core.bluetoothBonded(d, o), up: !!st?.up, why: st && !st.up ? st.reason ?? null : null };
+    }).filter((x) => x.paired || (x.on && x.signal >= core.MIN_SIGNAL));
+    return { on: !!d.bluetooth?.on, ...(d.type === 'printer' ? { pin: core.bluetoothPin(d) } : {}), near };
   }
 
   /** Vorkonfigurieren (Plan v4 D): Konfiguration + SFP-Module bleiben im ausgebauten Geraet, das zuletzt ausgebaute
@@ -1236,7 +1293,7 @@ export class EmbeddedKern extends LocalKern {
       }
       // Plan v17 K5: Druckauftrag ist angekommen / Raum-Display zeigt seine Seite
       if (g.typ === 'printed') {
-        const ok = (this.printJobs.get(g.printer) ?? []).some((j) => !g.from || j.from === g.from);
+        const ok = (this.printJobs.get(g.printer) ?? []).some((j) => (!g.from || j.from === g.from) && (!g.via || j.via === g.via));
         return { id: g.id, text: g.text, done: ok, ...(ok ? {} : { hint: `Drucken: ${String(g.from ?? 'Rechner').toUpperCase()} öffnen, Reiter «Drucken»` }) };
       }
       if (g.typ === 'gemessen') return { id: g.id, text: g.text, done: this.measured.size >= (g.min ?? 1) }; // Plan v17 K6
@@ -2803,6 +2860,7 @@ export class EmbeddedKern extends LocalKern {
         sec.servers = [...this.coreId].filter(([, c]) => core.getDevice(this.t, c)?.type === 'server').map(([id]) => id);
         sec.serverCert = d.serverCert ? { subject: d.serverCert.subject, issuer: d.serverCert.issuer, until: d.serverCert.notAfter, serial: d.serverCert.serial } : null;
       }
+      if (core.canBluetooth(d.type)) sec.bt = this._btInfo(intent.device); // leyoNET 1.24
       if (['notebook', 'server', 'pc', 'smartphone'].includes(d.type)) {
         sec.trusted = [...(d.trustedCas ?? [])];
         sec.cas = this.t.devices.filter((x) => x.ca).map((x) => ({ id: [...this.coreId].find(([, c]) => c === x.id)?.[0] ?? x.name, root: x.ca.root.subject }));
@@ -2999,6 +3057,53 @@ export class EmbeddedKern extends LocalKern {
       return { type: 'ack', seq, rev: this.rev, scope: { port: ref, cable: true, medium: c.medium, metres: c.length ?? 0, up: core.linkUpAt(this.t, e),
         near: { device: name(e.device), iface: e.iface, fault: fault(e), powered: powered(e) }, far: { device: name(far.device), iface: far.iface, fault: fault(far), powered: powered(far) } } };
     }
+    if (intent.action === 'bt' || intent.action === 'bt_pair' || intent.action === 'bt_send') {
+      // leyoNET 1.24: Bluetooth ein/aus (Drucker mit PIN), Koppeln mit PIN, Datei senden (OBEX)
+      const d = this._dev(intent.device);
+      if (!d || !core.canBluetooth(d.type)) return reject('rule', 'Bluetooth gibt es an Notebook, PC, Tablet, Handy und Drucker');
+      if (d.type === 'notebook' && !this.powered.has(intent.device)) return reject('rule', `${intent.device.toUpperCase()} ist aus`);
+      const before = this._leds();
+      if (intent.action === 'bt') {
+        const pin = intent.pin == null ? d.bluetooth?.pin : String(intent.pin).trim();
+        if (pin && !/^\d{4,6}$/.test(pin)) return reject('rule', 'PIN: 4 bis 6 Ziffern');
+        const r = core.setBluetooth(this.t, d.id, { on: !!intent.on, ...(pin ? { pin } : {}) });
+        if (!r.ok) return reject('rule', `ungültige Eingabe (${r.error.code})`);
+        this.t = r.value;
+      } else {
+        const peer = this._dev(intent.peer);
+        if (!peer || peer === d || !core.canBluetooth(peer.type)) return reject('rule', 'Gegenstelle unbekannt');
+        this._place([intent.device, intent.peer]);
+        const cab = this._btCable(intent.device, intent.peer);
+        if (intent.action === 'bt_send') {
+          const st = cab ? core.linkStatus(this.t, cab) : { up: false, reason: 'btNotPaired' };
+          this._delta(before, [], []);
+          return { type: 'ack', seq, rev: this.rev, ok: !!st.up, reason: st.up ? '' : btWhy(st.reason) };
+        }
+        if (intent.unpair) {
+          this.t = val(core.unpairBluetooth(this.t, d.id, peer.id));
+          if (cab) this.t = val(core.removeCable(this.t, cab.id));
+        } else {
+          // Die eingegebene PIN gilt fuer dieses Geraet (wie beim Koppeln am Handy: Code der Gegenstelle eintippen)
+          const pin = String(intent.pin ?? '').trim() || '0000';
+          if (!/^\d{4,6}$/.test(pin)) return reject('rule', 'PIN: 4 bis 6 Ziffern');
+          if (!d.bluetooth?.on || !peer.bluetooth?.on) return reject('rule', btWhy('bluetoothOff'));
+          if (pin !== core.bluetoothPin(peer)) return reject('rule', btWhy('bluetoothPinMismatch'));
+          const t0 = this.t;
+          this.t = val(core.setBluetooth(this.t, d.id, { ...d.bluetooth, pin }));
+          const r = core.pairBluetooth(this.t, d.id, peer.id, pin);
+          if (!r.ok) { this.t = t0; return reject('rule', btWhy(r.error.code)); }
+          this.t = r.value;
+          if (!cab) {
+            const pa = this._btPort(d.id), pb = this._btPort(peer.id);
+            const c = pa != null && pb != null ? core.connect(this.t, d.id, peer.id, 'bluetooth', { a: pa, b: pb }) : { ok: false };
+            if (!c.ok) { this.t = t0; return reject('rule', `Bluetooth-Verbindung nicht möglich${c.error ? ` (${c.error.code})` : ''}`); }
+            this.t = c.value.topology;
+          }
+        }
+      }
+      this._delta(before, [], []);
+      return { type: 'ack', seq, rev: this.rev, bt: this._btInfo(intent.device) };
+    }
     if (intent.action === 'print') {
       // Plan v17 K5: Druckauftrag vom Rechner/Tablet an einen Netzwerkdrucker - kommt an, wenn der Drucker erreichbar ist
       const d = this._dev(intent.device);
@@ -3006,6 +3111,18 @@ export class EmbeddedKern extends LocalKern {
       if (!d || !['notebook', 'pc', 'smartphone'].includes(d.type)) return reject('rule', 'drucken geht vom Notebook, PC oder Tablet');
       if (!p || p.type !== 'printer') return reject('rule', 'kein Drucker');
       if (!this.powered.has(intent.device)) return reject('rule', `${intent.device.toUpperCase()} ist aus`);
+      if (intent.via === 'bluetooth') { // leyoNET 1.24: Basic Printing Profile ueber die gekoppelte Funkverbindung, ohne Netz
+        this._place([intent.device, intent.printer]);
+        const cab = this._btCable(intent.device, intent.printer);
+        const st = cab ? core.linkStatus(this.t, cab) : { up: false, reason: 'btNotPaired' };
+        if (!st.up) return { type: 'ack', seq, rev: this.rev, ok: false, reason: btWhy(st.reason) };
+        const doc = String(intent.doc ?? 'Testseite').trim().slice(0, 40) || 'Testseite';
+        const list = this.printJobs.get(intent.printer) ?? [];
+        list.push({ n: list.length + 1, from: intent.device, doc, via: 'bluetooth' });
+        this.printJobs.set(intent.printer, list.slice(-20));
+        this.rev++;
+        return { type: 'ack', seq, rev: this.rev, ok: true, ip: 'Bluetooth' };
+      }
       const ip = this._hostIp(intent.printer);
       if (!ip) return { type: 'ack', seq, rev: this.rev, ok: false, reason: 'Der Drucker hat noch keine IP-Adresse.' };
       const r = core.evaluateGoal(this._simT(), { id: 'print', text: '', check: { type: 'ping', from: intent.device, to: ip } });
