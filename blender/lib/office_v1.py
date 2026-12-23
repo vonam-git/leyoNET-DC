@@ -404,17 +404,30 @@ VIEWS = {
 }
 
 
+# Plan v17 Q4: ein Lichtschalter je Raum, innen 0.22 m neben der Tueroeffnung (CORR_DOOR_W), 1.10 m hoch
+SWITCHES = {"B": ((2.60 + CORR_DOOR_W / 2 + 0.22, -2.40), "-y"), "S": ((6.70 + CORR_DOOR_W / 2 + 0.22, -2.40), "-y"),
+            "K": ((-0.20, -1.20 - CORR_DOOR_W / 2 - 0.22), "-x")}
+
+
+def build_switches(table=None):
+    out = []
+    for key, ((x, y), facing) in (table or SWITCHES).items():
+        out.append(props.build_light_switch(loc=(x, y, 1.10), name=f"light_switch_{key}", facing=facing))
+    return out
+
+
 def build_office_v1():
     shell, frames, glass = build_shell()
     lights = build_lights()
     trunk, labels, outlet_slots = build_trunking()
     roots, ws_slots, screens = build_furniture()
+    switches = build_switches()
     bpy.context.view_layer.update()
     for o in (shell,):
         room.bevel(o)
-    for o in (frames, lights, trunk):
+    for o in (frames, lights, trunk, *switches):
         room.bevel(o, width=0.0005, segments=2)
-    meshes = [o for r in roots for o in room._descendants(r) if o.type == "MESH"]
+    meshes = [o for r in roots for o in room._descendants(r) if o.type == "MESH"] + switches
     # Plan v17 W: Arbeitsplaetze: Geraete/Telefon stehen am lokalen +x-Ende (site.js PHONE_OFFSET) -> Deko am anderen Ende
     desks = desk_decor([(f"{k}{n}", x, y, f) for k, n, x, y, f, _ in DESKS], lambda f: -1 if f == "-x" else 1,
                        lambda i, f: i % 2 == 0)

@@ -22,7 +22,7 @@ NAME = "room_v3"
 # (Loescher, Kunststoff, Alu/Stahl, Tuer/Moebel; Decke >= 2 m entfernt). Boden, Wand, Lochplatten bleiben 1K.
 textures.NORMAL_SIZE.update({"PaintedMetal004": 512, "Plastic012A": 512, "Metal009": 512, "Metal027": 512,
                              "PaintedPlaster017": 512})
-LM_RES = {"room": 2048, "desk_1": 512, "props": 512, "corridor": 1024}   # Plan v12: Gang   # Plan v11: aussen nicht mehr gebacken (Tageslauf)
+LM_RES = {"room": 2048, "desk_1": 1024, "props": 1024, "corridor": 1024}   # Plan v17 Q3: Tisch/Requisiten 1024 (war 512)   # Plan v12: Gang   # Plan v11: aussen nicht mehr gebacken (Tageslauf)
 
 render.reset_scene()
 bpy.context.scene.world.node_tree.nodes["Background"].inputs["Strength"].default_value = 0.0

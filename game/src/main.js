@@ -70,6 +70,8 @@ import { Office, areaAt, officeWalls } from './office.js';
 import { doseOfNode, siteManifest, officeManifest } from './site.js';
 import { Coverage } from './coverage.js'; // Plan v14 C6
 import { Aussen } from './aussen.js';
+import { Licht, zonesFrom, zoneOfSwitch } from './licht.js';
+import { Kontakt } from './kontakt.js';
 import './style.css'; // Designsystem
 // Raum-Manifest (E1): liegt beim Kern; LocalKern laedt es hier stellvertretend
 import roomManifest from '../../assets/out/room_v3.manifest.json';
@@ -854,8 +856,19 @@ async function loadRoom() {
   room.hd = raum.hd;
   room.static = batchRoom(gltf.scene); // Raum: statisch, einmal gebuendelt
   room.boden?.patch(room.static.merged.map((m) => m.material));
+  // Plan v17 Q4: Licht je Raum (Zonen aus den Manifesten), Schalter schalten nur ihre Zone
+  room.licht = new Licht(zonesFrom({ bounds: room.bounds, corridor: roomManifest.corridor, office: officeManifest.office }));
+  room.licht.patch(room.static.merged.map((m) => m.material));
   const tueren = [];
   scene.traverse((o) => o.isMesh && /^corridor_/.test(o.name) && !room.static.merged.includes(o) && tueren.push(o));
+  // Plan v17 Q3: Tuerblaetter schwenken und ihre Bueroseite war beim Raum-Bake dunkel (Bueros nicht im Bake) -> schwarz.
+  // Wie bewegliche Teile: ohne Lightmap, Licht aus Umgebung und Grundlicht.
+  const ohneLm = new Map();
+  for (const o of tueren) {
+    if (!o.material?.lightMap) continue;
+    if (!ohneLm.has(o.material)) { const m = o.material.clone(); m.lightMap = null; m.needsUpdate = true; ohneLm.set(o.material, m); }
+    o.material = ohneLm.get(o.material);
+  }
   room.vorab = depthPrepass([...room.static.merged, ...tueren]);
   room.boden?.patch(room.vorab.holed); // offene Bodenplatten auch dort aussparen
   scene.remove(ground, grid);
@@ -905,12 +918,19 @@ async function loadRoom() {
   else openUi(() => ui.onLocked(levelById(want)));
 }
 
+/** Plan v17 Q3: Kontaktschatten (kontakt.js) nach jedem Neuaufbau der Geraete und wenn die Bueros dazukommen */
+function kontaktNeu() {
+  if (!room?.placement) return;
+  room.kontakt ??= new Kontakt(scene);
+  room.kontakt.update(room.placement.devBoxes, [...(room.supports ?? []), ...(room.office?.ready ? room.office.supports : [])]);
+}
 /** Plan v3: Geraete-Gruppe aus der Kern-Liste `placed` neu aufbauen und alles daran haengen. */
 function rebuildDevices(placed) {
   // Kollision 5: neu eingebaute Rack-Geraete gleiten auf den Schienen hinein (bleiben dafuer ungebuendelt)
   const before = room.placedKey ? new Set(JSON.parse(room.placedKey).map(([n]) => n)) : null;
   const fresh = before ? placed.filter((p) => !before.has(p.node) && p.rack) : [];
   const root = room.placement.buildDevices(placed);
+  kontaktNeu(); // Plan v17 Q3: Kontaktschatten unter Geraeten auf Boden/Tisch
   room.placedKey = JSON.stringify(placed.map((p) => [p.node, p.vorlage]));
   const hulls = deviceHulls(root);
   room.labels?.removeFromParent();
@@ -1566,7 +1586,7 @@ function useTarget() {
   if (room.interact.hover) { usePort(); return; }
   if (outletHover()) { openUi(() => ui.openDeskOutlet(outletHover())); return; }
   if (!seated && chairHover()) { sitDown(); return; }
-  if (switchHover()) { setLights(!lightsOn); return; }
+  { const z = switchHover(); if (z) { setLights(!room.licht.isOn(z), z); return; } }
   if (ticketScreenHover()) { openUi(() => ui.openTickets()); return; }
   if (wallHover()) { if (room.wall) room.wall.mesh.visible = true; openUi(() => ui.openPlan()); return; }
   const srv = serverHover();
@@ -1742,28 +1762,33 @@ function fixedLineText(ref) {
   return ` → ${d.startsWith('td') ? 'Tischdose' : d.toUpperCase()} Port ${Number(p)}`;
 }
 
-// ---------- Licht (Plan v4): Schalter an der Wand beim Eingang ----------
-let lightsOn = true;
+// ---------- Licht (Plan v4, je Raum ab Plan v17 Q4): Schalter neben jeder Tuer ----------
+/** Zone des Schalters unter dem Fadenkreuz (Serverraum, Gang, Bueroraum) oder null */
 function switchHover() {
   const h = room?.interact?.lastHit;
-  return !!(h && h.distance <= 1.8 && /^light_switch/.test(h.name ?? ''));
+  if (!h || h.distance > 1.8) return null;
+  const z = zoneOfSwitch(h.name);
+  return z && room.licht?.has(z) ? z : null;
 }
-/** Licht aus: LED-Baender dunkel, gebackenes Licht auf das Tageslicht durch die Glasfront reduziert. */
-function setLights(on) {
-  lightsOn = on;
-  const k = on ? 1 : 0.22;
-  for (const m of room.static.merged.map((x) => x.material)) {
-    m.userData.lmBase ??= m.lightMapIntensity;
-    if (m.lightMap) m.lightMapIntensity = m.userData.lmBase * k;
-    if (/led_diffuser/.test(m.name)) {
-      m.userData.emBase ??= m.emissiveIntensity;
-      m.emissiveIntensity = on ? m.userData.emBase : 0.02;
-    }
-  }
+/** Grundlicht/Umgebung fuer Ungebackenes (Figur, Geraete) folgt dem Licht der Zone, in der man steht. */
+let lichtZone = null;
+function lichtFolgen(force = false) {
+  if (!room?.licht || !player) return;
+  const z = areaAt(player.position.x, player.position.z, { bounds: room.bounds, corridor: roomManifest.corridor, office: officeManifest.office });
+  if (!force && z === lichtZone) return;
+  lichtZone = z;
+  const on = room.licht.isOn(z);
   hemi.intensity = on ? 0.6 : 0.2;
-  scene.environmentIntensity = on ? ENV.an : ENV.aus;
-  setOwnEnv(kitEnvLevel(scene)); // Racks/Geraete dimmen mit
-  flash(on ? 'Licht an' : 'Licht aus', 1400);
+  scene.environmentIntensity = room.licht.isOn('raum') ? ENV.an : ENV.aus; // Geraete stehen im Serverraum
+  setOwnEnv(kitEnvLevel(scene));
+}
+/** Licht einer Zone schalten (zone null = alle, fuer Aufnahmen und Tests). Licht aus: Leuchten dunkel, gebackenes
+ *  Licht auf den Tageslicht-Rest reduziert - nur in dieser Zone (Shader, licht.js). */
+function setLights(on, zone = null) {
+  if (!room?.licht) return;
+  if (zone == null) room.licht.setAll(on); else room.licht.set(zone, on);
+  lichtFolgen(true);
+  flash(`${zone ? `${room.licht.name(zone)}: ` : ''}${on ? 'Licht an' : 'Licht aus'}`, 1400);
 }
 
 // ---------- Stuhl: hinsetzen / aufstehen ----------
@@ -1818,6 +1843,8 @@ function ensureOffice() {
       updateColliders();
       room.interact?.setOccluders(occluders());
       depthPrepass(o.batch.merged);
+      room.licht?.patch(o.batch.merged.map((m) => m.material)); // Plan v17 Q4
+      kontaktNeu(); // Geraete auf den Bueroschreibtischen
       log('[office]', o.colliders.length, 'Kollider, Lightmaps', JSON.stringify(o.stats), JSON.stringify(o.batch.stats));
     }
     return o;
@@ -2066,7 +2093,7 @@ function updatePrompt() {
       : officeHover() ? `Tür «${officeHover().label}» — E: ${officeHover().open ? 'schliessen' : 'öffnen'}`
       : lifterHover() ? (room.boden.held ? 'Halterung — E: Saugheber zurückhängen' : 'Saugheber für Bodenplatten — E: nehmen')
       : floorTileHover() ? floorTilePrompt(floorTileHover())
-      : switchHover() ? `Lichtschalter — E: Licht ${lightsOn ? 'aus' : 'an'}`
+      : switchHover() ? `Lichtschalter «${room.licht.name(switchHover())}» — E: Licht ${room.licht.isOn(switchHover()) ? 'aus' : 'an'}`
       : ticketScreenHover() ? 'Ticket-Bildschirm — E: Ticketsystem öffnen'
       : wallHover() ? `Wandbildschirm — E: Netzplan öffnen · R: Bildschirm ${room.wall?.mesh.visible === false ? 'ein' : 'aus'}`
       : outletHover() ? 'Tischdose — E: auf ein Patchpanel auflegen'
@@ -2526,6 +2553,7 @@ function frame() {
   updateSlides(dt);
   if (room?.zutritt?.tick(dt)) updateColliders();
   room?.aussen?.update(dt);
+  lichtFolgen(); // Plan v17 Q4: Grundlicht der Zone, in der man steht
   if (room?.gang?.update(dt)) updateColliders();
   updateOfficeVisibility();
   trackHandy(); // Plan v14 C6b
@@ -2578,7 +2606,8 @@ if (import.meta.env.DEV) {
     get yaw() { return yaw; },
     setView(y, p = pitch) { yaw = y; pitch = p; },
     openMenu: () => openMenu(),
-    setLights: (on) => setLights(on),
+    setLights: (on, zone) => setLights(on, zone),
+    licht: () => room?.licht,
     setHour: (h) => { room.aussen.hour = h; room.aussen.update(0); },
     get boden() { return room?.boden; },
     timer,

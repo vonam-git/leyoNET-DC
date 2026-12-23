@@ -421,8 +421,12 @@ def build_wall_display(loc=(8.0, 3.0, 1.55), size=(2.20, 1.2375), name="wall_dis
     return body, screen
 
 
-def build_light_switch(loc=(7.42, 0.0, 1.10), name="light_switch_1"):
-    """Plan v4: Lichtschalter (Aufputz, 86 x 86 mm, zwei Wippen) an der vorderen Wand (y = loc.y, Blick +y)."""
+SWITCH_YAW = {"+y": 0.0, "-y": math.pi, "+x": -math.pi / 2, "-x": math.pi / 2}
+
+
+def build_light_switch(loc=(7.42, 0.0, 1.10), name="light_switch_1", facing="+y"):
+    """Plan v4: Lichtschalter (Aufputz, 86 x 86 mm, zwei Wippen) an der Wand bei loc, Blick in Richtung facing
+    (Wandflaeche = Rueckseite). Plan v17 Q4: einer je Raum, Name light_switch_<Zone> (game/src/licht.js)."""
     mb = MeshBuilder(name)
     s = 0.043
     mb.box(-s, s, 0.0, 0.010, -s, s, "switch_white", skip=("-y",))              # Rahmen
@@ -433,6 +437,7 @@ def build_light_switch(loc=(7.42, 0.0, 1.10), name="light_switch_1"):
     obj = mb.finish("room")
     uvtools.box_project(obj, 1.0)
     obj.location = loc
+    obj.rotation_euler = (0.0, 0.0, SWITCH_YAW[facing])
     return obj
 
 

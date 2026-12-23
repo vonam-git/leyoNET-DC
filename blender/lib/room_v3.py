@@ -537,6 +537,8 @@ def build_room_v3():
     # Plan v4: Wandbildschirm (Netzplan) an der rechten Wand, Lichtschalter innen neben der Tuer
     display, screen = props.build_wall_display(loc=(W, 3.0, 1.60))
     switch = props.build_light_switch(loc=(DOOR[1] + 0.22, 0.0, 1.10))
+    # Plan v17 Q4: Gang-Schalter auf der Gangseite derselben Wand, links der Tuer (rechts sitzt der Badge-Leser)
+    switch_gang = props.build_light_switch(loc=(DOOR[0] - 0.22, CORR["y1"], 1.10), name="light_switch_gang", facing="-y")
     pole = props.build_service_pole(POLE, z0=furniture.DESK_H, z1=H)
     sprinklers = [props.build_sprinkler(x, 0.15, D - 0.15, z_ceiling=H, name=f"sprinkler_{i + 1}") for i, x in enumerate((2.80, 5.60))]
     desk = buero_moebel.build_office_desk("desk_1", length=DESK["length"], depth=DESK["depth"], wall=1)   # Plan v17 M
@@ -556,7 +558,7 @@ def build_room_v3():
              exit_sign]
     for o in parts:
         room.bevel(o)
-    for o in (display, switch, pole, under, under_trays, trays, uv_box, holder, lifter, garden_switch, *[x for x in corr_signs if x.name.endswith("_plate")]):       # Detailteile: 0.5 mm / 2 Segmente
+    for o in (display, switch, switch_gang, pole, under, under_trays, trays, uv_box, holder, lifter, garden_switch, *[x for x in corr_signs if x.name.endswith("_plate")]):       # Detailteile: 0.5 mm / 2 Segmente
         room.bevel(o, width=0.0005, segments=2)
     for o in (loose, statue_base):
         room.bevel(o)
@@ -578,7 +580,7 @@ def build_room_v3():
         "room": [*shell.values(), tiles, perf, sub, door, door_frame, *leds, frame, marks, grommets],
         "corridor": [corr_shell, corr_lights, *corr_doors, *corr_signs],   # Plan v12: eigene Lightmap
         "desk_1": [o for o in furn if o.type == "MESH"],
-        "props": [trays, extinguisher, exit_sign, display, switch, pole, *sprinklers, uv_box, holder, garden_switch],   # Ref-Vergleich: Trassen + Alltagsobjekte
+        "props": [trays, extinguisher, exit_sign, display, switch, switch_gang, pole, *sprinklers, uv_box, holder, garden_switch],   # Ref-Vergleich: Trassen + Alltagsobjekte
     }
     # Plan v11: aussen (Tageslauf) und unter dem Boden beleuchtet das Spiel selbst; Saugheber und lose Platte bewegt es
     unbaked = [door_glass, *corr_glass, glass, sky, screen, *slots, *[o for o in furn if o.type == "EMPTY"],

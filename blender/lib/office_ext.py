@@ -16,7 +16,7 @@ import bpy
 
 from . import buero_moebel, furniture, props, room, uvtools, wohnlich
 from .devices import MeshBuilder
-from .office_v1 import (HC, SILL_UP, T, ZARGE_W, TRUNK_D, TRUNK_Z, WIN_Z, KEEP, ROOMS as V1_ROOMS, _box_on_wall, _empty, _wall_plane, _yaw_to,
+from .office_v1 import (HC, SILL_UP, T, build_switches, ZARGE_W, TRUNK_D, TRUNK_Z, WIN_Z, KEEP, ROOMS as V1_ROOMS, _box_on_wall, _empty, _wall_plane, _yaw_to,
                         desk_decor, smoke_detectors, wall_mat, window_unit)
 from .room_v3 import CORR, CORR_DOOR_W, _sign_text
 
@@ -46,6 +46,10 @@ ENTRY_DOOR = "corridor_door_ost"                       # Tuer in der Gang-Stirnw
 # Durchgaenge Gang Ost <-> Raum: Raum, Lage auf der Gangwand (x), Seite im Raum
 PASSAGES = [("V", 9.3), ("D", 11.8), ("L", 14.9), ("C", 10.8), ("E", 15.1)]
 PASS_W = 0.95
+# Plan v17 Q4: Schalter innen neben jedem Durchgang (V/D/L: Wand y 0, Blick +y; C/E: Wand y -2.4, Blick -y),
+# Gang Ost an der Stirnwand neben der Tuer «Ostfluegel» (room_v3.CORR_DOORS, y -1.2), Blick +x
+SWITCHES = {**{k: ((x + PASS_W / 2 + 0.22, 0.0 if k in "VDL" else -2.40), "+y" if k in "VDL" else "-y") for k, x in PASSAGES},
+            "G": ((GX0, -1.20 - CORR_DOOR_W / 2 - 0.22), "+x")}
 # Fenster: Raum -> [(Seite, a0, a1, z0, z1, Art)]; Art win | entrance (Glastuer bis zum Boden, bleibt zu)
 WINDOWS = {
     "G": [("E", -1.9, -0.5, 0.0, 2.30, "entrance")],
@@ -363,11 +367,12 @@ def build_office_ext():
     roots, slots, screens = build_furniture()
     doorframes = build_door_frames()
     signs = _room_signs()
+    switches = build_switches(SWITCHES)
     bpy.context.view_layer.update()
     room.bevel(shell)
-    for o in (frames, lights, trunk, *doorframes):
+    for o in (frames, lights, trunk, *doorframes, *switches):
         room.bevel(o, width=0.0005, segments=2)
-    meshes = [o for r in roots for o in room._descendants(r) if o.type == "MESH"]
+    meshes = [o for r in roots for o in room._descendants(r) if o.type == "MESH"] + switches
     # Plan v17 W: Telefon-Slot liegt bei y + 0.55, PC/Dock am lokalen +x-Ende -> Deko immer am -y-Ende,
     # Tischpflanze nur dort, wo das -y-Ende ganz frei ist (Blick -x)
     desks = desk_decor([(ws, x, y, f) for _, ws, x, y, f, _ in DESKS], lambda f: -1, lambda i, f: f == "-x")

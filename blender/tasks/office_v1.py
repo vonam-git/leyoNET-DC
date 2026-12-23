@@ -20,7 +20,7 @@ from lib import bake, office_v1, render, textures  # noqa: E402
 NAME = "office_v1"
 textures.NORMAL_SIZE.update({"PaintedMetal004": 512, "Plastic012A": 512, "Metal009": 512, "Metal027": 512,
                              "PaintedPlaster017": 512, "Carpet016": 512})
-LM_RES = {"office": 2048, "office_furn": 1024}
+LM_RES = {"office": 2048, "office_furn": 2048}   # Plan v17 Q3: Kontaktschatten der Moebel (war 1024)
 
 render.reset_scene()
 bpy.context.scene.world.node_tree.nodes["Background"].inputs["Strength"].default_value = 0.0
