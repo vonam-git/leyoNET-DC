@@ -207,4 +207,4 @@ Web realistisch ~8/10 (Textur-/Dateigrenzen). Reihenfolge verbindlich (User):
 6. **Aussen** – Nebelstreifen dünner, Baumvarianten.
 7. **Filme** neu aufnehmen (Web + HD).
 
-Offen: HD-Grenze 100 MB je GLB – Vorschlag 200 MB + VRAM-Messung, wartet auf User.
+HD-Grenze (User 2026-12-23): 200 MB je GLB, dazu Grafikspeicher-Schätzung der Texturen < 512 MB je GLB (check-hd.mjs).

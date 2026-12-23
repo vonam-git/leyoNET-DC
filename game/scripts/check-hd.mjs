@@ -19,6 +19,19 @@ for (const cls of ['copper', 'sfp', 'power']) {
 
 const out = (f) => new URL(`../../assets/out/${f}`, import.meta.url), hd = (f) => new URL(`../../assets/hd/${f}`, import.meta.url);
 const glb = (u) => { const b = readFileSync(u); return JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString('utf8')); };
+/** Plan v17 Q: Grafikspeicher der Texturen schaetzen. KTX2 (UASTC/ETC1S) wird zu BC7/BC1 bzw. ASTC transkodiert:
+ *  1 Byte/Pixel, Mipmaps +1/3. Andere Bilder (PNG/JPEG) liegen als RGBA8 im Speicher: 4 Byte/Pixel. */
+const texVram = (u) => {
+  const b = readFileSync(u), j = glb(u), jl = b.readUInt32LE(12), bin = 20 + jl + 8;
+  let sum = 0;
+  for (const im of j.images ?? []) {
+    const v = j.bufferViews[im.bufferView], o = bin + (v.byteOffset ?? 0);
+    if (im.mimeType === 'image/ktx2') sum += b.readUInt32LE(o + 20) * Math.max(1, b.readUInt32LE(o + 24)) * 4 / 3;
+    else if (im.mimeType === 'image/png') sum += b.readUInt32BE(o + 16) * b.readUInt32BE(o + 20) * 4 * 4 / 3;
+    else sum += v.byteLength * 10 * 4 / 3; // JPEG ohne Kopf-Parser: grob 10:1
+  }
+  return sum;
+};
 /** Node -> Huelle im Elternraum (Accessor-Grenzen ueberleben Draco) */
 const boxes = (j) => new Map((j.nodes ?? []).filter((n) => n.name).map((n) => {
   const b = new THREE.Box3();
@@ -35,7 +48,9 @@ for (const [name, side] of [['room_v3', 'manifest'], ['kit', 'kit'], ['office_v1
   check(`${name}: Klickflaechen und LEDs am selben Ort`, !far.length, far.slice(0, 5).join(', '));
   const js = (u) => JSON.stringify(JSON.parse(readFileSync(u, 'utf8')));
   check(`${name}: ${side}.json gleich`, js(out(`${name}.${side}.json`)) === js(hd(`${name}.${side}.json`)));
-  check(`${name}: unter 100 MB`, statSync(hd(`${name}.glb`)).size < 100e6, `${(statSync(hd(`${name}.glb`)).size / 1e6).toFixed(1)} MB`);
+  check(`${name}: unter 200 MB`, statSync(hd(`${name}.glb`)).size < 200e6, `${(statSync(hd(`${name}.glb`)).size / 1e6).toFixed(1)} MB`); // User 2026-12-23
+  const vram = texVram(hd(`${name}.glb`));
+  check(`${name}: Grafikspeicher Texturen unter 512 MB`, vram < 512e6, `~${(vram / 1e6).toFixed(0)} MB`);
 }
 console.log(bad ? `${bad} Fehler` : 'ALLES OK');
 process.exit(bad ? 1 : 0);
