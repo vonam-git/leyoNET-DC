@@ -14,7 +14,7 @@ import math
 
 import bpy
 
-from . import buero_moebel, furniture, props, room, uvtools, wohnlich
+from . import buero_moebel, details, furniture, props, room, uvtools, wohnlich
 from .devices import MeshBuilder
 from .office_v1 import (HC, SILL_UP, T, build_switches, ZARGE_W, TRUNK_D, TRUNK_Z, WIN_Z, KEEP, ROOMS as V1_ROOMS, _box_on_wall, _empty, _wall_plane, _yaw_to,
                         desk_decor, smoke_detectors, wall_mat, window_unit)
@@ -368,11 +368,21 @@ def build_office_ext():
     doorframes = build_door_frames()
     signs = _room_signs()
     switches = build_switches(SWITCHES)
+    # Plan v17 Q5: Heizkoerper + Raffstoren je Fenster, Papierkorb (Leitung; Grossraumbuero 2 hat den Easteregg-Korb),
+    # Garderobe mit Schirmstaender im Empfang (Westwand neben dem Durchgang), Wasserloeschposten im Gang Ost
+    rads, blinds = details.window_details(ROOMS, [(k, w[0], w[1], w[2]) for k, ws in WINDOWS.items() for w in ws if w[5] == "win"],
+                                          _wall_plane, T, "officex", no_radiator=("D",))   # D: Drucktisch unter dem Fenster
+    bins = details.desk_bins([(ws, x, y, f) for k, ws, x, y, f, _ in DESKS if k != "C"], "officex")
+    coat = details.mount(details.build_coat_rack("reception_coat_rack"), (ROOMS["E"]["x0"], -3.15, 0.0), "+x")
+    umbrella = details.build_umbrella_stand("reception_umbrella")
+    umbrella.location = (ROOMS["E"]["x0"] + 0.20, -2.75, 0.0)
+    hydrant = details.mount(details.build_hydrant_cabinet("officex_hydrant"), (13.0, CORR["y0"], 0.0), "+y")
+    extras = [*rads, *bins, coat, umbrella]
     bpy.context.view_layer.update()
     room.bevel(shell)
-    for o in (frames, lights, trunk, *doorframes, *switches):
+    for o in (frames, lights, trunk, *doorframes, *switches, *extras, *blinds, hydrant):
         room.bevel(o, width=0.0005, segments=2)
-    meshes = [o for r in roots for o in room._descendants(r) if o.type == "MESH"] + switches
+    meshes = [o for r in roots for o in room._descendants(r) if o.type == "MESH"] + switches + extras
     # Plan v17 W: Telefon-Slot liegt bei y + 0.55, PC/Dock am lokalen +x-Ende -> Deko immer am -y-Ende,
     # Tischpflanze nur dort, wo das -y-Ende ganz frei ist (Blick -x)
     desks = desk_decor([(ws, x, y, f) for _, ws, x, y, f, _ in DESKS], lambda f: -1, lambda i, f: f == "-x")
@@ -382,7 +392,7 @@ def build_office_ext():
         if not any(m.type == "BEVEL" for m in o.modifiers) and not o.get("no_bevel"):
             room.bevel(o, width=0.0005, segments=2)
     groups = {
-        "officex": [shell, frames, lights, *doorframes],
+        "officex": [shell, frames, lights, *doorframes, *blinds, hydrant],
         "officex_furn": [trunk, *labels, *signs, *meshes],
     }
     unbaked = [glass, *deco_glass, *screens, *outlet_slots, *slots, *[o for r in roots for o in room._descendants(r) if o.type == "EMPTY"]]

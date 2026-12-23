@@ -13,7 +13,7 @@ import math
 import bpy
 from mathutils import Vector
 
-from . import buero_moebel, furniture, props, room, uvtools, wohnlich
+from . import buero_moebel, details, furniture, props, room, uvtools, wohnlich
 from .devices import MeshBuilder
 from .room_v3 import CORR, CORR_DOOR_W, CORR_DOORS, DOOR, _sign_text
 
@@ -422,12 +422,18 @@ def build_office_v1():
     trunk, labels, outlet_slots = build_trunking()
     roots, ws_slots, screens = build_furniture()
     switches = build_switches()
+    # Plan v17 Q5: Heizkoerper + Raffstoren je Fenster, Papierkoerbe, Whiteboard in der Besprechung
+    rads, blinds = details.window_details(ROOMS, [(k, side, a, b) for k, (side, spans) in WINDOWS.items() for a, b in spans],
+                                          _wall_plane, T, "office")
+    bins = details.desk_bins([(f"{k}{n}", x, y, f) for k, n, x, y, f, _ in DESKS], "office")
+    board = details.mount(details.build_whiteboard("meeting_whiteboard"), (-0.85, ROOMS["K"]["y0"], 0.0), "+y")
+    extras = [*rads, *bins, board]
     bpy.context.view_layer.update()
     for o in (shell,):
         room.bevel(o)
-    for o in (frames, lights, trunk, *switches):
+    for o in (frames, lights, trunk, *switches, *extras, *blinds):
         room.bevel(o, width=0.0005, segments=2)
-    meshes = [o for r in roots for o in room._descendants(r) if o.type == "MESH"] + switches
+    meshes = [o for r in roots for o in room._descendants(r) if o.type == "MESH"] + switches + extras
     # Plan v17 W: Arbeitsplaetze: Geraete/Telefon stehen am lokalen +x-Ende (site.js PHONE_OFFSET) -> Deko am anderen Ende
     desks = desk_decor([(f"{k}{n}", x, y, f) for k, n, x, y, f, _ in DESKS], lambda f: -1 if f == "-x" else 1,
                        lambda i, f: i % 2 == 0)
@@ -437,7 +443,7 @@ def build_office_v1():
         if not any(m.type == "BEVEL" for m in o.modifiers) and not o.get("no_bevel"):
             room.bevel(o, width=0.0005, segments=2)
     groups = {
-        "office": [shell, frames, lights],
+        "office": [shell, frames, lights, *blinds],
         "office_furn": [trunk, *labels, *meshes],
     }
     unbaked = [glass, *deco_glass, *screens, *outlet_slots, *ws_slots, *[o for r in roots for o in room._descendants(r) if o.type == "EMPTY"]]

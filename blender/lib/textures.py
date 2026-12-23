@@ -186,6 +186,10 @@ SETS = {
     "path_edge":           dict(asset="Metal027", tile=0.5, rough=0.55, color=(0.05, 0.045, 0.04)),
     "stone_sill":          dict(asset="Marble006", tile=0.8, size=1024, nsize=512, rough=0.30, noise=0.03),           # Fensterbank Naturstein
     "window_anthracite":   dict(asset="Metal027", tile=0.5, rough=0.40, noise=0.02, color=(0.045, 0.047, 0.05)),      # Alu RAL 7016
+    # --- Plan v17 Q5: Details je Raum
+    "radiator_white":      dict(asset="Plastic010", tile=0.6, rough=0.30, noise=0.03, color=(0.80, 0.80, 0.77)),      # Heizkoerper RAL 9016, Einbrennlack
+    "hydrant_red":         dict(asset="Metal027", tile=1.0, rough=0.35, noise=0.02, color=(0.50, 0.025, 0.02)),       # Wasserloeschposten RAL 3000
+    "whiteboard_enamel":   dict(asset="Plastic010", tile=0.8, rough=0.12, noise=0.03, color=(0.84, 0.85, 0.84)),      # Email-Tafel
     # --- glazing ---------------------------------------------------------------------
     "glass_smudged":       dict(asset="Smear004", tile=1.0, size=512, rough=None, alpha=0.15),  # subtle smear relief
     "polycarbonate_smudged": dict(asset="Smear004", tile=1.2, size=512, rough=None, alpha=0.22),
