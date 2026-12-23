@@ -241,6 +241,11 @@ const BROWSER_TEXT = {
   'browser.tcp.hostUnreachable': 'TCP: {ip} nicht erreichbar (keine ARP-Antwort).',
   'browser.tcp.gatewayUnreachable': 'TCP: Standardgateway antwortet nicht; {ip} nicht erreichbar.',
 };
+/** leyoNET 1.23: Pruefung der WLAN-Profile als Satz */
+const WLC_ISSUE = { invalidPassword: 'Personal (WPA2/WPA3) braucht einen Schlüssel mit 8–63 Zeichen; offen und Enterprise haben keinen.',
+  invalidRadius: 'Enterprise braucht die IP-Adresse des RADIUS-Servers (z.B. 192.168.10.80); die anderen Verfahren keine.', invalidSecurity: 'unbekanntes Sicherheitsverfahren',
+  duplicateSsid: 'Diese SSID gibt es schon in einem anderen Profil.', duplicateWlanId: 'Diese WLAN-ID ist doppelt.', duplicateProfileName: 'Dieser Profilname ist doppelt.' };
+
 /** leyoNET-Fehlercodes der Zertifikate als Satz */
 function certError(code) {
   return { caUnsupported: 'nur ein Server kann Zertifizierungsstelle sein', noCa: 'zuerst die Zertifizierungsstelle (CA) einschalten',
@@ -562,7 +567,9 @@ export class EmbeddedKern extends LocalKern {
       const w = this._where(d.id);
       if (!cid || !w || !poe.get(cid)?.powered) continue;
       const ap = core.getDevice(this.t, cid);
-      out.push({ id: d.id, cid, signal: signalAt(w.pos, w.room, where.pos, where.room), ssids: core.servedWlans(this.t, ap).map((x) => x.ssid) });
+      const served = core.servedWlans(this.t, ap);
+      out.push({ id: d.id, cid, signal: signalAt(w.pos, w.room, where.pos, where.room), ssids: served.map((x) => x.ssid),
+        sec: Object.fromEntries(served.map((x) => [x.ssid, core.wlanSecurity(x)])) }); // leyoNET 1.23: WPA3/Enterprise
     }
     return out.sort((a, b) => b.signal - a.signal || a.id.localeCompare(b.id));
   }
@@ -625,9 +632,12 @@ export class EmbeddedKern extends LocalKern {
     const peer = radio && (radio.a.device === id ? radio.b.device : radio.a.device);
     const up = !!radio && core.linkUpAt(this.t, { device: id, iface: 0 }); // falscher Schluessel: Funkstrecke, aber kein Link
     const ap = peer && up ? aps.find((a) => a.cid === peer) : null;
-    const nets = [...new Set(aps.flatMap((a) => a.ssids))].map((ssid) => ({ ssid, signal: Math.max(...aps.filter((a) => a.ssids.includes(ssid)).map((a) => a.signal)) }));
+    const nets = [...new Set(aps.flatMap((a) => a.ssids))].map((ssid) => ({ ssid, signal: Math.max(...aps.filter((a) => a.ssids.includes(ssid)).map((a) => a.signal)),
+      security: aps.find((a) => a.ssids.includes(ssid))?.sec?.[ssid] ?? 'wpa2' }));
     const cur = peer && aps.find((a) => a.cid === peer); // Signal am aktuellen Ort (Handy unterwegs)
-    return { ssid: cfg?.ssid ?? '', saved: !!cfg?.password, ap: ap ? { id: ap.id, signal: cur?.signal ?? ap.signal } : null, nets, wrongKey: !!radio && !up && !!peer,
+    const why = radio && !up ? core.linkStatus(this.t, radio).reason ?? null : null; // wrongPassword | radiusReject | outOfRange ...
+    return { ssid: cfg?.ssid ?? '', saved: !!cfg?.password, user: cfg?.user ?? '', ap: ap ? { id: ap.id, signal: cur?.signal ?? ap.signal } : null, nets, wrongKey: !!radio && !up && !!peer,
+      why, security: nets.find((n) => n.ssid === cfg?.ssid)?.security ?? null,
       ...(nb === 'hd1' && this.handy ? { roam: this.handy.roam.map((x) => ({ ...x })), room: this.handy.room } : {}) };
   }
 
@@ -2643,12 +2653,13 @@ export class EmbeddedKern extends LocalKern {
       if (!d || !['notebook', 'smartphone'].includes(d.type)) return reject('rule', 'WLAN gibt es hier nur am Notebook, Tablet und am Handy');
       const ssid = String(intent.ssid ?? '').trim();
       const password = String(intent.password ?? '');
-      if (ssid.length > 32 || password.length > 63) return reject('rule', 'SSID höchstens 32, Schlüssel höchstens 63 Zeichen');
+      const user = String(intent.user ?? '').trim(); // leyoNET 1.23: Enterprise (802.1X) - eigene Anmeldung je Person
+      if (ssid.length > 32 || password.length > 63 || user.length > 64) return reject('rule', 'SSID höchstens 32, Schlüssel höchstens 63, Benutzer höchstens 64 Zeichen');
       const before = this._leds();
-      const r = core.setWifiClient(this.t, d.id, ssid ? { ssid, ...(password ? { password } : {}) } : null);
+      const r = core.setWifiClient(this.t, d.id, ssid ? { ssid, ...(password ? { password } : {}), ...(user ? { user } : {}) } : null);
       if (!r.ok) return reject('rule', `ungültige Eingabe (${r.error.code})`);
       this.t = r.value;
-      if (ssid) this.wifi.set(intent.device, { ssid, password }); else this.wifi.delete(intent.device);
+      if (ssid) this.wifi.set(intent.device, { ssid, password, ...(user ? { user } : {}) }); else this.wifi.delete(intent.device);
       if (!ssid) { const w = this.t.cables.find((c) => c.medium === 'wireless' && (c.a.device === d.id || c.b.device === d.id)); if (w) this.t = val(core.removeCable(this.t, w.id)); }
       this._wifiSync();
       this._delta(before, [], []);
@@ -2690,11 +2701,13 @@ export class EmbeddedKern extends LocalKern {
       if (!d || d.type !== 'wlc') return reject('rule', 'nur am WLAN-Controller');
       if (!this.powered.has(intent.device)) return reject('rule', `${intent.device.toUpperCase()} hat keinen Strom`);
       const cfg = { profiles: Array.isArray(intent.profiles) ? intent.profiles.slice(0, 16).map((p) => ({ id: Number(p.id), name: String(p.name ?? ''), ssid: String(p.ssid ?? ''),
-        ...(p.password ? { password: String(p.password) } : {}), vlan: Number(p.vlan ?? 1), band: ['2.4', '5', 'both'].includes(p.band) ? p.band : 'both', ...(p.hidden ? { hidden: true } : {}) })) : [],
+        ...(p.password ? { password: String(p.password) } : {}), vlan: Number(p.vlan ?? 1), band: ['2.4', '5', 'both'].includes(p.band) ? p.band : 'both', ...(p.hidden ? { hidden: true } : {}),
+        // leyoNET 1.23: Sicherheitsverfahren (WPA2/WPA3 Personal oder Enterprise mit RADIUS), Gaeste-Isolation
+        ...(core.WLAN_SECURITY_MODES.includes(p.security) ? { security: p.security } : {}), ...(p.radius ? { radius: String(p.radius).trim() } : {}), ...(p.guest ? { guest: true } : {}) })) : [],
       ...(Array.isArray(intent.groups) && intent.groups.length ? { groups: intent.groups.slice(0, 16).map((g) => ({ name: String(g.name ?? ''), profiles: (g.profiles ?? []).map(Number) })) } : {}),
       ...(Array.isArray(intent.aps) && intent.aps.length ? { aps: intent.aps.slice(0, 200).map((a) => ({ ap: String(a.ap ?? ''), group: String(a.group ?? 'default') })) } : {}) };
       const issue = core.checkWlcConfig(cfg);
-      if (issue) return reject('rule', `WLAN-Controller: ${issue.code}${issue.params ? ` ${JSON.stringify(issue.params)}` : ''}`);
+      if (issue) return reject('rule', `WLAN-Controller: ${WLC_ISSUE[issue.code] ?? `${issue.code}${issue.params ? ` ${JSON.stringify(issue.params)}` : ''}`}`);
       const before = this._leds();
       const r = core.setWlcConfig(this.t, d.id, cfg.profiles.length || cfg.groups ? cfg : null);
       if (!r.ok) return reject('rule', `ungültige Eingabe (${r.error.code}${r.error.field ? `: ${r.error.field}` : ''})`);

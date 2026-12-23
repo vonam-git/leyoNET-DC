@@ -1237,6 +1237,38 @@ export const LEVELS = [
     },
   },
   {
+    // Nachtsitzung 2026-12-24 (leyoNET 1.23): WLAN-Sicherheit - WPA3-Enterprise mit RADIUS statt gemeinsamem Schluessel
+    id: 'L43', tags: ['Büro', 'WLAN', 'WPA3', '802.1X', 'RADIUS', 'Sicherheit'], title: 'Level 43 - Firmen-WLAN mit eigener Anmeldung (WPA3-Enterprise)',
+    text: 'Der WLAN-Schlüssel «Sommer2026!» hängt seit Monaten am Kühlschrank – und eine ausgetretene Mitarbeiterin kennt ihn auch. '
+      + 'Ab heute meldet sich jede Person mit eigenem Benutzer an: Auf SRV1 (192.168.10.80) den RADIUS-Server einschalten (Server → Sicherheit, Geheimnis frei wählbar) '
+      + 'und zwei Benutzer anlegen, z.B. anna:Blau-Turm-7 und ben:Gelb-Fluss-3. Dann am WLAN-Controller WC1 das Profil BUERO auf WPA3-Enterprise stellen, RADIUS-Server 192.168.10.80. '
+      + 'Danach verlieren alle Geräte das WLAN: NB1 meldet sich im WLAN-Reiter mit anna an, NB2 mit ben.',
+    scenario: {
+      id: 'L43-wlan-enterprise', modus: 'katalog', budget: 0, hardware_katalog: KATALOG, buero: true, gebaeude: { panel: 'pp1', ap: { B: 21, K: 22 } },
+      inventar: {},
+      aufbau: [{ vorlage: 'kit_rack', slot: 'slot_rack_8' }, { vorlage: 'kit_patchpanel', rack: 'rack_8', u: 42, etikett: 'PP1 Gebäude' },
+        { vorlage: 'kit_poeswitch', rack: 'rack_8', u: 41, strom: false, item: 'poe-switch-24', etikett: 'SW1' }, { vorlage: 'kit_router', rack: 'rack_8', u: 39, strom: false },
+        { vorlage: 'kit_server', rack: 'rack_8', u: 37, strom: false }, { vorlage: 'kit_kvm', rack: 'rack_8', u: 35, strom: false },
+        { vorlage: 'kit_wlc', rack: 'rack_8', u: 33, strom: false },
+        { vorlage: 'kit_ap', slot: 'slot_ap_B' }, { vorlage: 'kit_ap', slot: 'slot_ap_K' },
+        { vorlage: 'kit_notebook', slot: 'slot_ws_B3' }, { vorlage: 'kit_notebook', slot: 'slot_ws_K1' }],
+      kabel: [...BUERO_KABEL, { from: 'wc1/psu', to: 'pdu2/05', item: 'strom-c13-2.0' }, { from: 'wc1/01', to: 'sw1/19', item: 'patch-cat6-2.0-gruen' },
+        { from: 'pp1/21', to: 'sw1/21', item: 'patch-cat6-0.5-blau' }, { from: 'pp1/22', to: 'sw1/22', item: 'patch-cat6-0.5-blau' }],
+      konfig: [...BUERO_KONFIG, ...BUERO_START('nb1', 'nb2'),
+        { action: 'cli', device: 'rt1', lines: ['enable', 'configure terminal', ...DHCP_BUERO, 'ip dhcp pool BUERO', 'option 43 ip 192.168.10.5', 'end'] },
+        { action: 'set_ip', device: 'wc1', ip: '192.168.10.5', mask: '255.255.255.0', gateway: '192.168.10.1' },
+        { action: 'wlc_config', device: 'wc1', profiles: [{ id: 1, name: 'BUERO', ssid: 'leyoNET-Büro', password: 'Sommer2026!', vlan: 1, band: 'both' }] },
+        ...['nb1', 'nb2'].map((device) => ({ action: 'set_ip', device, dhcp: true })),
+        ...['nb1', 'nb2'].map((device) => ({ action: 'wifi', device, ssid: 'leyoNET-Büro', password: 'Sommer2026!' }))],
+      ziele: [
+        { id: 'g1', typ: 'core', text: 'Das Büro-WLAN «leyoNET-Büro» verlangt WPA3-Enterprise (eigene Anmeldung statt Schlüssel)', check: { type: 'wlanSecurity', ssid: 'leyoNET-Büro', security: 'wpa3-enterprise' } },
+        { id: 'g2', typ: 'core', text: 'NB1 ist mit eigener Anmeldung im Büro-WLAN', requires: 'g1', check: { type: 'wlanJoined', device: 'nb1', ssid: 'leyoNET-Büro' } },
+        { id: 'g3', typ: 'core', text: 'NB2 ist mit eigener Anmeldung im Büro-WLAN', requires: 'g1', check: { type: 'wlanJoined', device: 'nb2', ssid: 'leyoNET-Büro' } },
+        { id: 'g4', typ: 'core', text: 'NB1 öffnet das Intranet über das WLAN', requires: 'g2', check: { type: 'http', from: 'nb1', url: 'http://192.168.10.80/' } },
+      ],
+    },
+  },
+  {
     id: 'SB', tags: ['Sandbox', 'Budget ∞'], title: 'Sandbox - einfach drauflos bauen',
     text: 'Unbeschränktes Budget, leerer Raum: kaufe Racks, Switches, Router, Firewalls, Patchpanels, KVM und Notebooks '
       + 'und baue dein eigenes Netz. Keine Ziele - alles, was der leyoNET-Kern kann, funktioniert. ' + BAU,

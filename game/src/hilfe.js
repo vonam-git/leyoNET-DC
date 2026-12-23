@@ -48,7 +48,7 @@ export const HILFE = {
     H('WLAN mit Controller'), P('Access Points (Shop) hängen an Montagepunkten an der Decke (AP-B, AP-K …). Ein Montagepunkt braucht ein Kabel zum Patchpanel – '
       + 'das zieht der Elektriker (Hausplan, Taste P) oder das Level gibt es vor. Der AP bekommt den Strom per PoE (Klasse 4 = 30 W) vom Switch, an den du den Panel-Port patchst. '
       + 'Er ist «verwaltet»: Seine Funknetze holt er vom WLAN-Controller im Rack (CAPWAP, RFC 5415). Dazu braucht er eine Adresse per DHCP und die Adresse des Controllers – '
-      + 'am DHCP-Pool «option 43 ip <Controller>», sonst findet er ihn nur im selben Netz. Am Controller (E darauf) legst du im Reiter «WLANs» die Netze an: SSID, WPA2-Schlüssel, VLAN. '
+      + 'am DHCP-Pool «option 43 ip <Controller>», sonst findet er ihn nur im selben Netz. Am Controller (E darauf) legst du im Reiter «WLANs» die Netze an: SSID, Sicherheit (WPA2/WPA3 mit Schlüssel oder Enterprise mit eigener Anmeldung über den RADIUS-Server), VLAN. '
       + 'Ein WLAN in einem anderen VLAN als 1 braucht am Switch-Port des APs einen Trunk (switchport mode trunk). Am Notebook verbindest du dich im Reiter «WLAN»; '
       + 'ein Kabel hat Vorrang. Wände dämpfen das Signal. Taste V blendet die Funkabdeckung am Boden ein: grün gut, gelb mittel, orange schwach, rot keins. '
       + 'An der Rack-Konsole: «show ap summary», «show wlan summary», «show client summary».'),

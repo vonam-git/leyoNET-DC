@@ -83,6 +83,9 @@ export function raceTable(race) {
 }
 
 /** Plan v16 T2: eine Chat-Zeile (Text nur als Text, nie als HTML) */
+/** leyoNET 1.23: Sicherheitsverfahren eines WLANs (IEEE 802.11-2020 §12) */
+const WLAN_SEC = { open: 'offen', wpa2: 'WPA2-Personal', wpa3: 'WPA3-Personal (SAE)', 'wpa2-enterprise': 'WPA2-Enterprise (802.1X)', 'wpa3-enterprise': 'WPA3-Enterprise (802.1X)' };
+
 export function chatLine(m, colors) {
   return el('div', { class: 'chat-line' }, el('b', { style: `color:${colors[m.color % colors.length]}` }, m.name),
     el('span', {}, m.ping ? `📍 ${m.text || 'Hier!'}` : m.text));
@@ -216,28 +219,40 @@ export class GameUI {
   _wifiTab(nb, info) {
     const w = info.wifi;
     const ssid = el('input', { value: w.ssid, placeholder: 'SSID', spellcheck: 'false', list: `nets-${nb}` });
-    const pw = el('input', { type: 'password', placeholder: w.saved ? '(gespeichert – leer lassen = unverändert)' : 'WPA2-Schlüssel (8–63 Zeichen, leer = offen)' });
-    for (const i of [ssid, pw]) i.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); });
+    const pw = el('input', { type: 'password', placeholder: w.saved ? '(gespeichert – leer lassen = unverändert)' : 'WPA2/WPA3-Schlüssel (8–63 Zeichen, leer = offen)' });
+    // leyoNET 1.23: Enterprise (802.1X) - eigene Anmeldung mit Benutzer und Passwort, geprueft beim RADIUS-Server
+    const user = el('input', { value: w.user ?? '', placeholder: 'Benutzer (nur bei Enterprise)', spellcheck: 'false', autocomplete: 'off' });
+    for (const i of [ssid, pw, user]) i.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); });
     const msg = el('div', { class: 'ui-msg' });
     const status = el('div', { class: 'lead' });
+    const secOf = (name) => w.nets.find((n) => n.ssid === name)?.security ?? null;
+    const userRow = el('label', { class: 'field' }, el('span', {}, 'Benutzer'), user);
+    const syncUser = () => { const ent = /enterprise/.test(secOf(ssid.value.trim()) ?? '') || !!user.value; userRow.style.display = ent ? '' : 'none'; };
+    ssid.addEventListener('input', syncUser);
     const show = (x) => {
-      status.textContent = x.ap ? `Verbunden mit «${x.ssid}» über ${x.ap.id.toUpperCase()} – Signal ${x.ap.signal} %` : x.wrongKey ? `«${x.ssid}»: Anmeldung abgelehnt – der WPA2-Schlüssel stimmt nicht.` : x.ssid ? `«${x.ssid}» nicht verbunden: kein Access Point in Reichweite strahlt es aus, falscher Schlüssel, oder ein Kabel steckt (Kabel hat Vorrang).` : 'WLAN aus.';
+      const ent = /enterprise/.test(x.security ?? '');
+      status.textContent = x.ap ? `Verbunden mit «${x.ssid}» über ${x.ap.id.toUpperCase()} – Signal ${x.ap.signal} %${x.security ? ` · ${WLAN_SEC[x.security]}` : ''}`
+        : x.why === 'radiusReject' ? `«${x.ssid}»: Der RADIUS-Server lehnt die Anmeldung ab (Access-Reject) – Benutzer oder Passwort stimmen nicht.`
+        : x.wrongKey ? (ent ? `«${x.ssid}» ist ein Enterprise-WLAN: Benutzer und Passwort eingeben (802.1X).` : `«${x.ssid}»: Anmeldung abgelehnt – der Schlüssel stimmt nicht.`)
+        : x.ssid ? `«${x.ssid}» nicht verbunden: kein Access Point in Reichweite strahlt es aus, falscher Schlüssel, oder ein Kabel steckt (Kabel hat Vorrang).` : 'WLAN aus.';
     };
     show(w);
     const go = async (on) => {
-      const r = await this.kern().send({ action: 'wifi', device: nb, ssid: on ? ssid.value.trim() : '', password: pw.value || (on && w.saved && ssid.value.trim() === w.ssid ? undefined : '') });
+      const r = await this.kern().send({ action: 'wifi', device: nb, ssid: on ? ssid.value.trim() : '', user: on ? user.value.trim() : '',
+        password: pw.value || (on && w.saved && ssid.value.trim() === w.ssid ? undefined : '') });
       msg.className = `ui-msg ${r.type === 'ack' ? 'ok' : 'err'}`;
       msg.textContent = r.type === 'ack' ? 'Gespeichert.' : r.reason;
       if (r.wifi) show(r.wifi);
     };
     const field = (lab, input) => el('label', { class: 'field' }, el('span', {}, lab), input);
+    syncUser();
     return el('div', { class: 'ui-form ops' }, status,
       el('h4', {}, 'Netze in Reichweite'),
-      w.nets.length ? el('table', { class: 'mon' }, el('tbody', {}, ...w.nets.map((n) => el('tr', { style: 'cursor:pointer', onclick: () => { ssid.value = n.ssid; } },
-        el('td', { class: 'mono' }, n.ssid), el('td', {}, `${n.signal} %`)))))
+      w.nets.length ? el('table', { class: 'mon' }, el('tbody', {}, ...w.nets.map((n) => el('tr', { style: 'cursor:pointer', onclick: () => { ssid.value = n.ssid; syncUser(); } },
+        el('td', { class: 'mono' }, n.ssid), el('td', {}, n.security === 'open' ? '🔓 offen' : `🔒 ${WLAN_SEC[n.security] ?? n.security}`), el('td', {}, `${n.signal} %`)))))
         : el('div', { class: 'lead' }, 'Keine – hier strahlt kein Access Point (Strom per PoE? beim Controller? WLAN-Profil angelegt?).'),
       el('datalist', { id: `nets-${nb}` }, ...w.nets.map((n) => el('option', { value: n.ssid }))),
-      field('SSID', ssid), field('Schlüssel', pw),
+      field('SSID', ssid), userRow, field('Schlüssel / Passwort', pw),
       el('div', {}, el('button', { class: 'btn', onclick: () => go(true) }, 'Verbinden'), ' ', el('button', { class: 'btn', onclick: () => go(false) }, 'WLAN aus')), msg);
   }
 
@@ -294,25 +309,34 @@ export class GameUI {
     };
     const draw = () => body.replaceChildren(...rows.map((p, k) => {
       const band = el('select', { onchange: (e) => { p.band = e.target.value; } }, ...['both', '5', '2.4'].map((b) => el('option', { value: b, ...(p.band === b ? { selected: '' } : {}) }, b === 'both' ? '2.4 + 5 GHz' : `${b} GHz`)));
+      // leyoNET 1.23: Sicherheitsverfahren; Enterprise braucht statt Schluessel die Adresse des RADIUS-Servers
+      p.security ??= p.password ? 'wpa2' : 'open';
+      const ent = /enterprise/.test(p.security);
+      const sec = el('select', { onchange: (e) => { p.security = e.target.value; if (/enterprise/.test(p.security)) p.password = ''; else if (p.security === 'open') { p.password = ''; p.radius = ''; } else p.radius = ''; draw(); } },
+        ...Object.entries(WLAN_SEC).map(([v, t]) => el('option', { value: v }, t)));
+      sec.value = p.security;
+      const key = p.security === 'open' ? el('span', { class: 'muted' }, '–') : ent ? inp(p, 'radius', { size: 12, placeholder: 'RADIUS-IP' }) : inp(p, 'password', { type: 'password', size: 10, placeholder: '8–63 Zeichen' });
+      const guest = el('input', { type: 'checkbox', title: 'Gäste-Isolation: Clients erreichen nur das Gateway, nicht einander', ...(p.guest ? { checked: '' } : {}), onchange: (e) => { p.guest = e.target.checked; } });
       return el('tr', {}, el('td', {}, String(p.id)), el('td', {}, inp(p, 'name', { size: 8 })), el('td', {}, inp(p, 'ssid', { size: 14 })),
-        el('td', {}, inp(p, 'password', { type: 'password', size: 10, placeholder: 'offen' })), el('td', {}, inp(p, 'vlan', { type: 'number', min: 1, max: 4094, style: 'width:4.5em' })),
-        el('td', {}, band), el('td', {}, el('button', { class: 'btn', onclick: () => { rows.splice(k, 1); draw(); } }, '✕')));
+        el('td', {}, sec), el('td', {}, key), el('td', {}, inp(p, 'vlan', { type: 'number', min: 1, max: 4094, style: 'width:4.5em' })),
+        el('td', {}, band), el('td', {}, guest), el('td', {}, el('button', { class: 'btn', onclick: () => { rows.splice(k, 1); draw(); } }, '✕')));
     }));
     draw();
     const add = el('button', { class: 'btn', onclick: () => {
       const id = [...Array(16).keys()].map((x) => x + 1).find((x) => !rows.some((p) => p.id === x));
       if (!id) return;
-      rows.push({ id, name: `WLAN${id}`, ssid: '', password: '', vlan: 1, band: 'both' });
+      rows.push({ id, name: `WLAN${id}`, ssid: '', password: '', security: 'wpa2', vlan: 1, band: 'both' });
       draw();
     } }, '+ WLAN');
     const save = el('button', { class: 'btn', onclick: async () => {
-      const r = await this.kern().send({ action: 'wlc_config', device: wc, profiles: rows.map((p) => ({ ...p, password: p.password || undefined })), groups: info.wlc.config.groups ?? [], aps: info.wlc.config.aps ?? [] });
+      const r = await this.kern().send({ action: 'wlc_config', device: wc, profiles: rows.map((p) => ({ ...p, password: p.password || undefined, radius: p.radius || undefined })), groups: info.wlc.config.groups ?? [], aps: info.wlc.config.aps ?? [] });
       msg.className = `ui-msg ${r.type === 'ack' ? 'ok' : 'err'}`;
       msg.textContent = r.type === 'ack' ? 'Übernommen – die Access Points strahlen die WLANs aus.' : r.reason;
     } }, 'Übernehmen');
     return el('div', { class: 'ui-form ops' },
-      el('div', { class: 'lead' }, 'Jedes WLAN (Profil) hat eine SSID, optional einen WPA2-Schlüssel (8–63 Zeichen) und ein VLAN: In dieses VLAN schaltet der Access Point den Verkehr seiner Clients (der Switch-Port zum AP muss es als Trunk führen, VLAN 1 geht ungetaggt).'),
-      el('table', { class: 'mon' }, el('thead', {}, el('tr', {}, ...['ID', 'Profil', 'SSID', 'Schlüssel', 'VLAN', 'Band', ''].map((h) => el('th', {}, h)))), body),
+      el('div', { class: 'lead' }, 'Jedes WLAN (Profil) hat eine SSID, ein Sicherheitsverfahren und ein VLAN: In dieses VLAN schaltet der Access Point den Verkehr seiner Clients (der Switch-Port zum AP muss es als Trunk führen, VLAN 1 geht ungetaggt). '
+        + 'Personal (WPA2/WPA3): ein gemeinsamer Schlüssel. Enterprise: Jede Person meldet sich mit eigenem Benutzer an, geprüft vom RADIUS-Server (Server → Sicherheit → RADIUS). Gäste: Clients sehen einander nicht.'),
+      el('table', { class: 'mon' }, el('thead', {}, el('tr', {}, ...['ID', 'Profil', 'SSID', 'Sicherheit', 'Schlüssel / RADIUS', 'VLAN', 'Band', 'Gäste', ''].map((h) => el('th', {}, h)))), body),
       el('div', {}, add, ' ', save), msg);
   }
 
@@ -830,7 +854,8 @@ export class GameUI {
       msg.className = `ui-msg ${r.type === 'ack' ? 'ok' : 'err'}`;
       msg.textContent = r.type === 'ack' ? (secret.value.trim() ? `RADIUS-Server läuft (${list.length} Benutzer).` : 'RADIUS-Server ausgeschaltet.') : r.reason;
     } }, 'RADIUS speichern');
-    return [el('div', { class: 'lead' }, 'RADIUS-Server (802.1X): prüft die Anmeldungen, die die Switches weiterreichen (UDP 1812). Am Switch: radius-server host <diese IP> key <Geheimnis>.'),
+    return [el('div', { class: 'lead' }, 'RADIUS-Server (802.1X): prüft die Anmeldungen, die die Switches weiterreichen (UDP 1812). Am Switch: radius-server host <diese IP> key <Geheimnis>. '
+      + 'Auch ein Enterprise-WLAN (WPA2/WPA3-Enterprise) fragt hier nach: Am WLAN-Controller beim Profil diese IP als RADIUS-Server eintragen.'),
       el('label', { class: 'field' }, el('span', {}, 'Geheimnis'), secret), el('label', { class: 'field' }, el('span', {}, 'Benutzer'), users), el('div', {}, save), msg];
   }
 
