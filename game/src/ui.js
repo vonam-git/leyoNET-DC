@@ -74,6 +74,20 @@ function terminal({ prompt = '> ', onLine, secret = () => false, onTab = null, t
     clear: () => { out.textContent = ''; } };
 }
 
+/** Plan v16 T3: Rangliste eines Wettkampfs (Spiel und Admin-Board) */
+export function raceTable(race) {
+  const mmss = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
+  return el('ol', { class: 'race-list' }, ...race.teams.map((r) => el('li', { class: r.me ? 'me' : '' },
+    el('b', {}, `${r.code}${r.me ? ' (ihr)' : ''}`), el('span', {}, r.names.join(', ')),
+    el('span', { class: 'race-st' }, r.ms !== null ? `✓ ${mmss(r.ms)}${r.verified ? ' geprüft' : ''}` : `${r.done} von ${r.total || '?'}`))));
+}
+
+/** Plan v16 T2: eine Chat-Zeile (Text nur als Text, nie als HTML) */
+export function chatLine(m, colors) {
+  return el('div', { class: 'chat-line' }, el('b', { style: `color:${colors[m.color % colors.length]}` }, m.name),
+    el('span', {}, m.ping ? `📍 ${m.text || 'Hier!'}` : m.text));
+}
+
 export class GameUI {
   /** kern(): aktueller Kern, state(): aktueller Kern-Zustand, level(): aktives Level, onClose(), onLevel(id) */
   constructor({ kern, state, level, levels, onOpen, onClose, onLevel, selected, onSelectItem, levelOpen = () => true, codeOpen = () => true, onLocked = () => {}, onHome = null, guide = null, settings, flash = null, versionBlock = () => null, onVersionBlock = null, featureBlock = () => null, featureOn = () => true }) {
@@ -97,6 +111,7 @@ export class GameUI {
     this.overlay = null;
     this.openedBy = null; // Taste, die das Fenster geoeffnet hat (dieselbe schliesst es)
     this._renderPlan = null;
+    this.chatRefresh = null;
     this.onceClosed?.();
     this.onceClosed = null;
     if (!silent) this.onClose?.();
@@ -1645,7 +1660,8 @@ export class GameUI {
           el('p', {}, `${t.level()?.title ?? tm.me.level} · bis zu 4 Personen. Alle bauen am selben Rechenzentrum; was du tust, sehen die anderen sofort.`),
           el('ul', { class: 'team-list' }, ...tm.members.map((m) => el('li', {}, el('i', { style: `background:${['#1f6fd1', '#e0812a', '#2e9b46', '#b03ab8'][m.color % 4]}` }),
             `${m.name}${m.me ? ' (du)' : ''}${m.host ? ' · führt Takt und Störungen' : ''}${m.online ? '' : ' · offline'}`))),
-          el('div', { class: 'row' }, el('button', { class: 'btn secondary', onclick: async () => { await t.leave(); render(); } }, 'Team verlassen')), msg);
+          el('div', { class: 'row' }, el('button', { class: 'btn secondary', onclick: async () => { await t.leave(); render(); } }, 'Team verlassen')),
+          ...this._versus(t, tm, say, render), msg);
         return;
       }
       const code = el('input', { placeholder: 'Team-Code, z.B. K7MP2Q', maxlength: 8, autocomplete: 'off', spellcheck: 'false', style: 'text-transform:uppercase' });
@@ -1670,6 +1686,51 @@ export class GameUI {
     };
     render();
     return box;
+  }
+
+  /** Plan v16 T3: Team gegen Team - Rangliste und Herausfordern (nur wer fuehrt) */
+  _versus(t, tm, say, render) {
+    const out = [el('h3', {}, 'Team gegen Team')];
+    if (tm.race) {
+      out.push(el('p', {}, tm.race.teacher ? 'Wettkampf der Klasse: alle Teams bauen dasselbe Level. Es zählt, wer zuerst alle Ziele hat.'
+        : 'Wettkampf: Es zählt, wer zuerst alle Ziele hat.'), raceTable(tm.race));
+    } else out.push(el('p', {}, 'Fordert ein anderes Team heraus, das dasselbe Level spielt: Beide sehen dann, wer vorne liegt.'));
+    if (tm.host) {
+      const code = el('input', { placeholder: 'Code des anderen Teams', maxlength: 8, autocomplete: 'off', spellcheck: 'false', style: 'text-transform:uppercase' });
+      const go = el('button', { class: 'btn secondary', onclick: async () => { const e = await t.team.versus(code.value); if (e) say(e); else render(); } }, 'Herausfordern');
+      code.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); if (e.key === 'Enter') go.click(); });
+      out.push(el('div', { class: 'row' }, code, go));
+    }
+    return out;
+  }
+
+  // ---------- Team-Chat (Plan v16 T2) ----------
+  /** c: { team, send(text) -> Fehler|null, here() -> Fehler|null, colors } aus main.js */
+  openChat(c) {
+    const list = el('div', { class: 'chat-list' });
+    const msg = el('div', { class: 'ui-msg' });
+    const fill = () => {
+      list.replaceChildren(...(c.team.chat.length ? c.team.chat.slice(-30).map((m) => chatLine(m, c.colors))
+        : [el('p', { class: 'muted' }, 'Noch keine Nachrichten. Was du schreibst, sehen alle im Team.')]));
+      list.scrollTop = list.scrollHeight;
+    };
+    const input = el('input', { class: 'chat-in', maxlength: 200, autocomplete: 'off', spellcheck: 'true', placeholder: c.team.chatOn ? 'Nachricht ans Team …' : 'Der Team-Chat ist ausgeschaltet.' });
+    if (!c.team.chatOn) input.disabled = true;
+    const send = (text) => { const e = c.send(text); if (e) { msg.className = 'ui-msg err'; msg.textContent = e; return; } this.close(); };
+    input.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); if (input.value.trim()) send(input.value); else this.close(); } });
+    const quick = (label, text) => el('button', { class: 'btn secondary', ...(c.team.chatOn ? {} : { disabled: '' }), onclick: () => send(text) }, label);
+    const here = el('button', { class: 'btn', ...(c.team.chatOn ? {} : { disabled: '' }), title: 'Markiert die Stelle, auf die du schaust, für alle im Team', onclick: () => { const e = c.here(); if (e) { msg.className = 'ui-msg err'; msg.textContent = e; } else this.close(); } }, '📍 Hier!');
+    const w = this._win('Team-Chat', {
+      Chat: () => el('div', { class: 'ui-doc chat-tab' }, list,
+        el('div', { class: 'row' }, input, el('button', { class: 'btn', ...(c.team.chatOn ? {} : { disabled: '' }), onclick: () => input.value.trim() && send(input.value) }, 'Senden')),
+        el('div', { class: 'row' }, here, quick('Hilfe?', 'Kann mir jemand helfen?'), quick('Komme!', 'Bin unterwegs.'), quick('Erledigt', 'Erledigt.'), quick('Danke', 'Danke!')),
+        el('p', { class: 'muted' }, 'Nur dein Team sieht die Nachrichten. Sie bleiben nur, solange das Team offen ist, und werden nicht gespeichert.'), msg),
+    }, { icon: '💬', sub: `Team ${c.team.me?.code ?? ''}` });
+    this._show(w.win);
+    w.select('Chat');
+    fill();
+    this.chatRefresh = fill;
+    setTimeout(() => input.focus(), 0);
   }
 
   // ---------- Esc-Menue (Plan v4) ----------

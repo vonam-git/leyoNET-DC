@@ -142,6 +142,7 @@ export class Avatars {
 
   /** Jeder Frame: weich zum Ziel gleiten, Gelenke bewegen */
   tick(dt) {
+    this._tickPings(dt);
     const k = 1 - Math.exp(-10 * dt);
     for (const a of this.byId.values()) {
       const p = a.target;
@@ -194,8 +195,49 @@ export class Avatars {
     set('unterarm_r', 0.15 + amp * 0.35 * (1 - r) + c * 0.3 + r * 0.25);
   }
 
+  /** Plan v16 T2: Markierung «Hier!» - Ring am Boden, Saeule und Name, 10 s sichtbar, durch Waende hindurch */
+  ping(p, color, name) {
+    const g = new THREE.Group();
+    g.name = 'team_ping';
+    const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, depthTest: false });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.16, 0.22, 32), mat);
+    ring.rotation.x = -Math.PI / 2;
+    const pin = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.22, 16), mat);
+    pin.rotation.x = Math.PI;
+    pin.position.y = 0.45;
+    const label = nameSprite(`📍 ${name}`, color);
+    label.material.depthTest = false;
+    label.position.y = 0.75;
+    label.scale.set(0.6, 0.15, 1);
+    g.add(ring, pin, label);
+    for (const o of [ring, pin, label]) o.renderOrder = 980;
+    g.position.set(p.x, p.y + 0.02, p.z);
+    g.userData.t = 0;
+    this.scene.add(g);
+    (this.pings ??= []).push(g);
+    while (this.pings.length > 6) this._unping(this.pings[0]);
+  }
+
+  _unping(g) {
+    this.scene.remove(g);
+    g.traverse((o) => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose(); });
+    this.pings = this.pings.filter((x) => x !== g);
+  }
+
+  _tickPings(dt) {
+    for (const g of [...(this.pings ?? [])]) {
+      const t = (g.userData.t += dt);
+      g.children[1].position.y = 0.45 + Math.sin(t * 5) * 0.05;
+      g.children[0].scale.setScalar(1 + (t * 1.5) % 1);
+      const fade = Math.min(1, Math.max(0, 10 - t));
+      g.traverse((o) => { if (o.material) o.material.opacity = 0.9 * fade; });
+      if (t > 10) this._unping(g);
+    }
+  }
+
   clear() {
     for (const a of this.byId.values()) this.scene.remove(a.group);
     this.byId.clear();
+    for (const g of [...(this.pings ?? [])]) this._unping(g);
   }
 }

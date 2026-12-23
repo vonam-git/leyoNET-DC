@@ -387,6 +387,69 @@ test('Team (Plan v6): oeffnen, beitreten, gemeinsames Protokoll in fester Reihen
   await post(`/api/admin/classes/${ctx.cls.id}/settings`, { teams: true }, ctx.lp1);
 });
 
+test('Team (Plan v16): Textchat und Markierung, Lehrperson sperrt den Chat', async () => {
+  clock += 61_000; // neues Fenster fuer die Begrenzung «team» (20 je Minute und Adresse)
+  const a = (await post('/api/team/open', { level: 'L1', ready: false })).json;
+  const b = (await post('/api/team/join', { code: a.code })).json;
+  await post('/api/team/sync', { member: a.member, say: '  Hallo\u202e zusammen\n ' });
+  await post('/api/team/sync', { member: a.member, say: 'hier', ping: { x: 1.234, y: 0, z: -2 } });
+  const r = (await post('/api/team/sync', { member: b.member, chatSince: 0 })).json;
+  assert.deepEqual(r.chat.map((c) => [c.n, c.text, c.name, c.ping ?? null]), [[1, 'Hallo zusammen', 'Gast 1', null], [2, 'hier', 'Gast 1', { x: 1.23, y: 0, z: -2 }]]);
+  assert.equal((await post('/api/team/sync', { member: b.member, chatSince: 2 })).json.chat.length, 0, 'nur Neues');
+  assert.equal((await post('/api/team/sync', { member: b.member, say: 'x'.repeat(500) })).status, 200);
+  assert.equal((await post('/api/team/sync', { member: b.member, chatSince: 2 })).json.chat[0].text.length, 200);
+  for (const bad of [{ say: '   ' }, { say: 5 }, { ping: { x: 'a', y: 0, z: 0 } }, { ping: null }]) assert.equal((await post('/api/team/sync', { member: b.member, ...bad })).status, 400, JSON.stringify(bad));
+  let last;
+  for (let i = 0; i < 8; i++) last = await post('/api/team/sync', { member: a.member, say: `n${i}` });
+  assert.equal(last.json.chatError, 'tooMany', 'zu viele Nachrichten');
+  await post('/api/team/leave', { member: a.member });
+  await post('/api/team/leave', { member: b.member });
+  // Klasse: Lehrperson sperrt den Chat
+  const k = (await post('/api/team/open', { level: 'L1', ready: false }, ctx.p.token)).json;
+  await post(`/api/admin/classes/${ctx.cls.id}/settings`, { chat: false }, ctx.lp1);
+  const off = (await post('/api/team/sync', { member: k.member, say: 'hallo', intents: [{ action: 'buy', item: 'x', qty: 1 }] })).json;
+  assert.deepEqual([off.chatError, off.chatOn, off.chat.length, off.log.length], ['chatOff', false, 0, 1], 'Absicht gilt trotzdem');
+  assert.equal((await post('/api/beat', {}, ctx.p.token)).json.settings.chat, false);
+  await post(`/api/admin/classes/${ctx.cls.id}/settings`, { chat: true }, ctx.lp1);
+  assert.equal((await post('/api/team/sync', { member: k.member, say: 'hallo' })).status, 200);
+  await post('/api/team/leave', { member: k.member });
+});
+
+test('Team gegen Team (Plan v16): herausfordern, Fortschritt, Rangliste, Wettkampf der Klasse', async () => {
+  clock += 61_000; // neues Fenster fuer die Begrenzung «team» (20 je Minute und Adresse)
+  const a = (await post('/api/team/open', { level: 'L1', ready: false })).json;
+  const a2 = (await post('/api/team/join', { code: a.code })).json;
+  const b = (await post('/api/team/open', { level: 'L1', ready: false })).json;
+  const c = (await post('/api/team/open', { level: 'L2', ready: false })).json;
+  assert.equal((await post('/api/team/versus', { member: a2.member, code: b.code })).json.error, 'notHost');
+  assert.equal((await post('/api/team/versus', { member: a.member, code: c.code })).json.error, 'otherLevel');
+  assert.equal((await post('/api/team/versus', { member: a.member, code: 'ZZZZZZ' })).status, 404);
+  const v = (await post('/api/team/versus', { member: a.member, code: b.code })).json.race;
+  assert.deepEqual(v.teams.map((t) => t.code).sort(), [a.code, b.code].sort());
+  // nur wer fuehrt, meldet Fortschritt
+  await post('/api/team/sync', { member: a2.member, progress: { done: 3, total: 3 } });
+  await post('/api/team/sync', { member: b.member, progress: { done: 1, total: 3 } });
+  let r = (await post('/api/team/sync', { member: a.member, progress: { done: 2, total: 3 } })).json.race;
+  assert.deepEqual(r.teams.map((t) => [t.code, t.done, t.ms === null, t.me]), [[a.code, 2, true, true], [b.code, 1, true, false]]);
+  await post('/api/team/sync', { member: b.member, progress: { done: 3, total: 3 } });
+  r = (await post('/api/team/sync', { member: a.member })).json.race;
+  assert.deepEqual(r.teams.map((t) => [t.code, t.done, t.ms !== null]), [[b.code, 3, true], [a.code, 2, false]], 'geloest zuerst');
+  for (const m of [a, a2, b, c]) await post('/api/team/leave', { member: m.member });
+  clock += 61_000;
+  // Klasse: Lehrperson startet einen Wettkampf; bestehende und neue Teams auf dem Level sind dabei
+  const k1 = (await post('/api/team/open', { level: 'L1', ready: false }, ctx.p.token)).json;
+  assert.equal((await post(`/api/admin/classes/${ctx.cls.id}/race`, { action: 'start', level: 'L1' }, ctx.p.token)).status, 401);
+  const st = (await post(`/api/admin/classes/${ctx.cls.id}/race`, { action: 'start', level: 'L1', ready: false }, ctx.lp1)).json.race;
+  assert.deepEqual([st.level, st.teacher, st.teams.map((t) => t.code)], ['L1', true, [k1.code]]);
+  const k2 = (await post('/api/team/open', { level: 'L1', ready: false }, ctx.q.token)).json;
+  assert.equal((await post('/api/team/sync', { member: k2.member })).json.race.teams.length, 2);
+  assert.equal((await post(`/api/admin/classes/${ctx.cls.id}/race`, { action: 'status' }, ctx.lp1)).json.race.teams.length, 2);
+  assert.equal((await post(`/api/admin/classes/${ctx.cls.id}/race`, { action: 'stop' }, ctx.lp1)).json.race, null);
+  const k3 = (await post('/api/team/open', { level: 'L1', ready: false }, ctx.p.token)).json;
+  assert.equal((await post('/api/team/sync', { member: k3.member })).json.race, null, 'nach dem Ende nicht mehr dabei');
+  for (const m of [k1, k2, k3]) await post('/api/team/leave', { member: m.member });
+});
+
 test('Statistik: nur Zahlen, Rechte, Summen und Tageswerte', async () => {
   assert.equal((await get('/api/admin/stats')).status, 401);
   assert.equal((await get('/api/admin/stats', ctx.p.token)).status, 401, 'Spieler sehen nichts');

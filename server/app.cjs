@@ -397,7 +397,7 @@ function createApp(opts = {}) {
     const on = k.enabledSet(f);
     return (levels().find((l) => l.id === level)?.features ?? []).some((id) => !on.has(id));
   };
-  const publicClass = (c) => ({ label: c.label, until: c.until, settings: { timer: c.settings.timer, levels: c.settings.levels, leaderboard: c.settings.leaderboard, angriffe: angriffeOf(c), teams: c.settings.teams !== false, stolperfalle: c.settings.stolperfalle ?? 'frei', features: c.settings.features ?? null } });
+  const publicClass = (c) => ({ label: c.label, until: c.until, settings: { timer: c.settings.timer, levels: c.settings.levels, leaderboard: c.settings.leaderboard, angriffe: angriffeOf(c), teams: c.settings.teams !== false, chat: c.settings.chat !== false, stolperfalle: c.settings.stolperfalle ?? 'frei', features: c.settings.features ?? null } });
   const stateFor = (c, p, l) => ({ locked: !!p.locked, paused: !!c.settings.paused, closed: !classOpen(c) || !!l.closed, observe: l.observe > now(), settings: publicClass(c).settings, verbund: vbFor(c, p, l),
     attack: angriffeOf(c) !== 'aus' && l.attack ? l.attack : null, fault: l.fault ?? null });
   function leaderboard(c) {
@@ -628,6 +628,7 @@ function createApp(opts = {}) {
     stats.byLevel[key] = (stats.byLevel[key] ?? 0) + 1;
     bump('levels');
     Object.assign(l, { done: r.done, total: r.total });
+    if (run.team) teamVerified(pid, run.level); // Plan v16 T3: geprueft geloest -> Wettkampf-Rangliste
     return { ok: true, ms, record, best: p.results[key].best, awards, fresh: awards.filter((x) => !had.has(x)), ...(run.resumed ? { resumed: true } : {}), ...(c.settings.leaderboard ? { top: leaderboard(c)[key] } : {}) };
   }, MAX_FINISH);
   on('POST', '/api/beat', (req, b) => {
@@ -775,9 +776,33 @@ function createApp(opts = {}) {
   const TEAM_IDLE_MS = 30 * 60_000;
   const TEAM_ONLINE_MS = 12_000;
   const MAX_TEAMS = 400;
+  const CHAT_KEEP = 50, CHAT_LEN = 200; // Plan v16 T2: letzte Nachrichten je Team, nur im Speicher
+  const RACE_MAX = 8; // Plan v16 T3: Teams je Wettkampf
   const ACTION = /^[a-z_]{1,30}$/;
   const teams = new Map(); // id -> { id, code, level, ready, cls, host, members: Map, log: [], last }
   const teamMembers = new Map(); // sha(Mitglieds-Token) -> [teamId, memberId]
+  const races = new Map(); // Plan v16 T3: id -> { id, level, ready, start, cls } (Wettkampf: mehrere Teams, dasselbe Level)
+  const classRace = new Map(); // Klassen-Id -> Wettkampf-Id (von der Lehrperson gestartet)
+  function raceSweep() {
+    const used = new Set([...teams.values()].map((t) => t.race).filter(Boolean));
+    for (const [id, r] of races) if (!used.has(id) && ![...classRace.values()].includes(id) && now() - r.start > 5 * 60_000) races.delete(id);
+  }
+  /** Rangliste: geloest zuerst (nach Zeit seit dem Start), dann die meisten Ziele */
+  function raceView(race, meTeam) {
+    if (!race) return null;
+    const rows = [...teams.values()].filter((t) => t.race === race.id).map((t) => ({ code: t.code, names: [...t.members.values()].map((m) => m.name),
+      done: t.progress?.done ?? 0, total: t.progress?.total ?? 0, ms: t.finished ? Math.max(0, t.finished - race.start) : null, verified: !!t.verified,
+      me: t === meTeam }));
+    rows.sort((a, b) => (a.ms === null) - (b.ms === null) || (a.ms ?? 0) - (b.ms ?? 0) || b.done - a.done || a.code.localeCompare(b.code));
+    return { id: race.id, level: race.level, ready: race.ready, start: race.start, teacher: !!race.cls, teams: rows };
+  }
+  function teamVerified(pid, level) {
+    for (const t of teams.values()) {
+      if (t.level !== level || ![...t.members.values()].some((m) => m.pid === pid)) continue;
+      t.verified = t.verified ?? now();
+      t.finished = t.finished ?? t.verified;
+    }
+  }
   function teamSweep() {
     for (const t of teams.values()) {
       for (const [mid, m] of t.members) if (now() - m.seen > TEAM_IDLE_MS) dropMember(t, mid);
@@ -836,7 +861,10 @@ function createApp(opts = {}) {
     const start = b.intents === undefined ? [] : b.intents;
     if (!Array.isArray(start) || start.length > MAX_INTENTS) throw err(400, 'invalid:intents');
     for (const i of start) if (!i || typeof i !== 'object' || Array.isArray(i) || typeof i.action !== 'string' || !ACTION.test(i.action) || i.action === 'hello') throw err(400, 'invalid:intents');
-    const t = { id: crypto.randomBytes(6).toString('hex'), code: cc, level, ready: bool(b.ready, 'ready'), cls, host: null, members: new Map(), log: [], last: now() };
+    const t = { id: crypto.randomBytes(6).toString('hex'), code: cc, level, ready: bool(b.ready, 'ready'), cls, host: null, members: new Map(), log: [], last: now(),
+      chat: [], chatN: 0, race: null, progress: null, finished: null, verified: null };
+    const cr = cls && races.get(classRace.get(cls)); // Wettkampf der Klasse auf diesem Level: neue Teams sind dabei
+    if (cr && cr.level === t.level && cr.ready === t.ready) t.race = cr.id;
     teams.set(t.id, t);
     const me = newMember(t, who);
     t.log = start.map((intent, k) => ({ seq: k + 1, by: me.mid, intent }));
@@ -881,8 +909,55 @@ function createApp(opts = {}) {
       for (const i of b.intents) t.log.push({ seq: t.log.length + 1, by: mid, intent: i });
       t.last = now();
     }
+    // Plan v16 T2: Textchat im Team (kein Mikrofon), Markierung «Hier!» mit Ort; nur im Speicher, verfaellt mit dem Team
+    // Gesperrt oder zu viel: nur die Nachricht faellt weg (chatError), die Absichten im selben Abgleich gelten
+    let chatError;
+    const c = t.cls && classes.get(t.cls);
+    if ((b.say !== undefined || b.ping !== undefined) && c && c.settings.chat === false) chatError = 'chatOff';
+    else if ((b.say !== undefined || b.ping !== undefined) && count(`tchat:${mid}`, 10_000) > 6) chatError = 'tooMany';
+    else if (b.say !== undefined || b.ping !== undefined) {
+      const text = typeof b.say === 'string' ? b.say.normalize('NFC').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, CHAT_LEN) : '';
+      if (b.say !== undefined && typeof b.say !== 'string') throw err(400, 'invalid:say');
+      let ping = null;
+      if (b.ping !== undefined) {
+        if (!b.ping || typeof b.ping !== 'object') throw err(400, 'invalid:ping');
+        const n = (v, lo, hi) => { if (typeof v !== 'number' || !Number.isFinite(v)) throw err(400, 'invalid:ping'); return Math.min(hi, Math.max(lo, Math.round(v * 100) / 100)); };
+        ping = { x: n(b.ping.x, -60, 60), y: n(b.ping.y, -5, 10), z: n(b.ping.z, -60, 60) };
+      }
+      if (!text && !ping) throw err(400, 'invalid:say');
+      t.chat.push({ n: ++t.chatN, by: mid, name: m.name, color: m.color, text, ...(ping ? { ping } : {}), at: now() });
+      if (t.chat.length > CHAT_KEEP) t.chat.shift();
+      t.last = now();
+    }
+    // Plan v16 T3: Fortschritt fuer den Wettkampf meldet die Person, die fuehrt (Anzeige; gewertet wird die gepruefte Loesung)
+    if (b.progress !== undefined && t.host === mid && b.progress && typeof b.progress === 'object') {
+      const done = Number.isInteger(b.progress.done) ? Math.min(50, Math.max(0, b.progress.done)) : 0;
+      const total = Number.isInteger(b.progress.total) ? Math.min(50, Math.max(0, b.progress.total)) : 0;
+      t.progress = { done: Math.min(done, total), total };
+      if (total && done >= total && !t.finished) t.finished = now();
+    }
     const since = Number.isInteger(b.since) && b.since >= 0 ? b.since : 0;
-    return { ...teamView(t, mid), log: t.log.slice(since) };
+    const chatSince = Number.isInteger(b.chatSince) && b.chatSince >= 0 ? b.chatSince : 0;
+    return { ...teamView(t, mid), log: t.log.slice(since), chat: t.chat.filter((x) => x.n > chatSince), chatN: t.chatN, race: raceView(races.get(t.race), t),
+      chatOn: !(c && c.settings.chat === false), ...(chatError ? { chatError } : {}) };
+  });
+  // Plan v16 T3: Team gegen Team ohne Lehrperson - die Person, die fuehrt, fordert ein anderes Team (dasselbe Level) heraus
+  on('POST', '/api/team/versus', (req, b) => {
+    const { t, mid } = memberOf(b);
+    limit(req, 'team', 20);
+    if (t.host !== mid) throw err(403, 'notHost');
+    const given = normCode(b.code);
+    const o = [...teams.values()].find((x) => same(x.code, given));
+    if (!o || o === t) { count(ipKey(req, 'tmiss')); throw err(404, 'teamUnknown'); }
+    if (o.cls !== t.cls) throw err(403, 'teamOtherClass');
+    if (o.level !== t.level || o.ready !== t.ready) throw err(409, 'otherLevel');
+    raceSweep();
+    let race = races.get(o.race) ?? races.get(t.race);
+    if (!race) { race = { id: crypto.randomBytes(6).toString('hex'), level: t.level, ready: t.ready, start: now(), cls: null }; races.set(race.id, race); }
+    if ([...teams.values()].filter((x) => x.race === race.id && x !== t && x !== o).length + 2 > RACE_MAX) throw err(409, 'raceFull');
+    for (const x of [t, o]) if (x.race !== race.id) { x.race = race.id; x.finished = null; x.verified = null; }
+    t.last = now();
+    return { race: raceView(race, t) };
   });
   on('POST', '/api/team/leave', (req, b) => {
     const { t, mid } = memberOf(b);
@@ -1016,11 +1091,30 @@ function createApp(opts = {}) {
         attack: l?.attack?.kind ?? null, attackState: online(pid) ? l?.attackState ?? null : null };
     }).sort((x, y) => x.name.localeCompare(y.name, 'de')) };
   });
+  // Plan v16 T3: Wettkampf der Klasse - alle Teams auf dem Level treten gegeneinander an; Start, Stand und Ende
+  on('POST', '/api/admin/classes/:id/race', (req, b, m) => {
+    const a = account(req);
+    const c = own(a, m.id);
+    raceSweep();
+    if (b.action === 'start') {
+      const level = str(b.level, LEVEL, 'level');
+      const race = { id: crypto.randomBytes(6).toString('hex'), level, ready: bool(b.ready ?? false, 'ready'), start: now(), cls: c.id };
+      races.set(race.id, race);
+      classRace.set(c.id, race.id);
+      for (const t of teams.values()) if (t.cls === c.id && t.level === level && t.ready === race.ready) { t.race = race.id; t.finished = null; t.verified = null; }
+      audit(a.user, 'class.race', `${c.label} · ${level}`);
+    } else if (b.action === 'stop') {
+      classRace.delete(c.id);
+      audit(a.user, 'class.raceStop', c.label);
+    } else if (b.action !== undefined && b.action !== 'status') throw err(400, 'invalid:action');
+    const race = races.get(classRace.get(c.id));
+    return { race: raceView(race, null) };
+  });
   on('POST', '/api/admin/classes/:id/settings', (req, b, m) => {
     const a = account(req);
     const c = own(a, m.id);
     const s = { ...c.settings };
-    for (const k of ['open', 'paused', 'leaderboard', 'teams']) if (b[k] !== undefined) s[k] = bool(b[k], k);
+    for (const k of ['open', 'paused', 'leaderboard', 'teams', 'chat']) if (b[k] !== undefined) s[k] = bool(b[k], k);
     if (b.timer !== undefined) s.timer = str(b.timer, /^(frei|ein|aus)$/, 'timer');
     if (b.stolperfalle !== undefined) s.stolperfalle = str(b.stolperfalle, /^(frei|ein|aus)$/, 'stolperfalle');
     if (b.angriffe !== undefined) s.angriffe = str(b.angriffe, /^(auto|lehrperson|aus)$/, 'angriffe');

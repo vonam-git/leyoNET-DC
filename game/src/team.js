@@ -10,15 +10,22 @@ export const TEAM_ERRORS = {
   teamUnknown: 'Diesen Team-Code gibt es nicht (mehr).', teamFull: 'Das Team ist voll (4 Personen).', teamGone: 'Du bist nicht mehr im Team.',
   teamsOff: 'Die Lehrperson hat Teams für die Klasse ausgeschaltet.', teamOtherClass: 'Dieses Team gehört zu einer Klasse – zuerst mit dem Klassencode beitreten.',
   levelLocked: 'Dieses Level ist für deine Klasse noch nicht offen.', notAllowed: 'Die Lehrperson hat das Spielen gerade angehalten.',
-  tooMany: 'Zu viele Versuche – kurz warten.', offline: 'Der Server ist nicht erreichbar.', busy: 'Der Server ist gerade ausgelastet.',
+  tooMany: 'Zu viele Versuche – kurz warten.', chatOff: 'Die Lehrperson hat den Team-Chat ausgeschaltet.', notHost: 'Herausfordern kann nur die Person, die das Team führt.',
+  otherLevel: 'Das andere Team spielt ein anderes Level.', raceFull: 'Dieser Wettkampf ist voll (8 Teams).', offline: 'Der Server ist nicht erreichbar.', busy: 'Der Server ist gerade ausgelastet.',
 };
 export const teamError = (e) => TEAM_ERRORS[e] ?? `Fehler (${e})`;
 
 export class Team {
   /** token(): Klassen-Token oder null; onChange(): Anzeige; onPose(): eigene Position { x, y, z, yaw, pitch, crouch };
    *  onAct(memberId, intent): eine andere Person hat etwas getan (Plan v16) */
-  constructor({ base = './api/', token = () => null, onChange = () => {}, onPose = () => null, onAct = () => {}, fetchFn = (...a) => fetch(...a) }) {
-    Object.assign(this, { base, token, onChange, onPose, onAct, fetchFn });
+  constructor({ base = './api/', token = () => null, onChange = () => {}, onPose = () => null, onAct = () => {}, onChat = () => {},
+    onProgress = () => null, fetchFn = (...a) => fetch(...a) }) {
+    Object.assign(this, { base, token, onChange, onPose, onAct, onChat, onProgress, fetchFn });
+    this.chat = []; // Plan v16 T2: Nachrichten im Team { n, by, name, color, text, ping? }
+    this.chatN = 0;
+    this.chatOn = true;
+    this.outbox = []; // eigene Nachrichten, die noch zum Server muessen
+    this.race = null; // Plan v16 T3: Wettkampf { level, start, teacher, teams: [{ code, names, done, total, ms, verified, me }] }
     this.me = null; // { member, code, level, ready }
     this.members = [];
     this.host = false;
@@ -53,6 +60,7 @@ export class Team {
 
   _enter(r) {
     this.me = { member: r.member, code: r.code, level: r.level, ready: r.ready };
+    Object.assign(this, { chat: [], chatN: 0, outbox: [], race: null, chatOn: true });
     this._view(r);
     this.seq = r.log.length;
     try { sessionStorage.setItem(KEY, JSON.stringify(this.me)); } catch { /* privat */ }
@@ -84,16 +92,22 @@ export class Team {
     this.busy = (async () => {
       do {
         const batch = this.queue.splice(0, 20);
+        const out = this.outbox.shift();
+        const progress = this.host ? this.onProgress() : null;
         let r;
         try {
-          r = await this._call('team/sync', { member: this.me.member, since: this.seq, pose: this.onPose() ?? undefined,
-            ...(batch.length ? { intents: batch.map((b) => b.intent) } : {}) });
+          r = await this._call('team/sync', { member: this.me.member, since: this.seq, chatSince: this.chatN, pose: this.onPose() ?? undefined,
+            ...(batch.length ? { intents: batch.map((b) => b.intent) } : {}),
+            ...(out ? { ...(out.text ? { say: out.text } : {}), ...(out.ping ? { ping: out.ping } : {}) } : {}),
+            ...(progress ? { progress } : {}) });
         } catch (e) {
           for (const b of batch) b.res({ type: 'reject', code: 'team', reason: teamError(e.message) });
+          if (out && e.message !== 'teamGone') this.outbox.unshift(out); // spaeter nochmals
           if (e.message === 'teamGone') this._lost();
           return;
         }
         this._view(r);
+        this._chat(r, out);
         // in der Reihenfolge des Servers anwenden; eigene Eintraege kommen in der Reihenfolge, in der sie geschickt wurden
         for (const entry of r.log) {
           const seq = this.seq + 1;
@@ -106,6 +120,37 @@ export class Team {
         this.onChange();
       } while (this.queue.length);
     })().finally(() => { this.busy = null; });
+  }
+
+  _chat(r, out) {
+    this.chatOn = r.chatOn !== false;
+    this.race = r.race ?? null;
+    if (out && r.chatError) this.onChat([], teamError(r.chatError));
+    const fresh = (r.chat ?? []).filter((c) => c.n > this.chatN);
+    if (!fresh.length) return;
+    this.chatN = fresh.at(-1).n;
+    this.chat.push(...fresh);
+    if (this.chat.length > 50) this.chat.splice(0, this.chat.length - 50);
+    this.onChat(fresh, null);
+  }
+
+  /** Plan v16 T2: Nachricht ans Team (Text bis 200 Zeichen, ping = { x, y, z } fuer «Hier!») */
+  say(text, ping = null) {
+    if (!this.me) return false;
+    const t = String(text ?? '').trim().slice(0, 200);
+    if (!t && !ping) return false;
+    this.outbox.push({ text: t, ping });
+    if (this.outbox.length > 5) this.outbox.shift();
+    this._kick();
+    return true;
+  }
+
+  /** Plan v16 T3: ein anderes Team (gleiches Level) zum Wettkampf herausfordern -> null oder Fehlertext */
+  async versus(code) {
+    if (!this.me) return teamError('teamGone');
+    try { this.race = (await this._call('team/versus', { member: this.me.member, code: String(code ?? '').trim() })).race; } catch (e) { return teamError(e.message); }
+    this.onChange();
+    return null;
   }
 
   mine() { return this.members.find((m) => m.me)?.id ?? null; }
@@ -121,6 +166,8 @@ export class Team {
     this.me = null;
     this.members = [];
     this.queue = [];
+    this.outbox = [];
+    this.race = null;
     try { sessionStorage.removeItem(KEY); } catch { /* privat */ }
     this.onChange();
   }

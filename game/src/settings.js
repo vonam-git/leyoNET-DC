@@ -32,6 +32,7 @@ export const ACTIONS = [
   { id: 'guide', group: 'Anzeigen', label: 'Anleitung', code: 'KeyF', hint: 'Anleitung', help: 'Anleitung zum laufenden Level: Schritte, Kaufliste und Hinweise.' },
   { id: 'help', group: 'Anzeigen', label: 'Hilfe', code: 'KeyH', hint: 'Hilfe', help: 'Kurze Anleitungen zum Spiel.' },
   { id: 'hints', group: 'Anzeigen', label: 'Tastenhinweise', code: 'KeyK', hint: 'Hinweise aus', help: 'Die Leiste unten ein- und ausblenden.' },
+  { id: 'chat', group: 'Anzeigen', label: 'Team-Chat', code: 'Enter', help: 'Im Team: Nachricht schreiben oder mit «Hier!» eine Stelle markieren. Enter schickt ab.' }, // Plan v16 T2
 ];
 const BY_ID = new Map(ACTIONS.map((a) => [a.id, a]));
 const BY_LETTER = new Map(ACTIONS.filter((a) => a.letter).map((a) => [a.letter, a.id]));
@@ -57,7 +58,7 @@ const NAMES = { ShiftLeft: 'Shift', Space: 'Leertaste', Enter: 'Enter', Backspac
 /** localStorage kann schon beim Zugriff werfen (gesperrte Websitedaten) */
 export function safeStorage() { try { return globalThis.localStorage ?? null; } catch { return null; } }
 
-const NEU = ['guide']; // Aktionen, die nach dem ersten Release mit eigener Belegung dazukamen
+const NEU = ['guide', 'chat']; // Aktionen, die nach dem ersten Release mit eigener Belegung dazukamen
 export class Settings {
   constructor(storage = safeStorage(), onChange = () => {}) {
     this.storage = storage;

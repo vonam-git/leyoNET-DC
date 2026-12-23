@@ -4,6 +4,12 @@ Alle Versionen von leyoNET DC. Copyright © 2026 Mark v. A., AGPL-3.0-or-later.
 
 ## Unveröffentlicht
 
+### Neu
+
+- Team: Die anderen erscheinen als Figur in der Teamfarbe, die geht, rennt, sich duckt und zugreift
+- Team-Chat (Enter): kurze Nachrichten, Schnellantworten und «Hier!»-Markierungen im Raum; die Lehrperson kann ihn ausschalten
+- Team gegen Team: Teams auf demselben Level fordern sich heraus oder die Lehrperson startet einen Wettkampf der Klasse, mit Rangliste live
+
 ### Geändert
 
 - Flüssiger auf schwacher Grafik: Zielen mit dem Fadenkreuz braucht kaum noch Rechenzeit, die automatische Auflösung greift auch beim Gehen

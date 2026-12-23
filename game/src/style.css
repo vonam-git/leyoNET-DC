@@ -417,6 +417,23 @@ body:has(.ui-overlay):not(:has(.ui-win.shop)) #hotbar { z-index: 5; }
 .hud-team { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: -2px 0 8px; font-size: 12px; }
 .hud-team .tm { padding: 2px 8px 2px 6px; border-radius: 999px; background: rgba(255, 255, 255, .1); border-left: 4px solid var(--c); }
 .hud-team .tm.off { opacity: .5; }
+.hud-team .tm-chat { font-size: 11px; opacity: .7; margin-left: 2px; }
+/* Plan v16 T3: Wettkampf-Rangliste im HUD, im Team-Fenster und im Admin-Board */
+.hud-race { display: flex; flex-direction: column; gap: 2px; margin: -4px 0 8px; font-size: 12px; }
+.hud-race .me { font-weight: 600; }
+.race-list { margin: 6px 0; padding-left: 22px; }
+.race-list li { display: flex; gap: 10px; align-items: baseline; padding: 3px 0; }
+.race-list li.me b { text-decoration: underline; }
+.race-list .race-st { margin-left: auto; font-variant-numeric: tabular-nums; }
+/* Plan v16 T2: Team-Chat */
+#chatfeed { position: fixed; left: 16px; bottom: 120px; z-index: 25; display: flex; flex-direction: column; gap: 4px; max-width: min(420px, 60vw); pointer-events: none; }
+#chatfeed .chat-line { background: rgba(15, 18, 22, .72); color: #fff; border-radius: 8px; padding: 4px 10px; font-size: 13px; transition: opacity 1.4s; }
+#chatfeed .chat-line.alt { opacity: 0; }
+.chat-line b { margin-right: 6px; }
+.chat-list { max-height: 300px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; margin-bottom: 10px; }
+.chat-list .chat-line { overflow-wrap: anywhere; }
+.chat-tab .chat-in { flex: 1; min-width: 200px; }
+body:has(.ui-overlay) #chatfeed { display: none; }
 .team-tab .team-code { display: inline-grid; padding: 8px 16px; border: 1px solid var(--line); border-radius: 10px; margin: 4px 0 8px; }
 .team-tab .team-code b { font: 700 28px var(--code); letter-spacing: .12em; }
 .team-tab .team-code small { color: var(--muted); }

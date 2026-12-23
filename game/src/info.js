@@ -164,6 +164,11 @@ export const DATENSCHUTZ = [
     + 'damit er deinen Standort nachspielen und im Verbund der Klasse prüfen kann. Die Lehrperson sieht Stufe, Ziele und Netzplan deines Standorts (auch auf '
     + 'einem Beamer, mit deinem Pseudonym). Schritte und Netze liegen nur im Arbeitsspeicher und werden spätestens nach 24 Stunden oder mit einem Neustart '
     + 'gelöscht. Gespeichert werden deine Platznummer und das Ergebnis einer Abnahme (erfüllte und fehlende Ziele, Zeit, Datum).'),
+  P('Team: Bist du in einem Team, schickt das Spiel deine Spielschritte, deine Position im Raum und deine Nachrichten im Team-Chat '
+    + '(höchstens 200 Zeichen, auch «Hier!»-Markierungen) an den Server. Sehen können das nur die Personen im selben Team (mit Pseudonym oder als «Gast»); '
+    + 'im Wettkampf sehen die anderen Teams nur Team-Code, Namen und Anzahl erreichter Ziele. Alles liegt nur im Arbeitsspeicher und ist 30 Minuten '
+    + 'nach der letzten Aktivität oder mit einem Neustart weg; die letzten 50 Nachrichten je Team werden dabei mitgelöscht. Die Lehrperson kann Teams '
+    + 'und den Chat für die Klasse ausschalten. Bitte im Chat keine persönlichen Angaben schreiben.'),
   P('Spielstände: Speicherst du in einer Klasse einen Spielstand, liegen Level, Spielschritte, Position und Zeit verschlüsselt auf dem Server, höchstens '
     + 'fünf Stück, verknüpft mit deinem Pseudonym. Du kannst sie einzeln löschen; sonst werden sie mit dem Pseudonym gelöscht.'),
   P('Löschung: jederzeit selbst mit «Klasse verlassen und Daten löschen», sonst automatisch drei Monate nach dem eingestellten Semesterende. Das '

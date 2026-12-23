@@ -230,7 +230,23 @@ async function classView() {
   const head = el('div');
   const m = msg();
   const panel = verbundPanel({ el, button, sure, get, post, show, msg, errText, dialog, tasks: me.verbund ?? [], modi: me.modi ?? [], solutions: !!me.solutions, fehlerArten: me.fehlerArten ?? [], fehlerMax: me.fehlerMax ?? 0, id });
-  const root = frame(el('div', {}, head, m, panel, table));
+  // Plan v16 T3: Wettkampf der Klasse - alle Teams auf einem Level gegeneinander, Rangliste live
+  const raceList = el('div', { class: 'muted' }, 'Kein Wettkampf.');
+  const raceLevel = el('select', {}, ...me.levels.filter((l) => l.goals).map((l) => el('option', { value: l.id }, l.title)));
+  const mmss = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
+  const drawRace = (race) => {
+    if (!race) { raceList.replaceChildren('Kein Wettkampf. Starten: Alle Teams der Klasse auf diesem Level (auch die, die danach öffnen) sehen eine gemeinsame Rangliste.'); return; }
+    const lvTitle = me.levels.find((l) => l.id === race.level)?.title ?? race.level;
+    raceList.replaceChildren(el('p', {}, `Läuft seit ${mmss(Date.now() - race.start)} · ${lvTitle} · ${race.teams.length} Teams`),
+      race.teams.length ? el('ol', { class: 'race-list' }, ...race.teams.map((r) => el('li', {}, el('b', {}, r.code), el('span', {}, r.names.join(', ')),
+        el('span', { class: 'race-st' }, r.ms !== null ? `✓ ${mmss(r.ms)}${r.verified ? ' (geprüft)' : ' (gemeldet)'}` : `${r.done} von ${r.total || '?'} Zielen`))))
+        : el('p', { class: 'muted' }, 'Noch kein Team auf diesem Level. Die Lernenden öffnen im Spiel unter Esc → Team ein Team.'));
+  };
+  const race = async (action) => { try { drawRace((await post(`classes/${id}/race`, { action, ...(action === 'start' ? { level: raceLevel.value, ready: false } : {}) })).race); } catch (e) { show(m, errText(e)); } };
+  const racePanel = el('details', { class: 'adm-set' }, el('summary', {}, 'Team gegen Team (Wettkampf)'),
+    el('div', { class: 'row' }, raceLevel, button('Wettkampf starten', () => race('start')), button('Beenden', () => race('stop'), 'secondary')), raceList,
+    el('p', { class: 'muted' }, '«gemeldet» zeigt das Spiel des Teams an; «geprüft» heisst: Der Server hat die Lösung nachgespielt.'));
+  const root = frame(el('div', {}, head, m, panel, racePanel, table));
   const levels = me.levels.filter((l) => l.goals);
   let c = null;
   const act = async (fn, text) => { try { const r = await fn(); if (text) show(m, text, true); await load(true); return r; } catch (e) { show(m, errText(e)); return null; } };
@@ -240,6 +256,7 @@ async function classView() {
     if (!root.isConnected) return;
     if (full) drawHead();
     drawTable();
+    if (racePanel.open || full) race('status');
   };
   const drawHead = () => {
     const toggle = (key, label) => { const i = el('input', { type: 'checkbox', checked: c.settings[key], onchange: () => settings({ [key]: i.checked }, 'Gespeichert.') }); return el('label', { class: 'adm-check' }, i, label); };
@@ -284,7 +301,7 @@ async function classView() {
       button('Schluss', () => act(() => post(`classes/${id}/preset`, { preset: 'schluss' }), 'Die Klasse ist geschlossen.'), 'secondary'),
       button('CSV herunterladen', async () => { try { save(`${c.label}.csv`, await get(`classes/${id}/csv`)); } catch (e) { show(m, errText(e)); } }, 'secondary'),
       sure('Klasse löschen', 'Wirklich alles löschen?', async () => { try { await post(`classes/${id}/delete`); view = { name: 'klassen' }; render(); } catch (e) { show(m, errText(e)); } })),
-    el('details', { class: 'adm-set' }, el('summary', {}, 'Einstellungen'), el('div', { class: 'row' }, timer, trip, toggle('leaderboard', 'Rangliste für die Klasse (Pseudonyme)'), (() => { const i = el('input', { type: 'checkbox', checked: c.settings.teams !== false, onchange: () => settings({ teams: i.checked }, 'Gespeichert.') }); return el('label', { class: 'adm-check' }, i, 'Teams erlaubt (bis 4 im selben Rechenzentrum)'); })(), el('label', { class: 'adm-check' }, 'Semesterende ', until)),
+    el('details', { class: 'adm-set' }, el('summary', {}, 'Einstellungen'), el('div', { class: 'row' }, timer, trip, toggle('leaderboard', 'Rangliste für die Klasse (Pseudonyme)'), (() => { const i = el('input', { type: 'checkbox', checked: c.settings.chat !== false, onchange: () => settings({ chat: i.checked }, 'Gespeichert.') }); return el('label', { class: 'adm-check', title: 'Kurze Nachrichten und «Hier!»-Markierungen im eigenen Team. Nur im Speicher des Servers, weg, wenn das Team schliesst.' }, i, 'Team-Chat erlaubt'); })(), (() => { const i = el('input', { type: 'checkbox', checked: c.settings.teams !== false, onchange: () => settings({ teams: i.checked }, 'Gespeichert.') }); return el('label', { class: 'adm-check' }, i, 'Teams erlaubt (bis 4 im selben Rechenzentrum)'); })(), el('label', { class: 'adm-check' }, 'Semesterende ', until)),
       el('div', { class: 'row' }, el('span', { class: 'muted' }, 'Offene Levels:'), ...lv), customRow, el('div', { class: 'row' }, angriffe), featRow),
     // Plan v5 G: Angriff an alle, die gerade spielen
     (c.settings.angriffe ?? 'auto') === 'aus' ? '' : el('div', { class: 'row adm-attack' }, el('span', { class: 'muted' }, 'Angriff (STRIDE):'), kind,
@@ -419,7 +436,7 @@ async function statsView() {
 // ---------- Protokoll ----------
 const ACTION = { login: 'Anmeldung', 'login.recovery': 'Anmeldung mit Wiederherstellungscode', 'account.activated': 'Zugang eingerichtet', 'account.create': 'Konto angelegt', 'account.reset': 'Konto zurückgesetzt', 'account.delete': 'Konto gelöscht',
   'class.create': 'Klasse eröffnet', 'class.settings': 'Klasse eingestellt', 'class.start': 'Klassenstart', 'class.stopp': 'Zwischenstopp', 'class.schluss': 'Schluss', 'class.delete': 'Klasse gelöscht', 'class.expired': 'Klasse abgelaufen, gelöscht', 'class.csv': 'CSV heruntergeladen',
-  'player.lock': 'gesperrt', 'player.unlock': 'freigegeben', 'player.close': 'Lauf beendet', 'player.delete': 'Pseudonym gelöscht', 'player.code': 'neuer Code', 'player.observe': 'live zugeschaut', 'player.attack': 'Angriff geschickt', 'player.attackStop': 'Angriff beendet', 'class.attack': 'Angriff an alle', 'player.fault': 'Störung geschickt', 'class.teams': 'Teams', 'class.fault': 'Störung an alle', 'class.attackStop': 'Angriffe beendet', 'verbund.open': 'Verbundaufgabe freigegeben', 'verbund.close': 'Verbundaufgabe geschlossen', 'verbund.reopen': 'Verbundaufgabe wieder geöffnet', 'verbund.end': 'Verbundaufgabe beendet', 'verbund.abnahme': 'Verbund-Abnahme', 'admin.reset': 'Admin zurückgesetzt' };
+  'player.lock': 'gesperrt', 'player.unlock': 'freigegeben', 'player.close': 'Lauf beendet', 'player.delete': 'Pseudonym gelöscht', 'player.code': 'neuer Code', 'player.observe': 'live zugeschaut', 'player.attack': 'Angriff geschickt', 'player.attackStop': 'Angriff beendet', 'class.attack': 'Angriff an alle', 'player.fault': 'Störung geschickt', 'class.teams': 'Teams', 'class.race': 'Wettkampf gestartet', 'class.raceStop': 'Wettkampf beendet', 'class.fault': 'Störung an alle', 'class.attackStop': 'Angriffe beendet', 'verbund.open': 'Verbundaufgabe freigegeben', 'verbund.close': 'Verbundaufgabe geschlossen', 'verbund.reopen': 'Verbundaufgabe wieder geöffnet', 'verbund.end': 'Verbundaufgabe beendet', 'verbund.abnahme': 'Verbund-Abnahme', 'admin.reset': 'Admin zurückgesetzt' };
 async function auditView() {
   loading();
   try {

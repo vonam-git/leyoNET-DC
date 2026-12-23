@@ -44,7 +44,7 @@ import { AutoAufloesung, depthPrepass } from './leistung.js';
 import { hinweise, kaufliste, schrittStand } from './anleitung.js';
 import { cableGrade } from './ordnung.js';
 import { loadLocal, profileOf, recordRun } from './profile.js';
-import { GameUI, toast } from './ui.js';
+import { chatLine, GameUI, toast } from './ui.js';
 import { drawPlan, drawRoomMap, drawWall, fitView, planModel, roomMapScale, setWallLogo, THEME } from './netplan.js';
 import { LOGO_URL } from './logo.js';
 import { SpeedTimer } from './timer.js';
@@ -305,6 +305,7 @@ const WINDOW_ACTIONS = {
   guide: needLevel(() => ui.openGuide()),
   help: () => openUi(() => openHelp(ui, settings)),
   clue: () => askClue(),
+  chat: () => (team.active ? openUi(() => ui.openChat(chatApi)) : flash(`Der Chat ist fürs Team: im Menü unter «Team» eines öffnen oder beitreten (${settings.key('chat')} öffnet ihn dann).`, 3200)), // Plan v16 T2
   hints: () => { settings.set('hints', !settings.hints); flash(settings.hints ? 'Tastenhinweise ein' : `Tastenhinweise aus – ${settings.key('hints')} blendet sie wieder ein`, 2200); },
 };
 addEventListener('wheel', (e) => {
@@ -646,8 +647,42 @@ const team = new Team({
   token: () => classroom.me?.token ?? null,
   onChange: () => { loadFigur(); avatars.update(team.members); if (room?.kernState && currentLevel) renderGoals(room.kernState); },
   onAct: (by) => avatars.act(by),
+  onChat: (fresh, error) => chatIn(fresh, error),
+  onProgress: () => (room?.kernState?.goals?.length && currentLevel ? { done: room.kernState.goals.filter(Boolean).length, total: room.kernState.goals.length } : null),
   onPose: () => (player ? { x: +player.position.x.toFixed(3), y: +hop.y.toFixed(3), z: +player.position.z.toFixed(3), yaw: +yaw.toFixed(3), pitch: +pitch.toFixed(3), crouch: crouched } : null),
 });
+// ---------- Team-Chat (Plan v16 T2): Nachrichten unten links, Markierung «Hier!» im Raum ----------
+const chatFeed = document.body.appendChild(Object.assign(document.createElement('div'), { id: 'chatfeed' }));
+const CHAT_SHOW_MS = 12_000;
+function chatIn(fresh, error) {
+  if (error) flash(error, 3500, 'err');
+  for (const m of fresh) {
+    const line = chatLine(m, TEAM_COLORS);
+    chatFeed.append(line);
+    setTimeout(() => line.classList.add('alt'), CHAT_SHOW_MS);
+    setTimeout(() => line.remove(), CHAT_SHOW_MS + 1500);
+    while (chatFeed.children.length > 6) chatFeed.firstChild.remove();
+    if (m.ping) avatars.ping(m.ping, TEAM_COLORS[m.color % TEAM_COLORS.length], m.name);
+    const mine = team.members.find((x) => x.id === m.by)?.me;
+    if (!mine) { sound.chat?.(); vr.note(`${m.name}: ${m.ping ? '📍 ' : ''}${m.text || 'Hier!'}`, 4000); }
+  }
+  ui?.chatRefresh?.();
+}
+/** Stelle, auf die man schaut (erster Treffer im Raum, sonst 6 m voraus) */
+function aimPoint() {
+  const dir = new THREE.Vector3();
+  camera.getWorldDirection(dir);
+  const rc = new THREE.Raycaster(camera.getWorldPosition(new THREE.Vector3()), dir, 0, 25);
+  const hit = room ? rc.intersectObjects(occluders(), false)[0] : null;
+  const p = hit ? hit.point : rc.ray.at(6, new THREE.Vector3());
+  return { x: +p.x.toFixed(2), y: +p.y.toFixed(2), z: +p.z.toFixed(2) };
+}
+const chatApi = {
+  team, colors: TEAM_COLORS,
+  send: (text) => (!team.chatOn ? teamError('chatOff') : team.say(text) ? null : 'Leere Nachricht.'),
+  here: () => (!team.chatOn ? teamError('chatOff') : team.say('', aimPoint()) ? null : 'Geht gerade nicht.'),
+};
+
 /** Plan v16 T1: Gliederpuppe erst laden, wenn jemand im Team ist (0.7 MB, nicht im Ladebudget des Spielstarts) */
 let figurLoad = null;
 function loadFigur() {
@@ -658,7 +693,8 @@ team.onLost = () => { teamDetach?.(); teamDetach = null; avatars.clear(); flash(
 function teamHtml() {
   if (!team.active) return '';
   const dots = team.members.map((m) => `<span class="tm ${m.online ? '' : 'off'}" style="--c:${TEAM_COLORS[m.color % 4]}" title="${esc(m.name)}${m.host ? ' (führt)' : ''}">${esc(m.name)}${m.me ? ' (du)' : ''}</span>`).join('');
-  return `<div class="hud-team"><b>Team ${esc(team.me.code)}</b>${dots}</div>`;
+  const race = team.race?.teams?.length > 1 ? `<div class="hud-race"><b>Wettkampf</b>${team.race.teams.map((r, k) => `<span class="${r.me ? 'me' : ''}">${k + 1}. ${esc(r.code)}${r.me ? ' (ihr)' : ''} · ${r.ms !== null ? '✓' : `${r.done}/${r.total || '?'}`}</span>`).join('')}</div>` : '';
+  return `<div class="hud-team"><b>Team ${esc(team.me.code)}</b>${dots}<span class="tm-chat">${esc(settings.key('chat'))} Chat</span></div>${race}`;
 }
 /** Team fuer das laufende Level oeffnen: der bisherige Stand geht mit */
 async function openTeam() {
@@ -2681,7 +2717,7 @@ if (import.meta.env.DEV) {
     get room() { return room; },
     get player() { return player; },
     get anim() { return anim; },
-    avatars, team, loadFigurNow: () => loader.loadAsync(figurUrl).then((g) => avatars.setFigur(g.scene)),
+    avatars, team, openTeam: () => openTeam(), joinTeam: (c) => joinTeam(c), loadFigurNow: () => loader.loadAsync(figurUrl).then((g) => avatars.setFigur(g.scene)),
     usePort,
     useTarget,
     sitDown: () => sitDown(),
