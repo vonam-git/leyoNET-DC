@@ -36,8 +36,8 @@ DECOR = {
                  ("bild_B3", 0.0, -7.2, 1.62, "+x", 12, 0.5, 0.5), ("bild_B4", 5.2, -7.2, 1.62, "-x", 3, 0.5, 0.5),
                  ("bild_B5", 5.2, -5.4, 1.62, "-x", 9, 0.5, 0.5), ("bild_B6", 5.2, -3.6, 1.62, "-x", 15, 0.5, 0.5),
                  ("bild_S1", 8.0, -5.2, 1.62, "-x", 4, 0.5, 0.5), ("bild_S2", 8.0, -7.0, 1.62, "-x", 7, 0.5, 0.5),
-                 ("bild_K1", -3.45, -0.2, 1.50, "-y", 1, 0.6, 0.6), ("bild_K2", -2.30, -0.2, 1.50, "-y", 2, 0.6, 0.6),
-                 ("bild_K3", -1.15, -0.2, 1.50, "-y", 13, 0.6, 0.6)],
+                 ("bild_K1", -3.45, -0.2, 1.50, "-y", 1, 0.6, 0.6), ("bild_K2", -2.30, -0.2, 1.50, "-y", 2, 0.6, 0.6)],
+                 # bild_K3 -> Whiteboard (Plan v17 Q5; Nordwand: Spiel-Panel slot_panel_K bei x -0.75)
 }
 DOOR_OF = {"B": "corridor_door_bueros", "S": "corridor_door_servicedesk", "K": "corridor_door_besprechung"}
 WIN_Z = (0.95, 2.35)                       # Bruestung / Sturz
@@ -426,7 +426,7 @@ def build_office_v1():
     rads, blinds = details.window_details(ROOMS, [(k, side, a, b) for k, (side, spans) in WINDOWS.items() for a, b in spans],
                                           _wall_plane, T, "office")
     bins = details.desk_bins([(f"{k}{n}", x, y, f) for k, n, x, y, f, _ in DESKS], "office")
-    board = details.mount(details.build_whiteboard("meeting_whiteboard"), (-0.85, ROOMS["K"]["y0"], 0.0), "+y")
+    board = details.mount(details.build_whiteboard("meeting_whiteboard", width=1.2), (-1.10, ROOMS["K"]["y1"], 0.0), "-y")
     extras = [*rads, *bins, board]
     bpy.context.view_layer.update()
     for o in (shell,):
