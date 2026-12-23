@@ -191,7 +191,7 @@ def build_umbrella_stand(name):
 
 
 def build_hydrant_cabinet(name, recess=0.18):
-    """Wasserloeschposten (CH), Unterputz: rote Tuer buendig + 15 mm, Sichtfenster, Griffmulde, Piktogramm-Schild darueber.
+    """Wasserloeschposten (CH), Unterputz: rote Tuer buendig + 15 mm, Schildfeld mit Haspel-Piktogramm, Griff, Schild darueber.
     Ragt nur 15 mm in den Gang (kein Kollider noetig). Lokal y < 0 liegt in der Wand (recess)."""
     mb = MeshBuilder(name)
     w, h, z0 = 0.70, 0.80, 0.90
@@ -199,7 +199,10 @@ def build_hydrant_cabinet(name, recess=0.18):
     mb.box(-W - 0.020, W + 0.020, 0.0, 0.004, z0 - 0.020, z0 + h + 0.020, "hydrant_red")       # Zarge (Wandkragen)
     mb.box(-W, W, 0.004, 0.015, z0, z0 + h, "hydrant_red")                                      # Tuer
     mb.box(-W + 0.12, W - 0.12, 0.015, 0.017, z0 + 0.38, z0 + 0.70, "window_alu")                    # Fensterrahmen
-    mb.box(-W + 0.13, W - 0.13, 0.017, 0.018, z0 + 0.39, z0 + 0.69, "glass_front")                   # Sichtfenster
+    mb.box(-W + 0.13, W - 0.13, 0.017, 0.0178, z0 + 0.39, z0 + 0.69, "label_white")                  # Schildfeld (kein Glas: dahinter waere nichts)
+    zc = z0 + 0.54                                                                                    # Piktogramm Schlauchhaspel
+    mb.cyl_y(0.0, zc, 0.095, 0.0178, 0.0012, "hydrant_red", seg=24, cap="back")
+    mb.cyl_y(0.0, zc, 0.040, 0.0190, 0.0010, "label_white", seg=20, cap="back")
     mb.box(W - 0.06, W - 0.03, 0.015, 0.025, z0 + 0.30, z0 + 0.42, "steel_chrome")                   # Griff
     mb.box(-0.10, 0.10, 0.0, 0.003, z0 + h + 0.06, z0 + h + 0.26, "hydrant_red")                # Schild
     mb.box(-0.085, 0.085, 0.003, 0.004, z0 + h + 0.075, z0 + h + 0.245, "label_white")               # Piktogramm-Feld
