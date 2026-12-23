@@ -10,6 +10,16 @@ Internal visual references only. They are not part of any exported asset.
 | ref_pdc_server_room.jpg | Containment roofs, cable trays above the racks, linear ceiling lights | Esquilo | CC BY-SA 3.0 | https://commons.wikimedia.org/wiki/File:PDC_server_room.jpg |
 | ref_312_adelaide_server_room.jpg | Office server rack (SMB scale), close-up of devices, labels, cabling at the rear | Mike Beltzner | CC BY-SA 2.0 | https://commons.wikimedia.org/wiki/File:312_Adelaide_Street_-_6th_floor_server_room_(5278379952).jpg |
 
+## Office references (Plan v17 Q, 2026-12-23)
+
+CC0 (Unsplash uploads on Wikimedia Commons, 1280 px thumbnails). No attribution required; listed for traceability.
+
+| File | Subject | Author | License | Source |
+|---|---|---|---|---|
+| ref_office_meeting_room.jpg | Meeting room: wood floor, radiator under window, cable along the wall, soft window light, contact shadows | Breather | CC0 | https://commons.wikimedia.org/wiki/File:Chairs_in_a_meeting_room_(Unsplash).jpg |
+| ref_office_white_wall.jpg | White wall with natural light gradient, black steel and oak, fabric chair | Breather | CC0 | https://commons.wikimedia.org/wiki/File:Minimalist_office_decor_at_1540_7th_St_(Unsplash).jpg |
+| ref_office_open_space.jpg | Open office: warm light, depth, plants in the foreground, glass partitions | Crew | CC0 | https://commons.wikimedia.org/wiki/File:Working_in_open_office_space_(Unsplash).jpg |
+
 # Texture sources (ambientCG, CC0)
 
 Downloaded to assets/src/ambientcg/<AssetID>/ (2K-JPG). See assets/src/ambientcg/SOURCES.md.

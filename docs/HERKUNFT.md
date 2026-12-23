@@ -56,9 +56,12 @@
 | Referenzfoto Rack-Reihe, Robert.Harker | https://commons.wikimedia.org/wiki/File:Network_Aisle_Front.jpg | CC BY-SA 3.0 |
 | Referenzfoto PDC-Serverraum, Esquilo | https://commons.wikimedia.org/wiki/File:PDC_server_room.jpg | CC BY-SA 3.0 |
 | Referenzfoto Büro-Serverraum, Mike Beltzner | https://commons.wikimedia.org/wiki/File:312_Adelaide_Street_-_6th_floor_server_room_(5278379952).jpg | CC BY-SA 2.0 |
+| Referenzfoto Besprechungsraum, Breather (Unsplash) | https://commons.wikimedia.org/wiki/File:Chairs_in_a_meeting_room_(Unsplash).jpg | CC0 |
+| Referenzfoto weisse Bürowand, Breather (Unsplash) | https://commons.wikimedia.org/wiki/File:Minimalist_office_decor_at_1540_7th_St_(Unsplash).jpg | CC0 |
+| Referenzfoto Grossraumbüro, Crew (Unsplash) | https://commons.wikimedia.org/wiki/File:Working_in_open_office_space_(Unsplash).jpg | CC0 |
 | Quellenliste der Referenzfotos | eigene Datei | AGPL-3.0-or-later |
 
-Werkzeuge zum Bauen: @oxc-project/types (MIT), @rolldown/pluginutils (MIT), detect-libc (Apache-2.0), esbuild (MIT), fdir (MIT), fsevents (MIT), lightningcss (MPL-2.0), lightningcss-android-arm64 (MPL-2.0), lightningcss-darwin-arm64 (MPL-2.0), lightningcss-darwin-x64 (MPL-2.0), lightningcss-freebsd-x64 (MPL-2.0), lightningcss-linux-arm-gnueabihf (MPL-2.0), lightningcss-linux-arm64-gnu (MPL-2.0), lightningcss-linux-arm64-musl (MPL-2.0), lightningcss-linux-x64-gnu (MPL-2.0), lightningcss-linux-x64-musl (MPL-2.0), lightningcss-win32-arm64-msvc (MPL-2.0), lightningcss-win32-x64-msvc (MPL-2.0), nanoid (MIT), picocolors (ISC), picomatch (MIT), postcss (MIT), rolldown (MIT), source-map-js (BSD-3-Clause), tinyglobby (MIT), tslib (0BSD), tsx (MIT), vite (MIT).
+Werkzeuge zum Bauen: @oxc-project/types (MIT), @rolldown/pluginutils (MIT), detect-libc (Apache-2.0), esbuild (MIT), fdir (MIT), fsevents (MIT), lightningcss (MPL-2.0), lightningcss-android-arm64 (MPL-2.0), lightningcss-darwin-arm64 (MPL-2.0), lightningcss-darwin-x64 (MPL-2.0), lightningcss-freebsd-x64 (MPL-2.0), lightningcss-linux-arm-gnueabihf (MPL-2.0), lightningcss-linux-arm64-gnu (MPL-2.0), lightningcss-linux-arm64-musl (MPL-2.0), lightningcss-linux-x64-gnu (MPL-2.0), lightningcss-linux-x64-musl (MPL-2.0), lightningcss-win32-arm64-msvc (MPL-2.0), lightningcss-win32-x64-msvc (MPL-2.0), nanoid (MIT), picocolors (ISC), picomatch (MIT), playwright-core (Apache-2.0), postcss (MIT), rolldown (MIT), source-map-js (BSD-3-Clause), tinyglobby (MIT), tslib (0BSD), tsx (MIT), vite (MIT).
 
 ## Offen
 
