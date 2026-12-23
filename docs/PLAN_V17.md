@@ -246,3 +246,12 @@ auf 600 mm, waere ein Umbau aller Leuchten).
 Fichte (`build_conifer`), je Web und HD gleiche Knoten.
 
 HD-Grenze (User 2026-12-23): 200 MB je GLB, dazu Grafikspeicher-Schätzung der Texturen < 512 MB je GLB (check-hd.mjs).
+
+**Abschluss Q2-Q6 (2026-12-23):** Web und HD neu gebacken. Pruefung: Blender-Ueberlappung 0/0/0 in allen drei Raeumen,
+Spiel-Ueberlappung DEMOB 0 Treffer bei 164 Geraeten, SSIM-Mittel zu Cycles web 0.861 / hd 0.870 (18 Ansichten; die
+schwaecheren Werte im Serverraum und in der Leitung kommen von der Aussicht: Cycles-Referenz hat weissen Hintergrund,
+das Spiel Himmel und Landschaft), check-hd und npm run check OK. HD-GLBs 39-101 MB.
+Wasserloeschposten ohne Sichtfenster (wirkte im Spiel wie ein Loch), stattdessen Schildfeld mit Haspel-Piktogramm.
+
+**Q7 Filme:** Web und HD neu aufgenommen (nur lokal, werbung/v2/film/). HD-Schnitt: «gang» ab Bild 0 (die Aufnahme hat
+150 Bilder), Kamerafahrt «haus» endet weiter vom Baum (Aeste hingen ins Bild).
