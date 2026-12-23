@@ -8,7 +8,9 @@
 - [x] Papierkorb steht in einem Möbel (Büro): Platz korrigieren, Test auf Überschneidung mit Möbeln ergänzen
       (2026-12-23: Korb stand im Sideboard, Kugel 0 unter einem Stuhl, Kugeln lagen mm-tief im Boden/Tisch. Korb neben das Sideboard,
       Kugel 0 vor den Stuhl, Höhe aus der echten Hülle. scripts/ueberlappung.mjs prüft Korb und Kugeln mit: 0 Treffer)
-- [ ] Netzwerkschrank an der Wand (Wandschrank 12 HE, Etagenverteiler): Tür soll sich schliessen lassen
+- [x] Netzwerkschrank an der Wand (Wandschrank 12 HE, Etagenverteiler): Tür soll sich schliessen lassen
+      (2026-12-23: E auf die Glastür öffnet/schliesst, game/src/wandschrank.js; zu verdeckt sie die Ports; startet offen wie bisher;
+      kein Kern-Zustand, da kein Zutrittssystem im Verteiler. Test scripts/check-wandschrank.ts)
 - [ ] Desktop-App: Möglichkeit zum Beenden (z. B. «Spiel beenden» im Menü, Rückfrage bei ungespeichertem Stand). Die Tauri-Hülle hat
       heute keine Rechte (capabilities leer), dafür braucht es das Recht zum Schliessen des Fensters
 - [x] GitHub-Actions-Minuten sparen (User 2026-12-21/22). Gemessen Dezember bis 22.: ca. 940 abgerechnete Minuten in privaten Repos,

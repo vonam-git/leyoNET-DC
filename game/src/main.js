@@ -31,6 +31,7 @@ import { CASH_CHF, RoomManifest, defaultCableLabel, defaultLabel, reduceState } 
 import { ATTACKS, EmbeddedKern, FAULTS } from './embedded-kern.js';
 import { BUERO_OFFEN, DESKTOP, apiBase, apiFetch, hasWebGL2, versionBlock } from './desktop.js'; // Plan v14 C8
 import { Papierkorb } from './papierkorb.js'; // Easteregg
+import { Wandschrank } from './wandschrank.js'; // Glastuer des Wandschranks (STATUS 2026-12-16)
 import { Baustelle } from './baustelle.js'; // Hausplan: Leiter + offene Deckenplatte beim Elektriker
 import { FAULT_FEATURE, FEATURE_BY_ID, effective, levelMissing } from './features.js'; // Plan v14 C2 // leyoNET-Simulationskern (vendor/leyonet)
 import { verbundLevel } from './verbund.js';
@@ -805,6 +806,7 @@ async function buildKit() {
   room.kitScene = kitGltf.scene; // nur fuer warmShaders
   room.placement = new Placement({ scene, kitScene: kitGltf.scene, kit: kitJson, slots: SITE.slots, trays: roomManifest.trays ?? null, underfloor: roomManifest.underfloor ?? null });
   room.zutritt = new ZutrittView({ scene, placement: room.placement, doorBox, bounds: room.bounds });
+  room.wandschrank = new Wandschrank();
   // Plan v5 H: physische Vorfaelle im Raum (Stick, Loescher, Brand)
   room.incidents = new Incidents({ scene, placement: room.placement, nodeOf: (id) => room.cables?.manifest?.byId.get(id)?.node,
     tableSlot: (roomManifest.slots ?? []).find((x) => x.node === 'slot_nb_1') ?? { pos: [5.5, 0.74, -4.67] },
@@ -988,6 +990,7 @@ function rebuildDevices(placed) {
   if (fresh.length) sound.slide();
   coolingView.bind(room.placement, root);
   room.zutritt?.bind(root);
+  room.wandschrank?.bind(root);
   room.labels = addPortLabels(scene, room.batch);
   room.deviceLabelKey = null; // Etiketten an die neuen Geraete-Plaetze
   room.cables.rebind(room.batch, hulls, rackWalls(room.placement.rackFrames()), room.placement.rackFrames());
@@ -1626,6 +1629,8 @@ function useTarget() {
   if (ft) { useFloorTile(ft); return; }
   const dh = !room.interact.hover && doorHover();
   if (dh) { toggleDoor(dh); return; }
+  const wd = !room.interact.hover && wallDoorHover();
+  if (wd) { const open = room.wandschrank.toggle(wd); sound.door(); flash(open ? 'Wandschrank offen.' : 'Wandschrank zu – zum Patchen wieder öffnen.', 1600); return; }
   if (room.interact.hover) { usePort(); return; }
   if (outletHover()) { openUi(() => ui.openDeskOutlet(outletHover())); return; }
   if (!seated && chairHover()) { sitDown(); return; }
@@ -1842,7 +1847,7 @@ function updateColliders() {
 }
 /** Raycast-Ziele fuer E/R (Raum, Geraete, Stuhl, Rack-Tueren, Saugheber) */
 function occluders() {
-  return [...room.static.merged, ...room.batch.merged, ...room.batch.kept, ...(room.chair?.meshes ?? []), ...(room.zutritt?.meshes() ?? []), ...(room.boden?.meshes() ?? []), ...(room.gang?.meshes() ?? []), ...(room.office?.meshes() ?? []), ...(room.incidents?.phoneMeshes?.() ?? [])];
+  return [...room.static.merged, ...room.batch.merged, ...room.batch.kept, ...(room.chair?.meshes ?? []), ...(room.zutritt?.meshes() ?? []), ...(room.wandschrank?.meshes() ?? []), ...(room.boden?.meshes() ?? []), ...(room.gang?.meshes() ?? []), ...(room.office?.meshes() ?? []), ...(room.incidents?.phoneMeshes?.() ?? [])];
 }
 
 /** Plan v17 K7: Telefon hinter einer Wanddose, das auf dem Pult steht -> { ref, name } */
@@ -1966,6 +1971,11 @@ function doorHover() {
   const h = room?.interact?.lastHit;
   const m = h && h.distance <= 2.4 && room.zutritt?.enabled ? /^(rack_\d+)_door_(front|rear)/.exec(h.name ?? '') : null;
   return m ? { rack: m[1], side: m[2] } : null;
+}
+/** Glastuer des Wandschranks (Etagenverteiler) -> wallrack_<n> oder null */
+function wallDoorHover() {
+  const h = room?.interact?.lastHit;
+  return h && h.distance <= 2.2 ? room.wandschrank?.hover(h.name) ?? null : null;
 }
 function readerHover() {
   const h = room?.interact?.lastHit;
@@ -2146,6 +2156,7 @@ function updatePrompt() {
       : readerHover() ? 'Badge-Leser — E: Zutrittssystem (Badges, Protokoll)'
       : doorHover() ? (() => { const d = doorHover(); const s = room.kernState?.racksec?.[d.rack] ?? { front: true, rear: true }; const name = `${d.rack.replace('rack_', 'Rack ')}, Tür ${d.side === 'front' ? 'vorne' : 'hinten'}`;
         return s.locked ? `${name} (abgeschlossen) — R: aufschliessen` : `${name} — E: ${s[d.side] ? 'schliessen' : 'öffnen'}${!s.front && !s.rear ? ' · R: abschliessen' : ''}`; })()
+      : wallDoorHover() ? `Wandschrank, Glastür — E: ${room.wandschrank.isOpen(wallDoorHover()) ? 'schliessen' : 'öffnen'}`
       : fireHover() ? `Brand an ${fireHover().toUpperCase()} — E: mit dem CO₂-Löscher löschen`
       : stickHover() ? 'USB-Stick, gefunden — E: untersuchen'
       : papierHover() ? 'Papierkugel — E: aufheben'
@@ -2601,6 +2612,7 @@ function frame() {
   updateHop(dt);
   updateSlides(dt);
   if (room?.zutritt?.tick(dt)) updateColliders();
+  room?.wandschrank?.tick(dt);
   room?.aussen?.update(dt);
   lichtFolgen(); // Plan v17 Q4: Grundlicht der Zone, in der man steht
   if (room?.gang?.update(dt)) updateColliders();
