@@ -17,7 +17,7 @@
    Writes assets/out/<name>.raw.glb; afterwards run gltf-transform (OPTIMIZE_CMD,
    Run C: 3 steps - optimize WITHOUT Draco and texture compression and
    without join/palette/instance (keeps `<geraet>_led_p<nn>` nodes + own LED
-   materials), then UASTC for normal maps only, ETC1S for every other slot, Draco last).
+   materials), then UASTC for normal maps and lightmaps (LM_*), ETC1S for every other slot, Draco last).
 
 Lightmap reconstruction in an engine:
   irradiance = srgb_to_linear(occlusionTex.rgb) * extras.lightmap_intensity   (extras.lightmap_encoding "srgb")
@@ -45,6 +45,8 @@ OPTIMIZE_CMD = (
     " && node game/scripts/lightmap-rgb.mjs {tmp}"   # Plan v17 Q3: Lightmaps RGB statt R8 (Okklusions-Slot)
     " && nice -n 19 npx gltf-transform uastc {tmp} {tmp} --slots normalTexture"
     " --level 2 --zstd 18 --jobs 2"   # no RDO: gltf-transform skips it for normals
+    " && nice -n 19 npx gltf-transform uastc {tmp} {tmp} --pattern 'LM_*'"
+    " --level 2 --rdo --rdo-lambda 2 --zstd 18 --jobs 2"   # Lightmaps: ETC1S machte bei dunkel kodierten Lightmaps (x47) Bloecke + Gelbstich
     " && nice -n 19 npx gltf-transform etc1s {tmp} {tmp} --slots '!normalTexture' --jobs 2"
     " && node game/scripts/lightmap-rgb.mjs {tmp} --entfernen"
     " && npx gltf-transform draco {tmp} {dst}"      # last: uastc/etc1s would decode Draco again

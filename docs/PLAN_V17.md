@@ -256,6 +256,16 @@ Wasserloeschposten ohne Sichtfenster (wirkte im Spiel wie ein Loch), stattdessen
 **Q7 Filme:** Web und HD neu aufgenommen (nur lokal, werbung/v2/film/). HD-Schnitt: «gang» ab Bild 0 (die Aufnahme hat
 150 Bilder), Kamerafahrt «haus» endet weiter vom Baum (Aeste hingen ins Bild).
 
+### Nachtrag Lightmaps Web (2026-12-23)
+
+Im Etagenverteiler (und schwaecher an der Serverraum-Decke) zeigte die Web-Stufe grobe helle Bloecke und einen
+Gelbstich; HD war sauber. Ursache: Die Lightmaps sind dunkel kodiert (Mittel ~0.09, im Spiel ~x47) und liefen durch
+ETC1S - dessen Block- und Farbfehler werden so verstaerkt. Neu in `bake.OPTIMIZE_CMD`: Lightmaps (`LM_*`) als UASTC
+(Stufe 2, RDO Lambda 2, zstd), alles andere wie bisher. Neu optimiert aus den Roh-GLBs (kein neuer Bake):
+office_ext 11.4 -> 13.4 MB, office_v1 11.2 -> 13.3 MB, room_v3 12.0 -> 13.7 MB. Grafikspeicher gleich (BC7/ASTC).
+SSIM Web 0.861 -> 0.863. Ladebudget: Der erste Aufruf (Serverraum + Bausatz + Aussen + Code) lag schon vorher bei
+rund 29.5 MB, ueber der Konzept-Grenze von 25 MB; jetzt etwa 31 MB. Hebel, falls noetig: Aussen-GLB nachladen.
+
 ### VR – 3D-Brille vorbereitet (User 2026-12-23: «auch mit einer 3D-Brille spielen», Web und Desktop-App, am Schluss)
 
 - **Web (WebXR immersive-vr), `game/src/vr.js`:** Kamera auf einem Rig an der Spielerposition (Boden = Spielboden,
