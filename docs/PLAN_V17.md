@@ -255,3 +255,20 @@ Wasserloeschposten ohne Sichtfenster (wirkte im Spiel wie ein Loch), stattdessen
 
 **Q7 Filme:** Web und HD neu aufgenommen (nur lokal, werbung/v2/film/). HD-Schnitt: «gang» ab Bild 0 (die Aufnahme hat
 150 Bilder), Kamerafahrt «haus» endet weiter vom Baum (Aeste hingen ins Bild).
+
+### VR – 3D-Brille vorbereitet (User 2026-12-23: «auch mit einer 3D-Brille spielen», Web und Desktop-App, am Schluss)
+
+- **Web (WebXR immersive-vr), `game/src/vr.js`:** Kamera auf einem Rig an der Spielerposition (Boden = Spielboden,
+  `local-floor`). Linker Stick laufen in Blickrichtung, rechter Stick drehen in 30-Grad-Schritten, echtes Gehen
+  verschiebt den Spieler mit Kollision. Rechter Abzug benutzen, rechter Griff/B abbrechen, linker Abzug naechstes Teil,
+  Y Menue. Gezielt wird mit dem Strahl des rechten Controllers: alle Treffer-Abfragen laufen ueber `vr.aim`
+  (ohne VR = Fadenkreuz, also unveraendert). Hinweiszeile und Meldungen erscheinen auf einer Tafel im Blickfeld.
+- **Fenster** (Terminal, Shop, Menue) sind HTML und in der Brille unsichtbar: oeffnet sich eines, pausiert VR mit
+  Hinweis; weiter ueber Einstellungen → Grafik → «VR starten». Ein 3D-Fenster in der Brille waere der naechste Schritt.
+- **Desktop-App:** WebView2/WebKitGTK koennen kein WebXR. «VR starten» ruft den Tauri-Befehl `vr_im_browser`: ein
+  Server nur auf 127.0.0.1 (zufaelliger Port, fremde Host-Namen abgewiesen) liefert die eingebetteten Dateien aus und
+  oeffnet das Spiel im Standardbrowser (Chrome/Edge mit SteamVR, Meta Link oder Windows Mixed Reality). Dort gilt es
+  als Desktop-Version (`?app=vr`, Buero offen, HD waehlbar). Spielstaende des Browsers sind getrennt von denen der App.
+- **Test ohne Brille:** `node scripts/vr-test.mjs` (IWER emuliert eine Meta Quest 3): 12/12. Lokaler App-Server als
+  Kopie gegen game/dist getestet (Spiel laedt ohne Fehler, fremder Host 404, `..` 404). Die Rust-Huelle ist fuer
+  Windows typgeprueft (`cargo check`), aber noch nicht gebaut - auf dem Notebook mit echter Brille ausprobieren.

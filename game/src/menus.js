@@ -71,7 +71,7 @@ const keyTable = (settings) => el('table', {}, el('tbody', {}, ...ACTIONS.map((a
 
 // ---------- Einstellungen ----------
 /** stats(): { fps, ms, width, height, calls } ; aaNow: Kantenglaettung dieser Sitzung */
-export function openSettings(ui, settings, { onBack = null, stats, aaNow, hdNow = false, timer = null, tripForce = null, tab = 'Tasten', features = null } = {}) {
+export function openSettings(ui, settings, { onBack = null, stats, aaNow, vr = null, hdNow = false, timer = null, tripForce = null, tab = 'Tasten', features = null } = {}) {
   let capture = null; // laufende Tastenwahl
   const stop = () => { if (capture) { removeEventListener('keydown', capture, true); capture = null; } };
   const keysTab = () => {
@@ -140,7 +140,8 @@ export function openSettings(ui, settings, { onBack = null, stats, aaNow, hdNow 
       ...(tripForce === true
         ? [el('p', { class: 'muted' }, 'Kabelphysik: immer an – die Lehrperson hat Stolperfallen für alle eingeschaltet.')]
         : [toggle('Kabelphysik', 'Kabel hängen und liegen wie echte Kabel, auch übereinander. Ausgeschaltet lädt ein volles Rechenzentrum schneller (dann gibt es keine Stolperfallen).',
-          settings.physics, (v) => settings.set('physics', v))]));
+          settings.physics, (v) => settings.set('physics', v))]),
+      ...(vr ? [vrBlock(ui, vr)] : []));
   };
   const viewTab = () => {
     stop();
@@ -247,6 +248,19 @@ export function openSettings(ui, settings, { onBack = null, stats, aaNow, hdNow 
 /**
  * a: { current: { title, steps } | null (nichts zu speichern), why: Grund, canServer, list(), store() -> { text, err }, download(), openServer(id), openFile(file), remove(id), onBack }
  */
+/** Plan v18: VR-Brille - Stand und Start (aus dem Klick heraus, der Browser verlangt eine Eingabe) */
+function vrBlock(ui, vr) {
+  const info = el('p', { class: 'muted' }, vr.statusText());
+  const btn = el('button', { type: 'button', class: 'btn' }, 'VR starten');
+  vr.supported.then(() => { info.textContent = vr.statusText(); btn.disabled = vr.status !== 'ja' && vr.status !== 'app'; });
+  btn.addEventListener('click', () => {
+    if (vr.status === 'ja') ui.close(true); // Fenster still zu (ohne Maus fangen), sonst pausiert VR sofort wieder
+    vr.start();
+  });
+  return el('div', {}, el('h3', {}, 'VR-Brille'), info, btn,
+    el('p', { class: 'muted' }, 'In der Brille: linker Stick laufen, rechter Stick drehen, rechter Abzug benutzen, rechter Griff abbrechen, linker Abzug nächstes Teil, Y Menü. Fenster wie Terminal oder Shop erscheinen am Bildschirm; VR pausiert solange.'));
+}
+
 export function openSaves(ui, a) {
   const msg = el('div', { class: 'ui-msg', role: 'status' });
   const say = (t, err = false) => { msg.className = `ui-msg ${err ? 'err' : 'ok'}`; msg.textContent = t; };

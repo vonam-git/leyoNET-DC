@@ -63,6 +63,7 @@ import { openDownload, openHelp, openSaves, openSettings, openUnlock, openWelcom
 import { Sound } from './sound.js';
 import { ZutrittView } from './zutritt.js';
 import { Boden, LIFT_REACH } from './boden.js';
+import { VR } from './vr.js';
 import { Gang, DOOR_REACH } from './gang.js';
 import { bauzaun } from './bauzaun.js';
 import { ladeanzeige } from './ladeanzeige.js';
@@ -120,7 +121,7 @@ const autoRes = new AutoAufloesung({
   get: () => { try { return localStorage.getItem(`leyonet-dc.aufloesung.${settings.quality}`); } catch { return null; } },
   set: (s) => { try { localStorage.setItem(`leyonet-dc.aufloesung.${settings.quality}`, String(s)); } catch { /* gesperrt */ } },
 });
-const applyRatio = () => renderer.setPixelRatio(pixelRatio(settings.quality, window.devicePixelRatio) * (settings.autoRes ? autoRes.scale : 1));
+const applyRatio = () => !renderer.xr.isPresenting && renderer.setPixelRatio(pixelRatio(settings.quality, window.devicePixelRatio) * (settings.autoRes ? autoRes.scale : 1));
 applyRatio();
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -132,6 +133,45 @@ scene.background = new THREE.Color(0x1b1d22);
 scene.fog = new THREE.Fog(0x1b1d22, 25, 60);
 
 const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.05, 200);
+
+// Plan v18: VR-Brille (WebXR). Alle Treffer-Abfragen zielen ueber vr.aim (ohne VR = Fadenkreuz der Spielkamera).
+let vrMove = null; // Stick-Eingabe in VR (statt Tastatur/Gamepad), pro Bild aus vr.update
+let vrWasFirst = true;
+const vr = new VR({ renderer, scene, camera, on: {
+  player: () => player,
+  yaw: () => yaw,
+  moveBy: (dx, dz) => { // physisch gehen: in Teilschritten mit Kollision wie beim Laufen
+    const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.08));
+    for (let k = 0; k < n; k++) {
+      player.position.x += dx / n;
+      player.position.z += dz / n;
+      if (room) resolveCollisions(player.position, PLAYER_R, room.colliders);
+    }
+  },
+  use: () => { if (ui && !ui.open && !classroom.blocked) useTarget(); },
+  cancel: () => cancelCable(),
+  hotbar: (step) => {
+    if (!ui || !hotbarItems.length) return;
+    const k = hotbarItems.indexOf(room.cables.selected ?? null);
+    selectSlot((k + step + hotbarItems.length) % hotbarItems.length);
+  },
+  menu: () => ui && openMenu(),
+  uiOpen: () => !!ui?.open || !!classroom.blocked,
+  flash: (t, ms, kind) => flash(t, ms, kind),
+  started: () => {
+    if (document.pointerLockElement) document.exitPointerLock();
+    vrWasFirst = firstPerson;
+    firstPerson = true;
+    if (player) player.visible = false;
+    zoomHeld = false;
+  },
+  ended: () => {
+    vrMove = null;
+    firstPerson = vrWasFirst;
+    if (player) player.visible = !firstPerson;
+    snapCamera = true;
+  },
+} });
 
 // Reflexionen (Metall!) ueber PMREM. F1 (2026-12-22): Umgebung aus dem echten Raum, Panorama aus Blender
 // (blender/tasks/env_v3.py, linear). Bis es geladen ist: RoomEnvironment (darum andere Staerke, ENV).
@@ -332,7 +372,7 @@ document.addEventListener('pointerlockchange', () => {
   // Maus wird erst nach dem Oeffnen eines Fensters gefangen (schliessen + sofort wieder oeffnen): freigeben
   if (classroom.blocked) { if (document.pointerLockElement) document.exitPointerLock(); return; }
   if (document.pointerLockElement && ui?.open) { document.exitPointerLock(); return; }
-  if (document.pointerLockElement || !ui || ui.open || touch.active) return;
+  if (document.pointerLockElement || !ui || ui.open || touch.active || vr.active) return; // VR gibt die Maus frei, das ist kein Esc
   menuAt = performance.now();
   openMenu();
 });
@@ -460,7 +500,7 @@ navigator.keyboard?.getLayoutMap?.().then((m) => { settings.layout = m; applySet
 const showWelcome = () => openUi(() => openWelcome(ui, { settings, levels: () => ui.openLevels(), open: () => showSaves(showWelcome), openSettings: () => showSettings(showWelcome), openHelp: () => openHelp(ui, settings, { onBack: showWelcome }) }));
 function showSettings(onBack) {
   const st = classTrip();
-  openSettings(ui, settings, { onBack, aaNow, hdNow, timer, features: { get: features, classSet: () => (classroom.joined ? classroom.info.settings?.features ?? null : null) }, tripForce: st === 'ein' ? true : st === 'aus' ? false : null, stats: () => ({ fps: live.fps, ms: live.ms, width: renderer.domElement.width, height: renderer.domElement.height, calls: renderer.info.render.calls }) });
+  openSettings(ui, settings, { onBack, aaNow, vr, hdNow, timer, features: { get: features, classSet: () => (classroom.joined ? classroom.info.settings?.features ?? null : null) }, tripForce: st === 'ein' ? true : st === 'aus' ? false : null, stats: () => ({ fps: live.fps, ms: live.ms, width: renderer.domElement.width, height: renderer.domElement.height, calls: renderer.info.render.calls }) });
 }
 function askCode(level, onOk, onBack) { openUnlock(ui, { unlock, title: level.title, onOk, onBack }); }
 
@@ -955,8 +995,8 @@ function rebuildDevices(placed) {
     ...room.supports.map((t) => pad({ x0: t.min.x, x1: t.max.x, z0: t.min.z, z1: t.max.z }, 0.05))] };
   updateColliders();
   room.interact = new PortInteraction({
-    scene, camera, batch: room.batch, occluders: occluders(),
-    getHead: () => headPos.set(player?.position.x ?? 0, eyeHeight(), player?.position.z ?? 0),
+    scene, camera: vr.aim, batch: room.batch, occluders: occluders(),
+    getHead: () => (vr.active ? camera.getWorldPosition(headPos) : headPos.set(player?.position.x ?? 0, eyeHeight(), player?.position.z ?? 0)),
     onUse: (hover) => {
       if (room.cables.catalog.find((c) => c.item === room.cables.selected)?.typ === 'messgeraet') { // Plan v17 K6: Oszilloskop
         const ref = room.cables.manifest.portRef(room.cables.port(hover.index).name);
@@ -1537,6 +1577,7 @@ function showTrips(announce = false) {
 
 function flash(text, ms = 2600, kind = '') {
   toast(settings.legacy(text), kind, ms);
+  vr.note(settings.legacy(text), ms);
 }
 
 function usePort() {
@@ -1547,7 +1588,7 @@ function usePort() {
 function useTarget() {
   if (!room?.bereit) return;
   if (!room?.interact) return;
-  if (room.papier?.held) { room.papier.throw(camera); return; } // Easteregg: Papierkugel werfen
+  if (room.papier?.held) { room.papier.throw(vr.aim); return; } // Easteregg: Papierkugel werfen
   // Plan v3: Hardware in der Hand -> einbauen (Rack-Platz, HE im Rack, Tisch-Platz)
   const inHand = room.cables.catalog.find((c) => c.item === room.cables.selected);
   if (room.place && HARDWARE.has(inHand?.typ)) {
@@ -1717,13 +1758,13 @@ function syncDeviceLabels(st) {
 /** Easteregg: anvisierte Papierkugel (liegend, keine Hardware in der Hand) */
 function papierHover() {
   if (!room?.papier?.on || room.cables?.selected && HARDWARE.has(room.cables.catalog.find((c) => c.item === room.cables.selected)?.typ)) return null;
-  ray.setFromCamera(new THREE.Vector2(0, 0), camera);
+  ray.setFromCamera(new THREE.Vector2(0, 0), vr.aim);
   return room.papier.hit(ray);
 }
 
 function stickHover() {
   if (!room?.incidents?.stick) return false;
-  ray.setFromCamera(new THREE.Vector2(0, 0), camera);
+  ray.setFromCamera(new THREE.Vector2(0, 0), vr.aim);
   return room.incidents.stickHit(ray);
 }
 
@@ -2038,9 +2079,11 @@ function niceDevice(node) {
 
 /** Text -> Prompt-Pille; "E:", "Q:", "R:" und "{left}" werden zu Tastenkappen (aktuelle Belegung). */
 const LETTER = { E: 'use', Q: 'cancel', R: 'remove', B: 'shop' };
+let vrPrompt = ''; // Hinweiszeile fuer die VR-Tafel (Controller statt Tasten)
 function setPrompt(text) {
   if (text === lastPrompt) return;
   lastPrompt = text;
+  vrPrompt = text ? settings.legacy(text).replace(/\bE: ?/g, 'Abzug: ').replace(/\bQ: ?/g, 'Griff: ').replace(/\{(\w+)\}/g, '') : '';
   promptEl.innerHTML = text ? esc(settings.legacy(text)).replace(/\b([EQRB]): ?/g, (m, l) => `${cap(LETTER[l])} `).replace(/\{(\w+)\}/g, (m, id) => (id in settings.keys ? cap(id) : m)).replace(/^([^·—]+ · [^—]+) — /, '<span class="dev">$1</span>') : '';
 }
 
@@ -2051,7 +2094,7 @@ function updatePrompt() {
   const hand = room.cables.catalog.find((c) => c.item === room.cables.selected);
   room.place = null;
   if (hand && HARDWARE.has(hand.typ) && !seated) {
-    room.place = room.placement.target(hand, camera, headPos.set(player?.position.x ?? 0, eyeHeight(), player?.position.z ?? 0));
+    room.place = room.placement.target(hand, vr.aim, headPos.set(player?.position.x ?? 0, eyeHeight(), player?.position.z ?? 0));
     it?.update();
     crosshairEl.classList.toggle('on', !!room.place?.ok);
     setPrompt(room.place?.text ?? `${hand.kurz ?? hand.name} in der Hand — Platz/Rack anvisieren · 1: Hand leeren`);
@@ -2283,7 +2326,7 @@ function updatePlayer(dt) {
   if (down('back')) move.sub(forward);
   if (down('right')) move.add(right);
   if (down('left')) move.sub(right);
-  const tm = gamepad.move.x || gamepad.move.y ? gamepad.move : touch.move;
+  const tm = vrMove ?? (gamepad.move.x || gamepad.move.y ? gamepad.move : touch.move);
   if (tm.x || tm.y) move.addScaledVector(forward, tm.y).addScaledVector(right, tm.x);
   // Plan v4: sitzend mit A/D am Pult entlangrollen, W/S = aufstehen
   if (seated && (down('forward') || down('back') || Math.abs(tm.y) > 0.7)) standUp();
@@ -2452,6 +2495,7 @@ function pushFromAvatars(pos) {
 }
 
 function updateCamera(dt) {
+  if (vr.active) return; // die Brille fuehrt die Kamera (Rig an der Spielerposition, vr.update)
   const fov = zoomHeld ? FOV_ZOOM : FOV;
   if (Math.abs(camera.fov - fov) > 0.05) {
     camera.fov += (fov - camera.fov) * (1 - Math.exp(-12 * dt));
@@ -2536,6 +2580,9 @@ renderer.setAnimationLoop(() => {
 });
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.1);
+  const vin = vr.update(dt); // Plan v18: Brille, Controller, Zielstrahl (ohne VR: nur Zielkamera = Fadenkreuz)
+  vrMove = vin?.move ?? null;
+  if (vin) yaw = vin.yaw; // Laufen in Blickrichtung der Brille
   coolingView.tick(dt, player?.position);
   gamepad.poll(dt);
   if (room && !room.bereit) { // Bausatz laedt noch: nur das Bild
@@ -2562,6 +2609,7 @@ function frame() {
   updateCamera(dt);
   updatePrompt();
   moveMapArrow();
+  if (vr.active) { vr.setRayEnd(room?.interact?.lastHit?.point ?? null); vr.hud(vrPrompt); }
   timer.tick();
   if (room?.boden) room.vorab?.setHoles(room.boden.uHoleN.value > 0);
   const t0 = performance.now();
@@ -2571,6 +2619,7 @@ function frame() {
 }
 
 addEventListener('resize', () => {
+  if (vr.active) return; // in VR bestimmt die Brille Groesse und Bildausschnitt
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   applyRatio();
@@ -2621,6 +2670,7 @@ if (import.meta.env.DEV) {
     ensureOffice: () => ensureOffice(),
     get gang() { return room?.gang; },
     get office() { return room?.office; },
+    vr,
   };
 }
 

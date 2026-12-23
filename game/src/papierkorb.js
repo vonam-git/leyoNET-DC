@@ -64,8 +64,9 @@ export class Papierkorb {
     if (!b) return;
     const dir = new THREE.Vector3();
     camera.getWorldDirection(dir);
-    b.obj.position.copy(camera.position).addScaledVector(dir, 0.3); // fliegt Richtung Fadenkreuz, nicht seitlich aus der Hand
-    b.room = this._room(camera.position);
+    const from = new THREE.Vector3().setFromMatrixPosition(camera.matrixWorld); // Weltposition (in VR haengt die Kamera am Rig)
+    b.obj.position.copy(from).addScaledVector(dir, 0.3); // fliegt Richtung Fadenkreuz, nicht seitlich aus der Hand
+    b.room = this._room(from);
     b.vel = dir.multiplyScalar(SPEED).add(new THREE.Vector3(0, 1.4, 0));
     b.state = 'fliegt';
     b.scored = false;
@@ -103,7 +104,7 @@ export class Papierkorb {
       const d = new THREE.Vector3();
       camera.getWorldDirection(d);
       const right = new THREE.Vector3().crossVectors(d, camera.up).normalize();
-      o.position.copy(camera.position).addScaledVector(d, 0.38).addScaledVector(right, 0.14).add(new THREE.Vector3(0, -0.13, 0));
+      o.position.setFromMatrixPosition(camera.matrixWorld).addScaledVector(d, 0.38).addScaledVector(right, 0.14).add(new THREE.Vector3(0, -0.13, 0));
     }
     const c = new THREE.Vector2(this.bin.position.x, this.bin.position.z);
     for (const b of this.balls) {
