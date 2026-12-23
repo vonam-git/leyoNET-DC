@@ -39,7 +39,7 @@ const glbBytes = (f) => statSync(fileURLToPath(new URL(`../assets/out/${f}`, imp
 const HD = fileURLToPath(new URL('../assets/hd', import.meta.url));
 const hdDir = existsSync(HD) ? realpathSync(HD) : '';
 const HD_FILES = { raum: 'room_v3.glb', bausatz: 'kit.glb' };
-const HD_OPTIONAL = { umgebung: 'room_v3_env.hdr' }; // F1: Panorama 1024 (Web: 512); fehlt es, nimmt HD die Web-Fassung
+const HD_OPTIONAL = { umgebung: 'room_v3_env.hdr', himmel: 'himmel.jpg', natur: 'aussen_natur.glb', buero: 'office_v1.glb', ostfluegel: 'office_ext.glb' }; // F1: Panorama 1024 (Web: 512); fehlt es, nimmt HD die Web-Fassung
 const hdBuild = process.env.HD_ASSETS === '1';
 if (hdBuild) for (const f of Object.values(HD_FILES)) if (!existsSync(join(hdDir, f))) throw new Error(`HD_ASSETS=1, aber assets/hd/${f} fehlt`);
 const hdBytes = Object.fromEntries(Object.entries({ ...HD_FILES, ...HD_OPTIONAL }).filter(([, f]) => existsSync(join(hdDir || HD, f))).map(([k, f]) => [k, statSync(join(hdDir, f)).size]));

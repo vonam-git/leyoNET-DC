@@ -31,10 +31,16 @@
    "lizenz": "AGPL-3.0-or-later"
   },
   {
-   "was": "3D-Raum, Gerätebausatz und Raum-Panorama (Spiegelungen)",
+   "was": "3D-Raum, Gerätebausatz, Landschaft und Raum-Panorama (Spiegelungen)",
    "zweck": "",
-   "quelle": "eigene Modelle, mit Blender-Skripten (blender/) erzeugt; Schriftzug der Statue aus der Schrift Courier Prime (SIL Open Font License 1.1, github.com/quoteunquoteapps/CourierPrime) in Geometrie umgewandelt, die Schriftdatei wird nicht ausgeliefert",
-   "lizenz": "AGPL-3.0-or-later"
+   "quelle": "eigene Modelle, mit Blender-Skripten (blender/) erzeugt; Schriftzug der Statue aus der Schrift Courier Prime (SIL Open Font License 1.1, github.com/quoteunquoteapps/CourierPrime) in Geometrie umgewandelt, die Schriftdatei wird nicht ausgeliefert; Bilder an den Bürowänden (office_v1, office_ext): Cover des Mixtapes «Nr. 1» von Mark v. A. (vonam.ch/musik.html), eigene Grafiken des Urhebers, für das Spiel freigegeben (Quellen: blender/data/vonam_covers/)",
+   "lizenz": "AGPL-3.0-or-later; Bilder in den Büros © 2026 Mark v. A., nicht Teil der AGPL"
+  },
+  {
+   "was": "Himmel (Panorama)",
+   "zweck": "",
+   "quelle": "Poly Haven, «Kloofendal 48d Partly Cloudy (Pure Sky)» von Greg Zaal und Jarod Guest (polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky), Tonemapped-JPG, obere Hälfte auf 4096 Punkte verkleinert",
+   "lizenz": "CC0-1.0"
   },
   {
    "was": "Favicon",
@@ -85,7 +91,7 @@
    },
    {
     "id": "Fabric030",
-    "zweck": "Stoff Bürostuhl"
+    "zweck": "Stoff und Netz der Stühle"
    },
    {
     "id": "Fingerprints002",
@@ -109,7 +115,7 @@
    },
    {
     "id": "PaintedPlaster017",
-    "zweck": "Decke"
+    "zweck": "Decke, Wandfarben Büros"
    },
    {
     "id": "PavingStones070",
@@ -134,6 +140,42 @@
    {
     "id": "SurfaceImperfections015",
     "zweck": "Laufspuren"
+   },
+   {
+    "id": "WoodFloor051",
+    "zweck": "Parkett Büros"
+   },
+   {
+    "id": "Wood066",
+    "zweck": "Bilderrahmen, Bleistift, Regalböden, Türen"
+   },
+   {
+    "id": "Leaf001",
+    "zweck": "Blätter der Pflanzen, Bäume und Büsche"
+   },
+   {
+    "id": "GlazedTerracotta001",
+    "zweck": "Pflanztöpfe, Stiftebecher"
+   },
+   {
+    "id": "Ground048",
+    "zweck": "Blumenerde"
+   },
+   {
+    "id": "Bark007",
+    "zweck": "Pflanzen- und Baumstämme"
+   },
+   {
+    "id": "Plastic010",
+    "zweck": "weisse Möbelflächen"
+   },
+   {
+    "id": "Marble006",
+    "zweck": "Fensterbänke"
+   },
+   {
+    "id": "Gravel022",
+    "zweck": "Kiesweg"
    }
   ]
  }

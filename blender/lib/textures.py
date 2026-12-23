@@ -146,6 +146,46 @@ SETS = {
     "paper_white":         dict(asset="Plastic012A", tile=0.12, rough=0.90, noise=0.05, color=(0.80, 0.80, 0.77)),  # Easteregg: zerknuelltes Papier (Set schon im Bausatz)
     "sign_housing":        dict(asset="Plastic012A", tile=0.3, rough=0.40,
                                 color=(0.80, 0.80, 0.78)),
+    # --- Plan v17 W: wohnliches Buero (User 2026-12-22: Pflanzen, warme Wandfarben, warmes Licht, Bilder, Stifte, Parkett)
+    "office_parquet":      dict(asset="WoodFloor051", tile=1.6, size=2048, nsize=1024, rough=0.50, noise=0.05),          # Eiche hell, geoelt
+    "office_parquet_worn": dict(asset="WoodFloor051", tile=1.6, size=2048, nsize=1024, rough=0.50, noise=0.05,
+                                wear=("SurfaceImperfections015", "Opacity", 0.10, None)),                               # Regel 4: Laufwege matter
+    "wall_warm":           dict(asset="PaintedPlaster017", tile=1.5, rough=0.82, noise=0.04, color=(0.90, 0.81, 0.67)),  # warmes Sandweiss
+    "wall_terracotta":     dict(asset="PaintedPlaster017", tile=1.5, rough=0.84, noise=0.04, color=(0.46, 0.17, 0.085)),  # Akzentwand
+    "wall_sage":           dict(asset="PaintedPlaster017", tile=1.5, rough=0.84, noise=0.04, color=(0.24, 0.29, 0.18)),  # Akzentwand salbei
+    "wall_ochre":          dict(asset="PaintedPlaster017", tile=1.5, rough=0.84, noise=0.04, color=(0.56, 0.34, 0.10)),  # Akzentwand ocker
+    "frame_wood":          dict(asset="Wood066", tile=0.35, size=1024, nsize=512, rough=0.45, noise=0.03),               # Bilderrahmen Nussbaum
+    "passepartout":        dict(asset="Plastic012A", tile=0.3, rough=0.92, noise=0.03, color=(0.88, 0.86, 0.81)),
+    "art_print":           dict(asset="Plastic012A", tile=1.0, rough=0.40, noise=0.02, image="blender/data/vonam_covers/atlas.png"),
+    "plant_leaf":          dict(asset="Leaf001", tile=1.0, size=1024, nsize=512, rough=0.45, noise=0.04, color=(0.040, 0.076, 0.0075)),
+    "plant_leaf_dark":     dict(asset="Leaf001", tile=1.0, size=1024, nsize=512, rough=0.40, noise=0.04, color=(0.022, 0.052, 0.0070)),   # Mittel inkl. schwarzem Rand (Leaf001 0.054/0.089/0.008)
+    "plant_pot":           dict(asset="GlazedTerracotta001", tile=0.35, size=1024, nsize=512, rough=0.35, noise=0.04,
+                                wear=("SurfaceImperfections015", "Opacity", 0.06, None)),                               # Kalkrand, Kratzer
+    "plant_pot_cream":     dict(asset="Plastic010", tile=0.35, size=1024, nsize=512, rough=0.22, noise=0.03, color=(0.80, 0.75, 0.66)),  # glasierte Keramik, glatt
+    "plant_soil":          dict(asset="Ground048", tile=0.4, size=512, rough=0.95, noise=0.04),
+    "plant_bark":          dict(asset="Bark007", tile=0.25, size=512, rough=0.85, noise=0.03, color=(0.13, 0.11, 0.075)),
+    "pen_cup":             dict(asset="GlazedTerracotta001", tile=0.2, size=1024, nsize=512, rough=0.42, noise=0.03, color=(0.10, 0.11, 0.12)),
+    "pen_blue":            dict(asset="Plastic012A", tile=0.1, rough=0.35, color=(0.03, 0.10, 0.42)),
+    "pen_red":             dict(asset="Plastic012A", tile=0.1, rough=0.35, color=(0.55, 0.04, 0.03)),
+    "pen_black":           dict(asset="Plastic012A", tile=0.1, rough=0.40, color=(0.015, 0.015, 0.017)),
+    "pencil_yellow":       dict(asset="Plastic012A", tile=0.1, rough=0.45, color=(0.85, 0.62, 0.06)),
+    "pencil_wood":         dict(asset="Wood066", tile=0.05, size=1024, nsize=512, rough=0.70, color=(1.20, 1.05, 0.85)),
+    # --- Plan v17 M: moderne Bueromoebel (weiss, mattschwarz, Eiche, Chrom)
+    "desk_white":          dict(asset="Plastic010", tile=0.8, rough=0.36, noise=0.02, color=(0.74, 0.74, 0.72)),     # HPL weiss, seidenmatt
+    "steel_black":         dict(asset="Metal027", tile=0.6, rough=0.48, noise=0.03, color=(0.018, 0.018, 0.020)),     # pulverbeschichtet
+    "shelf_oak":           dict(asset="Wood066", tile=0.5, size=1024, nsize=512, rough=0.50, noise=0.03, color=(0.42, 0.27, 0.14)),
+    "chair_mesh":          dict(asset="Fabric030", tile=0.08, size=512, rough=0.75, noise=0.02, color=(0.022, 0.022, 0.026)),
+    "steel_chrome":        dict(asset="Metal009", tile=0.2, rough=0.12, metal=1.0, noise=0.02),
+    "door_oak":            dict(asset="Wood066", tile=0.7, size=1024, nsize=512, rough=0.45, noise=0.03, color=(0.44, 0.29, 0.16)),  # Eiche furniert
+    # --- Plan v17 A: Landschaft (Baeume, Buesche, Kiesweg)
+    "tree_bark":           dict(asset="Bark007", tile=0.6, size=1024, nsize=512, rough=0.85, color=(0.055, 0.047, 0.038)),
+    "tree_leaf":           dict(asset="Leaf001", tile=1.0, size=1024, nsize=512, rough=0.55, color=(0.034, 0.064, 0.008)),
+    "tree_leaf_dark":      dict(asset="Leaf001", tile=1.0, size=1024, nsize=512, rough=0.60, color=(0.018, 0.040, 0.006)),
+    "bush_leaf":           dict(asset="Leaf001", tile=1.0, size=1024, nsize=512, rough=0.55, color=(0.030, 0.056, 0.010)),
+    "path_gravel":         dict(asset="Gravel022", tile=1.2, size=1024, nsize=512, rough=0.90, noise=0.03),
+    "path_edge":           dict(asset="Metal027", tile=0.5, rough=0.55, color=(0.05, 0.045, 0.04)),
+    "stone_sill":          dict(asset="Marble006", tile=0.8, size=1024, nsize=512, rough=0.30, noise=0.03),           # Fensterbank Naturstein
+    "window_anthracite":   dict(asset="Metal027", tile=0.5, rough=0.40, noise=0.02, color=(0.045, 0.047, 0.05)),      # Alu RAL 7016
     # --- glazing ---------------------------------------------------------------------
     "glass_smudged":       dict(asset="Smear004", tile=1.0, size=512, rough=None, alpha=0.15),  # subtle smear relief
     "polycarbonate_smudged": dict(asset="Smear004", tile=1.2, size=512, rough=None, alpha=0.22),
@@ -378,7 +418,12 @@ def get(name):
         nt.links.new(mp.outputs["Vector"], t.inputs["Vector"])
         return t
 
-    col = tex(_sized(d["asset"], "Color", size), "sRGB")
+    if d.get("image"):                    # Plan v17 W: eigenes Bild als Grundfarbe (Bilder an der Wand), Normal/ORM aus dem Set
+        col = nt.nodes.new("ShaderNodeTexImage")
+        col.image = _load(ROOT / d["image"], "sRGB")
+        nt.links.new(mp.outputs["Vector"], col.inputs["Vector"])
+    else:
+        col = tex(_sized(d["asset"], "Color", size), "sRGB")
     tint = None
     if d.get("color"):
         tint = _tint(col.image, d["color"])
@@ -430,4 +475,6 @@ def get(name):
                      "metal_factor": stats["metal_factor"], "orm_ao": stats["ao"]}
     if tint:
         mat["texset"]["tint"] = [round(t, 4) for t in tint]
+    if d.get("image"):
+        mat["texset"]["image"] = d["image"]
     return mat

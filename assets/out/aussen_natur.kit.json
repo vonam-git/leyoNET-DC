@@ -1,0 +1,94 @@
+{
+ "kit": "aussen_natur",
+ "version": 1,
+ "coords": "glTF (y up, -z = Blender +y)",
+ "templates": [
+  {
+   "node": "baum_1",
+   "type": "aussen",
+   "he": 0,
+   "ports": {},
+   "leds": [],
+   "natur": "baum"
+  },
+  {
+   "node": "baum_2",
+   "type": "aussen",
+   "he": 0,
+   "ports": {},
+   "leds": [],
+   "natur": "baum"
+  },
+  {
+   "node": "baum_3",
+   "type": "aussen",
+   "he": 0,
+   "ports": {},
+   "leds": [],
+   "natur": "baum"
+  },
+  {
+   "node": "busch_1",
+   "type": "aussen",
+   "he": 0,
+   "ports": {},
+   "leds": [],
+   "natur": "busch"
+  },
+  {
+   "node": "busch_2",
+   "type": "aussen",
+   "he": 0,
+   "ports": {},
+   "leds": [],
+   "natur": "busch"
+  },
+  {
+   "node": "baum_fern",
+   "type": "aussen",
+   "he": 0,
+   "ports": {},
+   "leds": [],
+   "natur": "baum"
+  },
+  {
+   "node": "aussen_weg",
+   "type": "aussen",
+   "he": 0,
+   "ports": {},
+   "leds": [],
+   "natur": "weg",
+   "weg": [
+    [
+     5.2,
+     -12.0
+    ],
+    [
+     5.6,
+     -18.0
+    ],
+    [
+     4.3,
+     -26.0
+    ],
+    [
+     5.9,
+     -35.0
+    ],
+    [
+     4.8,
+     -44.0
+    ],
+    [
+     5.2,
+     -52.0
+    ],
+    [
+     5.2,
+     -56.5
+    ]
+   ],
+   "breite": 1.4
+  }
+ ]
+}

@@ -11,6 +11,8 @@ const CHARACTER = false;
 import roomUrl from '../../assets/out/room_v3.glb?url';
 import kitUrl from '../../assets/out/kit.glb?url';
 import envUrl from '../../assets/out/room_v3_env.hdr?url';
+import himmelUrl from '../../assets/out/himmel.jpg?url'; // Plan v17 A: HDRI-Himmel (Poly Haven, CC0)
+import naturUrl from '../../assets/out/aussen_natur.glb?url'; // Plan v17 A: Baeume, Buesche, Weg
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 import officeUrl from '../../assets/out/office_v1.glb?url';
 import officeExtUrl from '../../assets/out/office_ext.glb?url'; // Plan v14 C3: Ostfluegel
@@ -431,7 +433,7 @@ function applySettings() {
   if (lastQuality !== `${settings.quality}${settings.autoRes}`) { lastQuality = `${settings.quality}${settings.autoRes}`; autoRes.reset(); }
   applyRatio();
   sound?.setVolume(settings.volume);
-  if (room?.aussen) room.aussen.dayMinutes = settings.dayMinutes;
+  if (room?.aussen) { room.aussen.dayMinutes = settings.dayMinutes; room.aussen.setQuality(settings.quality); }
   document.getElementById('hud').hidden = !settings.hints;
   const f = document.getElementById('fps');
   f.hidden = !settings.fps;
@@ -833,12 +835,19 @@ async function loadRoom() {
   // Plan v13 B2: Buerokomplex - Waende sofort (Manifest), das GLB laedt nach dem Levelstart bzw. beim Oeffnen einer Tuer
   if (room.gang && !BUERO_OFFEN) room.bauzaun = bauzaun(scene, roomManifest.corridor.doors);
   if (room.gang && officeManifest.office && BUERO_OFFEN) {
-    room.office = new Office({ scene, manifest: officeManifest, url: [officeUrl, officeExtUrl], loader });
+    // Plan v17: Bueros auch in HD (fehlt der HD-Satz, die Web-Fassung)
+    const bueroUrl = await Promise.all([assetUrl('office_v1', officeUrl, hdNow && !!HD_BYTES.buero), assetUrl('office_ext', officeExtUrl, hdNow && !!HD_BYTES.ostfluegel)]);
+    room.office = new Office({ scene, manifest: officeManifest, url: bueroUrl.map((u) => u.url), loader });
     room.baseColliders.push(...officeWalls(officeManifest.office, roomManifest.corridor));
     room.coverage = new Coverage(scene, officeManifest.office.rooms); // Plan v14 C6
   }
   // Plan v11: Aussenwelt (Tageslauf) und Doppelboden (Saugheber, lose Platte) vor dem Buendeln herausloesen
-  room.aussen = new Aussen({ scene, root: gltf.scene, uf: roomManifest.underfloor });
+  const himmel = await assetUrl('himmel', himmelUrl, hdNow && !!HD_BYTES.himmel, 'jpg');
+  room.aussen = new Aussen({ scene, root: gltf.scene, uf: roomManifest.underfloor, himmel: himmel.url, gras: hdNow ? 40000 : 20000,
+    quality: settings.quality });
+  assetUrl('aussen_natur', naturUrl, hdNow && !!HD_BYTES.natur).then((u) => loader.loadAsync(u.url))
+    .then((g) => room.aussen.setNatur(g.scene, { fern: settings.quality === 'niedrig' ? 90 : 260 }))
+    .catch((e) => console.warn('[aussen] Natur fehlt', e));
   room.aussen.dayMinutes = settings.dayMinutes;
   room.boden = roomManifest.underfloor ? new Boden({ scene, uf: roomManifest.underfloor, root: gltf.scene }) : null;
   if (raum.hd) sharpen(gltf.scene, renderer.capabilities.getMaxAnisotropy());

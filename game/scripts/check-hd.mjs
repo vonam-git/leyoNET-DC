@@ -26,7 +26,7 @@ const boxes = (j) => new Map((j.nodes ?? []).filter((n) => n.name).map((n) => {
   return [n.name, b.isEmpty() ? null : b.applyMatrix4(n.matrix ? new THREE.Matrix4().fromArray(n.matrix) : new THREE.Matrix4().compose(
     new THREE.Vector3(...(n.translation ?? [0, 0, 0])), new THREE.Quaternion(...(n.rotation ?? [0, 0, 0, 1])), new THREE.Vector3(...(n.scale ?? [1, 1, 1]))))];
 }));
-for (const [name, side] of [['room_v3', 'manifest'], ['kit', 'kit']]) {
+for (const [name, side] of [['room_v3', 'manifest'], ['kit', 'kit'], ['office_v1', 'manifest'], ['office_ext', 'manifest'], ['aussen_natur', 'kit']]) {
   if (!existsSync(hd(`${name}.glb`))) { console.log(`SKIP: assets/hd/${name}.glb fehlt (privater HD-Satz)`); continue; }
   const w = boxes(glb(out(`${name}.glb`))), h = boxes(glb(hd(`${name}.glb`)));
   const diff = [...w.keys()].filter((n) => !h.has(n)).concat([...h.keys()].filter((n) => !w.has(n)));

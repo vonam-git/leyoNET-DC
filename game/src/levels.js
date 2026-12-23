@@ -78,15 +78,20 @@ const at = (item, u) => ({ item, rack: 'rack_8', u });
 const nb = (k) => ({ item: 'notebook', slot: `slot_nb_${k}` });
 const at1 = (item, u) => ({ item, rack: 'rack_1', u }); // Plan v5 E: zweiter Standort im Rack A1 (gegenueber)
 
-/** Demo-RZ: 8 Racks voll ausgebaut (Netzwerk-Rack A1, 7 Server-Racks), Patchkabel Switch <-> Patchpanel. */
-function demo() {
+/** Demo-RZ: 8 Racks voll ausgebaut (Netzwerk-Rack A1, 7 Server-Racks), Patchkabel Switch <-> Patchpanel.
+ *  Plan v17 D (User 2026-12-22): buero = dazu das ganze Buero (DEMOB, nur Desktop-App: das Web sperrt den Buerotrakt) -
+ *  PP1 in A1 ist das Gebaeude-Panel (DEMO_DOSEN), SW1 darunter ein PoE-Switch, Router/WLAN-Controller/Intranet- und
+ *  SIP-Server am Core-Switch, alle Plaetze mit Geraeten. */
+function demo({ buero = false } = {}) {
   const aufbau = [];
   const kabel = [];
   for (let r = 1; r <= 8; r++) aufbau.push({ vorlage: 'kit_rack', slot: `slot_rack_${r}` });
   const put = (r, vorlage, u) => aufbau.push({ vorlage, rack: `rack_${r}`, u });
   // A1: Netzwerk-Rack
-  [['kit_patchpanel', 42], ['kit_switch', 41], ['kit_patchpanel', 40], ['kit_switch', 39], ['kit_coreswitch', 37],
-    ['kit_firewall', 36], ['kit_router', 35], ['kit_kvm', 34], ['kit_blank_2u', 30]].forEach(([v, u]) => put(1, v, u));
+  [['kit_patchpanel', 42]].forEach(([v, u]) => put(1, v, u));
+  aufbau.push({ vorlage: 'kit_poeswitch', rack: 'rack_1', u: 41, item: 'poe-switch-24', etikett: 'SW1 Büro PoE' });
+  [['kit_patchpanel', 40], ['kit_switch', 39], ['kit_coreswitch', 37], ['kit_firewall', 36], ['kit_router', 35], ['kit_kvm', 34],
+    ['kit_wlc', 31], ['kit_blank_1u', 30]].forEach(([v, u]) => put(1, v, u));
   for (let u = 29; u >= 20; u--) put(1, 'kit_server', u);
   // A2..B4: Top-of-Rack (Patchpanel + Switch), Server, Blindplatten
   for (let r = 2; r <= 8; r++) {
@@ -99,7 +104,12 @@ function demo() {
   }
   // Patchkabel: Switch-Ports 1-8 auf Patchpanel 1-8 in jedem Rack (Kern-IDs in Einbau-Reihenfolge)
   // A1: sw1 (U41) <-> pp1 (U42), sw2 (U39) <-> pp2 (U40); Rack r >= 2: sw(r+1) <-> pp(r+1)
-  const pair = [['sw1', 'pp1'], ['sw2', 'pp2'], ...Array.from({ length: 7 }, (_, i) => [`sw${i + 3}`, `pp${i + 3}`])];
+  const pair = [['sw2', 'pp2'], ...Array.from({ length: 7 }, (_, i) => [`sw${i + 3}`, `pp${i + 3}`])];
+  // Gebaeude-Panel PP1: Dosen und AP-Montagepunkte 1:1 auf den PoE-Switch (gleiche Portnummer)
+  for (const port of buero ? [...Object.values(DEMO_DOSEN), ...Object.values(DEMO_AP)] : []) {
+    const n = String(port).padStart(2, '0');
+    kabel.push({ from: `sw1/${n}`, to: `pp1/${n}`, item: 'patch-cat6-0.25-blau' });
+  }
   for (const [sw, pp] of pair) {
     for (let k = 1; k <= 8; k++) {
       const n = String(k).padStart(2, '0');
@@ -116,8 +126,52 @@ function demo() {
   kabel.push({ from: 'sw1/20', to: 'pp10/20', item: 'patch-cat6-1.0-gelb' }, { from: 'sw3/20', to: 'pp3/20', item: 'patch-cat6-0.25-blau' },
     { from: 'sw2/20', to: 'pp11/20', item: 'patch-cat6-1.0-gelb' }, { from: 'sw6/20', to: 'pp6/20', item: 'patch-cat6-0.25-blau' });
   for (let k = 1; k <= 3; k++) aufbau.push({ vorlage: 'kit_notebook', slot: `slot_nb_${k}` });
-  return { aufbau, kabel, trunks };
+  // Netz-Dienste am Core-Switch: Router (DHCP), WLAN-Controller, SRV1 (Intranet + Telefonanlage)
+  kabel.push({ from: 'rt1/02', to: 'cs1/10', item: 'patch-cat6-1.0-gelb' }, { from: 'wc1/01', to: 'cs1/11', item: 'patch-cat6-0.5-blau' },
+    { from: 'srv1/01', to: 'cs1/12', item: 'patch-cat6-2.0-gruen' });
+  const konfigRz = [
+    { action: 'cli', device: 'rt1', lines: ['enable', 'configure terminal', 'hostname RT1', 'interface eth1', 'ip address 192.168.10.1 255.255.255.0',
+      'no shutdown', 'exit', ...DHCP_BUERO, 'ip dhcp pool BUERO', 'option 43 ip 192.168.10.5', 'end'] },
+    { action: 'set_ip', device: 'wc1', ip: '192.168.10.5', mask: '255.255.255.0', gateway: '192.168.10.1' },
+    { action: 'wlc_config', device: 'wc1', profiles: [{ id: 1, name: 'BUERO', ssid: 'leyoNET-Büro', password: 'Sommer2026!', vlan: 1, band: 'both' }] },
+    { action: 'set_ip', device: 'srv1', ip: '192.168.10.80', mask: '255.255.255.0', gateway: '192.168.10.1' },
+    { action: 'server_web', device: 'srv1', enabled: true, file: { path: '/index.html', content: '<h1>Intranet</h1><p>Willkommen bei der Shop AG</p>' } },
+  ];
+  if (!buero) return { aufbau, kabel, trunks, konfig: konfigRz };
+  // Buero: Plaetze im Bestand an den Dosen, Ostfluegel ueber WLAN
+  const ws = { desktop: 'kit_desktop_pc', notebook: 'kit_notebook', notebook_dock: 'kit_notebook' };
+  const plaetze = [['B1', 'desktop'], ['B2', 'notebook_dock'], ['B3', 'notebook'], ['B4', 'desktop'], ['B5', 'notebook_dock'], ['B6', 'desktop'],
+    ['S1', 'desktop'], ['S2', 'notebook_dock'], ['K1', 'notebook'], ['B7', 'desktop'], ['B8', 'notebook_dock'], ['B9', 'notebook'],
+    ['B10', 'desktop'], ['B11', 'notebook_dock'], ['B12', 'desktop'], ['L1', 'desktop'], ['E1', 'notebook']];
+  for (const [w, kind] of plaetze) aufbau.push({ vorlage: ws[kind], slot: `slot_ws_${w}` });
+  for (const w of ['B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'S1', 'S2']) aufbau.push({ vorlage: 'kit_ipphone', slot: `slot_phone_${w}` });
+  aufbau.push({ vorlage: 'kit_confphone', slot: 'slot_conf_K' }, { vorlage: 'kit_printer', slot: 'slot_printer_B' },
+    { vorlage: 'kit_tablet', slot: 'slot_tablet_K' }, { vorlage: 'kit_roompanel', slot: 'slot_panel_K' },
+    ...Object.keys(DEMO_AP).map((k) => ({ vorlage: 'kit_ap', slot: `slot_ap_${k}` })));
+  // Kabel Platz -> Dose (IDs in Einbau-Reihenfolge: pc1 B1, dk1 Dock B2, nb5 B3, pc2 B4, dk2 B5, pc3 B6, pc4 S1, dk3 S2; ph1..ph8, Konferenz ph9)
+  [['pc1', 1], ['ph1', 2], ['dk1', 3], ['ph2', 4], ['nb5', 5], ['ph3', 6], ['pr1', 7], ['pc2', 9], ['ph4', 10], ['dk2', 11], ['ph5', 12],
+    ['pc3', 13], ['ph6', 14], ['pc4', 17], ['ph7', 18], ['dk3', 19], ['ph8', 20], ['ph9', 24], ['dp1', 26]]
+    .forEach(([d, wd]) => kabel.push({ from: `${d}/01`, to: `wd${wd}/01`, item: 'patch-cat6-3.0-grau' }));
+  const konfig = [
+    ...konfigRz,
+    { action: 'server_web', device: 'srv1', enabled: true, file: { path: '/raum.html', content: '<h1>Besprechung</h1><p>frei – nächste Buchung 14:00</p>' } },
+    { action: 'server_sip', device: 'srv1', enabled: true },
+    ...Array.from({ length: 9 }, (_, i) => i + 1).flatMap((k) => [
+      { action: 'set_ip', device: `ph${k}`, ip: `192.168.10.${k === 9 ? 30 : 20 + k}`, mask: '255.255.255.0', gateway: '192.168.10.1' },
+      { action: 'phone_voip', device: `ph${k}`, number: k === 9 ? '300' : `20${k}`, server: '192.168.10.80' }]),
+    ...['nb4', 'nb5', 'nb6', 'nb7', 'nb8', 'nb9', 'nb10', 'nb11', 'nb12'].map((device) => ({ action: 'power', device, on: true })),
+    ...['pc1', 'pc2', 'pc3', 'pc4', 'nb4', 'nb5', 'nb6', 'nb7', 'pr1', 'dp1'].map((device) => ({ action: 'set_ip', device, dhcp: true })),
+    { action: 'panel_url', device: 'dp1', url: '192.168.10.80/raum.html' },
+    ...['tb1', 'nb8', 'nb9', 'nb10', 'nb11', 'nb12'].map((device) => ({ action: 'wifi', device, ssid: 'leyoNET-Büro', password: 'Sommer2026!' })),
+    ...['nb8', 'nb9', 'nb10', 'nb11', 'nb12'].map((device) => ({ action: 'set_ip', device, dhcp: true })),
+  ];
+  return { aufbau, kabel, trunks, konfig };
 }
+
+/** Plan v17 D: Dosen am Gebaeude-Panel PP1 der Demo (Port = Switch-Port auf SW1). sw1/20 Trunk, sw1/24 Uplink bleiben frei. */
+const DEMO_DOSEN = { 'B-01': 1, 'B-02': 2, 'B-03': 3, 'B-04': 4, 'B-05': 5, 'B-06': 6, 'B-07': 7, 'B-09': 8, 'B-10': 9, 'B-11': 10,
+  'B-12': 11, 'B-13': 12, 'B-14': 13, 'S-03': 14, 'S-04': 15, 'S-05': 16, 'S-06': 17, 'K-02': 18, 'K-04': 19 };
+const DEMO_AP = { B: 21, K: 22, C: 23 };
 
 const DOSEN = {
   'pp1/07': { name: 'AP07', type: 'pc', ip: '192.168.1.107', mask: '255.255.255.0' },
@@ -1180,10 +1234,22 @@ export const LEVELS = [
   },
   {
     id: 'DEMO', tags: ['Demo', 'Rechenzentrum'], title: 'Demo - Rechenzentrum',
-    text: 'Ein fertig ausgebautes Rechenzentrum: 8 Racks mit Patchpanels, Top-of-Rack-Switches, Servern, Netzwerk-Rack '
-      + 'mit Core-Switch, Firewall, Router und KVM. Umsehen, einstecken, ausprobieren - Budget unbeschränkt.',
+    text: 'Ein fertig ausgebautes Rechenzentrum: 8 volle Racks mit Patchpanels, Top-of-Rack-Switches und Servern, Netzwerk-Rack '
+      + 'mit Core-Switch, PoE-Switch, Firewall, Router, KVM und WLAN-Controller, Intranet auf SRV1. Umsehen, einstecken, '
+      + 'ausprobieren - Budget unbeschränkt.',
     sandbox: true,
     scenario: { id: 'DEMO-rz', modus: 'katalog', budget: null, hardware_katalog: KATALOG, inventar: {}, ...demo(), ziele: [] },
+  },
+  {
+    // Plan v17 D (User 2026-12-22): voller Ausbau mit Buero - nur in der Desktop-App (das Web sperrt den Buerotrakt, User 2026-12-15)
+    id: 'DEMOB', tags: ['Demo', 'Rechenzentrum', 'Büro'], title: 'Demo - Rechenzentrum und Büro',
+    text: 'Alles fertig ausgebaut: 8 volle Racks mit Patchpanels, Top-of-Rack-Switches und Servern, Netzwerk-Rack mit Core-Switch, '
+      + 'Firewall, Router, KVM und WLAN-Controller. Dazu das ganze Büro mit Ostflügel: alle Arbeitsplätze mit PC oder Notebook, '
+      + 'IP-Telefone (201–208, Konferenz 300), Drucker, Tablet, Raum-Display und drei Access Points im WLAN «leyoNET-Büro». '
+      + 'Umsehen, anrufen, drucken, umstecken, ausprobieren - Budget unbeschränkt.',
+    sandbox: true,
+    scenario: { id: 'DEMOB-rz', modus: 'katalog', budget: null, hardware_katalog: KATALOG, inventar: {}, buero: true,
+      gebaeude: { panel: 'pp1', dosen: DEMO_DOSEN, ap: DEMO_AP }, ...demo({ buero: true }), ziele: [] },
   },
 ];
 

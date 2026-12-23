@@ -5,6 +5,7 @@
 // die Sonne nicht durch die Waende in den Raum scheint.
 import * as THREE from 'three';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
+import { aufWeg, GRAS_ANTEIL, grasFeld, himmelKuppel, himmelStellen, natur } from './aussen_natur.js';
 
 const OUTDOOR = ['outside_paving', 'outside_meadow', 'statue_vonam', 'statue_vonam_base'];
 // User 2026-12-15: weit draussen auf der Wiese und klein, jeder Buchstabe in eigenem Ton - lesbar erst mit Zoom (rechte Maustaste).
@@ -63,8 +64,23 @@ varying vec2 vUv;
 varying vec3 vN;
 varying vec3 vW;
 #include <fog_pars_fragment>
+#ifdef MEADOW
+float hash2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vnoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash2(i), hash2(i + vec2(1, 0)), f.x), mix(hash2(i + vec2(0, 1)), hash2(i + vec2(1, 1)), f.x), f.y);
+}
+#endif
 void main() {
   vec3 alb = color * (hasMap > 0.5 ? texture2D(map, vUv).rgb : vec3(1.0));
+#ifdef MEADOW
+  // Plan v17 A: natuerliches Wiesengruen statt Lindgruen, grosse Flecken (trockener / satter) gegen das Kachelmuster
+  float n1 = vnoise(vW.xz * 0.045), n2 = vnoise(vW.xz * 0.21 + 17.0);
+  alb *= vec3(0.40, 0.47, 0.30);
+  alb = mix(alb, alb * vec3(1.25, 1.05, 0.62), smoothstep(0.55, 0.85, n1) * 0.7); // trockene Stellen
+  alb *= 0.78 + 0.34 * n2;
+  alb = mix(vec3(dot(alb, vec3(0.2126, 0.7152, 0.0722))), alb, 0.78);          // weniger gesaettigt
+#endif
 #ifdef LETTERS
   // Textur nur als Helligkeit (Schliff, Kratzer), die Farbe kommt vom Buchstaben
   alb = vTint * (0.45 + 0.9 * dot(alb, vec3(0.2126, 0.7152, 0.0722)));
@@ -164,8 +180,9 @@ void main() {
 
 export class Aussen {
   /** root: Raum-GLB-Szene VOR dem Buendeln (Aussenflaechen, Himmelswand und Lichterkette werden herausgeloest) */
-  constructor({ scene, root, uf }) {
+  constructor({ scene, root, uf, himmel = null, gras = 0, quality = 'hoch' }) {
     this.scene = scene;
+    this.zeit = 0;
     this.hour = 10;
     this.dayMinutes = DAY_MINUTES;
     this.lightsOn = true; // leuchtet von selbst, sobald es dunkel wird; der Schalter «Garten» schaltet aus
@@ -207,6 +224,7 @@ export class Aussen {
         m.material.uniforms.hasMap.value = map ? 1 : 0;
         m.material.uniforms.color.value.copy(src.color ?? new THREE.Color(1, 1, 1));
         if (map) m.material.uniforms.mapTransform.value.copy(map.matrix);
+        if (name === 'outside_meadow') m.material.defines = { MEADOW: 1 };
         if (name === 'statue_vonam') {
           m.material.defines = { LETTERS: 1 };
           m.material.uniforms.color.value.set(1, 1, 1);
@@ -241,6 +259,17 @@ export class Aussen {
     };
     scene.add(this.sky);
     this.fog = new THREE.Fog(0xb8c8da, 35, 190); // Kamera sieht 200 m weit: am Ende ganz im Dunst
+    // Plan v17 A: HDRI-Himmel ueber dem Sky (Tag), 3D-Gras auf der Wiese
+    if (himmel) new THREE.TextureLoader().loadAsync(himmel).then((t) => { this.kuppel = himmelKuppel(t); scene.add(this.kuppel); this.update(0); })
+      .catch((e) => console.warn('[aussen] Himmelsbild fehlt', e));
+    if (gras > 0) {
+      // frei: nicht unter dem Gebaeude (x -4.8..16.8, z -6.2..8.6) und nicht auf der Terrasse (x -6.1..14.1, z -12.1..0.5)
+      const frei = (x, z) => !(x > -4.9 && x < 16.9 && z > -6.3 && z < 8.7) && !(x > -6.2 && x < 14.2 && z > -12.2 && z < 0.6)
+        && !aufWeg(x, z);
+      this.gras = grasFeld({ max: gras, uniforms: this.u, frei });
+      this.setQuality(quality);
+      scene.add(this.gras);
+    }
     this.update(0);
   }
 
@@ -248,6 +277,15 @@ export class Aussen {
   get sunElevation() { return Math.sin(((this.hour - 6) / 12) * Math.PI) * (Math.PI / 3); }
 
   setStatueLights(on) { this.lightsOn = on; this.update(0); }
+
+  /** Plan v17 A: Baeume, Buesche, Kiesweg aus aussen_natur.glb (laedt nach) */
+  setNatur(root, { fern = 140 } = {}) {
+    this.natur = natur(root, this.u, { fern });
+    this.scene.add(this.natur.group);
+  }
+
+  /** Grafikstufe: Anteil der Grasbueschel */
+  setQuality(q) { if (this.gras) this.gras.count = Math.round(this.gras.userData.total * (GRAS_ANTEIL[q] ?? 0.75)); }
 
   update(dt) {
     if (this.dayMinutes > 0) this.hour = (this.hour + (dt * 24) / (this.dayMinutes * 60)) % 24;
@@ -262,12 +300,17 @@ export class Aussen {
     const low = 1 - THREE.MathUtils.smoothstep(Math.sin(el), -0.05, 0.45); // tiefe Sonne: warm
     this.u.uSunColor.value.setRGB(1.0, 0.92 - 0.30 * low, 0.80 - 0.45 * low).multiplyScalar(2.4 * day);
     this.u.uAmbient.value.setRGB(0.05 + 0.40 * day, 0.06 + 0.48 * day, 0.10 + 0.58 * day);
-    this.fog.color.setRGB(0.03 + 0.69 * day + 0.12 * low * day, 0.04 + 0.75 * day, 0.08 + 0.80 * day - 0.15 * low * day);
+    // Plan v17 A: Dunst wie der Horizont der HDRI (~0.35/0.38/0.45 linear), nicht weiss
+    this.fog.color.setRGB(0.03 + 0.44 * day + 0.12 * low * day, 0.04 + 0.48 * day, 0.08 + 0.52 * day - 0.15 * low * day);
     const night = 1 - day;
     this.uHalo.value = this.lightsOn ? night * night : 0;
     for (const x of this.halos ?? []) x.visible = this.uHalo.value > 0.01;
     this.u.uGlow.value = this.lightsOn ? 2.4 * night : 0; // Schein auf Sockel und Buchstaben-Flanken
     this.uSelf.value = this.lightsOn ? night : 0; // am Tag wirkt das Metall, nachts das Licht
+    this.zeit += dt;
+    if (this.gras) this.gras.material.uniforms.uTime.value = this.zeit;
+    this.natur?.update(dt);
+    if (this.kuppel) himmelStellen(this.kuppel, dir, day, low, this.fog.color);
   }
 
   /** Nebel nur fuer die Weite draussen (Horizont ohne Kante); innen liegt alles naeher als 35 m */
