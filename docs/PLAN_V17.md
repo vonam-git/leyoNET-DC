@@ -188,3 +188,23 @@ Entscheid: HDRI-Himmel + 3D-Wiese + Bäume.
 - `DEMOB` (nur Desktop-App, das Web sperrt den Bürotrakt seit 2026-12-15): dazu das ganze Büro, alle Plätze mit
   Geräten, Telefonie, WLAN, Drucker, Raum-Display. Prüfung `game/scripts/check-demo.ts`.
 
+
+### Q – Qualität 10/10 (User 2026-12-23: «aktuell vielleicht 4 von 10»)
+
+Ziel: keine Überschneidungen, saubere Schatten, warmes Licht, Lichtschalter in jedem Raum. HD (Desktop) 10/10,
+Web realistisch ~8/10 (Textur-/Dateigrenzen). Reihenfolge verbindlich (User):
+
+1. **Messung** – feste Kamerapositionen (`game/scripts/qualitaet.mjs`), Web und HD, Bildreihe nach jeder Etappe;
+   Noten je Bild für Licht, Schatten, Material, Details, Fehler; Vergleich mit `docs/refs/`.
+2. **Strenge Überlappungsprüfung** – Blender: Mesh-gegen-Mesh (BVH) aller Objekte mit Toleranz, Schwebe-Test
+   (Abstand zur Auflage > 2 mm); Spiel: platzierte Geräte gegen alles Statische. Ziel 0 Treffer.
+3. **Licht und Schatten** – feinere Lightmaps, mehr Samples, Entrauschen; Kontaktschatten der Möbel im Boden-Bake;
+   SSAO und Kontaktschatten für platzierte Geräte (HD voll, Web ab «mittel»); Tonemapping/Belichtung, warme
+   Farbtemperatur in Büros.
+4. **Lichtschalter je Raum** – jeder Schalter schaltet nur sein Licht (User): pro Raum eigene Licht-Lightmap.
+5. **Details** – Heizkörper, Storen, Rasterdecke, Papierkörbe, Kabel/Bodendosen, Whiteboard, Garderobe, Gang
+   (Bilder, Pflanzen, Pinnwand); Budget 300k (Web) je Raum, sonst Meldung.
+6. **Aussen** – Nebelstreifen dünner, Baumvarianten.
+7. **Filme** neu aufnehmen (Web + HD).
+
+Offen: HD-Grenze 100 MB je GLB – Vorschlag 200 MB + VRAM-Messung, wartet auf User.
