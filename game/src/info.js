@@ -3,10 +3,11 @@
 // uebernommen (User-Entscheid 2026-11-20). Angaben vom User (2026-11-24) -
 // hier werden KEINE Adressdaten erfunden. Der DC-Abschnitt beschreibt nur, was dieses Spiel wirklich speichert.
 
-export const VERSION = '2.3.0';
+export const VERSION = '2.3.1';
 
 /** Versionsliste (neueste zuerst) */
 export const CHANGES = [
+  { v: '2.3.1', date: '2026-12-24', items: ['Desktop-App: Nach einem Update zeigt sie die neue Version (vorher blieb sie auf dem Stand des ersten Starts stehen)'] },
   { v: '2.3.0', date: '2026-12-24', items: ['Team: Figuren in Teamfarbe, Team-Chat mit Schnellantworten und Markierungen, Team gegen Team mit Rangliste',
     'Neue Levels 42–49: HTTPS mit eigener CA, WLAN-Sicherheit (WPA3, RADIUS), Bluetooth, verschlüsseltes DNS, Reverse Proxy, VPN-Einwahl, BLE-Sensor, neue Datendose',
     'Hausinstallationsplan: neue Doppeldosen frei an den Brüstungskanal setzen («Dose setzen»)',

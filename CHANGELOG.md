@@ -2,6 +2,14 @@
 
 Alle Versionen von leyoNET DC. Copyright © 2026 Mark v. A., AGPL-3.0-or-later.
 
+## 2.3.1 – 2026-12-24
+
+### Behoben
+
+- Desktop-App: Nach einem Update startete sie weiter mit der Fassung des ersten Starts (z. B. 2.2.0). Ursache war der
+  Offline-Speicher (Service Worker) der Web-Fassung, der in der App die eingebauten Dateien nicht erreichte. Die App
+  verwendet ihn nicht mehr und räumt den alten beim Start weg; Einstellungen und Spielstände bleiben.
+
 ## 2.3.0 – 2026-12-24
 
 ### Neu
