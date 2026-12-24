@@ -43,6 +43,7 @@ export const GOAL_TYPES = {
   etiketten: { label: 'Alle Geräte beschriftet', vorlage: { typ: 'etiketten' } },
   metrics: { label: 'Metrik-Server erreicht seine Ziele', vorlage: { typ: 'metrics', server: 'srv3', targets: ['192.168.1.80'] } }, // Plan v17 K3
   alarm: { label: 'Metrik-Alarm ausgelöst und behoben', vorlage: { typ: 'alarm', server: 'srv3' } },
+  ble: { label: 'BLE-Sensor im Terminal gelesen', vorlage: { typ: 'ble', from: 'nb1', sensor: 'bs1' } }, // 2026-12-24
   vpn: { label: 'VPN-Einwahl von unterwegs steht', vorlage: { typ: 'vpn', device: 'nb2' } }, // leyoNET 1.23
   printed: { label: 'Druckauftrag kam beim Drucker an', vorlage: { typ: 'printed', printer: 'pr1', from: 'pc1' } }, // Plan v17 K5
   panel: { label: 'Raum-Display zeigt seine Seite', vorlage: { typ: 'panel', device: 'dp1' } },

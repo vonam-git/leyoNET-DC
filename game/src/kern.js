@@ -27,7 +27,8 @@ export const ROLE = [['inrow_cooler', 'ac'], ['isp_ont', 'isp'], ['coreswitch', 
   ['patchpanel', 'pp'], ['lwl_panel', 'pp'], ['server', 'srv'], ['pdu', 'pdu'], // lwl_panel: Glasfaser-Steigleitung
   ['notebook', 'nb'], ['router', 'rt'], ['firewall', 'fw'], ['kvm', 'kvm'], ['desk_strip', 'sl'], ['table_outlet', 'td'], ['ups', 'ups'],
   ['desktop_pc', 'pc'], ['dock', 'dk'], ['wall_outlet', 'wd'], // Plan v13 B3: Buerotrakt
-  ['printer', 'pr'], ['tablet', 'tb'], ['room_panel', 'dp']]; // Plan v17 K5: Drucker, Tablet, Raum-Display
+  ['printer', 'pr'], ['tablet', 'tb'], ['room_panel', 'dp'], // Plan v17 K5: Drucker, Tablet, Raum-Display
+  ['ble_sensor', 'bs']]; // 2026-12-24: BLE-Sensor (leyoNET 'sensor')
 export const roleOf = (type) => ROLE.find(([k]) => String(type).startsWith(k))?.[1] ?? null;
 const NODE_KIND = { kit_switch: 'switch', kit_poeswitch: 'switch', kit_coreswitch: 'coreswitch', kit_patchpanel: 'patchpanel', kit_lwlpanel: 'patchpanel', kit_server: 'server',
   kit_router: 'router', kit_firewall: 'firewall', kit_kvm: 'kvm', kit_blank_1u: 'blank', kit_blank_2u: 'blank', kit_pdu_1u: 'pdu', kit_ups: 'ups', kit_isp: 'isp', kit_wlc: 'wlc' };
@@ -283,12 +284,13 @@ export class LocalKern {
       entry = { node, vorlage: tpl.node, item: spec.item ?? null, slot: sl.node, rack: null, u: 0, he: 0 };
       const r = row(tpl, entry.node, '');
       if (r) rows.push(r);
-    } else if (['printer', 'tablet', 'room_panel'].includes(tpl.type)) {
+    } else if (['printer', 'tablet', 'room_panel', 'ble_sensor'].includes(tpl.type)) {
       // Plan v17 K5: Drucker auf den Druckerplatz (Grossraumbuero, Druck/Kopie), Tablet auf den Besprechungstisch, Raum-Display an die Wand
       const sl = this.slots.get(spec.slot);
-      const kind = { printer: 'printer', tablet: 'tablet', room_panel: 'panel' }[tpl.type];
-      if (!this.scenario?.buero || sl?.kind !== kind) {
-        return err('rule', { printer: 'Der Drucker gehört auf einen Druckerplatz im Büro', tablet: 'Das Tablet gehört auf den Besprechungstisch', panel: 'Das Raum-Display gehört an die Wand neben dem Besprechungsbildschirm' }[kind]);
+      const kind = { printer: 'printer', tablet: 'tablet', room_panel: 'panel', ble_sensor: 'sensor' }[tpl.type];
+      if ((kind !== 'sensor' || sl?.buero) && !this.scenario?.buero || sl?.kind !== kind) { // BLE-Sensor: auch im Serverraum
+        return err('rule', { printer: 'Der Drucker gehört auf einen Druckerplatz im Büro', tablet: 'Das Tablet gehört auf den Besprechungstisch', panel: 'Das Raum-Display gehört an die Wand neben dem Besprechungsbildschirm',
+          sensor: 'Der Sensor gehört auf einen Sensorplatz (Pult im Serverraum oder Besprechungstisch)' }[kind]);
       }
       if (this.placed.some((p) => p.slot === sl.node)) return err('occupied', 'Der Platz ist schon belegt');
       entry = { node: `${kind}_${sl.room}`, vorlage: tpl.node, item: spec.item ?? null, slot: sl.node, rack: null, u: 0, he: 0 };

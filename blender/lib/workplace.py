@@ -710,3 +710,33 @@ def build_oscilloscope(name="oszi_1", collection=None):
     _top_quad(f"{name}_screen", sc, -w + 0.020, w - 0.020, d - 0.118, d - 0.024, h + 0.0060, "screen_dark",
               {"leyonet_overlay": "screen"})
     return sc
+
+
+# --- 2026-12-24: BLE-Sensor (leyoNET 'sensor', Bluetooth Low Energy, kein Kabel) --------------------------------
+SENS_W, SENS_H, SENS_D = 0.046, 0.046, 0.016   # Gehaeuse: Breite x, Hoehe z, Tiefe y
+
+
+def build_ble_sensor(name="sensor_1", collection=None):
+    """Temperatur-/Feuchtesensor mit Bluetooth Low Energy (Beacon): weisses Gehaeuse mit gerundeten Ecken, steht
+    aufrecht auf einem Fuss (Alu), LCD <name>_screen (das Spiel zeigt die Temperatur), blaue BLE-LED
+    <name>_led_pwr, Batteriefach hinten, Lueftungsschlitze unten. Keine Ports. Ursprung: Unterseite Mitte, Front -y."""
+    mb = MeshBuilder(name)
+    w, h, d = SENS_W / 2, SENS_H, SENS_D
+    mb.box(-0.020, 0.020, -0.012, 0.014, 0.0, 0.003, "laptop_alu")                           # Fuss
+    mb.box(-0.018, 0.018, -0.010, 0.012, -0.0006, 0.0, "rubber")
+    z0 = 0.003
+    _prism(mb, _rr(-w, w, z0, z0 + h, 0.008, 4), -d / 2, d / 2, "trunking_white", axis="y")  # Gehaeuse
+    _prism(mb, _rr(-w + 0.006, w - 0.006, z0 + 0.016, z0 + h - 0.006, 0.002, 2), -d / 2 - 0.0008, -d / 2, "plastic_black", axis="y")  # LCD-Rahmen
+    for k in range(4):                                                                        # Lueftungsschlitze unten vorn (Feuchte)
+        zz = z0 + 0.0035 + k * 0.0018
+        mb.box(-0.010, 0.010, -d / 2 - 0.0003, -d / 2, zz, zz + 0.0007, "hole_black")
+    mb.box(-0.014, 0.014, d / 2, d / 2 + 0.0006, z0 + 0.008, z0 + h - 0.010, "plastic_grey")   # Batteriefach hinten
+    mb.box(-w + 0.006, -w + 0.012, -d / 2 - 0.0005, -d / 2, z0 + 0.0100, z0 + 0.0125, "plastic_grey")  # Taste (Koppeln)
+    s = mb.finish("device", collection=collection)
+    s["leyonet_type"] = "ble_sensor"
+    _bevel(s, 0.0005, 2)
+    yf = -d / 2 - 0.0009
+    _back_quad(f"{name}_screen", s, -w + 0.0075, w - 0.0075, yf, z0 + 0.0175, z0 + h - 0.0075, "screen_dark", {"leyonet_overlay": "screen"}, facing=-1)
+    _quad_pts(f"{name}_led_pwr", s, [(w - 0.0070, yf, z0 + 0.0100), (w - 0.0040, yf, z0 + 0.0100), (w - 0.0040, yf, z0 + 0.0130), (w - 0.0070, yf, z0 + 0.0130)],
+              "led_blue", {"leyonet_overlay": "led", "leyonet_led_state": "off"}, (0, -1, 0))
+    return s

@@ -135,6 +135,7 @@ export function openSettings(ui, settings, { onBack = null, stats, aaNow, vr = n
     return el('div', { class: 'ui-doc' }, el('h3', {}, 'Jetzt gerade'), live,
       el('p', { class: 'muted' }, 'FPS = Bilder pro Sekunde. Ab 30 spielt es sich angenehm, 60 ist sehr flüssig.'),
       el('h3', {}, 'Qualität'), ...opts, note, again,
+      ...(hdNow ? [toggle('Umgebungsverdeckung (HD)', 'Weiche Kontaktschatten in Ecken, unter Geräten, Kabeln und Möbeln (GTAO). Kostet auf schwachen Grafikkarten Bilder pro Sekunde – bei Ruckeln ausschalten.', settings.ssao, (v) => settings.set('ssao', v))] : []),
       toggle('Auflösung automatisch anpassen', 'Läuft das Spiel unter 48 FPS, zeichnet es etwas weniger Bildpunkte (höchstens bis 70 %). Die Menüs bleiben scharf.', settings.autoRes, (v) => settings.set('autoRes', v)),
       el('h3', {}, 'Anzeige'), toggle('FPS im Spiel anzeigen', 'Kleine Zahl unten links, auch während des Spielens.', settings.fps, (v) => settings.set('fps', v)),
       ...(tripForce === true

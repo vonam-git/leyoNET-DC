@@ -161,8 +161,8 @@ export class GameUI {
     };
     if ((info.cas?.length || info.trusted?.length) && this.featureOn('sec.pki')) tabs.Zertifikate = () => this._trustTab(nb, info); // leyoNET 1.23: Trust Store
     if (info.wifi) tabs.WLAN = () => this._wifiTab(nb, info); // Plan v14 C6
-    if (info.bt && this.featureOn('net.bluetooth')) tabs.Bluetooth = () => this._btTab(nb, info); // leyoNET 1.24
-    if (info.vpn && this.featureOn('net.vpn')) tabs.VPN = () => this._vpnTab(nb, info); // leyoNET 1.23: Remote-Access-VPN
+    if ((info.bt || info.ble) && this.featureOn('net.bluetooth')) tabs.Bluetooth = () => this._btTab(nb, info); // leyoNET 1.24
+    if (info.vpn?.avail && this.featureOn('net.vpn')) tabs.VPN = () => this._vpnTab(nb, info); // leyoNET 1.23: Remote-Access-VPN
     if (info.printers?.length) tabs.Drucken = () => this._printTab(nb, info); // Plan v17 K5
     // Plan v5 I/J: Helpdesk (Tickets), sobald es Tickets gibt oder das Level Betrieb hat; Monitoring nur im Betrieb
     const st = this.state();
@@ -604,6 +604,12 @@ export class GameUI {
     const info = await this.kern().send({ action: 'device_info', device: id });
     if (info.type === 'reject') return;
     const kind = id.slice(0, 2);
+    if (kind === 'bs') { // 2026-12-24: BLE-Sensor - nur Funk, keine IP
+      const w = this._win(id.toUpperCase(), { Sensor: () => this._sensorTab(id, info) }, { icon: 'BLE', sub: `BLE-Sensor · ${info.ble?.on ? (info.ble.peer ? `verbunden mit ${info.ble.peer.toUpperCase()}` : 'sendet (Advertising)') : 'BLE aus'}` });
+      this._show(w.win);
+      w.select('Sensor');
+      return;
+    }
     const ip = info.ip || info.lease?.ip || '';
     const tabs = {};
     if (kind === 'pr') tabs.Drucker = () => this._printerTab(id, info);
@@ -611,11 +617,30 @@ export class GameUI {
     if (kind === 'tb' && info.wifi) tabs.WLAN = () => this._wifiTab(id, info);
     tabs.Netzwerk = () => this._netTab(id, info);
     if (kind === 'tb') { tabs.Browser = () => this._browserTab(id); if (info.printers?.length) tabs.Drucken = () => this._printTab(id, info); }
-    if (info.bt && kind !== 'dp' && this.featureOn('net.bluetooth')) tabs.Bluetooth = () => this._btTab(id, info); // leyoNET 1.24
+    if ((info.bt || info.ble) && kind !== 'dp' && this.featureOn('net.bluetooth')) tabs.Bluetooth = () => this._btTab(id, info); // leyoNET 1.24
     const name = { pr: 'Multifunktionsdrucker', tb: 'Tablet', dp: 'Raum-Display' }[kind];
     const w = this._win(id.toUpperCase(), tabs, { icon: { pr: 'DR', tb: 'TAB', dp: 'RD' }[kind], sub: `${name} · ${ip ? `${ip}${info.dhcp ? ' (DHCP)' : ''}` : 'noch keine IP'}` });
     this._show(w.win);
     w.select(Object.keys(tabs)[0]);
+  }
+
+  /** 2026-12-24: BLE-Sensor - Messwerte, BLE ein/aus, verbundene Zentrale */
+  _sensorTab(id, info) {
+    const b = info.ble ?? {};
+    const msg = el('div', { class: 'ui-msg' });
+    const on = el('input', { type: 'checkbox', ...(b.on ? { checked: '' } : {}), onchange: async () => {
+      const r = await this.kern().send({ action: 'sensor_cfg', device: id, on: on.checked });
+      msg.className = `ui-msg ${r.type === 'ack' ? 'ok' : 'err'}`;
+      msg.textContent = r.type === 'ack' ? (on.checked ? 'Sendet wieder (Advertising).' : 'BLE aus – der Sensor ist unsichtbar, eine bestehende Verbindung bricht ab.') : r.reason;
+      this.drawScreens?.();
+    } });
+    const row = (k, v) => el('tr', {}, el('td', {}, k), el('td', {}, v));
+    return el('div', { class: 'ui-form ops' },
+      el('div', { class: 'lead' }, 'Temperatursensor mit Bluetooth Low Energy (BLE): sendet sparsam seine Kennung (Advertising), eine Zentrale (Notebook, PC, Tablet) verbindet sich ohne Pairing und liest die Werte über GATT. Er hält genau eine Verbindung, Reichweite wenige Meter, Batterie für Jahre.'),
+      el('label', { class: 'check' }, on, el('span', {}, 'BLE eingeschaltet')),
+      el('table', { class: 'mon' }, el('tbody', {}, row('Temperatur', b.temperature ?? '–'), row('Batterie', b.battery ?? '–'),
+        row('Verbunden mit', b.peer ? `${b.peer.toUpperCase()}${b.up ? '' : ' (Verbindung unterbrochen)'}` : '– (wartet auf eine Zentrale)'))),
+      msg);
   }
 
   _printerTab(id, info) {
@@ -634,7 +659,7 @@ export class GameUI {
     const say = (ok, text) => { msg.className = `ui-msg ${ok ? 'ok' : 'err'}`; msg.textContent = text; };
     const NAME = { notebook: 'Notebook', pc: 'PC', smartphone: 'Tablet/Handy', printer: 'Drucker' };
     const render = () => {
-      const b = info.bt;
+      const b = info.bt ?? { on: false, near: [] };
       const on = el('input', { type: 'checkbox', ...(b.on ? { checked: '' } : {}), onchange: async () => {
         const r = await this.kern().send({ action: 'bt', device: id, on: on.checked });
         if (r.type === 'ack') info.bt = r.bt; else say(false, r.reason);
@@ -657,12 +682,31 @@ export class GameUI {
             el('button', { class: 'btn secondary', onclick: () => act({ action: 'bt_pair', unpair: true }, 'Entkoppelt.') }, 'Entkoppeln')]
             : [pin, ' ', el('button', { class: 'btn', onclick: () => act({ action: 'bt_pair', pin: pin.value }, `Mit ${x.id.toUpperCase()} gekoppelt.`) }, 'Koppeln')])));
       });
+      // 2026-12-24: BLE-Sensoren in Reichweite (eigener Funk, ohne Pairing)
+      const ble = info.ble;
+      const bleRows = (ble?.near ?? []).map((x) => {
+        const act = async (on) => {
+          const r = await this.kern().send({ action: 'ble', device: id, sensor: x.id, on });
+          if (r.type === 'reject') { say(false, r.reason); return; }
+          info.ble = r.ble;
+          say(true, on ? `Mit ${x.id.toUpperCase()} verbunden. Lesen im Terminal: ble read ${x.id.toUpperCase()}` : 'Getrennt.');
+          render();
+        };
+        const state = x.connected ? (x.up ? `verbunden · Signal ${x.signal} %` : x.why === 'outOfRange' ? 'verbunden, ausser Reichweite' : 'verbunden, Sensor sendet nicht')
+          : x.busy ? 'mit einem anderen Gerät verbunden' : `sendet · Signal ${x.signal} %`;
+        return el('tr', {}, el('td', { class: 'mono' }, x.id.toUpperCase()), el('td', {}, 'BLE-Sensor'), el('td', {}, state),
+          el('td', {}, x.connected ? el('button', { class: 'btn secondary', onclick: () => act(false) }, 'Trennen')
+            : el('button', { class: 'btn', ...(x.busy ? { disabled: '' } : {}), onclick: () => act(true) }, 'Verbinden')));
+      });
       box.replaceChildren(
+        ...(info.bt ? [] : [el('div', { class: 'lead' }, 'Bluetooth Low Energy (BLE).')]),
         el('div', { class: 'lead' }, 'Bluetooth verbindet zwei Geräte direkt, ohne Netz und ohne IP-Adresse – Reichweite etwa 7 m. Vor dem ersten Mal koppeln (Pairing) mit derselben PIN auf beiden Seiten.'),
         el('label', { class: 'check' }, on, el('span', {}, 'Bluetooth eingeschaltet')),
         ...(b.pin ? [el('div', { class: 'bt-pin' }, 'Display: PIN ', el('b', {}, b.on ? b.pin : '––––'))] : []),
         ...(b.on ? [el('h4', {}, 'Geräte'), rows.length ? el('table', { class: 'mon' }, el('tbody', {}, ...rows))
           : el('div', { class: 'lead' }, 'Kein Gerät mit eingeschaltetem Bluetooth in Reichweite.')] : []),
+        ...(ble ? [el('h4', {}, 'Sensoren (Bluetooth Low Energy)'), bleRows.length ? el('table', { class: 'mon' }, el('tbody', {}, ...bleRows))
+          : el('div', { class: 'lead' }, 'Kein BLE-Sensor in Reichweite, der sendet. BLE braucht kein Pairing: Verbinden genügt.')] : []),
         msg);
     };
     render();
@@ -718,6 +762,13 @@ export class GameUI {
       g.fillText(n ? `${n} Auftrag${n > 1 ? 'e' : ''} gedruckt` : 'Keine Aufträge', 22, 175);
       const last = i.printer?.jobs?.at(-1);
       if (last) { g.font = mono(24); g.fillText(`zuletzt: ${last.doc} (${last.from.toUpperCase()})`.slice(0, 34), 22, 225); }
+    } else if (kind === 'bs') { // 2026-12-24: BLE-Sensor - LCD mit Temperatur und Funk-Symbol
+      const b = i.ble ?? {};
+      g.fillStyle = b.on ? '#c9d6c3' : '#3a3f3a'; g.fillRect(0, 0, W, H);
+      if (b.on) {
+        g.fillStyle = '#1d2a1d'; g.font = mono(Math.round(H * 0.42), '700 '); g.fillText((b.temperature ?? '').replace(' °C', '°'), W * 0.06, H * 0.62);
+        g.font = mono(Math.round(H * 0.16)); g.fillText(b.peer ? `BLE ⇄ ${b.peer.toUpperCase()}` : 'BLE ·)))', W * 0.06, H * 0.88);
+      }
     } else if (kind === 'dp') {
       const p = i.panel ?? {};
       const ok = !!p.ok;
@@ -1562,7 +1613,7 @@ export class GameUI {
         const [cmd, ...args] = line.split(/\s+/);
         if (!cmd) return;
         if (cmd === 'help' || cmd === '?') {
-          t.print('Befehle: ipconfig | ping <adresse> | curl <url> | nslookup <name> [server] | doh <server> <name> | dot <server> <name> | ssh <benutzer>@<adresse> | cls',
+          t.print('Befehle: ipconfig | ping <adresse> | curl <url> | nslookup <name> [server] | doh <server> <name> | dot <server> <name> | ble list | ble read <sensor> | ssh <benutzer>@<adresse> | cls',
             'Webseiten ansehen: Reiter «Browser». doh/dot fragen den DNS-Server verschlüsselt (HTTPS bzw. TLS) – der Server braucht ein Zertifikat, dem dieses Gerät vertraut.');
         } else if (cmd === 'cls' || cmd === 'clear') {
           t.clear();
@@ -1578,8 +1629,8 @@ export class GameUI {
           if (!args[0]) { t.print('Syntax: curl http://<adresse>/'); return; }
           const r = await kern.send({ action: 'host_http', device: nb, url: args[0] });
           t.print(...(r.lines ?? [r.reason]));
-        } else if (cmd === 'nslookup' || cmd === 'doh' || cmd === 'dot') { // leyoNET 1.23
-          const r = await kern.send({ action: 'host_cmd', device: nb, line });
+        } else if (cmd === 'nslookup' || cmd === 'doh' || cmd === 'dot' || cmd === 'ble') { // leyoNET 1.23, BLE-Sensor
+          const r = await kern.send({ action: cmd === 'ble' ? 'host_ble' : 'host_cmd', device: nb, line });
           t.print(...(r.lines ?? [r.reason]));
         } else if (cmd === 'ssh') {
           const m = /^([^@\s]+)@(\S+)$/.exec(args[0] ?? '');
@@ -2424,7 +2475,7 @@ export class GameUI {
       const g = s.canvas.getContext('2d');
       const W = s.canvas.width, H = s.canvas.height;
       if (s.id.startsWith('ph') && i.power !== 'off') { this._drawPhone(s, i); continue; } // Plan v14 C4
-      if (/^(pr|tb|dp)\d/.test(s.id) && i.power !== 'off') { this._drawEndpoint(s, i); continue; } // Plan v17 K5
+      if (/^(pr|tb|dp|bs)\d/.test(s.id) && i.power !== 'off') { this._drawEndpoint(s, i); continue; } // Plan v17 K5, BLE-Sensor
       if (i.power === 'off') {
         // aus: schwarzes Panel mit leichtem Glanz
         const off = g.createLinearGradient(0, 0, W, H);

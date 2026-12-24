@@ -56,7 +56,8 @@ office_units = [workplace.build_wall_jack("kit_wall_outlet"), workplace.build_wo
                 workplace.build_ip_phone("kit_ipphone"), workplace.build_conference_phone("kit_confphone"),   # Plan v14 C4
                 workplace.build_access_point("kit_ap"),                                                       # Plan v14 C6
                 workplace.build_printer("kit_printer"), workplace.build_tablet("kit_tablet"),                 # Plan v17 K5
-                workplace.build_room_panel("kit_roompanel")]
+                workplace.build_room_panel("kit_roompanel"),
+                workplace.build_ble_sensor("kit_sensor")]                                                     # 2026-12-24: BLE-Sensor
 wallrack = devices.build_wallrack_12he("kit_wallrack")  # Plan v14 C4: Wandschrank 12 HE im Etagenverteiler
 easter = [workplace.build_wastebasket("kit_papierkorb"), workplace.build_paper_ball("kit_papierkugel")]  # Easteregg (User 2026-12-09)
 baustelle = workplace.build_site_ladder("kit_baustelle")   # Hausplan: Elektriker bei der Arbeit
@@ -103,6 +104,7 @@ meta["kit_confphone"] = {"footprint": [2 * workplace.CONF_R, 2 * workplace.CONF_
 meta["kit_printer"] = {"footprint": [workplace.PRN_W, workplace.PRN_D], "height": workplace.PRN_H}   # Plan v17 K5
 meta["kit_tablet"] = {"footprint": [workplace.TAB_W, 0.10]}
 meta["kit_roompanel"] = {"footprint": [workplace.PANEL_W, workplace.PANEL_H], "wall": True}
+meta["kit_sensor"] = {"footprint": [workplace.SENS_W, workplace.SENS_D + 0.010], "height": workplace.SENS_H + 0.003}
 meta["kit_ap"] = {"footprint": [2 * workplace.AP_R, 2 * workplace.AP_R], "ceiling": True}
 meta["kit_papierkorb"] = {"r0": workplace.BIN_R0, "r1": workplace.BIN_R1, "height": workplace.BIN_H}
 meta["kit_papierkugel"] = {"r": workplace.BALL_R}

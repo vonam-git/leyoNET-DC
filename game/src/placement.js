@@ -380,19 +380,20 @@ export class Placement {
     }
     if (c.typ === 'endgeraet') {
       // Plan v17 K5: Drucker (Druckerplatz), Tablet (Besprechungstisch), Raum-Display (Wand) - den Platz anvisieren
-      const kind = { kit_printer: 'printer', kit_tablet: 'tablet', kit_roompanel: 'panel' }[c.vorlage];
+      const kind = { kit_printer: 'printer', kit_tablet: 'tablet', kit_roompanel: 'panel', kit_sensor: 'sensor' }[c.vorlage];
       let best = null;
       for (const s of this.slots.values()) {
-        if (s.kind !== kind || !this.buero) continue;
+        if (s.kind !== kind || (!this.buero && (kind !== 'sensor' || s.buero))) continue;
         const p = new THREE.Vector3(...s.pos);
         const d = r.distanceToPoint(p);
         if (p.distanceTo(head) <= 3.0 && d <= 0.5 && (!best || d < best.d)) best = { s, d };
       }
       if (!best) return null;
       const taken = this.placed.some((p) => p.slot === best.s.node);
-      const [size, mid] = { printer: [[0.42, 0.5, 0.44], [0, 0.25, 0]], tablet: [[0.25, 0.17, 0.1], [0, 0.085, 0]], panel: [[0.26, 0.18, 0.03], [0, 0, 0.015]] }[kind];
+      const [size, mid] = { printer: [[0.42, 0.5, 0.44], [0, 0.25, 0]], tablet: [[0.25, 0.17, 0.1], [0, 0.085, 0]], panel: [[0.26, 0.18, 0.03], [0, 0, 0.015]], sensor: [[0.05, 0.05, 0.03], [0, 0.025, 0]] }[kind];
       this._showGhost(this._slotMatrix(best.s), new THREE.Vector3(...size), new THREE.Vector3(...mid), !taken);
-      const where = { printer: `Druckerplatz ${best.s.room === 'D' ? 'Druck/Kopie' : 'Grossraumbüro'}`, tablet: 'Besprechungstisch', panel: 'Wand Besprechung' }[kind];
+      const where = { printer: `Druckerplatz ${best.s.room === 'D' ? 'Druck/Kopie' : 'Grossraumbüro'}`, tablet: 'Besprechungstisch', panel: 'Wand Besprechung',
+        sensor: best.s.room === 'R' ? 'Sensorplatz Pult' : 'Sensorplatz Besprechung' }[kind];
       return taken ? { ok: false, text: `${where}: schon belegt` }
         : { ok: true, text: `${name} → ${where} — E: ${kind === 'panel' ? 'an die Wand montieren' : 'hinstellen'}`, intent: { action: 'install', item: c.item, slot: best.s.node } };
     }

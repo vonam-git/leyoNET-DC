@@ -14,6 +14,8 @@ Alle Versionen von leyoNET DC. Copyright © 2026 Mark v. A., AGPL-3.0-or-later.
 - WLAN-Sicherheit (leyoNET 1.23): WPA3-Personal, WPA2/WPA3-Enterprise mit eigener Anmeldung über RADIUS und Gäste-Isolation am WLAN-Controller. Neues Level 43
 - Bluetooth (leyoNET 1.24): koppeln mit PIN, drucken und Dateien senden ohne Netz, Reichweite etwa 7 m. Neues Level 44
 - Verschlüsseltes DNS (leyoNET 1.23): DoH und DoT am DNS-Server, Terminal-Befehle nslookup, doh und dot. Neues Level 45
+- BLE-Sensor (Bluetooth Low Energy, leyoNET 1.24): Temperatursensor im Shop, Sensorplatz im Serverraum und im Besprechungsraum, verbinden ohne Pairing im Reiter «Bluetooth», `ble read/list/notify` im Terminal, Display zeigt die Temperatur. Neues Level 48
+- HD: Umgebungsverdeckung (GTAO) – weiche Kontaktschatten unter Geräten, Kabeln und Möbeln, abschaltbar unter Einstellungen → Grafik, in VR aus
 - Konsole: `show environment` an Switch, Router und Firewall – Zuluft des Racks, Netzteile mit Stromquelle (Ausfall, fehlende Redundanz), Lüfter, Leistung
 - Router-Fenster (Weboberfläche von Router und Firewall im Rack) mit VPN-Einwahl von unterwegs (IKEv2, leyoNET 1.23); Notebook-Reiter «VPN». Neues Level 47
 - Reverse Proxy (leyoNET 1.23): Weiterleitung nach Host und Pfad, mit Zertifikat auch https (TLS-Terminierung am Proxy). Neues Level 46

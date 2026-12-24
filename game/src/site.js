@@ -27,6 +27,9 @@ const CONF_SLOT = { node: 'slot_conf_K', kind: 'conf', index: 1, room: 'K', pos:
 // links vom Bildschirm (vom Raum aus gesehen) (Wand z = 5.4, Front in den Raum = -z), Dose K-03/K-04 darunter
 const TABLET_SLOT = { node: 'slot_tablet_K', kind: 'tablet', index: 1, room: 'K', pos: [-2.3, 0.745, 1.75], yaw: Math.PI };
 const PANEL_SLOT = { node: 'slot_panel_K', kind: 'panel', index: 1, room: 'K', pos: [-0.75, 1.45, 5.4], yaw: Math.PI };
+// 2026-12-24: BLE-Sensor - im Serverraum vorne links auf dem Pult (neben den Notebook-Plaetzen), im Buero auf dem Besprechungstisch
+const SENSOR_SLOTS = [{ node: 'slot_sensor_R', kind: 'sensor', index: 1, room: 'R', pos: [4.95, 0.74, -4.5], yaw: 0 }];
+const SENSOR_SLOT_K = { node: 'slot_sensor_K', kind: 'sensor', index: 2, room: 'K', pos: [-1.95, 0.745, 1.95], yaw: Math.PI };
 const PC_OFFSET = [0.27, 0.0, 0.0]; // kit_desktop_pc: Ursprung = Tower, Monitor 0.37 m links -> Monitor vor den Stuhl
 /** Slot-lokal (glTF, Drehung um y) -> Welt */
 const shift = (s, [ox, oy, oz]) => {
@@ -71,7 +74,7 @@ export function officeSlots(om = officeManifest) {
         device: `${wsOf(s.node)}_dock`, pos: shift(s, DOCK_OFFSET), yaw: s.yaw });
     }
   }
-  if (om.office?.rooms?.K) out.push({ ...CONF_SLOT, buero: true }, { ...TABLET_SLOT, buero: true }, { ...PANEL_SLOT, buero: true });
+  if (om.office?.rooms?.K) out.push({ ...CONF_SLOT, buero: true }, { ...TABLET_SLOT, buero: true }, { ...PANEL_SLOT, buero: true }, { ...SENSOR_SLOT_K, buero: true });
   // Plan v13 B4: Reihenfolge wie die Gebaeude-Ports (B, S, K) -> wd1 = B-01 ... wd15 = S-01 ... wd23 = K-01
   for (const o of [...(om.office?.outlets ?? [])].sort((x, y) => doseRank(x.id) - doseRank(y.id))) {
     out.push({ node: o.node, kind: 'fixed', vorlage: 'kit_wall_outlet', index: 1, room: o.room, buero: true, dose: o.id,
@@ -83,7 +86,7 @@ export function officeSlots(om = officeManifest) {
 /** Standort-Manifest fuer den Kern: Raum + Buero */
 export function siteManifest(rm = roomManifest, om = officeManifest) {
   // Raeume des Buerotrakts fuer den Kern (WLAN-Abdeckung als Ziel); Dosen und Plaetze stecken in den Slots
-  return { ...rm, office: { rooms: { ...(om.office?.rooms ?? {}) } }, slots: [...(rm.slots ?? []), ...officeSlots(om)] };
+  return { ...rm, office: { rooms: { ...(om.office?.rooms ?? {}) } }, slots: [...(rm.slots ?? []), ...SENSOR_SLOTS, ...officeSlots(om)] };
 }
 
 /** Alle Dosen-IDs in fester Reihenfolge (B-01 … K-06) */

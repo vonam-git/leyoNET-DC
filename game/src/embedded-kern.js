@@ -243,6 +243,10 @@ const BROWSER_TEXT = {
 };
 /** leyoNET 1.23: Konsolen-Ausgaben der Namensaufloesung (nslookup, DoH/DoT, TLS) - Texte wie im leyoNET-Kern (de.json) */
 const CONSOLE_TEXT = {
+  'cmd.usage.ble': 'Syntax: ble list · ble read <Sensor> · ble notify <Sensor>', 'ble.reading': '{sensor}: Temperatur {temperature}, Batterie {battery}',
+  'ble.noSensor': 'Kein verbundener BLE-Sensor «{sensor}» (im Reiter «Bluetooth» verbinden).', 'ble.notify.on': 'Benachrichtigungen von {sensor} abonniert (Notify).',
+  'ble.list': 'BLE-Sensoren verbunden: {peers}', 'ble.list.empty': 'Kein BLE-Sensor verbunden (Reiter «Bluetooth» → Sensoren).',
+  'ble.cli.on': 'Bluetooth LE eingeschaltet.', 'ble.cli.off': 'Bluetooth LE ausgeschaltet.',
   'cmd.usage.nslookup': 'Syntax: nslookup <Name> [DNS-Server]', 'cmd.usage.doh': 'Syntax: doh <DNS-Server> <Name>', 'cmd.usage.dot': 'Syntax: dot <DNS-Server> <Name>',
   'nslookup.server': 'Server: {server}', 'nslookup.answer': 'Name: {name}   Adresse: {ip}', 'nslookup.nxdomain': '*** {server} kennt «{name}» nicht (NXDOMAIN).',
   'nslookup.failed': '*** Keine Antwort von {server} für «{name}».', 'nslookup.noServer': 'Kein DNS-Server eingetragen.',
@@ -426,6 +430,12 @@ export class EmbeddedKern extends LocalKern {
       // leyoNET 1.23 darf es ins WLAN), Raum-Display ('display', Kabel). Strom aus Steckdose/Akku: immer an
       r = val(core.addDevice(this.t, { pr: 'printer', tb: 'smartphone', dp: 'display' }[d.id.slice(0, 2)], d.id, pos()));
       r.topology = val(core.configureHost(r.topology, r.id, { ip: '', mask: '', gateway: '', dns: '', dhcp: true })); // ab Werk: DHCP
+      this.powered.add(d.id);
+      this.hardwired.add(d.id);
+    } else if (/^bs\d/.test(d.id)) {
+      // 2026-12-24: BLE-Sensor (leyoNET 'sensor'): Knopfzelle, immer an; BLE ab Werk eingeschaltet (sendet Advertising), keine IP
+      r = val(core.addDevice(this.t, 'sensor', d.id, pos()));
+      r.topology = val(core.setBle(r.topology, r.id, { on: true }));
       this.powered.add(d.id);
       this.hardwired.add(d.id);
     } else if (d.id.startsWith('pc')) {
@@ -701,8 +711,10 @@ export class EmbeddedKern extends LocalKern {
   }
 
   /** Freier Funk-Anschluss fuer Bluetooth ab Index 1 (Anschluss 0 bleibt fuer Kabel und WLAN); bei Bedarf einer mehr */
-  _btPort(cid) {
-    const free = () => core.getDevice(this.t, cid).interfaces.find((i) => i.index > 0 && !core.cableAt(this.t, { device: cid, iface: i.index }) && core.portAccepts(core.getDevice(this.t, cid), i.index, 'bluetooth'));
+  _btPort(cid, medium = 'bluetooth') {
+    const dev = () => core.getDevice(this.t, cid);
+    const free = () => dev().interfaces.find((i) => (i.index > 0 || dev().type === 'sensor') && !core.cableAt(this.t, { device: cid, iface: i.index }) && core.portAccepts(dev(), i.index, medium));
+    if (dev().type === 'sensor') return free()?.index ?? null; // Sensor: genau ein BLE-Anschluss (eine Zentrale)
     let f = free();
     if (!f) {
       const r = core.setInterfaceCount(this.t, cid, core.getDevice(this.t, cid).interfaces.filter((i) => !i.sfpSlot).length + 1);
@@ -711,6 +723,30 @@ export class EmbeddedKern extends LocalKern {
       f = free();
     }
     return f?.index ?? null;
+  }
+
+  /** 2026-12-24: BLE - Zentrale (Notebook, PC, Tablet/Handy): Sensoren in Reichweite; Sensor: an/aus und verbundene Zentrale */
+  _bleInfo(id) {
+    const d = this._dev(id);
+    if (!d || !core.canBle(d.type)) return null;
+    const cid = d.id;
+    const links = core.cablesOf(this.t, cid).filter((c) => c.medium === 'ble');
+    const other = (c) => (c.a.device === cid ? c.b.device : c.a.device);
+    const gid = (c) => [...this.coreId].find(([, x]) => x === c)?.[0];
+    if (d.type === 'sensor') {
+      const c = links[0];
+      return { sensor: true, on: !!d.ble?.on, peer: c ? gid(other(c)) ?? null : null, up: c ? core.linkStatus(this.t, c).up : false, temperature: '21.5 °C', battery: '87 %' };
+    }
+    const me = this._corePos(id);
+    const near = [...this.coreId].filter(([x, c]) => x !== id && core.getDevice(this.t, c)?.type === 'sensor').map(([x, c]) => {
+      const o = core.getDevice(this.t, c), pos = this._corePos(x);
+      const signal = me && pos ? core.bluetoothSignal({ ...d, position: me }, { ...o, position: pos }) : 0;
+      const cab = links.find((l) => other(l) === c);
+      const busy = !cab && core.cablesOf(this.t, c).some((l) => l.medium === 'ble');
+      const st = cab ? core.linkStatus(this.t, cab) : null;
+      return { id: x, on: !!o.ble?.on, signal, connected: !!cab, busy, up: !!st?.up, why: st && !st.up ? st.reason ?? null : null };
+    }).filter((x) => x.connected || (x.on && x.signal >= core.MIN_SIGNAL));
+    return { on: !!d.ble?.on, near };
   }
 
   /** Bluetooth eines Geraets fuer das Fenster: ein/aus, PIN (nur Drucker zeigt sie an), Geraete in der Naehe, Kopplungen */
@@ -1074,6 +1110,13 @@ export class EmbeddedKern extends LocalKern {
         for (const led of d.leds) if (led === 'pwr') leds[`${d.id}/led_${led}`] = known ? 'on' : powered ? 'act' : 'off';
         continue;
       }
+      if (/^bs\d/.test(d.id)) { // BLE-Sensor: blinkt beim Senden (Advertising), leuchtet mit Verbindung, aus = BLE aus
+        const cid = this.coreId.get(d.id);
+        const dev = cid && core.getDevice(this.t, cid);
+        const up = !!dev && core.cablesOf(this.t, cid).some((c) => core.linkStatus(this.t, c).up);
+        leds[`${d.id}/led_pwr`] = !dev?.ble?.on ? 'off' : up ? 'on' : 'act';
+        continue;
+      }
       if (!/^(sw|cs|rt|fw|nb|kvm|srv|pc|wc|pr\d|tb\d|dp\d)/.test(d.id)) continue; // Plan v17 K5: Drucker, Tablet (Lade-LED), Raum-Display
       for (const led of d.leds) if (!/^p\d\d$/.test(led)) leds[`${d.id}/led_${led}`] = this.powered.has(d.id) ? 'on' : 'off';
       // Plan v5 H: Server-Einschuebe 1 + 2 = RAID 1 (gruen ok, gelb defekt), die uebrigen leer
@@ -1416,6 +1459,9 @@ export class EmbeddedKern extends LocalKern {
           .flatMap((x) => x.lines).filter((l) => !g.panel || l.panel === g.panel).map((l) => l.ziel));
         const n = g.ziele.filter((z) => ok.has(z)).length;
         return { id: g.id, text: g.text, done: n === g.ziele.length, progress: `${n}/${g.ziele.length}` };
+      }
+      if (g.typ === 'ble') { // 2026-12-24: BLE-Sensor im Terminal gelesen (ble read), bleibt erfuellt
+        return { id: g.id, text: g.text, done: this.pings.has(`ble:${g.from}>${g.sensor}`) };
       }
       if (g.typ === 'vpn') { // leyoNET 1.23: Remote-Access-VPN steht (Client hat eine Adresse aus dem Bereich)
         const cid = this.coreId.get(g.device);
@@ -2951,10 +2997,11 @@ export class EmbeddedKern extends LocalKern {
         sec.serverCert = d.serverCert ? { subject: d.serverCert.subject, issuer: d.serverCert.issuer, until: d.serverCert.notAfter, serial: d.serverCert.serial } : null;
       }
       if (core.canBluetooth(d.type)) sec.bt = this._btInfo(intent.device); // leyoNET 1.24
+      if (core.canBle(d.type)) sec.ble = this._bleInfo(intent.device); // 2026-12-24: BLE-Sensoren
       if (core.isRouterLike(d.type)) sec.router = this._routerInfo(intent.device, d); // leyoNET 1.23: Router-Fenster
       if (core.canVpnClient(d.type)) { // leyoNET 1.23: VPN-Client am Endgeraet
         const st = d.vpnClient && on ? this._liveSim().getDeviceState(d.id)?.raClient ?? null : null;
-        sec.vpn = { client: d.vpnClient ? { ...d.vpnClient } : null, state: st ? { status: st.status, error: st.error ?? null, address: st.address ?? '', network: st.network ?? '' } : null };
+        sec.vpn = { avail: !!d.vpnClient || this.t.devices.some((x) => x.vpnServer), client: d.vpnClient ? { ...d.vpnClient } : null, state: st ? { status: st.status, error: st.error ?? null, address: st.address ?? '', network: st.network ?? '' } : null };
       }
       if (['notebook', 'server', 'pc', 'smartphone'].includes(d.type)) {
         sec.trusted = [...(d.trustedCas ?? [])];
@@ -3201,6 +3248,37 @@ export class EmbeddedKern extends LocalKern {
       this._delta(before, [], []);
       return { type: 'ack', seq, rev: this.rev, bt: this._btInfo(intent.device) };
     }
+    if (intent.action === 'ble' || intent.action === 'sensor_cfg') {
+      // 2026-12-24: Bluetooth Low Energy - Zentrale verbindet sich mit einem Sensor (ohne Pairing, nur in Reichweite); Sensor ein/aus
+      const d = this._dev(intent.device);
+      if (!d || !core.canBle(d.type)) return reject('rule', 'BLE gibt es an Notebook, PC, Tablet, Handy und am Sensor');
+      if (d.type === 'notebook' && !this.powered.has(intent.device)) return reject('rule', `${intent.device.toUpperCase()} ist aus`);
+      const before = this._leds();
+      if (intent.action === 'sensor_cfg') {
+        if (d.type !== 'sensor') return reject('rule', 'nur am Sensor');
+        this.t = val(core.setBle(this.t, d.id, { ...(d.ble ?? {}), on: !!intent.on }));
+      } else {
+        const s = this._dev(intent.sensor);
+        if (!s || s.type !== 'sensor' || d.type === 'sensor') return reject('rule', 'Verbinden geht von Notebook, PC oder Tablet zu einem Sensor');
+        this._place([intent.device, intent.sensor]);
+        const cab = this.t.cables.find((c) => c.medium === 'ble' && [c.a.device, c.b.device].includes(d.id) && [c.a.device, c.b.device].includes(s.id));
+        if (!intent.on) { if (cab) this.t = val(core.removeCable(this.t, cab.id)); }
+        else if (!cab) {
+          if (!s.ble?.on) return reject('rule', 'Der Sensor sendet nicht (BLE am Sensor aus).');
+          if (core.cablesOf(this.t, s.id).some((c) => c.medium === 'ble')) return reject('rule', 'Der Sensor ist schon mit einem anderen Gerät verbunden – ein BLE-Sensor hält nur eine Verbindung.');
+          const me = this._corePos(intent.device), pos = this._corePos(intent.sensor);
+          if (me && pos && core.bluetoothSignal({ ...d, position: me }, { ...s, position: pos }) < core.MIN_SIGNAL) return reject('rule', 'Zu weit weg – BLE reicht nur wenige Meter.');
+          const t0 = this.t;
+          if (!d.ble?.on) this.t = val(core.setBle(this.t, d.id, { on: true }));
+          const pa = this._btPort(d.id, 'ble'), pb = this._btPort(s.id, 'ble');
+          const c = pa != null && pb != null ? core.connect(this.t, d.id, s.id, 'ble', { a: pa, b: pb }) : { ok: false };
+          if (!c.ok) { this.t = t0; return reject('rule', `BLE-Verbindung nicht möglich${c.error ? ` (${c.error.code})` : ''}`); }
+          this.t = c.value.topology;
+        }
+      }
+      this._delta(before, [], []);
+      return { type: 'ack', seq, rev: this.rev, ble: this._bleInfo(intent.device) };
+    }
     if (intent.action === 'print') {
       // Plan v17 K5: Druckauftrag vom Rechner/Tablet an einen Netzwerkdrucker - kommt an, wenn der Drucker erreichbar ist
       const d = this._dev(intent.device);
@@ -3420,6 +3498,30 @@ export class EmbeddedKern extends LocalKern {
       sim.runCommand(id, line);
       sim.runUntil(sim.now + SIM_ACTION_MS);
       const out = (sim.getDeviceState(id)?.console ?? []).slice(n0).map((l) => consoleLine(l.code, l.params)).filter(Boolean);
+      return { type: 'ack', seq, rev: this.rev, lines: out.length ? out : ['(keine Antwort)'] };
+    }
+    if (intent.action === 'host_ble') {
+      // 2026-12-24: ble list|read|notify im Terminal - Ergebnis aus der laufenden Simulation; ein gelungenes «ble read» wird gemerkt
+      // (wie ein Ping, auch beim Nachspielen auf dem Server: dort statisch aus dem Verbindungsstand)
+      const d = this._dev(intent.device);
+      if (!d || !core.canBle(d.type) || d.type === 'sensor') return reject('rule', 'nur an Notebook, PC oder Tablet');
+      const line = String(intent.line ?? '').trim().replace(/\s+/g, ' ').slice(0, 80);
+      const [, sub = '', arg = ''] = line.split(' ');
+      if (!['list', 'read', 'notify'].includes(sub.toLowerCase()) || (sub.toLowerCase() !== 'list' && !arg)) return { type: 'ack', seq, rev: this.rev, lines: [CONSOLE_TEXT['cmd.usage.ble']] };
+      const target = arg.toLowerCase();
+      const s = target && this._dev(target);
+      const cab = s && s.type === 'sensor' && this.t.cables.find((c) => c.medium === 'ble' && [c.a.device, c.b.device].includes(d.id) && [c.a.device, c.b.device].includes(s.id));
+      const up = !!cab && core.linkStatus(this.t, cab).up;
+      if (sub.toLowerCase() === 'read' && up) {
+        const key = `ble:${intent.device}>${target}`;
+        if (!this.pings.has(key)) { const before = this._leds(); this.pings.add(key); this._delta(before, [], []); }
+      }
+      if (this.quiet) return { type: 'ack', seq, rev: this.rev, lines: [] };
+      const sim = this._liveSim();
+      const n0 = sim.getDeviceState(d.id)?.console?.length ?? 0;
+      sim.runCommand(d.id, `ble ${sub.toLowerCase()}${arg ? ` ${arg}` : ''}`);
+      sim.runUntil(sim.now + SIM_ACTION_MS);
+      const out = (sim.getDeviceState(d.id)?.console ?? []).slice(n0).map((l) => consoleLine(l.code, l.params)).filter(Boolean);
       return { type: 'ack', seq, rev: this.rev, lines: out.length ? out : ['(keine Antwort)'] };
     }
     if (intent.action === 'host_ping') {

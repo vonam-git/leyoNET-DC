@@ -48,6 +48,7 @@ const HARDWARE_KATALOG = [
   { item: 'drucker-mfp', name: 'Multifunktionsdrucker A4 (Farblaser, Scanner, Netzwerk)', kurz: 'Drucker', typ: 'endgeraet', vorlage: 'kit_printer', farbe: '#a9abaa', preis: 650 },
   { item: 'tablet', name: 'Tablet 11″ im Ladeständer (WLAN)', kurz: 'Tablet', typ: 'endgeraet', vorlage: 'kit_tablet', farbe: '#2a2c30', preis: 700 },
   { item: 'raum-display', name: 'Raum-Display 10″ für die Raumbuchung (LAN)', kurz: 'Raum-Display', typ: 'endgeraet', vorlage: 'kit_roompanel', farbe: '#1c1d20', preis: 450 },
+  { item: 'ble-sensor', name: 'Temperatursensor mit Bluetooth Low Energy (Knopfzelle, kein Kabel)', kurz: 'BLE-Sensor', typ: 'endgeraet', vorlage: 'kit_sensor', farbe: '#e6e6e2', preis: 45 }, // 2026-12-24
   { item: 'wlan-controller', name: 'WLAN-Controller 1 HE (bis 50 Access Points, CAPWAP)', kurz: 'WLAN-Controller', typ: 'geraet', vorlage: 'kit_wlc', he: 1, farbe: '#3a6ea5', preis: 1900 },
 ];
 
@@ -1373,6 +1374,24 @@ export const LEVELS = [
         { id: 'g1', typ: 'core', text: 'NB2 erreicht RT1 über das Internet (Ping 203.0.113.2)', check: { type: 'ping', from: 'nb2', to: '203.0.113.2' } },
         { id: 'g2', typ: 'vpn', device: 'nb2', text: 'VPN-Verbindung von NB2 steht (Adresse aus 10.0.9.0/24)' },
         { id: 'g3', typ: 'core', text: 'NB2 öffnet das Intranet durch den Tunnel: http://192.168.1.80/', requires: 'g2', check: { type: 'http', from: 'nb2', url: 'http://192.168.1.80/' } },
+      ],
+    },
+  },
+  {
+    // 2026-12-24 (leyoNET 1.24): BLE-Sensor - Peripheriegeraet ohne Pairing, eine Verbindung, Reichweite, GATT lesen
+    id: 'L48', tags: ['Bluetooth', 'BLE', 'Funk', 'Kühlung'], title: 'Level 48 - BLE: Temperatur im Serverraum messen',
+    text: 'Die Kühlung soll überwacht werden, ohne ein einziges Kabel zu ziehen: ein kleiner Temperatursensor mit Bluetooth Low Energy (BLE). '
+      + 'Kauf im Shop einen BLE-Sensor und stell ihn auf den Sensorplatz vorne links auf dem Pult. Er sendet sofort seine Kennung (Advertising, die LED blinkt blau). '
+      + 'Auf NB1 im Reiter «Bluetooth» unter «Sensoren» verbinden – BLE braucht kein Pairing, aber Reichweite. Dann im Terminal: ble read BS1. '
+      + 'Achtung: Ein Sensor hält genau eine Verbindung. Soll NB2 lesen, muss NB1 zuerst trennen.',
+    scenario: {
+      id: 'L48-ble', modus: 'katalog', budget: 100, hardware_katalog: KATALOG, inventar: {},
+      aufbau: [{ vorlage: 'kit_notebook', slot: 'slot_nb_1' }, { vorlage: 'kit_notebook', slot: 'slot_nb_2' }],
+      kabel: [],
+      konfig: [{ action: 'power', device: 'nb1', on: true }, { action: 'power', device: 'nb2', on: true }],
+      ziele: [
+        { id: 'g1', typ: 'ble', from: 'nb1', sensor: 'bs1', text: 'NB1 liest den Sensor: ble read BS1 (Temperatur und Batterie)' },
+        { id: 'g2', typ: 'ble', from: 'nb2', sensor: 'bs1', requires: 'g1', text: 'Danach liest NB2 den Sensor (NB1 hat vorher getrennt)' },
       ],
     },
   },

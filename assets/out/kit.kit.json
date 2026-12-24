@@ -821,6 +821,20 @@
    "wall": true
   },
   {
+   "node": "kit_sensor",
+   "type": "ble_sensor",
+   "he": 0,
+   "ports": {},
+   "leds": [
+    "pwr"
+   ],
+   "footprint": [
+    0.046,
+    0.026000000000000002
+   ],
+   "height": 0.049
+  },
+  {
    "node": "kit_wallrack",
    "type": "rack",
    "he": 12,

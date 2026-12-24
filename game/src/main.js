@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { bildWieBlender } from './bild.js'; // zuerst: aendert Shader-Bausteine von three
+import { Umgebungsverdeckung } from './ssao.js'; // HD: GTAO (User 2026-12-24)
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
@@ -135,6 +136,9 @@ scene.background = new THREE.Color(0x1b1d22);
 scene.fog = new THREE.Fog(0x1b1d22, 25, 60);
 
 const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.05, 200);
+const ao = new Umgebungsverdeckung(renderer, scene, camera); // nur HD-Stufe, abschaltbar (Einstellungen -> Grafik)
+let aoPaused = false, aoSlow = 0; // zu langsam -> fuer diese Sitzung aus (trackFps)
+const aoOn = () => hdNow && settings.ssao && !aoPaused; // hdNow: HD-Satz geladen (Stufe HD bzw. im Dev-Server ?hd=1)
 
 // Plan v18: VR-Brille (WebXR). Alle Treffer-Abfragen zielen ueber vr.aim (ohne VR = Fadenkreuz der Spielkamera).
 let vrMove = null; // Stick-Eingabe in VR (statt Tastatur/Gamepad), pro Bild aus vr.update
@@ -480,6 +484,7 @@ let lastQuality = `${settings.quality}${settings.autoRes}`;
 function applySettings() {
   if (lastQuality !== `${settings.quality}${settings.autoRes}`) { lastQuality = `${settings.quality}${settings.autoRes}`; autoRes.reset(); }
   applyRatio();
+  if (!aoOn()) ao.dispose(); // HD-Verdeckung aus: Zwischenbilder freigeben
   sound?.setVolume(settings.volume);
   if (room?.aussen) { room.aussen.dayMinutes = settings.dayMinutes; room.aussen.setQuality(settings.quality); }
   document.getElementById('hud').hidden = !settings.hints;
@@ -1709,7 +1714,7 @@ function useTarget() {
     const net = room.cables.manifest.json.devices.filter((d) => /^(cs|sw|rt|fw|wc)/.test(d.id)); // Plan v14 C6: WLAN-Controller
     openUi(() => ui.openKvm(id, net));
   } else if (id?.startsWith('ph')) openUi(() => ui.openPhone(id)); // Plan v14 C4
-  else if (/^(pr|tb|dp)\d/.test(id ?? '')) openUi(() => ui.openEndpoint(id)); // Plan v17 K5
+  else if (/^(pr|tb|dp|bs)\d/.test(id ?? '')) openUi(() => ui.openEndpoint(id)); // Plan v17 K5, BLE-Sensor
   else if (id) openUi(() => ui.openNotebook(id, id.toUpperCase()));
   else if (seated) standUp(); // im Sitzen: E ohne Ziel = aufstehen
 }
@@ -2631,6 +2636,11 @@ function trackFps() {
     const dt = performance.now() - second.t;
     // nur im Spiel und ohne Pause dazwischen (Tab im Hintergrund, Level-Aufbau)
     if (settings.autoRes && currentLevel && !document.hidden && dt < 1500 && autoRes.second((second.n * 1000) / dt, second.busy / dt)) { applyRatio(); log(`[aufloesung] ${autoRes.scale}`); }
+    // HD-Verdeckung: 5 Sekunden am Stueck unter 40 FPS (Aufloesung schon ganz unten) -> fuer diese Sitzung aus
+    if (aoOn() && currentLevel && !document.hidden && dt < 1500) {
+      aoSlow = (second.n * 1000) / dt < 40 && (!settings.autoRes || autoRes.scale <= 0.7) ? aoSlow + 1 : 0;
+      if (aoSlow >= 5) { aoPaused = true; ao.dispose(); log('[verdeckung] zu langsam - fuer diese Sitzung aus'); flash('Umgebungsverdeckung (HD) wegen zu wenig Bildern pro Sekunde ausgeschaltet.', 3000); }
+    }
     second.n = 0;
     second.busy = 0;
     second.t = performance.now();
@@ -2688,7 +2698,7 @@ function frame() {
   timer.tick();
   if (room?.boden) room.vorab?.setHoles(room.boden.uHoleN.value > 0);
   const t0 = performance.now();
-  renderer.render(scene, camera);
+  if (aoOn()) ao.render(dt); else renderer.render(scene, camera);
   renderMs += performance.now() - t0;
   trackFps();
 }
@@ -2738,7 +2748,7 @@ if (import.meta.env.DEV) {
     timer,
     settings,
     classroom,
-    settings,
+    ao, // HD-Verdeckung (Bildvergleich in Tests)
     unlock,
     live,
     makeSave: () => makeSave(),
