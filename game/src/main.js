@@ -2751,6 +2751,7 @@ if (import.meta.env.DEV) {
     settings,
     classroom,
     ao, // HD-Verdeckung (Bildvergleich in Tests)
+    updateSlides: (dt) => updateSlides(dt), // Werbe-Aufnahme ohne Spielschleife: Einschub-Animation weiterlaufen lassen
     unlock,
     live,
     makeSave: () => makeSave(),
