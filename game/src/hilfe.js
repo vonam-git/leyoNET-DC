@@ -68,6 +68,8 @@ export const HILFE = {
       + 'Kreise sind Datendosen, Quadrate Montagepunkte für Access Points an der Decke, graue Kästchen die Patchpanels im Serverraum. '
       + 'In Levels mit Elektriker (z. B. «Sandbox – Büro und Hausinstallation») klickst du freie Dosen oder Montagepunkte an – jede bekommt den nächsten freien Port '
       + 'des gewählten Panels; die Trassenlänge wird berechnet (Festverkabelung höchstens 90 m). Die Offerte zeigt Anfahrt, Dosen, Kabel je Meter und Messung. '
+      + 'Fehlt an einer Stelle eine Dose, setzt der Elektriker eine neue: «Dose setzen» wählen und in den Raum klicken – die Doppeldose rastet am nächsten Brüstungskanal ein '
+      + '(mindestens 12 cm neben der nächsten Dose) und bekommt die nächsten Nummern des Raums, z. B. E-03/E-04. Solange sie nur geplant ist, lässt sie sich wieder entfernen. '
       + '«Elektriker beauftragen» belastet das Budget; nach kurzer Zeit ist die Arbeit gemacht und das Messprotokoll da. '
       + 'Wie in echt passieren Fehler: eine Leitung ohne Durchgang (steht im Protokoll) oder zwei vertauschte Etiketten (Protokoll ok, aber die Dose kommt am falschen Port an – mit Ping oder der Link-LED prüfen). '
       + 'Mängel reklamierst du, der Elektriker kommt gratis nach; eine unberechtigte Reklamation kostet die Anfahrt. Am Schluss den Auftrag abnehmen. '

@@ -1396,6 +1396,24 @@ export const LEVELS = [
     },
   },
   {
+    id: 'L49', tags: ['Büro', 'Hausinstallation', 'Elektriker', 'Datendose'], title: 'Level 49 - Neue Datendose am Empfang',
+    text: 'Am Empfang im Ostflügel kommt ein zweiter Arbeitsplatz dazu, aber die einzige Doppeldose (E-01/E-02) ist schon vergeben. '
+      + 'Öffne den Hausinstallationsplan (Taste P), wähle «Dose setzen» und klicke im Empfang an die Wand mit dem Brüstungskanal: '
+      + 'Die neue Doppeldose bekommt die Nummern E-03 und E-04. Plane beide Buchsen auf freie Ports von PP1 im Rack 8, prüfe die Offerte '
+      + '(Doppeldose setzen + anschliessen + Kabel + Messung) und beauftrage den Elektriker. Nach der Ausführung das Messprotokoll lesen, '
+      + 'Mängel reklamieren und abnehmen.',
+    scenario: {
+      id: 'L49-neue-dose', modus: 'katalog', budget: 700, hardware_katalog: KATALOG, buero: true, elektriker: true,
+      inventar: {},
+      aufbau: [...BUERO_RACK],
+      kabel: [...BUERO_KABEL],
+      konfig: [...BUERO_KONFIG],
+      ziele: [
+        { id: 'g1', typ: 'haus', ziele: ['E-03', 'E-04'], panel: 'pp1', text: 'Neue Doppeldose E-03/E-04 am Empfang gesetzt, beide Buchsen auf PP1 verkabelt – abgenommen ohne Mängel' },
+      ],
+    },
+  },
+  {
     id: 'SB', tags: ['Sandbox', 'Budget ∞'], title: 'Sandbox - einfach drauflos bauen',
     text: 'Unbeschränktes Budget, leerer Raum: kaufe Racks, Switches, Router, Firewalls, Patchpanels, KVM und Notebooks '
       + 'und baue dein eigenes Netz. Keine Ziele - alles, was der leyoNET-Kern kann, funktioniert. ' + BAU,

@@ -551,6 +551,11 @@ button.link { background: none; border: 0; padding: 0 0 0 4px; color: var(--focu
 .haus-svg .pp { fill: var(--graphite, #555); }
 .haus-svg .pp.on { stroke: var(--focus); stroke-width: 0.08; }
 .haus-svg .pt { stroke: var(--ink); stroke-width: 0.035; cursor: pointer; }
+.haus-svg .kanal { stroke: var(--muted); stroke-width: 0.06; opacity: 0.35; pointer-events: none; }
+.haus-svg .kanal.on { stroke: var(--focus); opacity: 0.9; stroke-width: 0.1; }
+.haus-svg.setzen .room { cursor: crosshair; }
+.haus-svg .rahmen { fill: none; stroke: var(--ink); stroke-width: 0.03; pointer-events: none; }
+.haus-svg .rahmen.plan, .haus-svg .rahmen.bestellt { stroke: var(--warn); stroke-dasharray: 0.08 0.05; }
 .haus-svg .pt:hover, .haus-svg .pt.sel { stroke: var(--focus); stroke-width: 0.08; }
 .haus .haus-svg .run { fill: none; stroke-width: 0.045; pointer-events: none; }
 .haus .haus-svg .run.verkabelt { stroke: var(--ok); }

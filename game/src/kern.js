@@ -170,6 +170,8 @@ export function reduceState(prev, msg) {
     pduLoad: msg.pduLoad ?? prev.pduLoad, // Plan v10 B2
     racksec: msg.racksec ?? prev.racksec, // Zutritt: Tueren/Schloesser je Rack
     zutritt: msg.zutritt ?? prev.zutritt, // Zutritt: Badges und Protokoll
+    haus: msg.haus !== undefined ? msg.haus : prev.haus, // Plan v14 C3b: Hausinstallationsplan (fehlte: nach dem ersten Delta war der Plan leer)
+    lastLoad: msg.lastLoad !== undefined ? msg.lastLoad : prev.lastLoad, // Plan v14 C4
     placed: prev.placed,
     devices: prev.devices,
     unlimited: prev.unlimited,

@@ -324,7 +324,7 @@ const TYPEN = {
   wlan: (g) => [`${up(g.device)} ist noch nicht im WLAN «${g.ssid}».`, 'Am Controller das WLAN anlegen, am Notebook im Reiter «WLAN» verbinden. Das Netzwerkkabel muss weg, es hat Vorrang.'],
   abdeckung: () => ['Das Funksignal reicht noch nicht überall hin.', 'Die Abdeckung ({wlan}) zeigt die Lücken. Dort fehlt ein Access Point.'],
   fehler: () => ['Es sind noch nicht alle Fehler behoben.', '{clue} gibt einen Hinweis zum nächsten Fehler: zuerst allgemein, beim zweiten Mal genau.'],
-  haus: () => ['Die Leitungen sind noch nicht fertig und abgenommen.', 'Im Hausinstallationsplan ({hausplan}) beauftragen, Messprotokoll prüfen, Mängel reklamieren, dann abnehmen.'],
+  haus: () => ['Die Leitungen sind noch nicht fertig und abgenommen.', 'Im Hausinstallationsplan ({hausplan}) beauftragen, Messprotokoll prüfen, Mängel reklamieren, dann abnehmen. Fehlt eine Dose: «Dose setzen» und an den Brüstungskanal klicken.'],
 };
 
 /** Hinweise zu einem Ziel, vom allgemeinen zum genauen (immer mindestens einer) */

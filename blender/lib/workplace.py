@@ -169,6 +169,25 @@ def build_wall_jack(name="wall_jack_1", collection=None):
     return jack
 
 
+def build_outlet_frame(name="outlet_frame_1", collection=None):
+    """Freie Dosen-Platzierung (2026-12-24): Doppeldose fuer den Bruestungskanal wie in office_v1.build_trunking
+    (Rahmen 86 x 86 mm, zwei Buchsenfelder, zwei Etiketten) - fuer Dosen, die der Elektriker neu setzt. Die Keystones
+    (kit_wall_outlet) setzt das Spiel wie bei den festen Dosen 20 mm links/rechts der Mitte. Etiketten
+    <name>_tag_a / <name>_tag_b: das Spiel schreibt die Dosen-ID darauf. Kein Kern-Geraet.
+    Ursprung: Mitte zwischen den Buchsen auf der Hoehe der Buchsenmitte, 1 mm vor der Buchse; Front -y, Wand bei +y."""
+    mb = MeshBuilder(name)
+    mb.box(-0.043, 0.043, 0.001, 0.012, -0.028, 0.058, "switch_white")                       # Rahmen (11 mm Aufbau)
+    for aa in (-0.020, 0.020):
+        mb.box(aa - 0.008, aa + 0.008, 0.0, 0.002, -0.007, 0.007, "port_black")               # Buchsenfeld
+        mb.box(aa - 0.017, aa + 0.017, 0.0002, 0.001, 0.023, 0.041, "label_white")           # Etikett
+    mb.box(-0.0015, 0.0015, 0.0006, 0.001, -0.022, 0.016, "plastic_grey")                     # Steg zwischen den Feldern
+    f = mb.finish("prop", collection=collection)
+    _bevel(f, 0.0005, 2)
+    for k, aa in (("a", -0.020), ("b", 0.020)):
+        _back_quad(f"{name}_tag_{k}", f, aa - 0.016, aa + 0.016, 0.0001, 0.024, 0.040, "label_white", {}, facing=-1)
+    return f
+
+
 def build_workstation_pc(name="pc_1", collection=None):
     """Plan v13 B3: Arbeitsplatz mit Desktop-PC - Mini-Tower (Kern-Geraet, Port 01 hinten) und Monitor links daneben
     als ein Bausatz-Teil. Ursprung = Tower (Slot slot_ws_*), Nutzer bei -y. Der Monitor ist reine Geometrie

@@ -880,6 +880,13 @@
    "leds": [],
    "ceiling": 2.7,
    "height": 1.75
+  },
+  {
+   "node": "kit_outlet_frame",
+   "type": "prop",
+   "he": 0,
+   "ports": {},
+   "leds": []
   }
  ]
 }

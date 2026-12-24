@@ -1500,6 +1500,8 @@ async function startSession(levelId, ready = false, verbund = null, load = null,
     if (msg.type === 'state' && msg.placed) {
       const key = JSON.stringify(msg.placed.map((p) => [p.node, p.vorlage]));
       room.cables.manifest = new RoomManifest({ ...SITE, devices: msg.devices ?? [] });
+      const neu = JSON.stringify(next.haus?.neu ?? []);
+      if (neu !== room.dosenKey) { room.dosenKey = neu; room.placement.setDosenNeu(next.haus?.neu); room.placedKey = null; } // freie Dosen: Slots + Rahmen
       if (key !== room.placedKey) rebuildDevices(msg.placed);
     }
     const relaid = room.cables.applyState(next);
@@ -1587,7 +1589,7 @@ function electrician(st) {
   for (const a of st.haus.auftraege) {
     if (a.status !== 'offen' || jobs.has(a.id)) continue;
     jobs.add(a.id);
-    flash(a.typ === 'neu' ? `Elektriker unterwegs: Auftrag ${a.id} (${a.lines.length} Leitungen)` : `Elektriker prüft die Reklamation ${a.ziel}`, 2600);
+    flash(a.typ === 'neu' ? `Elektriker unterwegs: Auftrag ${a.id} (${[a.lines.length && `${a.lines.length} Leitungen`, a.rahmen?.length && `${a.rahmen.length} neue Doppeldose${a.rahmen.length > 1 ? 'n' : ''}`].filter(Boolean).join(', ')})` : `Elektriker prüft die Reklamation ${a.ziel}`, 2600);
     setTimeout(async () => {
       if (room?.kern !== k) return;
       const r = await k.send({ action: 'install_done', order: a.id });

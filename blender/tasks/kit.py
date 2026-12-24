@@ -61,6 +61,7 @@ office_units = [workplace.build_wall_jack("kit_wall_outlet"), workplace.build_wo
 wallrack = devices.build_wallrack_12he("kit_wallrack")  # Plan v14 C4: Wandschrank 12 HE im Etagenverteiler
 easter = [workplace.build_wastebasket("kit_papierkorb"), workplace.build_paper_ball("kit_papierkugel")]  # Easteregg (User 2026-12-09)
 baustelle = workplace.build_site_ladder("kit_baustelle")   # Hausplan: Elektriker bei der Arbeit
+dosenrahmen = workplace.build_outlet_frame("kit_outlet_frame")  # 2026-12-24: freie Dosen-Platzierung (neue Doppeldose)
 
 # Aufstellung nur fuer die Renders (das Spiel setzt die Transformation jeder Kopie selbst)
 for k, d in enumerate(units):
@@ -78,6 +79,7 @@ wallrack.location = (-4.2, 0.0, 1.0)
 easter[0].location = (3.2, 0.6, 0.0)
 easter[1].location = (3.5, 0.6, workplace.BALL_R)
 baustelle.location = (4.4, 0.8, 0.0)
+dosenrahmen.location = (3.2, -0.3, 0.6)
 for k, d in enumerate(office_units):
     d.location = (3.2 + k * 0.6, 0.0, 0.3)
 bpy.context.view_layer.update()
@@ -121,7 +123,7 @@ render.setup_lights(objs)
 render.render_front(NAME, objs, res_long=1600, samples=32, front=(0, -1, 0))
 render.render_turntable(NAME, objs, frames=8, res=(960, 720), samples=12, elevation=0.4)
 
-templates = [rack, *units, nb, bench, *desk_units, *props_h, cooler, containment, badge, *office_units, wallrack, *easter, baustelle]
+templates = [rack, *units, nb, bench, *desk_units, *props_h, cooler, containment, badge, *office_units, wallrack, *easter, baustelle, dosenrahmen]
 for t in templates:   # Vorlagen fuer den Export in den Ursprung (Spiel klont + positioniert)
     t.location = (0.0, 0.0, 0.0)
 bpy.context.view_layer.update()

@@ -124,6 +124,37 @@ export class Placement {
     return c;
   }
 
+  /** Freie Dosen (2026-12-24): Slots und Rahmen der neuen Doppeldosen aus dem Kern-Zustand (haus.neu), vor buildDevices */
+  setDosenNeu(neu) {
+    for (const [k, sl] of this.slots) if (sl.neu) this.slots.delete(k);
+    this.dosenNeu = (neu ?? []).map((f) => ({ ...f }));
+    for (const f of this.dosenNeu) {
+      f.ids.forEach((id, k) => this.slots.set(`outlet_${id}`, { node: `outlet_${id}`, kind: 'fixed', vorlage: 'kit_wall_outlet', index: 1, room: f.room,
+        buero: true, dose: id, pos: f.buchsen[k], yaw: f.yaw, neu: f.id }));
+    }
+  }
+
+  /** Etikett einer neuen Dose (wie die gedruckten Schilder der festen Dosen) */
+  _tagMaterial(text) {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 128;
+    const g = c.getContext('2d');
+    g.fillStyle = '#f2f2ee';
+    g.fillRect(0, 0, c.width, c.height);
+    g.fillStyle = '#111';
+    g.font = '700 74px ui-monospace, Menlo, Consolas, monospace';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(text, c.width / 2, c.height / 2 + 4);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 4;
+    t.name = `dosen_etikett_${text}`; // eindeutig: unify.js buendelt nach Textur-Namen
+    // hell wie der Rahmen (siehe buildDevices); Name auf _panel: einzeln, nicht ueber unify.js
+    return new THREE.MeshStandardMaterial({ name: `dosen_etikett_${text}_panel`, map: t, color: new THREE.Color(3.6, 3.4, 3.0), roughness: 0.75, metalness: 0 });
+  }
+
   /** Masse des Einbau-Gestells (Rack oder Pult-Gestell) zu seinem Node */
   _spec(node) {
     if (node.startsWith('wallrack')) return this.kit.get('kit_wallrack'); // Plan v14 C4
@@ -156,6 +187,28 @@ export class Placement {
         if (door) door.rotation.y = -1.85;
       }
       if (p.vorlage === 'kit_cooler') this._coolers.set(p.node, c);
+    }
+    // Freie Dosen: Rahmen der gesetzten neuen Doppeldosen (die Keystones sind Kern-Geraete auf den Slots outlet_<ID>)
+    for (const f of (this.dosenNeu ?? []).filter((x) => x.status === 'gesetzt' && this.templates.has('kit_outlet_frame'))) {
+      const c = this.propClone('kit_outlet_frame', `outlet_frame_${f.id}`);
+      c.applyMatrix4(this._slotMatrix({ pos: f.mitte, yaw: f.yaw }));
+      c.updateMatrixWorld(true);
+      const tags = ['a', 'b'].map((x) => c.getObjectByName(`outlet_frame_${f.id}_tag_${x}`)).filter(Boolean);
+      f.ids.forEach((id, k) => { // Etikett ueber der eigenen Buchse (welches Feld links liegt, haengt von der Wand ab)
+        const at = new THREE.Vector3(...f.buchsen[k]);
+        const mitte = (o) => new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3()); // Quads haben den Ursprung des Rahmens
+        const t = tags.sort((x, y) => mitte(x).distanceTo(at) - mitte(y).distanceTo(at)).shift();
+        if (t) t.material = this._tagMaterial(id); // eigenes Material: batchRoom fasst es nicht mit anderen zusammen
+      });
+      // ohne Lightmap wirkt der Rahmen neben dem gebackenen Kanal grau: Weiss wie die festen Dosen
+      // (Name auf _panel: unify.js laesst das Material einzeln, sonst wuerde die Toenung in Vertex-Farben auf 1 begrenzt)
+      c.traverse((o) => {
+        if (!o.isMesh || o.material?.name !== 'switch_white') return;
+        o.material = o.material.clone();
+        o.material.name = 'switch_white_dose_panel';
+        o.material.color.multiply(new THREE.Color(4.2, 3.9, 3.3)); // gemessen: wie der gebackene Rahmen E-01 (Lightmap)
+      });
+      root.add(c);
     }
     // Plan v10 B1: Kaltgang-Einhausung ueber dem Gang zwischen den Reihen (Mitte aus den Rack-Plaetzen)
     for (const p of placed.filter((q) => q.vorlage === 'kit_containment')) {

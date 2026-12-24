@@ -175,7 +175,7 @@ check('Üben: nicht im Betrieb, in L16 und im Verbund', !kannUeben(levelById('L1
 // --- Web-Sperre, Ladeanzeige, Tasten ---
 {
   const locked = LEVELS.filter((l: any) => versionBlock(l)).map((l: any) => l.id);
-  check('Web: nur Levels mit Buero gesperrt', locked.join() === 'L28,L29,L30,L31,L32,L33,L34,L35,L39,L40,L43,L44,SBB,DEMOB', locked.join(' '));
+  check('Web: nur Levels mit Buero gesperrt', locked.join() === 'L28,L29,L30,L31,L32,L33,L34,L35,L39,L40,L43,L44,L49,SBB,DEMOB', locked.join(' '));
   let t = 0;
   const s = new Ladestand({ a: 8e6, b: 2e6 }, 4000, () => t);
   check('Laden: am Anfang keine Restzeit', s.view().rest === null && restText(null).startsWith('Restzeit'));
