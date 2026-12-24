@@ -35,8 +35,9 @@
   Danach: L46 Reverse Proxy (Server-Reiter, Regeln Host/Pfad, TLS-Terminierung; check-proxy.ts); LLDP-Netzkarte auf dem Wandbildschirm
   (erkannt gruen, Luecke orange; check-nms.ts zeichnet die Wand mit Attrappe - fing einen TDZ-Fehler, den nur der Browser zeigte);
   Funktionsschalter sec.pki (Stufe 4) und net.bluetooth (Stufe 3) blenden die neuen Reiter aus.
-  OFFEN (Entscheid User): Remote-Access-VPN (IKEv2, Kern 1.23) braucht eine Bedienung am Router/Firewall - die haben im Spiel kein
-  Fenster, nur die Konsole, und der Kern hat keinen CLI-Befehl dafuer. Ebenso BLE-Sensor (neues Asset im Web- UND HD-Bausatz noetig).
+  Router-Fenster (User 2026-12-24): Router/Firewall im Rack anvisieren + benutzen = Weboberflaeche (Uebersicht, VPN-Einwahl IKEv2);
+  Notebook-Reiter «VPN»; Ziel-Art vpn; L47 (Notebook am ONT-LAN2 = «unterwegs»); check-ravpn.ts. Reiter nur mit Funktion net.vpn.
+  OFFEN (Entscheid User): BLE-Sensor (neues Asset im Web- UND HD-Bausatz noetig).
 
 - 2026-12-16: H2 fertig: Grafikstufe «HD» (nur mit HD-Paket), HD-Bausatz (35 Vorlagen, 34.7 MB), feine Kabel und Stecker, Test check-hd.mjs.
   HD-Grenzen bestaetigt (User). App mit HD wird im PRIVATEN Repo gebaut (desktop-hd.yml), nie im oeffentlichen (Artefakte waeren oeffentlich).

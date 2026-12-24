@@ -1345,6 +1345,38 @@ export const LEVELS = [
     },
   },
   {
+    // leyoNET 1.23: Remote-Access-VPN (IKEv2/EAP) - Einwahl am Router-Fenster, VPN-Client auf dem Notebook
+    id: 'L47', tags: ['VPN', 'Internet', 'Router', 'Homeoffice'], title: 'Level 47 - VPN-Einwahl: von unterwegs ins Firmennetz',
+    text: 'Mika arbeitet heute auswärts: Sein Notebook NB2 hängt am zweiten Anschluss des Providers (LAN2) – das steht für «irgendwo im Internet». '
+      + 'Das Intranet auf SRV1 (192.168.1.80) soll er trotzdem öffnen können, aber nur verschlüsselt und mit Anmeldung. '
+      + 'RT1 im Rack anvisieren und benutzen (Weboberfläche des Routers) → «VPN-Einwahl»: Adressbereich für die Clients 10.0.9.0/24, geschütztes Netz 192.168.1.0/24, '
+      + 'ein Zugang für Benutzer mika. Dann auf NB2, Reiter «VPN»: Gateway = öffentliche Adresse von RT1 (203.0.113.2), Benutzer und Passwort, «Verbinden». '
+      + 'Ohne VPN kommt NB2 nicht hinein – private Adressen werden im Internet nicht geroutet.',
+    scenario: {
+      id: 'L47-ravpn', modus: 'katalog', budget: 0, hardware_katalog: KATALOG, inventar: {},
+      aufbau: [{ vorlage: 'kit_rack', slot: 'slot_rack_8' }, { vorlage: 'kit_isp', rack: 'rack_8', u: 30 }, { vorlage: 'kit_router', rack: 'rack_8', u: 31 },
+        { vorlage: 'kit_switch', rack: 'rack_8', u: 33 }, { vorlage: 'kit_server', rack: 'rack_8', u: 35 },
+        { vorlage: 'kit_notebook', slot: 'slot_nb_1' }, { vorlage: 'kit_notebook', slot: 'slot_nb_2' }],
+      kabel: [{ from: 'rt1/01', to: 'isp1/01', item: 'patch-cat6-1.0-gelb' }, { from: 'rt1/02', to: 'sw1/01', item: 'patch-cat6-1.0-gelb' },
+        { from: 'srv1/01', to: 'sw1/02', item: 'patch-cat6-2.0-gruen' }, { from: 'nb1/01', to: 'sw1/10', item: 'patch-cat6-5.0-grau' },
+        { from: 'nb2/01', to: 'isp1/02', item: 'patch-cat6-5.0-grau' }],
+      konfig: [
+        { action: 'power', device: 'nb1', on: true }, { action: 'power', device: 'nb2', on: true },
+        { action: 'cli', device: 'rt1', lines: ['enable', 'configure terminal', 'hostname RT1', 'interface eth0', 'ip address 203.0.113.2 255.255.255.252', 'no shutdown',
+          'interface eth1', 'ip address 192.168.1.1 255.255.255.0', 'no shutdown', 'exit', 'ip route 0.0.0.0 0.0.0.0 203.0.113.1', 'end'] },
+        { action: 'set_ip', device: 'srv1', ip: '192.168.1.80', mask: '255.255.255.0', gateway: '192.168.1.1' },
+        { action: 'set_ip', device: 'nb1', ip: '192.168.1.10', mask: '255.255.255.0', gateway: '192.168.1.1' },
+        { action: 'set_ip', device: 'nb2', ip: '203.0.113.6', mask: '255.255.255.252', gateway: '203.0.113.5' },
+        { action: 'server_web', device: 'srv1', enabled: true, file: { path: '/index.html', content: '<h1>Intranet</h1><p>Nur für Mitarbeitende</p>' } },
+      ],
+      ziele: [
+        { id: 'g1', typ: 'core', text: 'NB2 erreicht RT1 über das Internet (Ping 203.0.113.2)', check: { type: 'ping', from: 'nb2', to: '203.0.113.2' } },
+        { id: 'g2', typ: 'vpn', device: 'nb2', text: 'VPN-Verbindung von NB2 steht (Adresse aus 10.0.9.0/24)' },
+        { id: 'g3', typ: 'core', text: 'NB2 öffnet das Intranet durch den Tunnel: http://192.168.1.80/', requires: 'g2', check: { type: 'http', from: 'nb2', url: 'http://192.168.1.80/' } },
+      ],
+    },
+  },
+  {
     id: 'SB', tags: ['Sandbox', 'Budget ∞'], title: 'Sandbox - einfach drauflos bauen',
     text: 'Unbeschränktes Budget, leerer Raum: kaufe Racks, Switches, Router, Firewalls, Patchpanels, KVM und Notebooks '
       + 'und baue dein eigenes Netz. Keine Ziele - alles, was der leyoNET-Kern kann, funktioniert. ' + BAU,

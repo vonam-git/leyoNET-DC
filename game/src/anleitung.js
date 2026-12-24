@@ -318,6 +318,7 @@ const TYPEN = {
   badge_inactive: () => ['Ein Badge, den niemand mehr braucht, ist noch aktiv.', 'Am Badge-Leser neben der Tür ({use}) sperren.'],
   racks_locked: () => ['Mindestens ein Rack ist nicht abgeschlossen.', 'Beide Türen schliessen ({use}), dann mit {remove} abschliessen.'],
   ap: () => ['Der Access Point meldet sich noch nicht beim Controller.', 'Er braucht Strom (PoE), eine Adresse per DHCP und die Adresse des Controllers (option 43 im Pool).'],
+  vpn: (g) => [`Die VPN-Verbindung von ${up(g.device)} steht noch nicht.`, `Am Router im Rack (anvisieren, benutzen) im Reiter «VPN-Einwahl» Adressbereich, geschütztes Netz und einen Zugang anlegen. Dann auf ${up(g.device)} im Reiter «VPN» die öffentliche Adresse des Routers, Benutzer und Passwort eintragen. «Keine Antwort» heisst: falsche Adresse oder kein Weg übers Internet.`],
   wlan: (g) => [`${up(g.device)} ist noch nicht im WLAN «${g.ssid}».`, 'Am Controller das WLAN anlegen, am Notebook im Reiter «WLAN» verbinden. Das Netzwerkkabel muss weg, es hat Vorrang.'],
   abdeckung: () => ['Das Funksignal reicht noch nicht überall hin.', 'Die Abdeckung ({wlan}) zeigt die Lücken. Dort fehlt ein Access Point.'],
   fehler: () => ['Es sind noch nicht alle Fehler behoben.', '{clue} gibt einen Hinweis zum nächsten Fehler: zuerst allgemein, beim zweiten Mal genau.'],

@@ -1164,6 +1164,18 @@ export class EmbeddedKern extends LocalKern {
     if (fresh) this._delta(before, [], []); // Ziele neu bewerten
   }
 
+  /** leyoNET 1.23: Router-Fenster - Schnittstellen, Routen, VPN-Einwahl und eingewaehlte Clients (laufende Simulation) */
+  _routerInfo(id, d) {
+    const on = this.powered.has(id);
+    const cabled = new Set(this.t.cables.flatMap((c) => [c.a, c.b]).filter((e) => e.device === d.id).map((e) => e.iface));
+    const st = on && d.vpnServer ? this._liveSim().getDeviceState(d.id)?.raServer ?? null : null;
+    return { on, kind: d.type, hostname: d.hostname ?? d.name,
+      ifaces: d.interfaces.slice(0, 8).map((x, n) => ({ name: core.cliIfaceName(d, n), port: String(n + 1).padStart(2, '0'), ip: x.ip ?? '', mask: x.mask ?? '', cable: cabled.has(n), up: x.enabled !== false })),
+      routes: (d.routes ?? []).map((r) => ({ ...r })), gateway: d.gateway ?? '',
+      vpn: d.vpnServer ? { name: d.vpnServer.name, pool: d.vpnServer.pool, network: d.vpnServer.network, users: d.vpnServer.users.map((u) => ({ ...u })) } : null,
+      clients: (st?.clients ?? []).map((c) => ({ user: c.user, address: c.address, peer: c.peer })) };
+  }
+
   /** Laufende Simulation fuer die Konsole (ping, show): einmal hochgefahren, bis sich das Netz aendert.
    *  Plan v5 F: Laeuft ein Live-Angriff, steckt der virtuelle Angreifer mit im Netz (nur in dieser Simulation). */
   _liveSim() {
@@ -1404,6 +1416,11 @@ export class EmbeddedKern extends LocalKern {
           .flatMap((x) => x.lines).filter((l) => !g.panel || l.panel === g.panel).map((l) => l.ziel));
         const n = g.ziele.filter((z) => ok.has(z)).length;
         return { id: g.id, text: g.text, done: n === g.ziele.length, progress: `${n}/${g.ziele.length}` };
+      }
+      if (g.typ === 'vpn') { // leyoNET 1.23: Remote-Access-VPN steht (Client hat eine Adresse aus dem Bereich)
+        const cid = this.coreId.get(g.device);
+        const st = cid && this.powered.has(g.device) ? this._liveSim().getDeviceState(cid)?.raClient : null;
+        return { id: g.id, text: g.text, done: st?.status === 'up' };
       }
       if (g.typ === 'ap') {
         const ap = this.placed.find((x) => x.slot === `slot_ap_${g.mount}`)?.ids[0];
@@ -2901,6 +2918,11 @@ export class EmbeddedKern extends LocalKern {
         sec.serverCert = d.serverCert ? { subject: d.serverCert.subject, issuer: d.serverCert.issuer, until: d.serverCert.notAfter, serial: d.serverCert.serial } : null;
       }
       if (core.canBluetooth(d.type)) sec.bt = this._btInfo(intent.device); // leyoNET 1.24
+      if (core.isRouterLike(d.type)) sec.router = this._routerInfo(intent.device, d); // leyoNET 1.23: Router-Fenster
+      if (core.canVpnClient(d.type)) { // leyoNET 1.23: VPN-Client am Endgeraet
+        const st = d.vpnClient && on ? this._liveSim().getDeviceState(d.id)?.raClient ?? null : null;
+        sec.vpn = { client: d.vpnClient ? { ...d.vpnClient } : null, state: st ? { status: st.status, error: st.error ?? null, address: st.address ?? '', network: st.network ?? '' } : null };
+      }
       if (['notebook', 'server', 'pc', 'smartphone'].includes(d.type)) {
         sec.trusted = [...(d.trustedCas ?? [])];
         sec.cas = this.t.devices.filter((x) => x.ca).map((x) => ({ id: [...this.coreId].find(([, c]) => c === x.id)?.[0] ?? x.name, root: x.ca.root.subject }));
@@ -3221,6 +3243,28 @@ export class EmbeddedKern extends LocalKern {
       const before = this._leds();
       const r = intent.key === 'syslogServer' ? core.setSyslogServer(this.t, d.id, !!intent.on) : core.setProtection(this.t, d.id, intent.key, !!intent.on);
       if (!r.ok) return reject('rule', `nicht moeglich (${r.error.code})`);
+      this.t = r.value;
+      this._delta(before, [], []);
+      return { type: 'ack', seq, rev: this.rev };
+    }
+    if (intent.action === 'router_vpn' || intent.action === 'vpn_client') {
+      // leyoNET 1.23: Remote-Access-VPN (IKEv2/EAP) - Einwahl am Router/an der Firewall, Verbindung am Endgeraet
+      const d = this._dev(intent.device);
+      const gw = intent.action === 'router_vpn';
+      if (!d || (gw ? !core.isRouterLike(d.type) : !core.canVpnClient(d.type))) return reject('rule', gw ? 'die VPN-Einwahl gibt es nur am Router oder an der Firewall' : 'dieses Gerät hat keinen VPN-Client');
+      if (!this.powered.has(intent.device)) return reject('rule', `${intent.device.toUpperCase()} hat keinen Strom`);
+      const v = intent.vpn;
+      const s = (x, n) => String(x ?? '').trim().slice(0, n);
+      const r = gw ? core.setVpnServer(this.t, d.id, v ? { name: s(v.name, 40) || 'Einwahl', pool: s(v.pool, 20), network: s(v.network, 20),
+        users: (Array.isArray(v.users) ? v.users : []).slice(0, 16).map((u) => ({ user: s(u?.user, 32), pass: String(u?.pass ?? '').slice(0, 64) })) } : null)
+        : core.setVpnClient(this.t, d.id, v ? { name: s(v.name, 40) || 'Firma', gateway: s(v.gateway, 40), user: s(v.user, 32), pass: String(v.pass ?? '').slice(0, 64) } : null);
+      if (!r.ok) {
+        const e = r.error;
+        return reject('rule', ({ invalidNetwork: `${{ pool: 'Adressbereich', network: 'Geschütztes Netz' }[e.field] ?? 'Netz'}: bitte als Netz/Präfix, z.B. ${e.field === 'pool' ? '10.0.9.0/24' : '192.168.1.0/24'}`,
+          invalidIp: 'Gateway: bitte die öffentliche IPv4-Adresse des Routers', textTooLong: e.field === 'users' || e.field === 'user' ? 'Jeder Zugang braucht einen Benutzernamen (höchstens 32 Zeichen).' : 'Name fehlt oder ist zu lang.',
+          vpnKeyLength: 'Passwort fehlt (1–64 Zeichen).', duplicateUser: `Benutzer «${e.params?.value}» doppelt.`, tooMany: 'Höchstens 16 Zugänge.' })[e.code] ?? `nicht möglich (${e.code}${e.field ? `: ${e.field}` : ''})`);
+      }
+      const before = this._leds();
       this.t = r.value;
       this._delta(before, [], []);
       return { type: 'ack', seq, rev: this.rev };

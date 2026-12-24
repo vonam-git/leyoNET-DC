@@ -162,6 +162,7 @@ export class GameUI {
     if ((info.cas?.length || info.trusted?.length) && this.featureOn('sec.pki')) tabs.Zertifikate = () => this._trustTab(nb, info); // leyoNET 1.23: Trust Store
     if (info.wifi) tabs.WLAN = () => this._wifiTab(nb, info); // Plan v14 C6
     if (info.bt && this.featureOn('net.bluetooth')) tabs.Bluetooth = () => this._btTab(nb, info); // leyoNET 1.24
+    if (info.vpn && this.featureOn('net.vpn')) tabs.VPN = () => this._vpnTab(nb, info); // leyoNET 1.23: Remote-Access-VPN
     if (info.printers?.length) tabs.Drucken = () => this._printTab(nb, info); // Plan v17 K5
     // Plan v5 I/J: Helpdesk (Tickets), sobald es Tickets gibt oder das Level Betrieb hat; Monitoring nur im Betrieb
     const st = this.state();
@@ -279,6 +280,106 @@ export class GameUI {
     const w = this._win(ap.toUpperCase(), { 'Access Point': tab }, { icon: 'AP', sub: `Access Point · ${a.joined ? 'beim Controller' : a.poe.powered ? 'ohne Controller' : 'ohne Strom'}` });
     this._show(w.win);
     w.select('Access Point');
+  }
+
+  // ---------- Router / Firewall (leyoNET 1.23) ----------
+  /** Weboberflaeche des Routers: Uebersicht (Schnittstellen, Routen) und VPN-Einwahl. Alles Weitere bleibt an der Konsole. */
+  async openRouter(rt) {
+    const info = await this.kern().send({ action: 'device_info', device: rt });
+    if (info.type === 'reject' || !info.router) return;
+    const r = info.router;
+    const label = rt.toUpperCase();
+    const kind = r.kind === 'firewall' ? 'Firewall' : 'Router';
+    if (!r.on) {
+      const w = this._win(label, { [kind]: () => el('div', { class: 'boot' }, el('div', {}, el('div', { class: 't' }, `${label} hat keinen Strom`),
+        el('div', { class: 's' }, 'Stromkabel von einer PDU-Steckdose (hinten im Rack) an das Netzteil PSU stecken.'))) }, { icon: kind === 'Firewall' ? 'FW' : 'RT', sub: `${kind} · aus` });
+      this._show(w.win);
+      w.select(kind);
+      return;
+    }
+    const overview = () => el('div', { class: 'ui-form ops' },
+      el('div', { class: 'lead' }, `Weboberfläche von ${r.hostname}. Adressen, Routen, NAT und Regeln stellst du an der Konsole ein (Konsolkabel oder KVM) – hier siehst du den Stand und richtest die VPN-Einwahl ein.`),
+      el('table', { class: 'mon' }, el('thead', {}, el('tr', {}, ...['Port', 'Schnittstelle', 'Adresse', 'Kabel'].map((h) => el('th', {}, h)))),
+        el('tbody', {}, ...r.ifaces.map((x) => el('tr', {}, el('td', {}, x.port), el('td', {}, x.name), el('td', {}, x.ip ? `${x.ip} / ${x.mask}` : '–'), el('td', {}, x.cable ? '✓' : '–'))))),
+      el('h4', {}, 'Statische Routen'),
+      r.routes.length ? el('table', { class: 'mon' }, el('tbody', {}, ...r.routes.map((x) => el('tr', {}, el('td', {}, `${x.network} / ${x.mask}`), el('td', {}, `→ ${x.gateway}`)))))
+        : el('p', { class: 'muted' }, 'keine'));
+    const tabs = { Übersicht: overview, ...(this.featureOn('net.vpn') ? { 'VPN-Einwahl': () => this._raTab(rt, r) } : {}) };
+    const pub = r.ifaces.find((x) => x.ip && x.cable)?.ip;
+    const w = this._win(label, tabs, { icon: kind === 'Firewall' ? 'FW' : 'RT', sub: `${kind} · ${pub ?? 'noch keine Adresse'}` });
+    this._show(w.win);
+    w.select('Übersicht');
+  }
+
+  /** Remote-Access-VPN (IKEv2/EAP): Adressbereich fuer die Clients, geschuetztes Netz, Zugaenge; eingewaehlte Clients */
+  _raTab(rt, r) {
+    const v = r.vpn ?? { name: 'Mitarbeiter', pool: '', network: '', users: [] };
+    const users = v.users.map((u) => ({ ...u }));
+    const msg = el('div', { class: 'ui-msg' });
+    const field = (attrs) => { const i = el('input', { spellcheck: 'false', ...attrs }); i.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); }); return i; };
+    const name = field({ value: v.name, size: 18 });
+    const pool = field({ value: v.pool, size: 18, placeholder: '10.0.9.0/24' });
+    const net = field({ value: v.network, size: 18, placeholder: '192.168.1.0/24' });
+    const body = el('tbody');
+    const draw = () => body.replaceChildren(...users.map((u, k) => el('tr', {},
+      el('td', {}, field({ value: u.user, size: 14, placeholder: 'mika', oninput: (e) => { u.user = e.target.value; } })),
+      el('td', {}, field({ value: u.pass, size: 14, placeholder: 'Passwort', oninput: (e) => { u.pass = e.target.value; } })),
+      el('td', {}, el('button', { class: 'btn secondary', onclick: () => { users.splice(k, 1); draw(); } }, '✕')))));
+    draw();
+    const send = async (vpn) => {
+      const res = await this.kern().send({ action: 'router_vpn', device: rt, vpn });
+      msg.className = `ui-msg ${res.type === 'ack' ? 'ok' : 'err'}`;
+      msg.textContent = res.type === 'ack' ? (vpn ? `Gespeichert. Clients wählen sich bei der öffentlichen Adresse von ${rt.toUpperCase()} ein und bekommen eine Adresse aus ${vpn.pool}.` : 'VPN-Einwahl aus.') : res.reason;
+    };
+    const row = (k, inp, hint) => el('label', { class: 'field' }, el('span', {}, k), inp, hint ? el('small', { class: 'muted' }, hint) : '');
+    return el('div', { class: 'ui-form' },
+      el('div', { class: 'lead' }, 'VPN-Einwahl (IKEv2 mit Benutzer und Passwort): Mitarbeitende verbinden sich von unterwegs über das Internet. Ihr Gerät bekommt eine Adresse aus dem Bereich '
+        + 'und erreicht durch den verschlüsselten Tunnel das geschützte Netz – sonst nichts.'),
+      row('Name', name), row('Adressbereich für Clients', pool, 'eigenes Netz, das es sonst nirgends gibt'), row('Geschütztes Netz', net, 'das Firmennetz hinter dem Router'),
+      el('h4', {}, 'Zugänge'),
+      el('table', { class: 'mon' }, el('thead', {}, el('tr', {}, ...['Benutzer', 'Passwort', ''].map((h) => el('th', {}, h)))), body),
+      el('div', {}, el('button', { class: 'btn secondary', onclick: () => { if (users.length < 16) { users.push({ user: '', pass: '' }); draw(); } } }, '+ Zugang'), ' ',
+        el('button', { class: 'btn', onclick: () => send({ name: name.value, pool: pool.value, network: net.value, users: users.filter((u) => u.user || u.pass) }) }, 'Speichern'), ' ',
+        el('button', { class: 'btn secondary', onclick: () => send(null) }, 'Einwahl aus')),
+      msg,
+      el('h4', {}, 'Eingewählt'),
+      r.clients.length ? el('table', { class: 'mon' }, el('thead', {}, el('tr', {}, ...['Benutzer', 'Adresse im Tunnel', 'von (öffentlich)'].map((h) => el('th', {}, h)))),
+        el('tbody', {}, ...r.clients.map((c) => el('tr', {}, el('td', {}, c.user), el('td', {}, c.address), el('td', {}, c.peer)))))
+        : el('p', { class: 'muted' }, 'niemand (Fenster neu öffnen, um den Stand zu sehen)'));
+  }
+
+  /** VPN-Client am Notebook: Gateway, Benutzer, Passwort; Zustand des Tunnels */
+  _vpnTab(nb, info) {
+    const c = info.vpn.client ?? { name: 'Firma', gateway: '', user: '', pass: '' };
+    const field = (attrs) => { const i = el('input', { spellcheck: 'false', ...attrs }); i.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); }); return i; };
+    const gw = field({ value: c.gateway, size: 18, placeholder: '203.0.113.2' });
+    const user = field({ value: c.user, size: 18, autocomplete: 'off' });
+    const pass = field({ value: c.pass, size: 18, type: 'password', autocomplete: 'off' });
+    const state = el('div', { class: 'ui-msg' });
+    const show = (st, client) => {
+      if (!client) { state.className = 'ui-msg'; state.textContent = 'Nicht verbunden.'; return; }
+      const ok = st?.status === 'up';
+      state.className = `ui-msg ${ok ? 'ok' : 'err'}`;
+      state.textContent = ok ? `🔒 Verbunden – Adresse im Tunnel ${st.address}, erreichbar: ${st.network}.`
+        : st?.error === 'authFailed' ? 'Abgewiesen: Benutzer oder Passwort falsch.'
+          : st?.error === 'noAnswer' ? `Keine Antwort von ${client.gateway}: Ist das die öffentliche Adresse des Routers, ist dort die Einwahl eingerichtet und der Weg übers Internet frei?`
+            : 'Verbindung wird aufgebaut …';
+    };
+    show(info.vpn.state, info.vpn.client);
+    const apply = async (vpn) => {
+      const r = await this.kern().send({ action: 'vpn_client', device: nb, vpn });
+      if (r.type !== 'ack') { state.className = 'ui-msg err'; state.textContent = r.reason; return; }
+      const i = await this.kern().send({ action: 'device_info', device: nb });
+      show(i.vpn?.state, i.vpn?.client);
+    };
+    return el('div', { class: 'ui-form' },
+      el('div', { class: 'lead' }, 'VPN-Verbindung ins Firmennetz (IKEv2): Das Notebook meldet sich mit Benutzer und Passwort beim Router der Firma an und schickt danach alles fürs Firmennetz verschlüsselt durch den Tunnel.'),
+      el('label', { class: 'field' }, el('span', {}, 'Gateway (öffentliche Adresse des Routers)'), gw),
+      el('label', { class: 'field' }, el('span', {}, 'Benutzer'), user),
+      el('label', { class: 'field' }, el('span', {}, 'Passwort'), pass),
+      el('div', {}, el('button', { class: 'btn', onclick: () => apply({ name: c.name || 'Firma', gateway: gw.value, user: user.value, pass: pass.value }) }, 'Verbinden'), ' ',
+        el('button', { class: 'btn secondary', onclick: () => apply(null) }, 'Trennen')),
+      state);
   }
 
   /** WLAN-Controller im Rack: Verwaltungsadresse, WLANs (Profile), Access Points, Clients */

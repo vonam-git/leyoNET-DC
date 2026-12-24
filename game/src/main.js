@@ -1698,7 +1698,7 @@ function useTarget() {
   if (ticketScreenHover()) { openUi(() => ui.openTickets()); return; }
   if (wallHover()) { if (room.wall) room.wall.mesh.visible = true; openUi(() => ui.openPlan()); return; }
   const srv = serverHover();
-  if (srv) { openUi(() => (srv.startsWith('wc') ? ui.openWlc(srv) : ui.openServer(srv))); return; }
+  if (srv) { openUi(() => (srv.startsWith('wc') ? ui.openWlc(srv) : /^(rt|fw)/.test(srv) ? ui.openRouter(srv) : ui.openServer(srv))); return; } // leyoNET 1.23: Router-Fenster
   const ap = apHover();
   if (ap) { openUi(() => ui.openAp(ap)); return; } // Plan v14 C6
   const dp = dosePhoneHover();
@@ -1841,7 +1841,7 @@ function serverHover() {
   if (!h || h.distance > 2.2 || room.interact.hover) return null;
   const e = room.placement.entryOf(h.name);
   const id = e && room.cables.manifest?.byNode.get(e.node)?.id;
-  return /^(srv|wc)\d/.test(id ?? '') && room.kern?.coreId?.has(id) ? id : null;
+  return /^(srv|wc|rt|fw)\d/.test(id ?? '') && room.kern?.coreId?.has(id) ? id : null;
 }
 
 /** Plan v14 C6: Access Point an der Decke vor dem Fadenkreuz (von unten, etwas weiter weg als ein Rack) */
@@ -2221,6 +2221,7 @@ function updatePrompt() {
       : stickHover() ? 'USB-Stick, gefunden — E: untersuchen'
       : papierHover() ? 'Papierkugel — E: aufheben'
       : serverHover()?.startsWith('wc') ? `WLAN-Controller ${serverHover().toUpperCase()} — E: verwalten (WLANs, Access Points, Clients) · R: ausbauen`
+      : /^(rt|fw)/.test(serverHover() ?? '') ? `${serverHover().startsWith('fw') ? 'Firewall' : 'Router'} ${serverHover().toUpperCase()} — E: Weboberfläche (Übersicht, VPN-Einwahl) · R: ausbauen`
       : serverHover() ? `Server ${serverHover().toUpperCase()} — E: verwalten (IP, Webserver, Load Balancer, Speicher) · R: ausbauen`
       : dosePhoneHover() ? `${dosePhoneHover().name} (hinter Dose ${dosePhoneHover().ref.split('/')[1]}) — E: Display (Anruf, Anmeldung, PoE)`
       : apHover() ? `Access Point ${apHover().toUpperCase()} — E: Status (Strom, Controller, Funknetze) · R: abmontieren`

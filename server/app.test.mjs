@@ -516,7 +516,7 @@ test('Statistik wird nie überschrieben: Abschlüsse je Level bleiben, beschädi
   assert.ok(app.warnings.some((w) => /beschädigt/.test(w)));
   // die Statistik kennt alle eingebauten Levels (Liste aus dem Kern), auch die neuesten
   const { LEVEL_LIST } = require('./kern.cjs');
-  assert.ok(LEVEL_LIST.some((l) => l.id === 'L46') && LEVEL_LIST.filter((l) => /^L\d+$/.test(l.id)).length === 46, 'Level 1-46 in der Statistik');
+  assert.ok(LEVEL_LIST.some((l) => l.id === 'L47') && LEVEL_LIST.filter((l) => /^L\d+$/.test(l.id)).length === 47, 'Level 1-47 in der Statistik');
 });
 
 test('Datenschutz: keine Adresse, kein Klartext-Geheimnis, kein Protokoll auf der Platte', () => {
