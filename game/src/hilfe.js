@@ -106,7 +106,8 @@ export const HILFE = {
       + '(name:passwort, optional :VLAN – dann landet das Gerät nach der Anmeldung in diesem VLAN). Am Notebook oder PC im Reiter «Netzwerk» Benutzer und Passwort. show authentication sessions zeigt, wer angemeldet ist.'),
     H('Port-Defekte'), P('Nicht jede Störung ist Konfiguration: Ein Switch-Port kann kaputt sein. CRC-Fehler = die Link-LED leuchtet, aber jeder Rahmen kommt kaputt an (defekte Buchse). '
       + 'Duplex-Konflikt = eine Seite sendet gleichzeitig, die andere nicht: etwa jedes zweite Paket geht verloren, alles ist «langsam». Flackernder Link = die LED blinkt orange, alle paar Sekunden ist die Verbindung weg. '
-      + 'An der Konsole zeigt show interfaces counters errors die Fehlerzähler je Port (FCS-Err, Late-Col, Link-Flaps). Duplex: am Port duplex auto. Defekte Buchse oder flackernder Link: die Gegenstelle auf einen freien Port umstecken und diesen gleich konfigurieren.'),
+      + 'An der Konsole zeigt show interfaces counters errors die Fehlerzähler je Port (FCS-Err, Late-Col, Link-Flaps). Duplex: am Port duplex auto. Defekte Buchse oder flackernder Link: die Gegenstelle auf einen freien Port umstecken und diesen gleich konfigurieren. '
+      + 'show environment zeigt an Switch, Router und Firewall die Zuluft des Racks, die Netzteile mit ihrer PDU (Ausfall, fehlende A/B-Redundanz), Lüfter und Leistung.'),
     H('Fehlersuche'), P('In Level 16 stecken jedes Mal andere Fehler. Nicht weiter? {clue} zeigt einen Hinweis zum nächsten offenen Fehler – erst allgemein, beim zweiten Mal genau. Wer ohne Hinweis durchkommt, bekommt das Abzeichen «Spürnase».'),
   ],
   Konfigurieren: [

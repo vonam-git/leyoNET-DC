@@ -19,7 +19,7 @@
 //                         Endgeraet: Kabel liegt, aber kein Link (LED aus) - wie in echt.
 import * as core from '../../vendor/leyonet/src/core/index.ts';
 import { LocalKern } from './kern.js';
-import { OVERHEAT_TICKS, PDU_KW, RECOVER_T, T_CRIT, computeThermal, elecOf } from './thermal.js';
+import { OVERHEAT_TICKS, PDU_KW, RECOVER_T, T_CRIT, T_SUPPLY as T_SUPPLY_ROOM, WATT, computeThermal, elecOf } from './thermal.js';
 import { UEBERGABE, partnerGoal, verbundTopology } from './verbund.js';
 import { nextHint, puzzleFixed, rollPuzzle } from './fehlersuche.js';
 import { PREISE, apTarget, isAp, isSteig, messung, offerte, panelPos, rollFault, routeLength, steigZiel } from './hausplan.js';
@@ -1887,6 +1887,39 @@ export class EmbeddedKern extends LocalKern {
    * Plan v17 K1: Fehlersuche an Ports. «show interfaces counters errors» (Fehlerzaehler je Port, wie Cisco IOS, gekuerzt) und im
    * Interface-Modus «duplex auto|full» / «speed auto|100|1000»: behebt einen Duplex-Konflikt. Rueckgabe { lines, t } oder null.
    */
+  /** show environment (Spiel: Rechenzentrum): Zuluft des Racks, Netzteile mit Stromquelle, Luefter, Leistung - Werte aus Waerme und Strom des Spiels */
+  _consoleEnv(session, cid, line) {
+    if (!/^\s*(do\s+)?sh(o|ow)?\s+env(i|ir|iro|iron|ironm|ironme|ironmen|ironment)?(\s+all)?\s*$/i.test(line)) return null;
+    const d = cid && this.t.devices.find((x) => x.id === cid);
+    if (!d || !['switch', 'l3switch', 'router', 'firewall'].includes(d.type)) return { lines: ['% Invalid input detected'] };
+    const id = [...this.coreId].find(([, c]) => c === cid)?.[0];
+    const pad = (x, w) => String(x).padEnd(w);
+    const W = 12;
+    const rack = id && this._rackOf(id);
+    const th = rack ? this.thermal().racks[rack] : null;
+    const t = th ? Math.round(th.t) : T_SUPPLY_ROOM;
+    const tState = t >= T_CRIT ? 'KRITISCH' : t > 32 ? 'WARNUNG' : t > 27 ? 'erhöht' : 'OK';
+    const psus = this.links.filter((l) => l.power === id && l.outlet).map((l) => ({ port: [l.a, l.b].find((r) => r.startsWith(`${id}/`))?.split('/')[1] ?? 'psu', outlet: l.outlet, live: this._outletLive(l.outlet) }));
+    const kit = this.manifest.json.devices.find((x) => x.id === id);
+    const slots = Object.keys(kit?.ports ?? {}).filter((p) => /^psu\d?$/.test(p));
+    const psuRows = (slots.length ? slots : ['psu']).map((p, n) => {
+      const c = psus.find((x) => x.port === p);
+      const src = c ? c.outlet.split('/')[0].toUpperCase() : '';
+      return `${pad(`PSU${n + 1}`, W)}${pad(this.hardwired.has(id) && !c ? 'fest verdrahtet' : c ? `an ${src} (${c.outlet.split('/')[1]})` : 'kein Kabel', 24)}${!c && !this.hardwired.has(id) ? 'nicht vorhanden' : c && !c.live ? 'AUSFALL (keine Spannung)' : 'OK'}`;
+    });
+    const watt = WATT[id.replace(/\d+$/, '')] ?? 60;
+    const on = this.powered.has(id);
+    return { lines: [
+      `Umgebung ${id.toUpperCase()}${rack ? ` (Rack ${rack.replace(/^rack_/, '')})` : ''}`,
+      `${pad('Temperatur', W)}${pad(`Einlass ${t} °C`, 24)}${tState}${th ? '' : ' (Raumluft)'}`,
+      ...psuRows,
+      `${pad('Lüfter', W)}${pad(on ? (t > 27 ? 'hohe Drehzahl' : 'normal') : 'steht', 24)}${on ? 'OK' : '–'}`,
+      `${pad('Leistung', W)}${on ? `${watt} W` : '0 W'}`,
+      ...(psuRows.length > 1 && psus.filter((x) => x.live).length < 2 && on ? ['% Keine Redundanz: nur ein Netzteil hat Strom (A/B-Speisung fehlt)'] : []),
+      ...(th && t > 27 ? ['% Zuluft über 27 °C (ASHRAE A1 empfohlen): Kühlung oder Einhausung prüfen'] : []),
+    ] };
+  }
+
   _consolePortErr(session, cid, line) {
     const show = /^\s*(do\s+)?sh(o|ow)?\s+int(e|er|erf|erfa|erface|erfaces)?\s+count(e|er|ers)?\s+err(o|or|ors)?\s*$/i.test(line);
     const set = /^\s*(duplex\s+(auto|full)|speed\s+(auto|10|100|1000))\s*$/i.test(line);
@@ -3491,7 +3524,7 @@ export class EmbeddedKern extends LocalKern {
       // show-Befehle sehen den laufenden Zustand (gelernte Routen, Nachbarn, DHCP); beim Nachspielen (quiet) ohne Simulation
       const cid = this.coreId.get(this.sessionDev.get(intent.session));
       const qos = this._consoleQos(session, cid, String(intent.line ?? '')) ?? this._consolePortErr(session, cid, String(intent.line ?? ''))
-        ?? this._consoleNms(session, cid, String(intent.line ?? ''));
+        ?? this._consoleNms(session, cid, String(intent.line ?? '')) ?? this._consoleEnv(session, cid, String(intent.line ?? ''));
       if (qos) {
         if (qos.t) { this.t = qos.t; this._delta(before, [], []); }
         return { type: 'ack', seq, rev: this.rev, lines: qos.lines, prompt: core.prompt(this.t, session), close: false };
