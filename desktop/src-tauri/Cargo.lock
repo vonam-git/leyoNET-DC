@@ -1691,7 +1691,7 @@ dependencies = [
 
 [[package]]
 name = "leyonet-dc"
-version = "2.3.0"
+version = "2.3.1"
 dependencies = [
  "tauri",
  "tauri-build",

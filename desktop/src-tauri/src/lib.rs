@@ -104,8 +104,29 @@ fn vr_im_browser(app: AppHandle) -> Result<String, String> {
     Ok(url)
 }
 
+/// 24.12. (User: nach dem Update zeigte die App weiter 2.2): Bis 2.3.0 meldete das Spiel auch in der App einen
+/// Service Worker an. WebView2 leitet dessen Anfragen nicht an die eingebetteten Dateien weiter, darum lieferte er
+/// immer die beim ersten Start gespeicherte Fassung aus - auch nach jedem neuen Installer. Vor dem Fenster wird
+/// deshalb nur sein Ordner (Anmeldung + CacheStorage) geloescht; Einstellungen und Spielstaende (Local Storage,
+/// IndexedDB) bleiben. Das Spiel meldet in der App keinen mehr an (game/src/offline.js).
+#[cfg(target_os = "windows")]
+fn alten_service_worker_entfernen() {
+    if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+        let dir = std::path::Path::new(&local)
+            .join("ch.leyonet.dc")
+            .join("EBWebView")
+            .join("Default")
+            .join("Service Worker");
+        if dir.is_dir() {
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[cfg(target_os = "windows")]
+    alten_service_worker_entfernen();
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![vr_im_browser, beenden])
         .run(tauri::generate_context!())
