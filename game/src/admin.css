@@ -115,3 +115,8 @@ input.short { width: 70px; }
 .adm-stuck { margin: 0 0 14px; }
 .adm-stuck h3 { margin: 0 0 4px; font-size: 15px; }
 .adm-stuck ul { margin: 0; padding-left: 18px; }
+/* Plan v16 T3: Wettkampf-Rangliste */
+.race-list { margin: 6px 0; padding-left: 0; list-style: none; counter-reset: rang; }
+.race-list li { display: flex; gap: 10px; align-items: baseline; padding: 3px 0; }
+.race-list li::before { counter-increment: rang; content: counter(rang) "."; font-weight: 600; min-width: 1.6em; }
+.race-list .race-st { margin-left: auto; font-variant-numeric: tabular-nums; }

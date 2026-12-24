@@ -644,6 +644,13 @@
    "leds": []
   },
   {
+   "node": "kit_oszi",
+   "type": "device",
+   "he": 0,
+   "ports": {},
+   "leds": []
+  },
+  {
    "node": "kit_cooler",
    "type": "inrow_cooler",
    "he": 0,
@@ -767,6 +774,67 @@
    "ceiling": true
   },
   {
+   "node": "kit_printer",
+   "type": "printer",
+   "he": 0,
+   "ports": {
+    "01": "rj45"
+   },
+   "leds": [
+    "p01",
+    "pwr"
+   ],
+   "footprint": [
+    0.42,
+    0.44
+   ],
+   "height": 0.5
+  },
+  {
+   "node": "kit_tablet",
+   "type": "tablet",
+   "he": 0,
+   "ports": {},
+   "leds": [
+    "pwr"
+   ],
+   "footprint": [
+    0.247,
+    0.1
+   ]
+  },
+  {
+   "node": "kit_roompanel",
+   "type": "room_panel",
+   "he": 0,
+   "ports": {
+    "01": "rj45"
+   },
+   "leds": [
+    "p01",
+    "pwr"
+   ],
+   "footprint": [
+    0.262,
+    0.178
+   ],
+   "wall": true
+  },
+  {
+   "node": "kit_sensor",
+   "type": "ble_sensor",
+   "he": 0,
+   "ports": {},
+   "leds": [
+    "pwr"
+   ],
+   "footprint": [
+    0.046,
+    0.026000000000000002
+   ],
+   "height": 0.049
+  },
+  {
    "node": "kit_wallrack",
    "type": "rack",
    "he": 12,
@@ -812,6 +880,13 @@
    "leds": [],
    "ceiling": 2.7,
    "height": 1.75
+  },
+  {
+   "node": "kit_outlet_frame",
+   "type": "prop",
+   "he": 0,
+   "ports": {},
+   "leds": []
   }
  ]
 }

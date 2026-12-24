@@ -13,7 +13,7 @@ import math
 import bpy
 from mathutils import Vector
 
-from . import furniture, props, room, uvtools
+from . import buero_moebel, details, furniture, props, room, uvtools, wohnlich
 from .devices import MeshBuilder
 from .room_v3 import CORR, CORR_DOOR_W, CORR_DOORS, DOOR, _sign_text
 
@@ -21,16 +21,30 @@ T = 0.20                                   # Wanddicke
 HC = 2.70                                  # Raumhoehe (wie der Gang)
 DH = DOOR[2]                               # Tuerhoehe
 ROOMS = {                                  # x0, x1, y0, y1 (Innenmass)
-    "B": dict(name="Büros", x0=0.0, x1=5.2, y0=-8.4, y1=CORR["y0"] - T, floor="office_carpet"),
-    "S": dict(name="Servicedesk", x0=5.4, x1=8.0, y0=-8.4, y1=CORR["y0"] - T, floor="corridor_floor"),
-    "K": dict(name="Besprechung", x0=-4.4, x1=CORR["x0"] - T, y0=-5.4, y1=CORR["y1"], floor="office_carpet"),
+    "B": dict(name="Büros", x0=0.0, x1=5.2, y0=-8.4, y1=CORR["y0"] - T, floor="office_parquet_worn", walls={"W": "wall_sage"}),
+    "S": dict(name="Servicedesk", x0=5.4, x1=8.0, y0=-8.4, y1=CORR["y0"] - T, floor="office_parquet", walls={"E": "wall_ochre"}),
+    "K": dict(name="Besprechung", x0=-4.4, x1=CORR["x0"] - T, y0=-5.4, y1=CORR["y1"], floor="office_parquet",
+              walls={"S": "wall_terracotta"}),
+}
+# Plan v17 W (User 2026-12-22): wohnlich - Parkett, warmes Sandweiss mit je einer Akzentwand, 3000-K-Licht, Pflanzen,
+# Bilder (Mixtape-Cover von vonam.ch, Atlas-Zelle 0..15), Stiftebecher. Bodenpflanzen nie vor Tueren/Tischen (assert_free)
+DECOR = {
+    "floor": [("plant_floor_B1", 1.55, -2.66, 1), ("plant_floor_B2", 3.65, -2.66, 3), ("plant_floor_S1", 5.66, -2.66, 4),
+              ("plant_floor_K1", -4.14, -5.14, 5), ("plant_floor_K2", -4.14, -0.46, 6)],
+    # (Name, x, y, z, Wandnormale, Zelle, b, h): ueber den Tischen (Bildschirme enden bei ~1.25 m)
+    "pictures": [("bild_B1", 0.0, -3.6, 1.62, "+x", 0, 0.5, 0.5), ("bild_B2", 0.0, -5.4, 1.62, "+x", 6, 0.5, 0.5),
+                 ("bild_B3", 0.0, -7.2, 1.62, "+x", 12, 0.5, 0.5), ("bild_B4", 5.2, -7.2, 1.62, "-x", 3, 0.5, 0.5),
+                 ("bild_B5", 5.2, -5.4, 1.62, "-x", 9, 0.5, 0.5), ("bild_B6", 5.2, -3.6, 1.62, "-x", 15, 0.5, 0.5),
+                 ("bild_S1", 8.0, -5.2, 1.62, "-x", 4, 0.5, 0.5), ("bild_S2", 8.0, -7.0, 1.62, "-x", 7, 0.5, 0.5),
+                 ("bild_K1", -3.45, -0.2, 1.50, "-y", 1, 0.6, 0.6), ("bild_K2", -2.30, -0.2, 1.50, "-y", 2, 0.6, 0.6)],
+                 # bild_K3 -> Whiteboard (Plan v17 Q5; Nordwand: Spiel-Panel slot_panel_K bei x -0.75)
 }
 DOOR_OF = {"B": "corridor_door_bueros", "S": "corridor_door_servicedesk", "K": "corridor_door_besprechung"}
 WIN_Z = (0.95, 2.35)                       # Bruestung / Sturz
 TRUNK_Z = (0.78, 0.95)                     # Bruestungskanal 170 x 65 mm
 TRUNK_D = 0.065
 ZARGE_W = 0.05                             # Zargenbreite neben der Oeffnung (room.build_door, f = 0.05)
-SILL_UP = 0.006                            # Fensterbank 6 mm ueber Bruestung: Oberkante nicht in der Kanal-Oberkante (Z-Fighting, 2026-12-10)
+SILL_UP = 0.022                            # Plan v17 Q2: Stein-Fensterbank 22 mm, liegt auf der Brüstung (Kanal-Oberkante) statt 19 mm hinein
 KEEP = lambda f: tuple(k for k in ("+x", "-x", "+y", "-y", "+z", "-z") if k != f)
 
 # Doppeldosen: (Raum, Wand, Position entlang der Wand) -> IDs fortlaufend je Raum (B-01, B-02, ...)
@@ -84,6 +98,55 @@ def _openings(key, side):
     return sorted(out)
 
 
+def wall_mat(key, side, rooms=None):
+    """Wandfarbe eines Raums (Plan v17 W): Akzentwand laut ROOMS[key]["walls"], sonst warmes Sandweiss;
+    Raeume ohne Angabe (Technik, Gang) behalten den Gang-Anstrich."""
+    r = (rooms or ROOMS)[key]
+    if "walls" not in r:
+        return "corridor_paint"
+    return r["walls"].get(side, "wall_warm")
+
+
+def window_unit(wf, gl, r, side, o0, o1, z0, z1, kind="win"):
+    """Plan v17 M: modernes Fenster - schlanker Blendrahmen aus Alu anthrazit (RAL 7016), zwei Dreh-Kipp-Fluegel mit
+    Stulp in der Mitte, Fluegelrahmen 15 mm vor dem Blendrahmen, Griffe (Chrom) an der Stulp, Isolierglas.
+    kind entrance: Glastuer bis zum Boden (bleibt zu), Stossgriff-Riegel statt Griffe."""
+    d0, d1 = -T / 2 - 0.035, -T / 2 + 0.035                              # Blendrahmen in Wandmitte
+    p = 0.045 if kind == "win" else 0.07
+    mid = (o0 + o1) / 2
+    bars = [(o0, o0 + p, z0, z1), (o1 - p, o1, z0, z1), (o0, o1, z1 - p, z1)]
+    bars.append((o0, o1, z0, z0 + p) if kind == "win" else (o0, o1, 0.95, 1.02))
+    if kind != "win":
+        bars.append((mid - p / 2, mid + p / 2, z0, z1))
+    for b0, b1, c0, c1 in bars:
+        _box_on_wall(wf, r, side, b0, b1, c0, c1, d0, d1, "window_anthracite")
+    gz0 = z0 + p if kind == "win" else 0.02
+    panes = ((o0 + p, mid), (mid, o1 - p))
+    if kind == "win":
+        s, sd = 0.04, (d1 - 0.002, d1 + 0.016)                            # Fluegelrahmen
+        for k, (b0, b1) in enumerate(panes):
+            c0, c1 = gz0, z1 - p
+            for a0, a1, e0, e1 in ((b0, b0 + s, c0, c1), (b1 - s, b1, c0, c1), (b0 + s, b1 - s, c0, c0 + s), (b0 + s, b1 - s, c1 - s, c1)):
+                _box_on_wall(wf, r, side, a0, a1, e0, e1, *sd, "window_anthracite")
+            hx = b1 - 0.022 if k == 0 else b0 + 0.022                     # Griff an der Stulp
+            hz = (c0 + c1) / 2
+            _box_on_wall(wf, r, side, hx - 0.0125, hx + 0.0125, hz - 0.035, hz + 0.035, sd[1], sd[1] + 0.008, "steel_chrome")
+            _box_on_wall(wf, r, side, hx - 0.009, hx + 0.009, hz - 0.125, hz + 0.01, sd[1] + 0.008, sd[1] + 0.026, "steel_chrome")
+            _box_on_wall(gl, r, side, b0 + s, b1 - s, c0 + s, c1 - s, -T / 2 - 0.004 + 0.04, -T / 2 + 0.004 + 0.04, "glass_front")
+    else:
+        for b0, b1 in ((o0 + p, mid - p / 2), (mid + p / 2, o1 - p)):
+            _box_on_wall(gl, r, side, b0, b1, gz0, z1 - p, -T / 2 - 0.004, -T / 2 + 0.004, "glass_front")
+
+
+def desk_decor(desks, free_dy, plant):
+    """Stiftebecher/Tischpflanzen je Arbeitsplatz: (ws, x, y, top, Wandseite dx, freies Tischende dy, Pflanze)."""
+    out = []
+    for i, (ws, x, y, face) in enumerate(desks):
+        top = bpy.data.objects[f"desk_{ws}_top"]["leyonet_desk_top"]
+        out.append((ws, x, y, top, -1 if face == "-x" else 1, free_dy(face), plant(i, face)))
+    return out
+
+
 def build_shell():
     """Boden, Decke, Waende (Innenflaechen mit Oeffnungen, Laibungen der Fenster), Sockelleisten.
     Returns (shell_obj, window_frames_obj, glass_obj)."""
@@ -108,10 +171,11 @@ def build_shell():
             segs.append((a, hi, 0.0, HC))
             for a0, a1, z0, z1 in segs:
                 if a1 - a0 > 1e-4 and z1 - z0 > 1e-4:
-                    _box_on_wall(mb, r, side, a0, a1, z0, z1, -T, 0.0, "corridor_paint", skip=KEEP(face))
-            # Sockelleiste ausser in Tueroeffnungen
-            a = lo
-            for o0, o1, z0, z1, kind in ops + [(hi, hi, 0, 0, "end")]:
+                    _box_on_wall(mb, r, side, a0, a1, z0, z1, -T, 0.0, wall_mat(key, side), skip=KEEP(face))
+            # Sockelleiste ausser in Tueroeffnungen; W/E enden an der N/S-Leiste (Ecken ueberlappten, Plan v17 Q2)
+            ein = 0.010 if side in "WE" else 0.0
+            a = lo + ein
+            for o0, o1, z0, z1, kind in ops + [(hi - ein, hi - ein, 0, 0, "end")]:
                 if kind == "win":
                     continue
                 fw = ZARGE_W if kind == "door" else 0.0                # Leiste endet an der Zarge (nicht darunter: Z-Fighting)
@@ -130,19 +194,13 @@ def build_shell():
                 for a in (o0, o1):                                           # seitliche Laibung
                     if ax == "y":
                         mb.box(a - 0.001, a + 0.001, min(c, c - (T if n == "+y" else -T)), max(c, c - (T if n == "+y" else -T)),
-                               z0, z1, "corridor_paint", skip=KEEP("+x" if a == o0 else "-x"))
+                               z0, z1, wall_mat(key, side), skip=KEEP("+x" if a == o0 else "-x"))
                     else:
                         mb.box(min(c, c - (T if n == "+x" else -T)), max(c, c - (T if n == "+x" else -T)), a - 0.001, a + 0.001,
-                               z0, z1, "corridor_paint", skip=KEEP("+y" if a == o0 else "-y"))
-                _box_on_wall(mb, r, side, o0, o1, z1 - 0.001, z1, -T, 0.0, "corridor_paint", skip=KEEP("-z"))        # Sturz
-                _box_on_wall(mb, r, side, o0 - 0.03, o1 + 0.03, z0 - 0.019, z0 + SILL_UP, -T / 2, 0.06, "desk_hpl")           # Fensterbank
-                p = 0.05
-                mid = (o0 + o1) / 2
-                for b0, b1, c0, c1 in ((o0, o0 + p, z0, z1), (o1 - p, o1, z0, z1), (o0, o1, z0, z0 + p), (o0, o1, z1 - p, z1),
-                                       (mid - p / 2, mid + p / 2, z0, z1)):
-                    _box_on_wall(wf, r, side, b0, b1, c0, c1, -T / 2 - 0.035, -T / 2 + 0.035, "window_alu")
-                for b0, b1 in ((o0 + p, mid - p / 2), (mid + p / 2, o1 - p)):
-                    _box_on_wall(gl, r, side, b0, b1, z0 + p, z1 - p, -T / 2 - 0.004, -T / 2 + 0.004, "glass_front")
+                               z0, z1, wall_mat(key, side), skip=KEEP("+y" if a == o0 else "-y"))
+                _box_on_wall(mb, r, side, o0, o1, z1 - 0.001, z1, -T, 0.0, wall_mat(key, side), skip=KEEP("-z"))        # Sturz
+                _box_on_wall(mb, r, side, o0 - 0.03, o1 + 0.03, z0, z0 + SILL_UP, -T / 2 + 0.035, 0.06, "stone_sill")   # Fensterbank Stein
+                window_unit(wf, gl, r, side, o0, o1, z0, z1)
     shell = mb.finish("room")
     uvtools.box_project(shell, 1.0)
     frames = wf.finish("room")
@@ -150,6 +208,17 @@ def build_shell():
     glass = gl.finish("room_glass")
     uvtools.box_project(glass, 1.0)
     return shell, frames, glass
+
+
+def smoke_detectors(lb, spots, hc=None):
+    """Plan v17 M (Ref-Vergleich Bueros): Rauchmelder an der Decke je Raum - Sockel, Gehaeuse mit Lamellenring, rote LED.
+    spots: (x, y) Blender, frei von Leuchten und AP-Montagepunkten."""
+    hc = HC if hc is None else hc
+    for x, y in spots:
+        furniture._prism(lb, furniture._circle(x, y, 0.058, 36), hc - 0.008, hc, "switch_white")
+        furniture._prism(lb, furniture._circle(x, y, 0.052, 36), hc - 0.030, hc - 0.008, "switch_white")
+        furniture._prism(lb, furniture._circle(x, y, 0.040, 32), hc - 0.042, hc - 0.030, "switch_white")
+        lb.box(x + 0.022, x + 0.028, y - 0.003, y + 0.003, hc - 0.031, hc - 0.029, "led_red")
 
 
 def build_lights():
@@ -160,7 +229,8 @@ def build_lights():
         for x in xs:
             for y in ys:
                 lb.box(x - 0.30, x + 0.30, y - 0.30, y + 0.30, HC - 0.012, HC, "brushed_steel", skip=("+z",))
-                lb.box(x - 0.285, x + 0.285, y - 0.285, y + 0.285, HC - 0.014, HC - 0.012, "led_diffuser", skip=("+z",))
+                lb.box(x - 0.285, x + 0.285, y - 0.285, y + 0.285, HC - 0.014, HC - 0.012, "led_diffuser_warm", skip=("+z",))
+    smoke_detectors(lb, [(2.6, -4.15), (6.1, -4.25), (-2.3, -3.65)])          # B, S, K (AP-Punkte bei y -6.0 / -6.0 / -2.4)
     obj = lb.finish("room")
     uvtools.box_project_aligned(obj, 1.0)
     return obj
@@ -190,7 +260,7 @@ def build_trunking():
                     continue
                 if o0 - a > 0.1:
                     _box_on_wall(tb, r, side, a, o0, TRUNK_Z[0], TRUNK_Z[1], 0.0, TRUNK_D, "trunking_white")
-                    _box_on_wall(tb, r, side, a, o0, TRUNK_Z[0] + 0.080, TRUNK_Z[0] + 0.090, TRUNK_D, TRUNK_D + 0.002,
+                    _box_on_wall(tb, r, side, a + 0.003, o0 - 0.003, TRUNK_Z[0] + 0.080, TRUNK_Z[0] + 0.090, TRUNK_D, TRUNK_D + 0.002,
                                  "plastic_grey")                                                          # Deckelfuge
                 a = o1
     labels, slots = [], []
@@ -199,13 +269,13 @@ def build_trunking():
         ax, c, n, _ = _wall_plane(r, side)
         zc = (TRUNK_Z[0] + TRUNK_Z[1]) / 2
         d = TRUNK_D
-        _box_on_wall(tb, r, side, pos - 0.043, pos + 0.043, zc - 0.043, zc + 0.043, d, d + 0.010, "switch_white")      # Dosenrahmen
+        _box_on_wall(tb, r, side, pos - 0.043, pos + 0.043, zc - 0.043, zc + 0.043, d - 0.001, d + 0.010, "switch_white")      # Dosenrahmen
         for k, (aa, ident) in enumerate(((pos - 0.020, id_a), (pos + 0.020, id_b))):
-            _box_on_wall(tb, r, side, aa - 0.008, aa + 0.008, zc - 0.022, zc - 0.008, d + 0.009, d + 0.0105, "port_black")
+            _box_on_wall(tb, r, side, aa - 0.008, aa + 0.008, zc - 0.022, zc - 0.008, d + 0.009, d + 0.011, "port_black")
             _box_on_wall(tb, r, side, aa - 0.017, aa + 0.017, zc + 0.008, zc + 0.026, d + 0.010, d + 0.0108, "label_white")
             # Etikett: Schrift parallel zur Wand, lesbar aus dem Raum
             s = 1 if n[0] == "+" else -1
-            dd = c + s * (d + 0.0112)
+            dd = c + s * (d + 0.0120)   # Plan v17 Q2: 1.2 mm vor dem Schild (0.4 mm flimmerte auf Distanz)
             if ax == "y":
                 loc, rz = (aa, dd, zc + 0.017), (math.pi if n == "+y" else 0.0)
             else:
@@ -263,9 +333,9 @@ def build_furniture():
     Returns (objs_roots[list], slots[list], screens[list])."""
     roots, slots, screens = [], [], []
     for key, n, x, y, face, kind in DESKS:
-        desk = furniture.build_desk(f"desk_{key}{n}", length=1.6, depth=0.8)
+        desk = buero_moebel.build_office_desk(f"desk_{key}{n}", length=1.6, depth=0.8, wall=-1 if face == "-x" else 1)
         desk.location = (x, y, 0.0)
-        chair = furniture.build_chair(f"chair_{key}{n}")
+        chair = buero_moebel.build_office_chair(f"chair_{key}{n}")
         cx = x + (0.78 if face == "-x" else -0.78)
         chair.location = (cx, y, 0.0)
         chair.rotation_euler = (0.0, 0.0, _yaw_to(face))
@@ -278,17 +348,11 @@ def build_furniture():
                             leyonet_slot="workstation", leyonet_slot_index=n, leyonet_room=key, leyonet_ws=kind))
     # Servicedesk: Regal, Ticket-Bildschirm. Plan v14 C0 (User 2026-12-09): Theke bei der Tuer entfernt (im Weg),
     # damit auch Platz S3 auf der Theke; Support-Plaetze S1/S2 an der Ostwand bleiben
-    rb = MeshBuilder("service_shelf")
-    for z in (0.02, 0.45, 0.90, 1.35, 1.80):
-        rb.box(5.47, 5.87, -7.95, -6.45, z, z + 0.022, "painted_steel")
-    for y in (-7.95, -6.47):
-        rb.box(5.47, 5.87, y, y + 0.025, 0.0, 1.82, "painted_steel")
-    shelf = rb.finish("furniture")
-    uvtools.box_project(shelf, 1.0)
+    shelf = buero_moebel.build_shelf("service_shelf", 5.47, 5.87, -7.95, -6.45)   # Plan v17 M: Stahl schwarz, Eiche
     roots.append(shelf)
     boxes = []
     for i, (x, y, z) in enumerate(((5.67, -7.5, 0.45), (5.67, -6.9, 0.90), (5.67, -7.4, 1.35))):
-        b = props.build_cardboard_box(loc=(x, y, z + 0.022), name=f"service_box_{i + 1}") if hasattr(props, "build_cardboard_box") else None
+        b = props.build_cardboard_box(loc=(x, y, z + 0.025), name=f"service_box_{i + 1}") if hasattr(props, "build_cardboard_box") else None
         if b is not None:
             boxes.append(b)
     roots += boxes
@@ -298,21 +362,17 @@ def build_furniture():
     roots.append(disp)
     screens.append(scr)
     # Grossraumbuero: Sideboard mit Platz fuer den Drucker vor dem Fenster
-    sb = MeshBuilder("office_sideboard")
-    sb.box(2.05, 3.15, -8.335, -7.885, 0.0, 0.72, "painted_steel")
-    sb.box(2.03, 3.17, -8.335, -7.865, 0.72, 0.745, "desk_hpl")
-    side = sb.finish("furniture")
-    uvtools.box_project(side, 1.0)
+    side = buero_moebel.build_sideboard("office_sideboard", 2.05, 3.15, -8.335, -7.885, height=0.745, front="+y")
     roots.append(side)
     slots.append(_empty("slot_printer_B", (2.6, -8.10, 0.745), math.pi, leyonet_slot="printer", leyonet_slot_index=1, leyonet_room="B"))
     # Besprechung: Tisch 2.8 x 1.2 fuer 8, Bildschirm an der Suedwand
-    table = furniture.build_desk("meeting_table", length=2.8, depth=1.2)
+    table = buero_moebel.build_office_desk("meeting_table", length=2.8, depth=1.2, wall=0)
     table.location = (-2.3, -2.9, 0.0)
     roots.append(table)
     for i, (x, y, face) in enumerate([(-3.25, -2.0, "+x"), (-3.25, -2.9, "+x"), (-3.25, -3.8, "+x"),
                                       (-1.35, -2.0, "-x"), (-1.35, -2.9, "-x"), (-1.35, -3.8, "-x"),
                                       (-2.3, -1.15, "-y"), (-2.3, -4.65, "+y")]):
-        ch = build_meeting_chair(f"meeting_chair_{i + 1}")
+        ch = buero_moebel.build_cantilever_chair(f"meeting_chair_{i + 1}")
         ch.location = (x, y, 0.0)
         ch.rotation_euler = (0.0, 0.0, _yaw_to(face))
         roots.append(ch)
@@ -344,23 +404,47 @@ VIEWS = {
 }
 
 
+# Plan v17 Q4: ein Lichtschalter je Raum, innen 0.22 m neben der Tueroeffnung (CORR_DOOR_W), 1.10 m hoch
+SWITCHES = {"B": ((2.60 + CORR_DOOR_W / 2 + 0.22, -2.40), "-y"), "S": ((6.70 + CORR_DOOR_W / 2 + 0.22, -2.40), "-y"),
+            "K": ((-0.20, -1.20 - CORR_DOOR_W / 2 - 0.22), "-x")}
+
+
+def build_switches(table=None):
+    out = []
+    for key, ((x, y), facing) in (table or SWITCHES).items():
+        out.append(props.build_light_switch(loc=(x, y, 1.10), name=f"light_switch_{key}", facing=facing))
+    return out
+
+
 def build_office_v1():
     shell, frames, glass = build_shell()
     lights = build_lights()
     trunk, labels, outlet_slots = build_trunking()
     roots, ws_slots, screens = build_furniture()
+    switches = build_switches()
+    # Plan v17 Q5: Heizkoerper + Raffstoren je Fenster, Papierkoerbe, Whiteboard in der Besprechung
+    rads, blinds = details.window_details(ROOMS, [(k, side, a, b) for k, (side, spans) in WINDOWS.items() for a, b in spans],
+                                          _wall_plane, T, "office")
+    bins = details.desk_bins([(f"{k}{n}", x, y, f) for k, n, x, y, f, _ in DESKS], "office")
+    board = details.mount(details.build_whiteboard("meeting_whiteboard", width=1.2), (-1.10, ROOMS["K"]["y1"], 0.0), "-y")
+    extras = [*rads, *bins, board]
     bpy.context.view_layer.update()
     for o in (shell,):
         room.bevel(o)
-    for o in (frames, lights, trunk):
+    for o in (frames, lights, trunk, *switches, *extras, *blinds):
         room.bevel(o, width=0.0005, segments=2)
-    meshes = [o for r in roots for o in room._descendants(r) if o.type == "MESH"]
+    meshes = [o for r in roots for o in room._descendants(r) if o.type == "MESH"] + switches + extras
+    # Plan v17 W: Arbeitsplaetze: Geraete/Telefon stehen am lokalen +x-Ende (site.js PHONE_OFFSET) -> Deko am anderen Ende
+    desks = desk_decor([(f"{k}{n}", x, y, f) for k, n, x, y, f, _ in DESKS], lambda f: -1 if f == "-x" else 1,
+                       lambda i, f: i % 2 == 0)
+    deco, deco_glass = wohnlich.decorate({**DECOR, "desks": desks}, blockers=meshes, rooms=ROOMS)
+    meshes += deco
     for o in meshes:
-        if not any(m.type == "BEVEL" for m in o.modifiers):
+        if not any(m.type == "BEVEL" for m in o.modifiers) and not o.get("no_bevel"):
             room.bevel(o, width=0.0005, segments=2)
     groups = {
-        "office": [shell, frames, lights],
+        "office": [shell, frames, lights, *blinds],
         "office_furn": [trunk, *labels, *meshes],
     }
-    unbaked = [glass, *screens, *outlet_slots, *ws_slots, *[o for r in roots for o in room._descendants(r) if o.type == "EMPTY"]]
+    unbaked = [glass, *deco_glass, *screens, *outlet_slots, *ws_slots, *[o for r in roots for o in room._descendants(r) if o.type == "EMPTY"]]
     return {"groups": groups, "unbaked": unbaked, "slots": ws_slots, "outlets": outlet_slots, "manifest": office_manifest()}

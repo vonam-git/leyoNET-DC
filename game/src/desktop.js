@@ -4,7 +4,9 @@ const KEY = 'leyonet-dc-server';
 
 /** Laeuft das Spiel in der Desktop-App? */
 export const DESKTOP = typeof window !== 'undefined'
-  && ('__TAURI_INTERNALS__' in window || location.protocol === 'tauri:' || location.hostname === 'tauri.localhost');
+  && ('__TAURI_INTERNALS__' in window || location.protocol === 'tauri:' || location.hostname === 'tauri.localhost'
+    // Plan v18 VR: die App oeffnet das Spiel fuer die Brille im Browser ueber ihren lokalen Server (desktop lib.rs)
+    || (location.hostname === '127.0.0.1' && new URLSearchParams(location.search).get('app') === 'vr'));
 
 /** Buerotrakt offen? Im Web gesperrt (Ladegroesse, Performance; User 2026-12-15), in der Desktop-App offen. ?buero=1 nur im Dev-Server. */
 export const BUERO_OFFEN = DESKTOP || (!!import.meta.env?.DEV && typeof location !== 'undefined' && new URLSearchParams(location.search).get('buero') === '1');

@@ -31,7 +31,11 @@ function bodyBox(obj) {
 }
 
 export const HARDWARE = new Set(['rack', 'geraet', 'notebook', 'kuehler', 'einhausung', 'pc']);
-export const KIT_ENV = 2.0; // x scene.environmentIntensity (User-Entscheid 2026-11-23 nach Vergleich 1x/2x/3x)
+// Umgebungslicht der Geraete (ohne Lightmap) = KIT_ENV.f x scene.environmentIntensity. User-Entscheid 2026-11-23 nach Vergleich
+// 1x/2x/3x: 2x mit RoomEnvironment. F1 (2026-12-22): mit dem Panorama aus dem echten Raum ist die Umgebung viel heller; der Faktor
+// wird so gesetzt, dass das Rack so hell bleibt wie damals abgenommen (gemessen: 0.85 x 0.6, Rack-Seite Grauwert 46-55 wie vorher).
+export const KIT_ENV = { f: 2.0, raum: 0.85 };
+export const kitEnvLevel = (scene) => KIT_ENV.f * scene.environmentIntensity;
 
 const ENTRY_R = 0.08; // Bogen Riser -> Rinne (senkrecht -> waagrecht)
 /** Viertelbogen vom Riser-Ende p0 (senkrecht) in die Spur (Hoehe y, Querlage z), Richtung d entlang x; ohne p0 */
@@ -65,7 +69,7 @@ export class Placement {
     registerTextures(kitScene); // gemeinsame Sets auch fuer Materialien, deren Basis gerade nicht verbaut ist
     // Bausatz hat keine Lightmap (Plan v3): Umgebungslicht (PMREM) fuer diese Materialien staerker, sonst
     // wirken schwarze Racks/Geraete neben dem gebackenen Raum wie Loecher (Ref-Vergleich 2026-11-20)
-    setOwnEnv(KIT_ENV * scene.environmentIntensity);
+    setOwnEnv(kitEnvLevel(scene));
     const seen = new Set();
     kitScene.traverse((o) => {
       if (!o.isMesh) return;
@@ -120,6 +124,37 @@ export class Placement {
     return c;
   }
 
+  /** Freie Dosen (2026-12-24): Slots und Rahmen der neuen Doppeldosen aus dem Kern-Zustand (haus.neu), vor buildDevices */
+  setDosenNeu(neu) {
+    for (const [k, sl] of this.slots) if (sl.neu) this.slots.delete(k);
+    this.dosenNeu = (neu ?? []).map((f) => ({ ...f }));
+    for (const f of this.dosenNeu) {
+      f.ids.forEach((id, k) => this.slots.set(`outlet_${id}`, { node: `outlet_${id}`, kind: 'fixed', vorlage: 'kit_wall_outlet', index: 1, room: f.room,
+        buero: true, dose: id, pos: f.buchsen[k], yaw: f.yaw, neu: f.id }));
+    }
+  }
+
+  /** Etikett einer neuen Dose (wie die gedruckten Schilder der festen Dosen) */
+  _tagMaterial(text) {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 128;
+    const g = c.getContext('2d');
+    g.fillStyle = '#f2f2ee';
+    g.fillRect(0, 0, c.width, c.height);
+    g.fillStyle = '#111';
+    g.font = '700 74px ui-monospace, Menlo, Consolas, monospace';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(text, c.width / 2, c.height / 2 + 4);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 4;
+    t.name = `dosen_etikett_${text}`; // eindeutig: unify.js buendelt nach Textur-Namen
+    // hell wie der Rahmen (siehe buildDevices); Name auf _panel: einzeln, nicht ueber unify.js
+    return new THREE.MeshStandardMaterial({ name: `dosen_etikett_${text}_panel`, map: t, color: new THREE.Color(3.6, 3.4, 3.0), roughness: 0.75, metalness: 0 });
+  }
+
   /** Masse des Einbau-Gestells (Rack oder Pult-Gestell) zu seinem Node */
   _spec(node) {
     if (node.startsWith('wallrack')) return this.kit.get('kit_wallrack'); // Plan v14 C4
@@ -153,6 +188,28 @@ export class Placement {
       }
       if (p.vorlage === 'kit_cooler') this._coolers.set(p.node, c);
     }
+    // Freie Dosen: Rahmen der gesetzten neuen Doppeldosen (die Keystones sind Kern-Geraete auf den Slots outlet_<ID>)
+    for (const f of (this.dosenNeu ?? []).filter((x) => x.status === 'gesetzt' && this.templates.has('kit_outlet_frame'))) {
+      const c = this.propClone('kit_outlet_frame', `outlet_frame_${f.id}`);
+      c.applyMatrix4(this._slotMatrix({ pos: f.mitte, yaw: f.yaw }));
+      c.updateMatrixWorld(true);
+      const tags = ['a', 'b'].map((x) => c.getObjectByName(`outlet_frame_${f.id}_tag_${x}`)).filter(Boolean);
+      f.ids.forEach((id, k) => { // Etikett ueber der eigenen Buchse (welches Feld links liegt, haengt von der Wand ab)
+        const at = new THREE.Vector3(...f.buchsen[k]);
+        const mitte = (o) => new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3()); // Quads haben den Ursprung des Rahmens
+        const t = tags.sort((x, y) => mitte(x).distanceTo(at) - mitte(y).distanceTo(at)).shift();
+        if (t) t.material = this._tagMaterial(id); // eigenes Material: batchRoom fasst es nicht mit anderen zusammen
+      });
+      // ohne Lightmap wirkt der Rahmen neben dem gebackenen Kanal grau: Weiss wie die festen Dosen
+      // (Name auf _panel: unify.js laesst das Material einzeln, sonst wuerde die Toenung in Vertex-Farben auf 1 begrenzt)
+      c.traverse((o) => {
+        if (!o.isMesh || o.material?.name !== 'switch_white') return;
+        o.material = o.material.clone();
+        o.material.name = 'switch_white_dose_panel';
+        o.material.color.multiply(new THREE.Color(4.2, 3.9, 3.3)); // gemessen: wie der gebackene Rahmen E-01 (Lightmap)
+      });
+      root.add(c);
+    }
     // Plan v10 B1: Kaltgang-Einhausung ueber dem Gang zwischen den Reihen (Mitte aus den Rack-Plaetzen)
     for (const p of placed.filter((q) => q.vorlage === 'kit_containment')) {
       const a = this.aisle();
@@ -174,6 +231,11 @@ export class Placement {
     this.root = root;
     this._labelSpots = this._measureLabelSpots(placed);
     // jetzt messen: batchRoom nimmt die Meshes gleich aus der Gruppe, danach waeren die Boxen leer
+    // Plan v17 Q2: Welt-Huellen aller platzierten Geraete fuer die Ueberlappungspruefung (scripts/ueberlappung.mjs)
+    this.devBoxes = placed.map((p) => {
+      const n = p.rack ? this.racks.get(p.rack)?.getObjectByName(p.node) : root.getObjectByName(p.node);
+      return n ? { node: p.node, rack: p.rack ?? null, box: new THREE.Box3().setFromObject(n) } : null;
+    }).filter((x) => x && !x.box.isEmpty());
     this._rackRects = [...[...this.racks].filter(([node]) => node.startsWith('rack_')), ...this._coolers].map(([, r]) => {
       const b = bodyBox(r);
       return { x0: b.min.x, x1: b.max.x, z0: b.min.z, z1: b.max.z };
@@ -368,6 +430,25 @@ export class Placement {
       const where = `Montagepunkt AP-${best.s.node.replace('slot_ap_', '')}`;
       return taken ? { ok: false, text: `${where}: da hängt schon ein Access Point` }
         : { ok: true, text: `${name} → ${where} — E: an die Decke montieren`, intent: { action: 'install', item: c.item, slot: best.s.node } };
+    }
+    if (c.typ === 'endgeraet') {
+      // Plan v17 K5: Drucker (Druckerplatz), Tablet (Besprechungstisch), Raum-Display (Wand) - den Platz anvisieren
+      const kind = { kit_printer: 'printer', kit_tablet: 'tablet', kit_roompanel: 'panel', kit_sensor: 'sensor' }[c.vorlage];
+      let best = null;
+      for (const s of this.slots.values()) {
+        if (s.kind !== kind || (!this.buero && (kind !== 'sensor' || s.buero))) continue;
+        const p = new THREE.Vector3(...s.pos);
+        const d = r.distanceToPoint(p);
+        if (p.distanceTo(head) <= 3.0 && d <= 0.5 && (!best || d < best.d)) best = { s, d };
+      }
+      if (!best) return null;
+      const taken = this.placed.some((p) => p.slot === best.s.node);
+      const [size, mid] = { printer: [[0.42, 0.5, 0.44], [0, 0.25, 0]], tablet: [[0.25, 0.17, 0.1], [0, 0.085, 0]], panel: [[0.26, 0.18, 0.03], [0, 0, 0.015]], sensor: [[0.05, 0.05, 0.03], [0, 0.025, 0]] }[kind];
+      this._showGhost(this._slotMatrix(best.s), new THREE.Vector3(...size), new THREE.Vector3(...mid), !taken);
+      const where = { printer: `Druckerplatz ${best.s.room === 'D' ? 'Druck/Kopie' : 'Grossraumbüro'}`, tablet: 'Besprechungstisch', panel: 'Wand Besprechung',
+        sensor: best.s.room === 'R' ? 'Sensorplatz Pult' : 'Sensorplatz Besprechung' }[kind];
+      return taken ? { ok: false, text: `${where}: schon belegt` }
+        : { ok: true, text: `${name} → ${where} — E: ${kind === 'panel' ? 'an die Wand montieren' : 'hinstellen'}`, intent: { action: 'install', item: c.item, slot: best.s.node } };
     }
     if (c.typ === 'telefon') {
       // Plan v14 C4: Tischtelefon neben dem Arbeitsplatz, Konferenztelefon auf dem Besprechungstisch

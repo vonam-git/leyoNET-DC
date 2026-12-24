@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import bpy  # noqa: E402
 
 import check_mesh  # noqa: E402
+import check_overlap  # noqa: E402
 from lib import bake, render, room_v3, textures  # noqa: E402
 
 NAME = "room_v3"
@@ -21,7 +22,7 @@ NAME = "room_v3"
 # (Loescher, Kunststoff, Alu/Stahl, Tuer/Moebel; Decke >= 2 m entfernt). Boden, Wand, Lochplatten bleiben 1K.
 textures.NORMAL_SIZE.update({"PaintedMetal004": 512, "Plastic012A": 512, "Metal009": 512, "Metal027": 512,
                              "PaintedPlaster017": 512})
-LM_RES = {"room": 2048, "desk_1": 512, "props": 512, "corridor": 1024}   # Plan v12: Gang   # Plan v11: aussen nicht mehr gebacken (Tageslauf)
+LM_RES = {"room": 2048, "desk_1": 1024, "props": 1024, "corridor": 1024}   # Plan v17 Q3: Tisch/Requisiten 1024 (war 512)   # Plan v12: Gang   # Plan v11: aussen nicht mehr gebacken (Tageslauf)
 
 render.reset_scene()
 bpy.context.scene.world.node_tree.nodes["Background"].inputs["Strength"].default_value = 0.0
@@ -31,6 +32,11 @@ bpy.context.view_layer.update()
 ok, poly = check_mesh.report(render.RENDER_DIR / f"{NAME}_polycount.json")
 if not ok:
     sys.exit("ABORT: polycount over limit")
+
+# Plan v17 Q2: keine Durchdringungen, kein Z-Fighting, nichts schwebt (blender/check_overlap.py)
+ok_ov, _ = check_overlap.report(render.RENDER_DIR / f"{NAME}_overlap.json")
+if not ok_ov:
+    sys.exit("ABORT: overlap (siehe render/<name>_overlap.json)")
 
 audit = {}
 for o in [o for g in r["groups"].values() for o in g] + [o for o in r["unbaked"] if o.type == "MESH"]:

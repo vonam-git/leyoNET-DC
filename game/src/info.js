@@ -3,10 +3,16 @@
 // uebernommen (User-Entscheid 2026-11-20). Angaben vom User (2026-11-24) -
 // hier werden KEINE Adressdaten erfunden. Der DC-Abschnitt beschreibt nur, was dieses Spiel wirklich speichert.
 
-export const VERSION = '2.2.1';
+export const VERSION = '2.3.0';
 
 /** Versionsliste (neueste zuerst) */
 export const CHANGES = [
+  { v: '2.3.0', date: '2026-12-24', items: ['Team: Figuren in Teamfarbe, Team-Chat mit Schnellantworten und Markierungen, Team gegen Team mit Rangliste',
+    'Neue Levels 42–49: HTTPS mit eigener CA, WLAN-Sicherheit (WPA3, RADIUS), Bluetooth, verschlüsseltes DNS, Reverse Proxy, VPN-Einwahl, BLE-Sensor, neue Datendose',
+    'Hausinstallationsplan: neue Doppeldosen frei an den Brüstungskanal setzen («Dose setzen»)',
+    'Router-Fenster mit VPN-Einwahl, Notebook-Reiter «VPN», Konsole «show environment», LLDP-Netzkarte am Wandbildschirm',
+    'HD: Umgebungsverdeckung (weiche Kontaktschatten), abschaltbar', 'Flüssiger auf schwacher Grafik, Licht und Farben wie in Blender',
+    'Behoben: Hausinstallationsplan verlor nach der ersten Aktion seinen Zustand'] },
   { v: '2.2.1', date: '2026-12-16', items: ['Linux-App: Wände, Boden und Geräte erscheinen nicht mehr schwarz, weiss oder ohne Textur', 'leyoNET-Kern aktualisiert'] },
   { v: '2.2.0', date: '2026-12-15', items: ['Anleitung zum Level (Taste F) mit Schritten (Levels 1–11), Kaufliste und Hinweisen; Taste G zeigt einen Hinweis zum nächsten offenen Ziel',
     'Verbundaufgaben: Die Lehrperson wählt «Selbst bauen», «Fertig aufgebaut» oder «Fehlersuche» mit Anzahl und Art der Fehler',
@@ -164,6 +170,11 @@ export const DATENSCHUTZ = [
     + 'damit er deinen Standort nachspielen und im Verbund der Klasse prüfen kann. Die Lehrperson sieht Stufe, Ziele und Netzplan deines Standorts (auch auf '
     + 'einem Beamer, mit deinem Pseudonym). Schritte und Netze liegen nur im Arbeitsspeicher und werden spätestens nach 24 Stunden oder mit einem Neustart '
     + 'gelöscht. Gespeichert werden deine Platznummer und das Ergebnis einer Abnahme (erfüllte und fehlende Ziele, Zeit, Datum).'),
+  P('Team: Bist du in einem Team, schickt das Spiel deine Spielschritte, deine Position im Raum und deine Nachrichten im Team-Chat '
+    + '(höchstens 200 Zeichen, auch «Hier!»-Markierungen) an den Server. Sehen können das nur die Personen im selben Team (mit Pseudonym oder als «Gast»); '
+    + 'im Wettkampf sehen die anderen Teams nur Team-Code, Namen und Anzahl erreichter Ziele. Alles liegt nur im Arbeitsspeicher und ist 30 Minuten '
+    + 'nach der letzten Aktivität oder mit einem Neustart weg; die letzten 50 Nachrichten je Team werden dabei mitgelöscht. Die Lehrperson kann Teams '
+    + 'und den Chat für die Klasse ausschalten. Bitte im Chat keine persönlichen Angaben schreiben.'),
   P('Spielstände: Speicherst du in einer Klasse einen Spielstand, liegen Level, Spielschritte, Position und Zeit verschlüsselt auf dem Server, höchstens '
     + 'fünf Stück, verknüpft mit deinem Pseudonym. Du kannst sie einzeln löschen; sonst werden sie mit dem Pseudonym gelöscht.'),
   P('Löschung: jederzeit selbst mit «Klasse verlassen und Daten löschen», sonst automatisch drei Monate nach dem eingestellten Semesterende. Das '

@@ -53,7 +53,7 @@ Vor dem Export gilt weiterhin: Polycount-Limits und bake.py-Regeln von oben.
   Kein Level darf etwas voraussetzen, das nur in HD geht.
 - Alle Regeln oben gelten auch fuer HD, ausser diesen Grenzen (bestaetigt, User 2026-12-16):
   max 150k Tris pro Device, max 1.5M pro Raum, Texturen/ORM bis 2K, Lightmaps bis 4096,
-  HD-GLB bis 100 MB je Datei.
+  HD-GLB bis 200 MB je Datei (User 2026-12-23), Textur-Grafikspeicher je GLB < 512 MB (check-hd.mjs).
 - HD-Assets und HD-Blender-Tasks sind PRIVAT: Repo vonam-git/leyoNET-DC-hd (privat, Git LFS),
   Ablage lokal assets/hd/ und blender/tasks_hd/. Nie ins oeffentliche Repo committen
   (.gitignore), nie als Submodul einbinden. HD-Tasks nutzen die oeffentliche blender/lib/.

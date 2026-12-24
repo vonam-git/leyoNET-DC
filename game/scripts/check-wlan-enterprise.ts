@@ -1,0 +1,58 @@
+// Nachtsitzung 2026-12-24 (leyoNET 1.23): Firmen-WLAN mit WPA3-Enterprise (Level 43) - RADIUS auf SRV1, Profil umstellen,
+// eigene Anmeldung je Notebook; falsches Passwort -> Access-Reject; Personal-Schluessel geht nicht mehr; WPA3-Personal; Nachspielen.
+import { readFileSync } from 'node:fs';
+import { EmbeddedKern } from '../src/embedded-kern.js';
+import { LEVELS } from '../src/levels.js';
+import { READ_ONLY, replay } from '../src/server-kern.js';
+import { siteManifest } from '../src/site.js';
+
+let ok = true;
+const check = (name: string, cond: boolean, extra: any = '') => { ok &&= !!cond; console.log(`${cond ? 'OK  ' : 'FAIL'} ${name} ${extra}`); };
+const kit = JSON.parse(readFileSync(new URL('../../assets/out/kit.kit.json', import.meta.url), 'utf8'));
+const L43 = LEVELS.find((l: any) => l.id === 'L43')!;
+check('Level 43 vorhanden', !!L43);
+const k: any = new EmbeddedKern({ manifest: siteManifest(), scenario: L43.scenario, kit });
+const log: any[] = [];
+const send = async (i: any) => { const r = await k.send(i); if (!READ_ONLY.has(i.action)) log.push(i); return r; };
+await k.send({ action: 'hello' });
+const goals = () => Object.fromEntries(k.goals().map((x: any) => [x.id, x.done]));
+const wifi = async (nb: string) => (await k.send({ action: 'device_info', device: nb })).wifi;
+let w = await wifi('nb1');
+check('Start: NB1 im Büro-WLAN (WPA2-Personal)', !!w.ap && w.security === 'wpa2', JSON.stringify({ ap: w.ap, sec: w.security }));
+check('Netzliste zeigt das Verfahren', w.nets.some((n: any) => n.ssid === 'leyoNET-Büro' && n.security === 'wpa2'));
+check('Start: Ziel 1 offen', !goals().g1);
+const profile = (extra: any) => send({ action: 'wlc_config', device: 'wc1', profiles: [{ id: 1, name: 'BUERO', ssid: 'leyoNET-Büro', vlan: 1, band: 'both', ...extra }] });
+let r = await profile({ security: 'wpa3-enterprise' });
+check('Enterprise ohne RADIUS-Adresse: abgelehnt mit Satz', r.type === 'reject' && /RADIUS/.test(r.reason), r.reason);
+r = await profile({ security: 'wpa3-enterprise', radius: '192.168.10.80', password: 'Sommer2026!' });
+check('Enterprise mit Schlüssel: abgelehnt', r.type === 'reject', r.reason);
+r = await send({ action: 'radius_server', device: 'srv1', secret: 'Rack8-Geheim', users: [{ user: 'anna', pass: 'Blau-Turm-7' }, { user: 'ben', pass: 'Gelb-Fluss-3' }] });
+check('RADIUS auf SRV1', r.type === 'ack', r.reason ?? '');
+r = await profile({ security: 'wpa3-enterprise', radius: '192.168.10.80' });
+check('Profil auf WPA3-Enterprise', r.type === 'ack', r.reason ?? '');
+check('Ziel 1 erfüllt', goals().g1);
+w = await wifi('nb1');
+check('alter Schlüssel: NB1 fliegt raus', !w.ap && w.wrongKey && w.security === 'wpa3-enterprise', JSON.stringify({ why: w.why, sec: w.security }));
+r = await send({ action: 'wifi', device: 'nb1', ssid: 'leyoNET-Büro', user: 'anna', password: 'falsch-123' });
+check('falsches Passwort: RADIUS lehnt ab', !r.wifi.ap && r.wifi.why === 'radiusReject', r.wifi.why);
+r = await send({ action: 'wifi', device: 'nb1', ssid: 'leyoNET-Büro', user: 'anna', password: 'Blau-Turm-7' });
+check('NB1 mit anna verbunden', !!r.wifi.ap && r.wifi.user === 'anna', JSON.stringify(r.wifi.ap));
+check('Ziel 2 erfüllt, Ziel 3 offen', goals().g2 && !goals().g3, JSON.stringify(goals()));
+await send({ action: 'wifi', device: 'nb2', ssid: 'leyoNET-Büro', user: 'ben', password: 'Gelb-Fluss-3' });
+for (let i = 0; i < 3; i++) await k.send({ action: 'host_http', device: 'nb1', url: 'http://192.168.10.80/' });
+r = await send({ action: 'host_http', device: 'nb1', url: 'http://192.168.10.80/' });
+check('Intranet über das WLAN', r.ok && r.status === 200, r.steps?.at(-1));
+check('alle Ziele erfüllt', Object.values(goals()).every(Boolean), JSON.stringify(goals()));
+// WPA3-Personal (SAE)
+const k2: any = new EmbeddedKern({ manifest: siteManifest(), scenario: L43.scenario, kit });
+await k2.send({ action: 'hello' });
+r = await k2.send({ action: 'wlc_config', device: 'wc1', profiles: [{ id: 1, name: 'BUERO', ssid: 'leyoNET-Büro', vlan: 1, band: 'both', security: 'wpa3', password: 'Sommer2026!' }] });
+check('WPA3-Personal mit gleichem Schlüssel', r.type === 'ack' && !!(await k2.send({ action: 'device_info', device: 'nb1' })).wifi.ap);
+r = await k2.send({ action: 'wlc_config', device: 'wc1', profiles: [{ id: 1, name: 'BUERO', ssid: 'leyoNET-Büro', vlan: 1, band: 'both', security: 'open', password: 'x' }] });
+check('offen mit Schlüssel: abgelehnt', r.type === 'reject', r.reason);
+const rp = await replay({ level: 'L43', intents: log });
+check('Nachspielen auf dem Server: Level gelöst', rp.done === rp.total && rp.total === 4, JSON.stringify(rp).slice(0, 160));
+const rp0 = await replay({ level: 'L43', intents: log.filter((i) => !(i.action === 'wifi' && i.device === 'nb2')) });
+check('ohne NB2-Anmeldung: Ziel 3 offen', rp0.done === 3, JSON.stringify(rp0).slice(0, 120));
+console.log(ok ? 'ALLE OK' : 'FEHLER');
+process.exit(ok ? 0 : 1);

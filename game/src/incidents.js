@@ -2,6 +2,25 @@
 // Inventar ist), Rauch und Flammen vor einem brennenden Geraet mit Brandalarm. Der Zustand kommt aus dem Kern (state.incidents);
 // nach FIRE_MS ohne Loeschen meldet das Spiel den Schaden (Absicht fire_damage, im Protokoll wie jede andere).
 import * as THREE from 'three';
+import { drawScope, scopeTrace } from './oszi.js';
+
+/** Plan v17 K6: Display des Oszilloskops auf dem Pult - ruhige Messkurve einer guten Leitung (Canvas, planare UV) */
+function scopeScreen(root) {
+  root.traverse((m) => {
+    if (!m.isMesh || !/_screen$/.test(m.name)) return;
+    const g = m.geometry;
+    g.computeBoundingBox();
+    const { min, max } = g.boundingBox, pos = g.attributes.position, uv = new Float32Array(pos.count * 2);
+    for (let k = 0; k < pos.count; k++) { uv[2 * k] = (pos.getX(k) - min.x) / (max.x - min.x || 1); uv[2 * k + 1] = (max.z - pos.getZ(k)) / (max.z - min.z || 1); }
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    const c = document.createElement('canvas');
+    c.width = 480; c.height = 300;
+    drawScope(c, scopeTrace({ cable: true, up: true, metres: 3, near: { powered: true }, far: { powered: true } }), { title: 'CH A' });
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    m.material = new THREE.MeshBasicMaterial({ map: tex });
+  });
+}
 
 export const FIRE_MS = 30_000;
 const PUFFS = 26;
@@ -55,10 +74,52 @@ export class Incidents {
       this.co2.rotation.y = -0.4;
       this.scene.add(this.co2);
     } else if (!haveCo2 && this.co2) { this.scene.remove(this.co2); this.co2 = null; }
+    const haveOszi = (st?.inventory?.oszilloskop ?? 0) > 0 && this.placement.kit?.has?.('kit_oszi') !== false; // Plan v17 K6
+    if (haveOszi && !this.oszi && this.tableSlot) {
+      this.oszi = this.placement.propClone('kit_oszi', 'tool_oszi');
+      const [x, y, z] = this.tableSlot.pos;
+      this.oszi.position.set(x - 0.30, y + 0.001, z + 0.12);
+      this.oszi.rotation.y = 0.25;
+      scopeScreen(this.oszi);
+      this.scene.add(this.oszi);
+    } else if (!haveOszi && this.oszi) { this.scene.remove(this.oszi); this.oszi = null; }
+    this._dosePhones(st);
     const burning = new Set(inc.fires ?? []);
     for (const [id, f] of this.fires) if (!burning.has(id)) { this.scene.remove(f.group); this.fires.delete(id); }
     for (const id of burning) if (!this.fires.has(id)) this._ignite(id);
   }
+
+  /** Plan v17 K7: Telefone hinter Wanddosen (Verbund V6) stehen zum Testen auf dem Pult; E = Telefon bedienen */
+  _dosePhones(st) {
+    const list = Object.entries(st?.plan?.dosen ?? {}).filter(([, e]) => e.type === 'ipphone');
+    const key = list.map(([r, e]) => `${r}=${e.name}`).join();
+    if (key === (this.phoneKey ?? '')) return;
+    for (const g of this.phones ?? []) this.scene.remove(g);
+    this.phones = [];
+    this.phoneKey = key;
+    this.changed = true;
+    if (!this.tableSlot || this.placement.kit?.has?.('kit_ipphone') === false) return;
+    const [x, y, z] = this.tableSlot.pos;
+    list.forEach(([ref, e], i) => {
+      const g = this.placement.propClone('kit_ipphone', `dosephone:${ref}`);
+      g.traverse((o) => { if (o.isMesh) o.name = `dosephone:${ref}`; });
+      g.userData.label = e.name;
+      g.position.set(x + 0.40 + i * 0.32, y + 0.001, z + 0.10);
+      g.rotation.y = 0.12 - i * 0.24; // Tasten zum Stuhl (+z), RJ45 hinten
+      this.scene.add(g);
+      this.phones.push(g);
+    });
+  }
+
+  /** Meshes der Pult-Telefone (Fadenkreuz) */
+  phoneMeshes() {
+    const out = [];
+    for (const g of this.phones ?? []) g.traverse((o) => { if (o.isMesh) out.push(o); });
+    return out;
+  }
+
+  /** true, wenn sich die Props geaendert haben (Fadenkreuz-Ziele neu setzen) */
+  takeChanged() { const c = !!this.changed; this.changed = false; return c; }
 
   _ignite(id) {
     const at = this.placement.devicePoint(this.nodeOf(id));

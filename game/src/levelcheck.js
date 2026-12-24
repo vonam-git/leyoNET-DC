@@ -41,11 +41,21 @@ export const GOAL_TYPES = {
   snmp: { label: 'Gerät per SNMP überwacht', vorlage: { typ: 'snmp', server: 'srv3', targets: ['192.168.1.2'] } },
   trap: { label: 'Gerät meldet per SNMP-Trap', vorlage: { typ: 'trap', server: 'srv3', devices: ['sw1'] } },
   etiketten: { label: 'Alle Geräte beschriftet', vorlage: { typ: 'etiketten' } },
+  metrics: { label: 'Metrik-Server erreicht seine Ziele', vorlage: { typ: 'metrics', server: 'srv3', targets: ['192.168.1.80'] } }, // Plan v17 K3
+  alarm: { label: 'Metrik-Alarm ausgelöst und behoben', vorlage: { typ: 'alarm', server: 'srv3' } },
+  ble: { label: 'BLE-Sensor im Terminal gelesen', vorlage: { typ: 'ble', from: 'nb1', sensor: 'bs1' } }, // 2026-12-24
+  vpn: { label: 'VPN-Einwahl von unterwegs steht', vorlage: { typ: 'vpn', device: 'nb2' } }, // leyoNET 1.23
+  printed: { label: 'Druckauftrag kam beim Drucker an', vorlage: { typ: 'printed', printer: 'pr1', from: 'pc1' } }, // Plan v17 K5
+  panel: { label: 'Raum-Display zeigt seine Seite', vorlage: { typ: 'panel', device: 'dp1' } },
+  gemessen: { label: 'Mit dem Oszilloskop an defekten Ports gemessen', vorlage: { typ: 'gemessen', min: 1 } }, // Plan v17 K6
   abdeckung: { label: 'WLAN-Abdeckung im Büro (Anteil der Fläche)', vorlage: { typ: 'abdeckung', raeume: ['B', 'S', 'K'], min_signal: 40, anteil: 0.9 } },
 };
 /** Ziel-Arten der eingebauten Levels, die ein importiertes Level ebenfalls verwenden darf */
 const KNOWN_TYPES = new Set([...Object.keys(GOAL_TYPES), ...LEVELS.flatMap((l) => (l.scenario.ziele ?? []).map((g) => g.typ))]);
-const CHECK_TYPES = new Set(['ping', 'http', 'dnsRecord', 'connected', 'sameNetwork', 'configSaved', 'linkUp', 'noPing', 'defaultRoute', 'address', 'dhcpLease', 'hostVlan', 'trunk', 'gateway', 'inNetwork']);
+const CHECK_TYPES = new Set(['ping', 'http', 'dnsRecord', 'connected', 'sameNetwork', 'configSaved', 'linkUp', 'noPing', 'defaultRoute', 'address', 'dhcpLease', 'hostVlan', 'trunk', 'gateway', 'inNetwork',
+  'lldpNeighbor', 'slaOk', 'mirror', 'telemetrySubscribed', 'netconfEnabled', 'dot1x', 'faultFixed', 'call', 'dial', 'poePowered',
+  // Plan v17: auch jede Netz-Pruefung eines eingebauten Levels (Vorlage im Editor: Telefon, VRRP, Failover, Angriffe ...)
+  ...LEVELS.flatMap((l) => (l.scenario.ziele ?? []).filter((g) => g.typ === 'core' && g.check?.type).map((g) => g.check.type))]);
 
 const BUILTIN = new Set(LEVELS.map((l) => l.id));
 const isObj = (x) => x && typeof x === 'object' && !Array.isArray(x);
@@ -112,7 +122,7 @@ export function validateLevel(def) {
       if (!KNOWN_TYPES.has(g.typ)) errors.push(`${n}: unbekannte Ziel-Art «${g.typ}».`);
       if (typeof g.text !== 'string' || !g.text.trim() || g.text.length > LIMITS.goalText) errors.push(`${n}: Text 1–${LIMITS.goalText} Zeichen.`);
       if (g.typ === 'core' && (!isObj(g.check) || !CHECK_TYPES.has(g.check.type))) errors.push(`${n}: Netz-Prüfung «${g.check?.type ?? '?'}» wird nicht unterstützt.`);
-      if (g.typ === 'core' && g.check?.type === 'http' && !/^http:\/\/[^\s/]+\/\S*$/.test(g.check.url ?? '')) errors.push(`${n}: Adresse der Webseite, z. B. http://192.168.1.80/`);
+      if (g.typ === 'core' && g.check?.type === 'http' && !/^https?:\/\/[^\s/]+\/\S*$/.test(g.check.url ?? '')) errors.push(`${n}: Adresse der Webseite, z. B. http://192.168.1.80/ oder https://…`);
     });
   }
   if (def.sterne !== undefined) {

@@ -10,6 +10,7 @@ import { BADGES, BADGE_BY_ID, RANKS } from './awards.js';
 import QUELLEN from './herkunft.json'; // erzeugt von scripts/herkunft-bot.mjs
 import favicon from '../../vendor/leyonet/branding/favicon.svg?url';
 import { logoEl } from './logo.js';
+import { CODES, drawScope, scopeTrace } from './oszi.js'; // Plan v17 K6
 import { ticketView } from './tickets.js';
 import { hausplanView } from './hausplan-ui.js';
 import { officeManifest, roomManifest } from './site.js';
@@ -73,6 +74,23 @@ function terminal({ prompt = '> ', onLine, secret = () => false, onTab = null, t
     clear: () => { out.textContent = ''; } };
 }
 
+/** Plan v16 T3: Rangliste eines Wettkampfs (Spiel und Admin-Board) */
+export function raceTable(race) {
+  const mmss = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
+  return el('ol', { class: 'race-list' }, ...race.teams.map((r) => el('li', { class: r.me ? 'me' : '' },
+    el('b', {}, `${r.code}${r.me ? ' (ihr)' : ''}`), el('span', {}, r.names.join(', ')),
+    el('span', { class: 'race-st' }, r.ms !== null ? `✓ ${mmss(r.ms)}${r.verified ? ' geprüft' : ''}` : `${r.done} von ${r.total || '?'}`))));
+}
+
+/** Plan v16 T2: eine Chat-Zeile (Text nur als Text, nie als HTML) */
+/** leyoNET 1.23: Sicherheitsverfahren eines WLANs (IEEE 802.11-2020 §12) */
+const WLAN_SEC = { open: 'offen', wpa2: 'WPA2-Personal', wpa3: 'WPA3-Personal (SAE)', 'wpa2-enterprise': 'WPA2-Enterprise (802.1X)', 'wpa3-enterprise': 'WPA3-Enterprise (802.1X)' };
+
+export function chatLine(m, colors) {
+  return el('div', { class: 'chat-line' }, el('b', { style: `color:${colors[m.color % colors.length]}` }, m.name),
+    el('span', {}, m.ping ? `📍 ${m.text || 'Hier!'}` : m.text));
+}
+
 export class GameUI {
   /** kern(): aktueller Kern, state(): aktueller Kern-Zustand, level(): aktives Level, onClose(), onLevel(id) */
   constructor({ kern, state, level, levels, onOpen, onClose, onLevel, selected, onSelectItem, levelOpen = () => true, codeOpen = () => true, onLocked = () => {}, onHome = null, guide = null, settings, flash = null, versionBlock = () => null, onVersionBlock = null, featureBlock = () => null, featureOn = () => true }) {
@@ -96,6 +114,7 @@ export class GameUI {
     this.overlay = null;
     this.openedBy = null; // Taste, die das Fenster geoeffnet hat (dieselbe schliesst es)
     this._renderPlan = null;
+    this.chatRefresh = null;
     this.onceClosed?.();
     this.onceClosed = null;
     if (!silent) this.onClose?.();
@@ -140,7 +159,11 @@ export class GameUI {
       Konsole: () => this._consoleTab(nb),
       Sicherheit: () => this._secTab(nb, info),
     };
+    if ((info.cas?.length || info.trusted?.length) && this.featureOn('sec.pki')) tabs.Zertifikate = () => this._trustTab(nb, info); // leyoNET 1.23: Trust Store
     if (info.wifi) tabs.WLAN = () => this._wifiTab(nb, info); // Plan v14 C6
+    if ((info.bt || info.ble) && this.featureOn('net.bluetooth')) tabs.Bluetooth = () => this._btTab(nb, info); // leyoNET 1.24
+    if (info.vpn?.avail && this.featureOn('net.vpn')) tabs.VPN = () => this._vpnTab(nb, info); // leyoNET 1.23: Remote-Access-VPN
+    if (info.printers?.length) tabs.Drucken = () => this._printTab(nb, info); // Plan v17 K5
     // Plan v5 I/J: Helpdesk (Tickets), sobald es Tickets gibt oder das Level Betrieb hat; Monitoring nur im Betrieb
     const st = this.state();
     if (st?.betrieb || st?.tickets?.length) tabs.Tickets = () => this._opsTab('helpdesk'); // Plan v14 C1: Ticketsystem
@@ -179,7 +202,9 @@ export class GameUI {
     const tabs = {
       Netzwerk: () => this._netTab(srv, info),
       Webserver: () => this._webTab(srv, info),
+      ...(this.featureOn('sec.pki') ? { Zertifikate: () => this._certTab(srv, info) } : {}), // leyoNET 1.23: CA, HTTPS
       'Load Balancer': () => this._lbTab(srv, info),
+      ...(this.featureOn('net.redundanz') ? { 'Reverse Proxy': () => this._proxyTab(srv, info) } : {}), // leyoNET 1.23
       Speicher: () => this._diskTab(srv, info),
       Dienste: () => this._svcTab(srv, info),
       DNS: () => this._dnsTab(srv, info),
@@ -197,28 +222,40 @@ export class GameUI {
   _wifiTab(nb, info) {
     const w = info.wifi;
     const ssid = el('input', { value: w.ssid, placeholder: 'SSID', spellcheck: 'false', list: `nets-${nb}` });
-    const pw = el('input', { type: 'password', placeholder: w.saved ? '(gespeichert – leer lassen = unverändert)' : 'WPA2-Schlüssel (8–63 Zeichen, leer = offen)' });
-    for (const i of [ssid, pw]) i.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); });
+    const pw = el('input', { type: 'password', placeholder: w.saved ? '(gespeichert – leer lassen = unverändert)' : 'WPA2/WPA3-Schlüssel (8–63 Zeichen, leer = offen)' });
+    // leyoNET 1.23: Enterprise (802.1X) - eigene Anmeldung mit Benutzer und Passwort, geprueft beim RADIUS-Server
+    const user = el('input', { value: w.user ?? '', placeholder: 'Benutzer (nur bei Enterprise)', spellcheck: 'false', autocomplete: 'off' });
+    for (const i of [ssid, pw, user]) i.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); });
     const msg = el('div', { class: 'ui-msg' });
     const status = el('div', { class: 'lead' });
+    const secOf = (name) => w.nets.find((n) => n.ssid === name)?.security ?? null;
+    const userRow = el('label', { class: 'field' }, el('span', {}, 'Benutzer'), user);
+    const syncUser = () => { const ent = /enterprise/.test(secOf(ssid.value.trim()) ?? '') || !!user.value; userRow.style.display = ent ? '' : 'none'; };
+    ssid.addEventListener('input', syncUser);
     const show = (x) => {
-      status.textContent = x.ap ? `Verbunden mit «${x.ssid}» über ${x.ap.id.toUpperCase()} – Signal ${x.ap.signal} %` : x.wrongKey ? `«${x.ssid}»: Anmeldung abgelehnt – der WPA2-Schlüssel stimmt nicht.` : x.ssid ? `«${x.ssid}» nicht verbunden: kein Access Point in Reichweite strahlt es aus, falscher Schlüssel, oder ein Kabel steckt (Kabel hat Vorrang).` : 'WLAN aus.';
+      const ent = /enterprise/.test(x.security ?? '');
+      status.textContent = x.ap ? `Verbunden mit «${x.ssid}» über ${x.ap.id.toUpperCase()} – Signal ${x.ap.signal} %${x.security ? ` · ${WLAN_SEC[x.security]}` : ''}`
+        : x.why === 'radiusReject' ? `«${x.ssid}»: Der RADIUS-Server lehnt die Anmeldung ab (Access-Reject) – Benutzer oder Passwort stimmen nicht.`
+        : x.wrongKey ? (ent ? `«${x.ssid}» ist ein Enterprise-WLAN: Benutzer und Passwort eingeben (802.1X).` : `«${x.ssid}»: Anmeldung abgelehnt – der Schlüssel stimmt nicht.`)
+        : x.ssid ? `«${x.ssid}» nicht verbunden: kein Access Point in Reichweite strahlt es aus, falscher Schlüssel, oder ein Kabel steckt (Kabel hat Vorrang).` : 'WLAN aus.';
     };
     show(w);
     const go = async (on) => {
-      const r = await this.kern().send({ action: 'wifi', device: nb, ssid: on ? ssid.value.trim() : '', password: pw.value || (on && w.saved && ssid.value.trim() === w.ssid ? undefined : '') });
+      const r = await this.kern().send({ action: 'wifi', device: nb, ssid: on ? ssid.value.trim() : '', user: on ? user.value.trim() : '',
+        password: pw.value || (on && w.saved && ssid.value.trim() === w.ssid ? undefined : '') });
       msg.className = `ui-msg ${r.type === 'ack' ? 'ok' : 'err'}`;
       msg.textContent = r.type === 'ack' ? 'Gespeichert.' : r.reason;
       if (r.wifi) show(r.wifi);
     };
     const field = (lab, input) => el('label', { class: 'field' }, el('span', {}, lab), input);
+    syncUser();
     return el('div', { class: 'ui-form ops' }, status,
       el('h4', {}, 'Netze in Reichweite'),
-      w.nets.length ? el('table', { class: 'mon' }, el('tbody', {}, ...w.nets.map((n) => el('tr', { style: 'cursor:pointer', onclick: () => { ssid.value = n.ssid; } },
-        el('td', { class: 'mono' }, n.ssid), el('td', {}, `${n.signal} %`)))))
+      w.nets.length ? el('table', { class: 'mon' }, el('tbody', {}, ...w.nets.map((n) => el('tr', { style: 'cursor:pointer', onclick: () => { ssid.value = n.ssid; syncUser(); } },
+        el('td', { class: 'mono' }, n.ssid), el('td', {}, n.security === 'open' ? '🔓 offen' : `🔒 ${WLAN_SEC[n.security] ?? n.security}`), el('td', {}, `${n.signal} %`)))))
         : el('div', { class: 'lead' }, 'Keine – hier strahlt kein Access Point (Strom per PoE? beim Controller? WLAN-Profil angelegt?).'),
       el('datalist', { id: `nets-${nb}` }, ...w.nets.map((n) => el('option', { value: n.ssid }))),
-      field('SSID', ssid), field('Schlüssel', pw),
+      field('SSID', ssid), userRow, field('Schlüssel / Passwort', pw),
       el('div', {}, el('button', { class: 'btn', onclick: () => go(true) }, 'Verbinden'), ' ', el('button', { class: 'btn', onclick: () => go(false) }, 'WLAN aus')), msg);
   }
 
@@ -243,6 +280,106 @@ export class GameUI {
     const w = this._win(ap.toUpperCase(), { 'Access Point': tab }, { icon: 'AP', sub: `Access Point · ${a.joined ? 'beim Controller' : a.poe.powered ? 'ohne Controller' : 'ohne Strom'}` });
     this._show(w.win);
     w.select('Access Point');
+  }
+
+  // ---------- Router / Firewall (leyoNET 1.23) ----------
+  /** Weboberflaeche des Routers: Uebersicht (Schnittstellen, Routen) und VPN-Einwahl. Alles Weitere bleibt an der Konsole. */
+  async openRouter(rt) {
+    const info = await this.kern().send({ action: 'device_info', device: rt });
+    if (info.type === 'reject' || !info.router) return;
+    const r = info.router;
+    const label = rt.toUpperCase();
+    const kind = r.kind === 'firewall' ? 'Firewall' : 'Router';
+    if (!r.on) {
+      const w = this._win(label, { [kind]: () => el('div', { class: 'boot' }, el('div', {}, el('div', { class: 't' }, `${label} hat keinen Strom`),
+        el('div', { class: 's' }, 'Stromkabel von einer PDU-Steckdose (hinten im Rack) an das Netzteil PSU stecken.'))) }, { icon: kind === 'Firewall' ? 'FW' : 'RT', sub: `${kind} · aus` });
+      this._show(w.win);
+      w.select(kind);
+      return;
+    }
+    const overview = () => el('div', { class: 'ui-form ops' },
+      el('div', { class: 'lead' }, `Weboberfläche von ${r.hostname}. Adressen, Routen, NAT und Regeln stellst du an der Konsole ein (Konsolkabel oder KVM) – hier siehst du den Stand und richtest die VPN-Einwahl ein.`),
+      el('table', { class: 'mon' }, el('thead', {}, el('tr', {}, ...['Port', 'Schnittstelle', 'Adresse', 'Kabel'].map((h) => el('th', {}, h)))),
+        el('tbody', {}, ...r.ifaces.map((x) => el('tr', {}, el('td', {}, x.port), el('td', {}, x.name), el('td', {}, x.ip ? `${x.ip} / ${x.mask}` : '–'), el('td', {}, x.cable ? '✓' : '–'))))),
+      el('h4', {}, 'Statische Routen'),
+      r.routes.length ? el('table', { class: 'mon' }, el('tbody', {}, ...r.routes.map((x) => el('tr', {}, el('td', {}, `${x.network} / ${x.mask}`), el('td', {}, `→ ${x.gateway}`)))))
+        : el('p', { class: 'muted' }, 'keine'));
+    const tabs = { Übersicht: overview, ...(this.featureOn('net.vpn') ? { 'VPN-Einwahl': () => this._raTab(rt, r) } : {}) };
+    const pub = r.ifaces.find((x) => x.ip && x.cable)?.ip;
+    const w = this._win(label, tabs, { icon: kind === 'Firewall' ? 'FW' : 'RT', sub: `${kind} · ${pub ?? 'noch keine Adresse'}` });
+    this._show(w.win);
+    w.select('Übersicht');
+  }
+
+  /** Remote-Access-VPN (IKEv2/EAP): Adressbereich fuer die Clients, geschuetztes Netz, Zugaenge; eingewaehlte Clients */
+  _raTab(rt, r) {
+    const v = r.vpn ?? { name: 'Mitarbeiter', pool: '', network: '', users: [] };
+    const users = v.users.map((u) => ({ ...u }));
+    const msg = el('div', { class: 'ui-msg' });
+    const field = (attrs) => { const i = el('input', { spellcheck: 'false', ...attrs }); i.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); }); return i; };
+    const name = field({ value: v.name, size: 18 });
+    const pool = field({ value: v.pool, size: 18, placeholder: '10.0.9.0/24' });
+    const net = field({ value: v.network, size: 18, placeholder: '192.168.1.0/24' });
+    const body = el('tbody');
+    const draw = () => body.replaceChildren(...users.map((u, k) => el('tr', {},
+      el('td', {}, field({ value: u.user, size: 14, placeholder: 'mika', oninput: (e) => { u.user = e.target.value; } })),
+      el('td', {}, field({ value: u.pass, size: 14, placeholder: 'Passwort', oninput: (e) => { u.pass = e.target.value; } })),
+      el('td', {}, el('button', { class: 'btn secondary', onclick: () => { users.splice(k, 1); draw(); } }, '✕')))));
+    draw();
+    const send = async (vpn) => {
+      const res = await this.kern().send({ action: 'router_vpn', device: rt, vpn });
+      msg.className = `ui-msg ${res.type === 'ack' ? 'ok' : 'err'}`;
+      msg.textContent = res.type === 'ack' ? (vpn ? `Gespeichert. Clients wählen sich bei der öffentlichen Adresse von ${rt.toUpperCase()} ein und bekommen eine Adresse aus ${vpn.pool}.` : 'VPN-Einwahl aus.') : res.reason;
+    };
+    const row = (k, inp, hint) => el('label', { class: 'field' }, el('span', {}, k), inp, hint ? el('small', { class: 'muted' }, hint) : '');
+    return el('div', { class: 'ui-form' },
+      el('div', { class: 'lead' }, 'VPN-Einwahl (IKEv2 mit Benutzer und Passwort): Mitarbeitende verbinden sich von unterwegs über das Internet. Ihr Gerät bekommt eine Adresse aus dem Bereich '
+        + 'und erreicht durch den verschlüsselten Tunnel das geschützte Netz – sonst nichts.'),
+      row('Name', name), row('Adressbereich für Clients', pool, 'eigenes Netz, das es sonst nirgends gibt'), row('Geschütztes Netz', net, 'das Firmennetz hinter dem Router'),
+      el('h4', {}, 'Zugänge'),
+      el('table', { class: 'mon' }, el('thead', {}, el('tr', {}, ...['Benutzer', 'Passwort', ''].map((h) => el('th', {}, h)))), body),
+      el('div', {}, el('button', { class: 'btn secondary', onclick: () => { if (users.length < 16) { users.push({ user: '', pass: '' }); draw(); } } }, '+ Zugang'), ' ',
+        el('button', { class: 'btn', onclick: () => send({ name: name.value, pool: pool.value, network: net.value, users: users.filter((u) => u.user || u.pass) }) }, 'Speichern'), ' ',
+        el('button', { class: 'btn secondary', onclick: () => send(null) }, 'Einwahl aus')),
+      msg,
+      el('h4', {}, 'Eingewählt'),
+      r.clients.length ? el('table', { class: 'mon' }, el('thead', {}, el('tr', {}, ...['Benutzer', 'Adresse im Tunnel', 'von (öffentlich)'].map((h) => el('th', {}, h)))),
+        el('tbody', {}, ...r.clients.map((c) => el('tr', {}, el('td', {}, c.user), el('td', {}, c.address), el('td', {}, c.peer)))))
+        : el('p', { class: 'muted' }, 'niemand (Fenster neu öffnen, um den Stand zu sehen)'));
+  }
+
+  /** VPN-Client am Notebook: Gateway, Benutzer, Passwort; Zustand des Tunnels */
+  _vpnTab(nb, info) {
+    const c = info.vpn.client ?? { name: 'Firma', gateway: '', user: '', pass: '' };
+    const field = (attrs) => { const i = el('input', { spellcheck: 'false', ...attrs }); i.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); }); return i; };
+    const gw = field({ value: c.gateway, size: 18, placeholder: '203.0.113.2' });
+    const user = field({ value: c.user, size: 18, autocomplete: 'off' });
+    const pass = field({ value: c.pass, size: 18, type: 'password', autocomplete: 'off' });
+    const state = el('div', { class: 'ui-msg' });
+    const show = (st, client) => {
+      if (!client) { state.className = 'ui-msg'; state.textContent = 'Nicht verbunden.'; return; }
+      const ok = st?.status === 'up';
+      state.className = `ui-msg ${ok ? 'ok' : 'err'}`;
+      state.textContent = ok ? `🔒 Verbunden – Adresse im Tunnel ${st.address}, erreichbar: ${st.network}.`
+        : st?.error === 'authFailed' ? 'Abgewiesen: Benutzer oder Passwort falsch.'
+          : st?.error === 'noAnswer' ? `Keine Antwort von ${client.gateway}: Ist das die öffentliche Adresse des Routers, ist dort die Einwahl eingerichtet und der Weg übers Internet frei?`
+            : 'Verbindung wird aufgebaut …';
+    };
+    show(info.vpn.state, info.vpn.client);
+    const apply = async (vpn) => {
+      const r = await this.kern().send({ action: 'vpn_client', device: nb, vpn });
+      if (r.type !== 'ack') { state.className = 'ui-msg err'; state.textContent = r.reason; return; }
+      const i = await this.kern().send({ action: 'device_info', device: nb });
+      show(i.vpn?.state, i.vpn?.client);
+    };
+    return el('div', { class: 'ui-form' },
+      el('div', { class: 'lead' }, 'VPN-Verbindung ins Firmennetz (IKEv2): Das Notebook meldet sich mit Benutzer und Passwort beim Router der Firma an und schickt danach alles fürs Firmennetz verschlüsselt durch den Tunnel.'),
+      el('label', { class: 'field' }, el('span', {}, 'Gateway (öffentliche Adresse des Routers)'), gw),
+      el('label', { class: 'field' }, el('span', {}, 'Benutzer'), user),
+      el('label', { class: 'field' }, el('span', {}, 'Passwort'), pass),
+      el('div', {}, el('button', { class: 'btn', onclick: () => apply({ name: c.name || 'Firma', gateway: gw.value, user: user.value, pass: pass.value }) }, 'Verbinden'), ' ',
+        el('button', { class: 'btn secondary', onclick: () => apply(null) }, 'Trennen')),
+      state);
   }
 
   /** WLAN-Controller im Rack: Verwaltungsadresse, WLANs (Profile), Access Points, Clients */
@@ -275,25 +412,34 @@ export class GameUI {
     };
     const draw = () => body.replaceChildren(...rows.map((p, k) => {
       const band = el('select', { onchange: (e) => { p.band = e.target.value; } }, ...['both', '5', '2.4'].map((b) => el('option', { value: b, ...(p.band === b ? { selected: '' } : {}) }, b === 'both' ? '2.4 + 5 GHz' : `${b} GHz`)));
+      // leyoNET 1.23: Sicherheitsverfahren; Enterprise braucht statt Schluessel die Adresse des RADIUS-Servers
+      p.security ??= p.password ? 'wpa2' : 'open';
+      const ent = /enterprise/.test(p.security);
+      const sec = el('select', { onchange: (e) => { p.security = e.target.value; if (/enterprise/.test(p.security)) p.password = ''; else if (p.security === 'open') { p.password = ''; p.radius = ''; } else p.radius = ''; draw(); } },
+        ...Object.entries(WLAN_SEC).map(([v, t]) => el('option', { value: v }, t)));
+      sec.value = p.security;
+      const key = p.security === 'open' ? el('span', { class: 'muted' }, '–') : ent ? inp(p, 'radius', { size: 12, placeholder: 'RADIUS-IP' }) : inp(p, 'password', { type: 'password', size: 10, placeholder: '8–63 Zeichen' });
+      const guest = el('input', { type: 'checkbox', title: 'Gäste-Isolation: Clients erreichen nur das Gateway, nicht einander', ...(p.guest ? { checked: '' } : {}), onchange: (e) => { p.guest = e.target.checked; } });
       return el('tr', {}, el('td', {}, String(p.id)), el('td', {}, inp(p, 'name', { size: 8 })), el('td', {}, inp(p, 'ssid', { size: 14 })),
-        el('td', {}, inp(p, 'password', { type: 'password', size: 10, placeholder: 'offen' })), el('td', {}, inp(p, 'vlan', { type: 'number', min: 1, max: 4094, style: 'width:4.5em' })),
-        el('td', {}, band), el('td', {}, el('button', { class: 'btn', onclick: () => { rows.splice(k, 1); draw(); } }, '✕')));
+        el('td', {}, sec), el('td', {}, key), el('td', {}, inp(p, 'vlan', { type: 'number', min: 1, max: 4094, style: 'width:4.5em' })),
+        el('td', {}, band), el('td', {}, guest), el('td', {}, el('button', { class: 'btn', onclick: () => { rows.splice(k, 1); draw(); } }, '✕')));
     }));
     draw();
     const add = el('button', { class: 'btn', onclick: () => {
       const id = [...Array(16).keys()].map((x) => x + 1).find((x) => !rows.some((p) => p.id === x));
       if (!id) return;
-      rows.push({ id, name: `WLAN${id}`, ssid: '', password: '', vlan: 1, band: 'both' });
+      rows.push({ id, name: `WLAN${id}`, ssid: '', password: '', security: 'wpa2', vlan: 1, band: 'both' });
       draw();
     } }, '+ WLAN');
     const save = el('button', { class: 'btn', onclick: async () => {
-      const r = await this.kern().send({ action: 'wlc_config', device: wc, profiles: rows.map((p) => ({ ...p, password: p.password || undefined })), groups: info.wlc.config.groups ?? [], aps: info.wlc.config.aps ?? [] });
+      const r = await this.kern().send({ action: 'wlc_config', device: wc, profiles: rows.map((p) => ({ ...p, password: p.password || undefined, radius: p.radius || undefined })), groups: info.wlc.config.groups ?? [], aps: info.wlc.config.aps ?? [] });
       msg.className = `ui-msg ${r.type === 'ack' ? 'ok' : 'err'}`;
       msg.textContent = r.type === 'ack' ? 'Übernommen – die Access Points strahlen die WLANs aus.' : r.reason;
     } }, 'Übernehmen');
     return el('div', { class: 'ui-form ops' },
-      el('div', { class: 'lead' }, 'Jedes WLAN (Profil) hat eine SSID, optional einen WPA2-Schlüssel (8–63 Zeichen) und ein VLAN: In dieses VLAN schaltet der Access Point den Verkehr seiner Clients (der Switch-Port zum AP muss es als Trunk führen, VLAN 1 geht ungetaggt).'),
-      el('table', { class: 'mon' }, el('thead', {}, el('tr', {}, ...['ID', 'Profil', 'SSID', 'Schlüssel', 'VLAN', 'Band', ''].map((h) => el('th', {}, h)))), body),
+      el('div', { class: 'lead' }, 'Jedes WLAN (Profil) hat eine SSID, ein Sicherheitsverfahren und ein VLAN: In dieses VLAN schaltet der Access Point den Verkehr seiner Clients (der Switch-Port zum AP muss es als Trunk führen, VLAN 1 geht ungetaggt). '
+        + 'Personal (WPA2/WPA3): ein gemeinsamer Schlüssel. Enterprise: Jede Person meldet sich mit eigenem Benutzer an, geprüft vom RADIUS-Server (Server → Sicherheit → RADIUS). Gäste: Clients sehen einander nicht.'),
+      el('table', { class: 'mon' }, el('thead', {}, el('tr', {}, ...['ID', 'Profil', 'SSID', 'Sicherheit', 'Schlüssel / RADIUS', 'VLAN', 'Band', 'Gäste', ''].map((h) => el('th', {}, h)))), body),
       el('div', {}, add, ' ', save), msg);
   }
 
@@ -323,7 +469,7 @@ export class GameUI {
     const info = await this.kern().send({ action: 'device_info', device: 'hd1' });
     if (info.type === 'reject' || !info.wifi) return;
     const st = this.state();
-    const tabs = { WLAN: () => this._handyWifi(info), Abdeckung: () => this._coverageTab() };
+    const tabs = { WLAN: () => this._handyWifi(info), Abdeckung: () => this._coverageTab(), ...(info.bt && this.featureOn('net.bluetooth') ? { Bluetooth: () => this._btTab('hd1', info) } : {}) };
     if (st?.tickets?.length || st?.betrieb) tabs.Tickets = () => this._opsTab('helpdesk');
     tabs.Browser = () => this._browserTab('hd1');
     const w = this._win('Handy', tabs, { icon: 'TEL', sub: info.wifi.ap ? `WLAN «${info.wifi.ssid}» · ${info.wifi.ap.id.toUpperCase()} · ${info.wifi.ap.signal} %` : 'kein WLAN' });
@@ -378,21 +524,49 @@ export class GameUI {
       el('h4', {}, `Angemeldete Telefone (${regs.length})`),
       regs.length ? el('table', { class: 'mon' }, el('thead', {}, el('tr', {}, el('th', {}, 'Nummer'), el('th', {}, 'Adresse'))),
         el('tbody', {}, ...regs.map((x) => el('tr', {}, el('td', { class: 'mono' }, x.number), el('td', { class: 'mono' }, x.address)))))
-        : el('div', { class: 'lead' }, 'Noch kein Telefon angemeldet.'));
+        : el('div', { class: 'lead' }, 'Noch kein Telefon angemeldet.'),
+      ...(info.sipServer ? this._trunkBox(srv, info) : []));
+  }
+
+  /** Plan v17 K7: SIP-Trunk zum Provider (Konto, Durchwahl) und Waehlplan «nach aussen» */
+  _trunkBox(srv, info) {
+    const t = info.pbx?.trunk ?? {};
+    const stop = (i) => { i.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); }); return i; };
+    const f = (v, ph, type = 'text') => stop(el('input', { value: v ?? '', placeholder: ph, type, spellcheck: 'false' }));
+    const prov = f(t.provider, 'Adresse des SIP-Providers'), user = f(t.user, 'Benutzer'), pw = f(t.password, 'Passwort', 'password'), ddi = f(t.ddi, 'Durchwahl-Präfix, z. B. 0805');
+    const plan = f((info.pbx?.dialPlan ?? []).filter((r) => r.action === 'trunk').map((r) => r.pattern).join(' ') || '0.', 'Muster nach aussen, z. B. 0.');
+    const msg = el('div', { class: 'ui-msg' });
+    const st = info.sipTrunk;
+    const state = !t.provider ? 'Kein Trunk eingerichtet: Anrufe bleiben in der Anlage.' : st === 'registered' ? 'Trunk angemeldet – Anrufe nach aussen und von aussen gehen.'
+      : st === 'failed' ? 'Anmeldung beim Provider abgelehnt (Benutzer oder Passwort falsch?).' : 'Trunk meldet sich an … (Provider erreichbar? Standardroute, NAT?)';
+    const save = el('button', { class: 'btn', onclick: async () => {
+      const r = await this.kern().send({ action: 'server_pbx', device: srv, trunk: prov.value.trim() ? { provider: prov.value, user: user.value, password: pw.value, ddi: ddi.value } : null,
+        dialPlan: plan.value.split(/\s+/).filter(Boolean).map((pattern) => ({ pattern, action: 'trunk' })) });
+      msg.className = `ui-msg ${r.type === 'ack' ? 'ok' : 'err'}`;
+      msg.textContent = r.type === 'ack' ? 'Gespeichert – Zustand nach erneutem Öffnen.' : r.reason;
+    } }, 'Trunk speichern');
+    return [el('h4', {}, 'SIP-Trunk zum Provider'),
+      el('div', { class: 'lead' }, 'Über den Trunk telefoniert die Anlage nach aussen: Sie meldet sich mit Benutzer und Passwort beim Provider an (Digest), Anrufe auf Nummern aus dem Wählplan gehen dorthin. Von aussen ist Nebenstelle 201 unter Durchwahl + 201 erreichbar.'),
+      el('label', { class: 'field' }, el('span', {}, 'Provider'), prov), el('label', { class: 'field' }, el('span', {}, 'Benutzer'), user), el('label', { class: 'field' }, el('span', {}, 'Passwort'), pw),
+      el('label', { class: 'field' }, el('span', {}, 'Durchwahl'), ddi), el('label', { class: 'field' }, el('span', {}, 'Wählplan'), plan),
+      el('div', { class: `ui-msg ${st === 'registered' ? 'ok' : t.provider ? 'err' : ''}` }, state), el('div', {}, save), msg];
   }
 
   /** Plan v14 C4: IP-Telefon - Strom (PoE), Rufnummer und Anlage, Waehlen; Reiter Netzwerk wie am PC */
-  async openPhone(ph) {
+  async openPhone(ph, name = null) {
     const info = await this.kern().send({ action: 'device_info', device: ph });
     if (info.type === 'reject') return;
     const p = info.phone ?? {};
-    const label = ph.toUpperCase();
+    const label = name ?? ph.toUpperCase(); // Plan v17 K7: Telefon hinter einer Dose (dose:pp1/11) mit Namen
     if (!p.poe?.powered) {
       const why = { noCable: 'Kein Kabel am Netzwerkanschluss des Telefons.', noSource: 'Das Kabel endet nicht an einem PoE-Switch (normaler Switch, Patchpanel ohne Weiterführung?).',
         portOff: 'Am Switch-Port ist PoE ausgeschaltet (power inline never) oder der Port ist shutdown.', classTooHigh: 'Der Switch liefert für diese PoE-Klasse zu wenig.',
         budget: 'Das PoE-Budget des Switches ist aufgebraucht – Ports mit weniger wichtigen Geräten abschalten (power inline never) oder einen grösseren PoE-Switch nehmen.' }[p.poe?.reason] ?? '';
+      const dose = ph.startsWith('dose:') ? ph.slice(5) : null; // Plan v17 K7: Telefon hinter einer Wanddose
+      const why2 = dose && ['noCable', 'noSource'].includes(p.poe?.reason)
+        ? `Das Telefon steckt in Dose ${Number(dose.split('/')[1])}. Im Rack fehlt die Verbindung: Port ${dose.split('/')[1]} des Patchpanels ${dose.split('/')[0].toUpperCase()} mit einem Port des PoE-Switches verbinden.` : why;
       const w = this._win(label, { Telefon: () => el('div', { class: 'boot' }, el('div', {}, el('div', { class: 't' }, `${label}: Display dunkel – kein Strom`),
-        el('div', { class: 's' }, `Ein IP-Telefon hat kein Netzteil: Es bekommt den Strom über das Netzwerkkabel (PoE, IEEE 802.3at) vom Switch. ${why} Am Switch zeigt «show power inline» die Ports und das Budget.`))) },
+        el('div', { class: 's' }, `Ein IP-Telefon hat kein Netzteil: Es bekommt den Strom über das Netzwerkkabel (PoE, IEEE 802.3at) vom Switch. ${why2} Am Switch zeigt «show power inline» die Ports und das Budget.`))) },
       { icon: 'TEL', sub: 'IP-Telefon · ohne Strom' });
       this._show(w.win);
       w.select('Telefon');
@@ -402,6 +576,217 @@ export class GameUI {
     const w = this._win(label, tabs, { icon: 'TEL', sub: `IP-Telefon · PoE Klasse ${p.poeClass}, ${p.poe.watts} W von ${p.poe.source?.toUpperCase() ?? '?'}` });
     this._show(w.win);
     w.select('Telefon');
+  }
+
+  /** Plan v17 K6: Oszilloskop am Port - Zeitverlauf, Augendiagramm, Leitungscode waehlbar */
+  async openScope(ref) {
+    const r = await this.kern().send({ action: 'scope', port: ref });
+    if (r.type !== 'ack') return;
+    const sc = r.scope;
+    let code = 'mlt3';
+    const canvas = el('canvas', { width: 760, height: 430, class: 'scope-canvas', style: 'width:100%;border-radius:8px;display:block' });
+    const notes = el('div', { class: 'lead' });
+    const draw = () => {
+      const t = scopeTrace(sc, { code });
+      drawScope(canvas, t, { title: ref.toUpperCase() });
+      notes.replaceChildren(...t.notes.map((n) => el('p', {}, n)));
+    };
+    const sel = el('select', { onchange: () => { code = sel.value; draw(); } }, ...Object.entries(CODES).map(([k, v]) => el('option', { value: k }, v)));
+    const info = sc.cable ? `${sc.near.device.toUpperCase()} ↔ ${sc.far.device.toUpperCase()} · ${sc.metres ? `${sc.metres} m Leitung` : 'Länge unbekannt'} · Link ${sc.up ? 'oben' : 'unten'}` : 'kein Kabel';
+    const w = this._win('Oszilloskop', { Signal: () => { const f = el('div', { class: 'ui-form' }, el('div', { class: 'lead' }, `Tastkopf an ${ref.toUpperCase()}: ${info}`),
+      el('label', { class: 'field' }, el('span', {}, 'Leitungscode'), sel), canvas, notes); draw(); return f; } }, { icon: 'OSZ', sub: `Messung an ${ref.toUpperCase()}` });
+    this._show(w.win);
+    w.select('Signal');
+  }
+
+  /** Plan v17 K5: Drucker, Tablet, Raum-Display - eigene Reiter + Netzwerk (+ WLAN bei Tablet/Display) */
+  async openEndpoint(id) {
+    const info = await this.kern().send({ action: 'device_info', device: id });
+    if (info.type === 'reject') return;
+    const kind = id.slice(0, 2);
+    if (kind === 'bs') { // 2026-12-24: BLE-Sensor - nur Funk, keine IP
+      const w = this._win(id.toUpperCase(), { Sensor: () => this._sensorTab(id, info) }, { icon: 'BLE', sub: `BLE-Sensor · ${info.ble?.on ? (info.ble.peer ? `verbunden mit ${info.ble.peer.toUpperCase()}` : 'sendet (Advertising)') : 'BLE aus'}` });
+      this._show(w.win);
+      w.select('Sensor');
+      return;
+    }
+    const ip = info.ip || info.lease?.ip || '';
+    const tabs = {};
+    if (kind === 'pr') tabs.Drucker = () => this._printerTab(id, info);
+    if (kind === 'dp') tabs.Anzeige = () => this._panelTab(id, info);
+    if (kind === 'tb' && info.wifi) tabs.WLAN = () => this._wifiTab(id, info);
+    tabs.Netzwerk = () => this._netTab(id, info);
+    if (kind === 'tb') { tabs.Browser = () => this._browserTab(id); if (info.printers?.length) tabs.Drucken = () => this._printTab(id, info); }
+    if ((info.bt || info.ble) && kind !== 'dp' && this.featureOn('net.bluetooth')) tabs.Bluetooth = () => this._btTab(id, info); // leyoNET 1.24
+    const name = { pr: 'Multifunktionsdrucker', tb: 'Tablet', dp: 'Raum-Display' }[kind];
+    const w = this._win(id.toUpperCase(), tabs, { icon: { pr: 'DR', tb: 'TAB', dp: 'RD' }[kind], sub: `${name} · ${ip ? `${ip}${info.dhcp ? ' (DHCP)' : ''}` : 'noch keine IP'}` });
+    this._show(w.win);
+    w.select(Object.keys(tabs)[0]);
+  }
+
+  /** 2026-12-24: BLE-Sensor - Messwerte, BLE ein/aus, verbundene Zentrale */
+  _sensorTab(id, info) {
+    const b = info.ble ?? {};
+    const msg = el('div', { class: 'ui-msg' });
+    const on = el('input', { type: 'checkbox', ...(b.on ? { checked: '' } : {}), onchange: async () => {
+      const r = await this.kern().send({ action: 'sensor_cfg', device: id, on: on.checked });
+      msg.className = `ui-msg ${r.type === 'ack' ? 'ok' : 'err'}`;
+      msg.textContent = r.type === 'ack' ? (on.checked ? 'Sendet wieder (Advertising).' : 'BLE aus – der Sensor ist unsichtbar, eine bestehende Verbindung bricht ab.') : r.reason;
+      this.drawScreens?.();
+    } });
+    const row = (k, v) => el('tr', {}, el('td', {}, k), el('td', {}, v));
+    return el('div', { class: 'ui-form ops' },
+      el('div', { class: 'lead' }, 'Temperatursensor mit Bluetooth Low Energy (BLE): sendet sparsam seine Kennung (Advertising), eine Zentrale (Notebook, PC, Tablet) verbindet sich ohne Pairing und liest die Werte über GATT. Er hält genau eine Verbindung, Reichweite wenige Meter, Batterie für Jahre.'),
+      el('label', { class: 'check' }, on, el('span', {}, 'BLE eingeschaltet')),
+      el('table', { class: 'mon' }, el('tbody', {}, row('Temperatur', b.temperature ?? '–'), row('Batterie', b.battery ?? '–'),
+        row('Verbunden mit', b.peer ? `${b.peer.toUpperCase()}${b.up ? '' : ' (Verbindung unterbrochen)'}` : '– (wartet auf eine Zentrale)'))),
+      msg);
+  }
+
+  _printerTab(id, info) {
+    const jobs = info.printer?.jobs ?? [];
+    return el('div', { class: 'ui-form' },
+      el('div', { class: 'lead' }, 'Netzwerkdrucker: Rechner schicken Druckaufträge an seine IP-Adresse (bei DHCP am besten eine feste Zuweisung am DHCP-Server, sonst ändert sich die Adresse). Das Kabel geht zur Datendose am Druckerplatz.'),
+      jobs.length ? el('table', { class: 'ui-table' }, el('tr', {}, el('th', {}, 'Nr.'), el('th', {}, 'von'), el('th', {}, 'Dokument')),
+        ...jobs.slice().reverse().map((j) => el('tr', {}, el('td', {}, String(j.n)), el('td', {}, `${j.from.toUpperCase()}${j.via === 'bluetooth' ? ' (Bluetooth)' : ''}`), el('td', {}, j.doc))))
+        : el('div', { class: 'lead' }, 'Noch keine Druckaufträge angekommen.'));
+  }
+
+  /** leyoNET 1.24: Bluetooth - ein/aus, Geraete in der Naehe, koppeln mit PIN, Datei senden; der Drucker zeigt seine PIN */
+  _btTab(id, info) {
+    const box = el('div', { class: 'ui-form ops' });
+    const msg = el('div', { class: 'ui-msg' });
+    const say = (ok, text) => { msg.className = `ui-msg ${ok ? 'ok' : 'err'}`; msg.textContent = text; };
+    const NAME = { notebook: 'Notebook', pc: 'PC', smartphone: 'Tablet/Handy', printer: 'Drucker' };
+    const render = () => {
+      const b = info.bt ?? { on: false, near: [] };
+      const on = el('input', { type: 'checkbox', ...(b.on ? { checked: '' } : {}), onchange: async () => {
+        const r = await this.kern().send({ action: 'bt', device: id, on: on.checked });
+        if (r.type === 'ack') info.bt = r.bt; else say(false, r.reason);
+        render();
+      } });
+      const rows = b.near.map((x) => {
+        const pin = el('input', { size: 6, maxlength: 6, placeholder: 'PIN', inputmode: 'numeric', value: x.type === 'printer' ? '' : '0000' });
+        pin.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); });
+        const act = async (payload, ok) => {
+          const r = await this.kern().send({ device: id, peer: x.id, ...payload });
+          if (r.type === 'reject') { say(false, r.reason); return; }
+          if (r.bt) info.bt = r.bt;
+          if (r.ok === false) say(false, r.reason); else say(true, ok);
+          render();
+        };
+        const state = x.up ? `verbunden · Signal ${x.signal} %` : x.paired ? (x.why === 'outOfRange' ? 'gekoppelt, ausser Reichweite' : x.why === 'btOff' ? 'gekoppelt, Bluetooth aus' : 'gekoppelt') : x.on ? `in der Nähe · Signal ${x.signal} %` : 'aus';
+        return el('tr', {}, el('td', { class: 'mono' }, x.id.toUpperCase()), el('td', {}, NAME[x.type] ?? x.type), el('td', {}, state),
+          el('td', {}, ...(x.paired ? [
+            ...(x.type !== 'printer' ? [el('button', { class: 'btn secondary', onclick: () => act({ action: 'bt_send' }, `Datei an ${x.id.toUpperCase()} gesendet (OBEX Push).`) }, 'Datei senden'), ' '] : []),
+            el('button', { class: 'btn secondary', onclick: () => act({ action: 'bt_pair', unpair: true }, 'Entkoppelt.') }, 'Entkoppeln')]
+            : [pin, ' ', el('button', { class: 'btn', onclick: () => act({ action: 'bt_pair', pin: pin.value }, `Mit ${x.id.toUpperCase()} gekoppelt.`) }, 'Koppeln')])));
+      });
+      // 2026-12-24: BLE-Sensoren in Reichweite (eigener Funk, ohne Pairing)
+      const ble = info.ble;
+      const bleRows = (ble?.near ?? []).map((x) => {
+        const act = async (on) => {
+          const r = await this.kern().send({ action: 'ble', device: id, sensor: x.id, on });
+          if (r.type === 'reject') { say(false, r.reason); return; }
+          info.ble = r.ble;
+          say(true, on ? `Mit ${x.id.toUpperCase()} verbunden. Lesen im Terminal: ble read ${x.id.toUpperCase()}` : 'Getrennt.');
+          render();
+        };
+        const state = x.connected ? (x.up ? `verbunden · Signal ${x.signal} %` : x.why === 'outOfRange' ? 'verbunden, ausser Reichweite' : 'verbunden, Sensor sendet nicht')
+          : x.busy ? 'mit einem anderen Gerät verbunden' : `sendet · Signal ${x.signal} %`;
+        return el('tr', {}, el('td', { class: 'mono' }, x.id.toUpperCase()), el('td', {}, 'BLE-Sensor'), el('td', {}, state),
+          el('td', {}, x.connected ? el('button', { class: 'btn secondary', onclick: () => act(false) }, 'Trennen')
+            : el('button', { class: 'btn', ...(x.busy ? { disabled: '' } : {}), onclick: () => act(true) }, 'Verbinden')));
+      });
+      box.replaceChildren(
+        ...(info.bt ? [] : [el('div', { class: 'lead' }, 'Bluetooth Low Energy (BLE).')]),
+        el('div', { class: 'lead' }, 'Bluetooth verbindet zwei Geräte direkt, ohne Netz und ohne IP-Adresse – Reichweite etwa 7 m. Vor dem ersten Mal koppeln (Pairing) mit derselben PIN auf beiden Seiten.'),
+        el('label', { class: 'check' }, on, el('span', {}, 'Bluetooth eingeschaltet')),
+        ...(b.pin ? [el('div', { class: 'bt-pin' }, 'Display: PIN ', el('b', {}, b.on ? b.pin : '––––'))] : []),
+        ...(b.on ? [el('h4', {}, 'Geräte'), rows.length ? el('table', { class: 'mon' }, el('tbody', {}, ...rows))
+          : el('div', { class: 'lead' }, 'Kein Gerät mit eingeschaltetem Bluetooth in Reichweite.')] : []),
+        ...(ble ? [el('h4', {}, 'Sensoren (Bluetooth Low Energy)'), bleRows.length ? el('table', { class: 'mon' }, el('tbody', {}, ...bleRows))
+          : el('div', { class: 'lead' }, 'Kein BLE-Sensor in Reichweite, der sendet. BLE braucht kein Pairing: Verbinden genügt.')] : []),
+        msg);
+    };
+    render();
+    return box;
+  }
+
+  _printTab(dev, info) {
+    const sel = el('select', {}, ...info.printers.map((p) => el('option', { value: p }, p.toUpperCase())));
+    const via = el('select', {}, el('option', { value: 'net' }, 'Netzwerk (IP)'), el('option', { value: 'bluetooth' }, 'Bluetooth (gekoppelt)')); // leyoNET 1.24
+    if (info.bt?.near?.some((x) => x.type === 'printer' && x.paired) && !info.ip) via.value = 'bluetooth';
+    const doc = el('input', { value: 'Testseite', maxlength: 40 });
+    doc.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); });
+    const msg = el('div', { class: 'ui-msg' });
+    const go = el('button', { class: 'btn', onclick: async () => {
+      const r = await this.kern().send({ action: 'print', device: dev, printer: sel.value, doc: doc.value, ...(via.value === 'bluetooth' ? { via: 'bluetooth' } : {}) });
+      msg.className = `ui-msg ${r.type === 'ack' && r.ok ? 'ok' : 'err'}`;
+      msg.textContent = r.type !== 'ack' ? r.reason : r.ok ? `Gedruckt – der Auftrag ist bei ${sel.value.toUpperCase()} (${r.ip}) angekommen.` : r.reason;
+      this.drawScreens();
+    } }, 'Drucken');
+    return el('div', { class: 'ui-form' }, el('div', { class: 'lead' }, 'Dokument an einen Drucker schicken – übers Netz an seine IP-Adresse oder direkt per Bluetooth (vorher koppeln).'),
+      el('label', { class: 'field' }, el('span', {}, 'Drucker'), sel), el('label', { class: 'field' }, el('span', {}, 'Weg'), via), el('label', { class: 'field' }, el('span', {}, 'Dokument'), doc), el('div', {}, go), msg);
+  }
+
+  _panelTab(id, info) {
+    const p = info.panel ?? {};
+    const url = el('input', { value: p.url ?? '', placeholder: 'z. B. 192.168.10.80/raum', spellcheck: 'false' });
+    url.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); });
+    const msg = el('div', { class: `ui-msg ${p.url ? (p.ok ? 'ok' : 'err') : ''}` }, p.url ? (p.ok ? 'Die Seite wird angezeigt.' : `Seite lädt nicht${p.reason ? ` (${p.reason})` : ''} – Adresse, Kabel, IP und Webserver prüfen.`) : '');
+    const save = el('button', { class: 'btn', onclick: async () => {
+      const r = await this.kern().send({ action: 'panel_url', device: id, url: url.value });
+      const q = r.panel ?? {};
+      msg.className = `ui-msg ${r.type === 'ack' && q.ok ? 'ok' : 'err'}`;
+      msg.textContent = r.type !== 'ack' ? r.reason : !q.url ? 'Keine Seite eingestellt.' : q.ok ? 'Die Seite wird angezeigt.' : `Seite lädt nicht${q.reason ? ` (${q.reason})` : ''}.`;
+      this.drawScreens();
+    } }, 'Übernehmen');
+    return el('div', { class: 'ui-form' }, el('div', { class: 'lead' }, 'Das Raum-Display zeigt die Belegung des Besprechungsraums. Es holt dazu eine Seite vom Intranet-Webserver – wie ein Browser, nur fest eingestellt.'),
+      el('label', { class: 'field' }, el('span', {}, 'Seite'), url), el('div', {}, save), msg);
+  }
+
+  /** Plan v17 K5: Bildschirme von Drucker (Adresse, Auftraege), Tablet (Startbildschirm), Raum-Display (Belegung) */
+  _drawEndpoint(s, i) {
+    const g = s.canvas.getContext('2d');
+    const W = s.canvas.width, H = s.canvas.height;
+    const kind = s.id.slice(0, 2);
+    const ip = i.dhcp ? i.lease?.ip ?? 'DHCP …' : i.ip || 'keine IP';
+    const mono = (px, b = '') => `${b}${px}px 'Courier New', 'Liberation Mono', monospace`;
+    if (kind === 'pr') {
+      g.fillStyle = '#eef2f5'; g.fillRect(0, 0, W, H);
+      g.fillStyle = '#2b5d8a'; g.fillRect(0, 0, W, 64);
+      g.fillStyle = '#ffffff'; g.font = mono(34, '700 '); g.fillText('Bereit', 22, 44);
+      g.fillStyle = '#1b2733'; g.font = mono(30); g.fillText(`IP ${ip}`, 22, 120);
+      const n = i.printer?.jobs?.length ?? 0;
+      g.fillText(n ? `${n} Auftrag${n > 1 ? 'e' : ''} gedruckt` : 'Keine Aufträge', 22, 175);
+      const last = i.printer?.jobs?.at(-1);
+      if (last) { g.font = mono(24); g.fillText(`zuletzt: ${last.doc} (${last.from.toUpperCase()})`.slice(0, 34), 22, 225); }
+    } else if (kind === 'bs') { // 2026-12-24: BLE-Sensor - LCD mit Temperatur und Funk-Symbol
+      const b = i.ble ?? {};
+      g.fillStyle = b.on ? '#c9d6c3' : '#3a3f3a'; g.fillRect(0, 0, W, H);
+      if (b.on) {
+        g.fillStyle = '#1d2a1d'; g.font = mono(Math.round(H * 0.42), '700 '); g.fillText((b.temperature ?? '').replace(' °C', '°'), W * 0.06, H * 0.62);
+        g.font = mono(Math.round(H * 0.16)); g.fillText(b.peer ? `BLE ⇄ ${b.peer.toUpperCase()}` : 'BLE ·)))', W * 0.06, H * 0.88);
+      }
+    } else if (kind === 'dp') {
+      const p = i.panel ?? {};
+      const ok = !!p.ok;
+      g.fillStyle = ok ? '#0f5132' : '#2a2d33'; g.fillRect(0, 0, W, H);
+      g.fillStyle = '#ffffff'; g.font = mono(30, '700 '); g.fillText('Besprechung', 24, 52);
+      g.font = mono(60, '700 '); g.fillText(ok ? 'FREI' : p.url ? 'KEINE DATEN' : '---', 24, 150);
+      g.font = mono(24); g.fillText(ok ? 'nächste Buchung 14:00' : p.url ? 'Server nicht erreichbar' : 'keine Seite eingestellt', 24, 200);
+      g.fillText(ip, 24, 270);
+    } else {
+      const bg = g.createLinearGradient(0, 0, W, H);
+      bg.addColorStop(0, '#1d3557'); bg.addColorStop(1, '#457b9d');
+      g.fillStyle = bg; g.fillRect(0, 0, W, H);
+      g.fillStyle = '#ffffff'; g.font = mono(64, '700 '); g.fillText('09:41', 24, 90);
+      g.font = mono(26);
+      g.fillText(i.wifi?.ap ? `WLAN ${i.wifi.ssid}` : 'kein WLAN', 24, 150);
+      g.fillText(ip, 24, 195);
+    }
+    s.tex.needsUpdate = true;
   }
 
   _phoneTab(ph, info) {
@@ -476,6 +861,97 @@ export class GameUI {
       field('Pfad', path), field('Inhalt (HTML)', text), el('div', {}, save), msg);
   }
 
+  /** leyoNET 1.23: Zertifizierungsstelle (CA) und Server-Zertifikat fuer HTTPS */
+  _certTab(srv, info) {
+    const box = el('div', { class: 'ui-form wide' });
+    const msg = el('div', { class: 'ui-msg' });
+    const say = (r, ok) => { msg.className = `ui-msg ${r.type === 'ack' ? 'ok' : 'err'}`; msg.textContent = r.type === 'ack' ? ok : r.reason; };
+    const reload = async () => { Object.assign(info, await this.kern().send({ action: 'device_info', device: srv })); render(); };
+    const field = (label, input) => el('label', { class: 'field' }, el('span', {}, label), input);
+    const render = () => {
+      const ca = info.ca;
+      const caOn = el('input', { type: 'checkbox', ...(ca ? { checked: '' } : {}), onchange: async () => { say(await this.kern().send({ action: 'server_ca', device: srv, on: caOn.checked }),
+        caOn.checked ? 'Zertifizierungsstelle eingeschaltet: Die Wurzel (Root CA) ist erstellt.' : 'Zertifizierungsstelle aus.'); await reload(); } });
+      const subject = el('input', { value: info.ip || '', spellcheck: 'false', placeholder: 'Name oder IP, wie im Browser: z.B. 10.0.0.10 oder www.firma.example' });
+      const days = el('input', { type: 'number', min: 1, max: 3650, value: 365 });
+      const target = el('select', {}, ...(info.servers ?? [srv]).map((x) => el('option', { value: x }, x.toUpperCase())));
+      target.value = srv;
+      for (const i of [subject, days]) i.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); });
+      const issue = el('button', { class: 'btn', onclick: async () => {
+        say(await this.kern().send({ action: 'server_cert', device: srv, subject: subject.value, days: Number(days.value), install: target.value }),
+          `Zertifikat für «${subject.value.trim()}» ausgestellt und auf ${target.value.toUpperCase()} installiert. Der Webserver antwortet jetzt auch auf https:// (Port 443).`);
+        await reload();
+      } }, 'Ausstellen und installieren');
+      const cert = info.serverCert;
+      box.replaceChildren(
+        el('div', { class: 'lead' }, 'HTTPS: Der Webserver zeigt dem Browser ein Zertifikat. Der Browser prüft Name, Gültigkeit und ob er der ausstellenden Zertifizierungsstelle (CA) vertraut. '
+          + 'Danach erscheint im Browser das Schloss 🔒, sonst eine Warnung.'),
+        el('h4', {}, 'Zertifikat dieses Servers'),
+        el('p', {}, cert ? `«${cert.subject}», ausgestellt von ${cert.issuer}, gültig bis ${cert.until} (Nr. ${cert.serial}).` : 'Kein Zertifikat installiert: Der Webserver spricht nur http (Port 80).'),
+        el('h4', {}, 'Zertifizierungsstelle (CA)'),
+        el('label', { class: 'check' }, caOn, el('span', {}, ca ? `Eingeschaltet – Wurzel «${ca.root}», gültig bis ${ca.until}` : 'Dieser Server ist eine Zertifizierungsstelle')),
+        ...(ca ? [
+          el('div', { class: 'row' }, field('Name (Subject)', subject), field('Gültig (Tage)', days), field('Installieren auf', target)), el('div', {}, issue),
+          ...(ca.issued.length ? [el('table', { class: 'mon' }, el('thead', {}, el('tr', {}, el('th', {}, 'Nr.'), el('th', {}, 'Name'), el('th', {}, 'gültig bis'), el('th', {}, ''))),
+            el('tbody', {}, ...ca.issued.map((c) => el('tr', {}, el('td', {}, c.serial), el('td', {}, c.subject), el('td', {}, c.until),
+              el('td', {}, el('button', { class: 'btn secondary', onclick: async () => { say(await this.kern().send({ action: 'cert_revoke', device: srv, serial: c.serial, revoked: !c.revoked }),
+                c.revoked ? 'Widerruf aufgehoben.' : 'Widerrufen: Browser, die per OCSP nachfragen, lehnen es ab.'); await reload(); } }, c.revoked ? 'Widerruf aufheben' : 'Widerrufen'))))))] : []),
+          el('p', { class: 'muted' }, 'Damit die Notebooks dem Zertifikat vertrauen: im Notebook unter «Zertifikate» diese CA als vertrauenswürdig eintragen.'),
+        ] : []), msg);
+    };
+    render();
+    return box;
+  }
+
+  /** leyoNET 1.23: Trust Store eines Rechners - welchen Zertifizierungsstellen der Browser vertraut */
+  _trustTab(nb, info) {
+    const box = el('div', { class: 'ui-form wide' });
+    const msg = el('div', { class: 'ui-msg' });
+    const render = () => {
+      const roots = new Map((info.cas ?? []).map((c) => [c.root, c]));
+      for (const t of info.trusted ?? []) if (!roots.has(t)) roots.set(t, { id: null, root: t });
+      box.replaceChildren(el('div', { class: 'lead' }, 'Vertrauenswürdige Zertifizierungsstellen (Trust Store). Nur Zertifikate dieser CAs zeigt der Browser mit Schloss 🔒 an.'),
+        ...[...roots.values()].map((c) => {
+          const i = el('input', { type: 'checkbox', ...(info.trusted?.includes(c.root) ? { checked: '' } : {}), ...(c.id ? {} : { disabled: '' }), onchange: async () => {
+            const r = await this.kern().send({ action: 'ca_trust', device: nb, ca: c.id, trust: i.checked });
+            msg.className = `ui-msg ${r.type === 'ack' ? 'ok' : 'err'}`;
+            msg.textContent = r.type === 'ack' ? (i.checked ? `${c.root} ist jetzt vertrauenswürdig.` : `${c.root} nicht mehr vertrauenswürdig.`) : r.reason;
+            if (r.type === 'ack') info.trusted = i.checked ? [...(info.trusted ?? []), c.root] : (info.trusted ?? []).filter((x) => x !== c.root);
+          } });
+          return el('label', { class: 'check' }, i, el('span', {}, `${c.root}${c.id ? ` (auf ${c.id.toUpperCase()})` : ''}`));
+        }), msg);
+    };
+    render();
+    return box;
+  }
+
+  /** leyoNET 1.23: Reverse Proxy - Regeln (Host, Pfad-Praefix -> Webserver); mit Zertifikat auch https (TLS endet am Proxy) */
+  _proxyTab(srv, info) {
+    const rows = (info.proxy?.rules ?? []).map((x) => ({ ...x }));
+    const body = el('tbody');
+    const msg = el('div', { class: 'ui-msg' });
+    const inp = (r, k, attrs) => {
+      const i = el('input', { value: r[k] ?? '', spellcheck: 'false', ...attrs, oninput: (e) => { r[k] = e.target.value; } });
+      i.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); });
+      return i;
+    };
+    const draw = () => body.replaceChildren(...rows.map((r, k) => el('tr', {}, el('td', {}, inp(r, 'host', { size: 16, placeholder: '(jeder Host)' })),
+      el('td', {}, inp(r, 'path', { size: 10, placeholder: '/shop' })), el('td', {}, inp(r, 'backend', { size: 13, placeholder: '192.168.1.81' })),
+      el('td', {}, el('button', { class: 'btn secondary', onclick: () => { rows.splice(k, 1); draw(); } }, '✕')))));
+    draw();
+    const add = el('button', { class: 'btn secondary', onclick: () => { if (rows.length < 16) { rows.push({ host: '', path: '', backend: '' }); draw(); } } }, '+ Regel');
+    const save = el('button', { class: 'btn', onclick: async () => {
+      const r = await this.kern().send({ action: 'server_proxy', device: srv, rules: rows.filter((x) => x.host || x.path || x.backend) });
+      msg.className = `ui-msg ${r.type === 'ack' ? 'ok' : 'err'}`;
+      msg.textContent = r.type === 'ack' ? (rows.length ? `Gespeichert. Der Proxy nimmt Anfragen auf http://${info.ip || '<IP>'}/ an${info.serverCert ? ' (und https, Zertifikat installiert)' : ''}.` : 'Reverse Proxy aus.') : r.reason;
+    } }, 'Speichern');
+    return el('div', { class: 'ui-form wide' },
+      el('div', { class: 'lead' }, 'Reverse Proxy (Schicht 7): ein Eingang für mehrere Webserver. Jede Anfrage geht an die erste passende Regel – nach Host (Name in der Adresse) '
+        + 'und Pfad-Anfang (z.B. /shop passt auf /shop.html). Mit einem Zertifikat auf diesem Server spricht er auch https: TLS endet hier, dahinter reicht http.'),
+      el('table', { class: 'mon' }, el('thead', {}, el('tr', {}, ...['Host', 'Pfad beginnt mit', 'Ziel (Webserver)', ''].map((h) => el('th', {}, h)))), body),
+      el('div', {}, add, ' ', save), msg);
+  }
+
   _lbTab(srv, info) {
     const lb = info.lb;
     const on = el('input', { type: 'checkbox', ...(lb ? { checked: '' } : {}) });
@@ -533,7 +1009,7 @@ export class GameUI {
     const dns = f('dns', info.dns, '(leer = keiner)'); // Plan v10 N2
     const msg = el('div', { class: 'ui-msg' });
     // Plan v5 F: Notebooks koennen die Adresse per DHCP beziehen
-    const isNb = nb.startsWith('nb') || nb.startsWith('ph'); // Plan v14 C4: Telefone beziehen die Adresse meist per DHCP
+    const isNb = /^(nb|ph|pr|tb|dp)\d/.test(nb); // Plan v14 C4: Telefone beziehen die Adresse meist per DHCP (v17 K5: auch Drucker, Tablet, Raum-Display)
     const dhcp = el('input', { type: 'checkbox', ...(info.dhcp ? { checked: '' } : {}) });
     const leaseInfo = el('div', { class: 'lead' });
     const sync = () => {
@@ -566,7 +1042,47 @@ export class GameUI {
       el('div', {}, apply), msg);
     sync();
     if (info.ipv6) form.append(this._net6(nb, info)); // Plan v10 N3
+    if (info.dot1x) form.append(this._dot1x(nb, info)); // Plan v17 K4
     return form;
+  }
+
+  /** Plan v17 K4: 802.1X-Anmeldung (Supplicant) am Endgeraet und Zustand des Switch-Ports */
+  _dot1x(dev, info) {
+    const stop = (i) => { i.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); }); return i; };
+    const user = stop(el('input', { value: info.dot1x.user ?? '', placeholder: 'Benutzer, z. B. b2' }));
+    const pass = stop(el('input', { type: 'password', placeholder: info.dot1x.user ? '(unverändert)' : 'Passwort' }));
+    const msg = el('div', { class: 'ui-msg' });
+    const p = info.dot1x.port;
+    const state = !p ? '' : !p.protected ? 'Der Switch-Port verlangt keine Anmeldung (kein 802.1X).'
+      : p.authorized ? `Angemeldet – der Switch hat den Port freigeschaltet${p.vlan ? ` (VLAN ${p.vlan})` : ''}.` : 'Nicht angemeldet – der Switch lässt nur die Anmeldung (EAPOL) durch.';
+    const save = el('button', { class: 'btn', onclick: async () => {
+      if (user.value.trim() && !pass.value && !info.dot1x.user) { msg.className = 'ui-msg err'; msg.textContent = 'Passwort fehlt.'; return; }
+      const r = await this.kern().send({ action: 'dot1x_login', device: dev, user: user.value, pass: pass.value });
+      msg.className = `ui-msg ${r.type === 'ack' ? 'ok' : 'err'}`;
+      msg.textContent = r.type === 'ack' ? (user.value.trim() ? 'Gespeichert – das Gerät meldet sich beim nächsten Verbinden an.' : 'Anmeldung entfernt.') : r.reason;
+    } }, 'Anmeldung speichern');
+    return el('div', { class: 'ui-form' }, el('div', { class: 'lead' }, 'Portzugang 802.1X (Anmeldung am Netzwerk)'),
+      el('label', { class: 'field' }, el('span', {}, 'Benutzer'), user), el('label', { class: 'field' }, el('span', {}, 'Passwort'), pass),
+      ...(state ? [el('div', { class: 'lead' }, state)] : []), el('div', {}, save), msg);
+  }
+
+  /** Plan v17 K4: RADIUS-Server (802.1X) - Geheimnis und Benutzer «name:passwort[:vlan]», eine Zeile je Benutzer */
+  _radiusBox(dev, info) {
+    const r0 = info.radius;
+    const stop = (i) => { i.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); }); return i; };
+    const secret = stop(el('input', { value: r0?.secret ?? '', placeholder: 'Gemeinsames Geheimnis mit den Switches' }));
+    const users = stop(el('textarea', { rows: 4, placeholder: 'b1:Passwort\nb2:Passwort\ngast:willkommen:30   (VLAN optional)' }));
+    users.value = (r0?.users ?? []).map((u) => `${u.user}:${u.pass}${u.vlan ? `:${u.vlan}` : ''}`).join('\n');
+    const msg = el('div', { class: 'ui-msg' });
+    const save = el('button', { class: 'btn', onclick: async () => {
+      const list = users.value.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => { const [user, pass, vlan] = l.split(':'); return { user, pass, ...(vlan ? { vlan: Number(vlan) } : {}) }; });
+      const r = await this.kern().send({ action: 'radius_server', device: dev, secret: secret.value, users: list });
+      msg.className = `ui-msg ${r.type === 'ack' ? 'ok' : 'err'}`;
+      msg.textContent = r.type === 'ack' ? (secret.value.trim() ? `RADIUS-Server läuft (${list.length} Benutzer).` : 'RADIUS-Server ausgeschaltet.') : r.reason;
+    } }, 'RADIUS speichern');
+    return [el('div', { class: 'lead' }, 'RADIUS-Server (802.1X): prüft die Anmeldungen, die die Switches weiterreichen (UDP 1812). Am Switch: radius-server host <diese IP> key <Geheimnis>. '
+      + 'Auch ein Enterprise-WLAN (WPA2/WPA3-Enterprise) fragt hier nach: Am WLAN-Controller beim Profil diese IP als RADIUS-Server eintragen.'),
+      el('label', { class: 'field' }, el('span', {}, 'Geheimnis'), secret), el('label', { class: 'field' }, el('span', {}, 'Benutzer'), users), el('div', {}, save), msg];
   }
 
   /** Plan v10 N3: Internetprotokoll Version 6 - automatisch (SLAAC/DHCPv6) oder fest */
@@ -827,6 +1343,31 @@ export class GameUI {
       ...(rows.length ? [el('table', { class: 'mon' }, el('thead', {}, el('tr', {}, ...['Adresse', 'Name', 'Status', 'Ports', 'Laufzeit'].map((h) => el('th', {}, h)))), el('tbody', {}, ...rows))] : [])];
   }
 
+  /** Plan v17 K3: Metrik-Server (Ziele + Alarm), Zustand der Ziele, aktive Alarme, Telemetrie und Top-Talker */
+  _nmsBox(dev, info) {
+    const m = info.metricsServer;
+    const nms = info.nms ?? { targets: [], alerts: [], telemetry: [], flows: [] };
+    const stop = (i) => { i.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); }); return i; };
+    const targets = stop(el('input', { value: (m?.targets ?? []).join(', '), placeholder: 'Ziele, z. B. 192.168.1.80, 192.168.1.81' }));
+    const alarm = el('input', { type: 'checkbox', ...(m?.rules?.some((r) => r.metric === 'up') ? { checked: '' } : {}) });
+    const msg = el('div', { class: 'ui-msg' });
+    const save = el('button', { class: 'btn', onclick: async () => {
+      const r = await this.kern().send({ action: 'metrics_server', device: dev, targets: targets.value.split(/[\s,;]+/).filter(Boolean), alarm: alarm.checked });
+      msg.className = `ui-msg ${r.type === 'ack' ? 'ok' : 'err'}`;
+      msg.textContent = r.type === 'ack' ? (targets.value.trim() ? 'Gespeichert – die erste Abfrage läuft nach 15 Sekunden.' : 'Metrik-Server ausgeschaltet.') : r.reason;
+    } }, 'Metrik-Server speichern');
+    const fmtB = (b) => (b >= 1e6 ? `${(b / 1e6).toFixed(1)} MB` : b >= 1e3 ? `${(b / 1e3).toFixed(1)} kB` : `${b} B`);
+    const table = (head, rows) => el('table', { class: 'mon' }, el('thead', {}, el('tr', {}, ...head.map((h) => el('th', {}, h)))), el('tbody', {}, ...rows));
+    return [el('div', { class: 'lead' }, 'Kennzahlen (Pull): Dieser Server holt alle 15 Sekunden /metrics von den Zielen und löst Alarme aus. Die Überwachung erscheint auch auf dem Wandbildschirm.'),
+      el('div', { class: 'row' }, targets, save), el('label', { class: 'check' }, alarm, el('span', {}, 'Alarm «Ziel nicht erreichbar»', el('small', { class: 'hint' }, 'kritisch, sobald eine Abfrage scheitert (up < 1)'))), msg,
+      ...(nms.targets.length ? [table(['Ziel', 'Status'], nms.targets.map((x) => el('tr', {}, el('td', { class: 'mono' }, x.address), el('td', {}, el('span', { class: `pill ${x.up ? 'up' : 'down'}` }, x.up ? 'erreichbar' : 'keine Antwort')))))] : []),
+      ...(nms.alerts.length ? [table(['Alarm', 'Ziel', 'Stufe'], nms.alerts.map((a) => el('tr', {}, el('td', {}, a.rule), el('td', { class: 'mono' }, a.target), el('td', {}, el('span', { class: `pill ${a.state === 'firing' ? 'down' : ''}` }, a.state === 'firing' ? a.severity : 'wartet')))))] : []),
+      ...(nms.telemetry.length ? [el('div', { class: 'lead' }, 'Telemetrie (Push):'), table(['Gerät', 'von', 'Werte'], nms.telemetry.map((x) => el('tr', {}, el('td', {}, x.target), el('td', { class: 'mono' }, x.from),
+        el('td', { class: 'mono' }, x.samples.map((v) => `${v.path.replace(/^\/interfaces\/interface\[name=([^\]]+)\]\/state\/counters\//, '$1 ')} = ${v.value}`).join(' · ')))))] : []),
+      ...(nms.flows.length ? [el('div', { class: 'lead' }, 'Flussanalyse – Top-Talker:'), table(['Quelle', 'Ziel', 'Port', 'Menge', 'Exporter'], nms.flows.map((x) => el('tr', {}, el('td', { class: 'mono' }, x.src), el('td', { class: 'mono' }, x.dst),
+        el('td', {}, String(x.dstPort)), el('td', {}, fmtB(x.bytes)), el('td', { class: 'mono' }, x.exporter))))] : [])];
+  }
+
   /** Plan v10 N5: Datensicherung - Sicherungsserver, jetzt sichern, Sicherung zurueckholen */
   _backupTab(dev, info) {
     const box = el('div', { class: 'ui-form wide' });
@@ -887,7 +1428,15 @@ export class GameUI {
               el('td', {}, el('button', { class: 'btn secondary', onclick: () => send({ remove: k }) }, 'löschen')))))),
           el('div', { class: 'row' }, name, type, value, el('button', { class: 'btn', onclick: () => send({ add: { name: name.value, type: type.value, value: value.value } }) }, 'Eintrag hinzufügen')),
           el('label', { class: 'field' }, el('span', {}, 'Weiterleitung (Forwarder)'), fwd),
-          el('div', {}, el('button', { class: 'btn', onclick: () => send({ forwarder: fwd.value }) }, 'Weiterleitung speichern'))] : []),
+          el('div', {}, el('button', { class: 'btn', onclick: () => send({ forwarder: fwd.value }) }, 'Weiterleitung speichern')),
+          // leyoNET 1.23: verschluesseltes DNS - braucht ein Server-Zertifikat (Reiter «Zertifikate»), dem die Clients vertrauen
+          ...(this.featureOn('sec.pki') ? [el('h4', {}, 'Verschlüsseltes DNS'),
+          ...[['doh', 'DNS over HTTPS (DoH)', 'TCP 443 – sieht aus wie normaler Webverkehr'], ['dot', 'DNS over TLS (DoT)', 'TCP 853']].map(([k, lab, hint]) => {
+            const c = el('input', { type: 'checkbox', ...(d[k] ? { checked: '' } : {}) });
+            c.addEventListener('change', () => send({ encrypted: k, on: c.checked }));
+            return el('label', { class: 'check' }, c, el('span', {}, lab, el('small', { class: 'hint' }, hint)));
+          }),
+          el('p', { class: 'muted' }, 'Ohne Verschlüsselung sieht jeder im Netz, welche Namen gefragt werden. Für DoH/DoT braucht der Server ein Zertifikat (Reiter «Zertifikate»), dem die Notebooks vertrauen. Test im Terminal: doh <Server-IP> <Name>.')] : [])] : []),
         msg);
     };
     render();
@@ -915,8 +1464,14 @@ export class GameUI {
       box('tftpServer', 'TFTP-Server', 'nimmt Konfigurationen von Switches und Routern an (UDP 69): copy running-config tftp://<diese IP>/<Datei>'),
       box('ntpServer', 'Zeitserver (NTP)', 'gibt Geräten die Uhrzeit (UDP 123) – Protokolle bekommen richtige Zeitstempel'),
       box('backupServer', 'Sicherungsserver', 'nimmt Sicherungen von anderen Rechnern an'),
+      // Plan v17 K3: Netzueberwachung (leyoNET 1.22)
+      box('metricsExporter', 'Kennzahlen anbieten', 'stellt Messwerte unter /metrics bereit (HTTP, Port 9100) – ein Metrik-Server holt sie ab'),
+      box('telemetryCollector', 'Telemetrie-Collector', 'nimmt Streaming-Telemetrie von Routern an (Port 57400) – am Router: telemetry destination <diese IP> tls'),
+      box('flowCollector', 'Flussanalyse', 'nimmt Flussdaten an (IPFIX 4739, NetFlow 2055) und zeigt die Top-Talker – am Router: ip flow-export destination <diese IP>'),
       msg,
       ...this._snmpBox(dev, info),
+      ...this._nmsBox(dev, info),
+      ...this._radiusBox(dev, info),
       el('div', { class: 'lead' }, files.length ? `Abgelegte Dateien (${files.length}):` : 'Noch keine Dateien abgelegt.'),
       ...(files.length ? [el('table', { class: 'mon' }, el('thead', {}, el('tr', {}, ...['Datei', 'Art', 'von', 'Grösse', ''].map((h) => el('th', {}, h)))),
         el('tbody', {}, ...files.map((f) => el('tr', {}, el('td', { class: 'mono' }, f.name), el('td', {}, f.kind === 'config' ? 'Konfiguration' : 'Sicherung'),
@@ -969,6 +1524,7 @@ export class GameUI {
     const mem = this._browser.get(nb) ?? { url: 'http://', back: [] };
     this._browser.set(nb, mem);
     const addr = el('input', { class: 'addr', value: mem.url, spellcheck: 'false', autocomplete: 'off', placeholder: 'Adresse, z.B. 192.168.1.80' });
+    const lock = el('span', { class: 'br-lock', title: '' }); // leyoNET 1.23: Schloss (https gueltig) oder Warnung
     const steps = el('ol', { class: 'br-steps', 'aria-live': 'polite' });
     const page = el('div', { class: 'br-page' }, el('p', { class: 'br-empty' }, 'Adresse eingeben, z.B. 192.168.1.80 – darunter siehst du, was im Netz passiert (DNS, TCP, HTTP).'));
     let view = 'page';
@@ -979,10 +1535,16 @@ export class GameUI {
       const r = last;
       if (!r) return;
       backBtn.disabled = !mem.back.length;
-      steps.replaceChildren(...(r.steps ?? []).map((t, i, a) => el('li', { class: !r.ok && i === a.length - 1 ? 'err' : '' }, t)));
+      const https = /^https:/i.test(r.url ?? '');
+      lock.textContent = r.secure ? '🔒' : https ? '⚠️' : 'ⓘ';
+      lock.className = `br-lock ${r.secure ? 'ok' : https ? 'warn' : ''}`;
+      lock.title = r.secure && r.cert ? `Sicher: Zertifikat für ${r.cert.subject}, ausgestellt von ${r.cert.issuer}, gültig bis ${r.cert.until}`
+        : https ? 'Nicht sicher: Das Zertifikat wurde nicht akzeptiert (siehe Schritte unten).' : 'Nicht verschlüsselt (http)';
+      const bad = !r.ok ? (r.failAt >= 0 ? r.failAt : (r.steps?.length ?? 0) - 1) : -1;
+      steps.replaceChildren(...(r.steps ?? []).map((t, i) => el('li', { class: i === bad ? 'err' : '' }, t)));
       if (view === 'source') { page.replaceChildren(el('pre', { class: 'br-src' }, r.source || 'Noch keine Antwort erhalten.')); return; }
       if (r.dataUrl) { page.replaceChildren(el('div', { class: 'br-img' }, el('img', { src: r.dataUrl, alt: r.url }))); return; }
-      if (r.status == null) { page.replaceChildren(el('div', { class: 'br-fail' }, el('b', {}, 'Seite nicht erreichbar'), el('span', {}, (r.steps ?? []).at(-1) ?? r.reason ?? ''))); return; }
+      if (r.status == null) { page.replaceChildren(el('div', { class: 'br-fail' }, el('b', {}, 'Seite nicht erreichbar'), el('span', {}, r.why ?? (r.steps ?? []).at(-1) ?? r.reason ?? ''))); return; }
       const frame = el('iframe', { sandbox: 'allow-same-origin', title: `Seite ${r.url}` });
       frame.srcdoc = '<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data:">'
         + '<style>body{font:15px/1.5 system-ui,sans-serif;margin:16px;color:#111;background:#fff}</style>' + withImages(r);
@@ -1018,7 +1580,7 @@ export class GameUI {
     addr.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); if (e.key === 'Enter') load(addr.value); });
     const go = el('button', { class: 'btn', onclick: () => load(addr.value) }, 'Laden');
     if (mem.url && mem.url !== 'http://') setTimeout(() => load(mem.url, false), 0);
-    return el('div', { class: 'ui-browser' }, el('div', { class: 'br-bar' }, backBtn, addr, go, viewBtn), steps, page);
+    return el('div', { class: 'ui-browser' }, el('div', { class: 'br-bar' }, backBtn, lock, addr, go, viewBtn), steps, page);
   }
 
   _termTab(nb) {
@@ -1051,7 +1613,8 @@ export class GameUI {
         const [cmd, ...args] = line.split(/\s+/);
         if (!cmd) return;
         if (cmd === 'help' || cmd === '?') {
-          t.print('Befehle: ipconfig | ping <adresse> | curl <url> | ssh <benutzer>@<adresse> | cls', 'Webseiten ansehen: Reiter «Browser».');
+          t.print('Befehle: ipconfig | ping <adresse> | curl <url> | nslookup <name> [server] | doh <server> <name> | dot <server> <name> | ble list | ble read <sensor> | ssh <benutzer>@<adresse> | cls',
+            'Webseiten ansehen: Reiter «Browser». doh/dot fragen den DNS-Server verschlüsselt (HTTPS bzw. TLS) – der Server braucht ein Zertifikat, dem dieses Gerät vertraut.');
         } else if (cmd === 'cls' || cmd === 'clear') {
           t.clear();
         } else if (cmd === 'ipconfig') {
@@ -1065,6 +1628,9 @@ export class GameUI {
         } else if (cmd === 'curl') {
           if (!args[0]) { t.print('Syntax: curl http://<adresse>/'); return; }
           const r = await kern.send({ action: 'host_http', device: nb, url: args[0] });
+          t.print(...(r.lines ?? [r.reason]));
+        } else if (cmd === 'nslookup' || cmd === 'doh' || cmd === 'dot' || cmd === 'ble') { // leyoNET 1.23, BLE-Sensor
+          const r = await kern.send({ action: cmd === 'ble' ? 'host_ble' : 'host_cmd', device: nb, line });
           t.print(...(r.lines ?? [r.reason]));
         } else if (cmd === 'ssh') {
           const m = /^([^@\s]+)@(\S+)$/.exec(args[0] ?? '');
@@ -1175,7 +1741,7 @@ export class GameUI {
       const cards = have.map((c, i) => {
         const on = sel === c.item;
         const meta = c.typ === 'rack' || c.typ === 'kuehler' ? 'auf einen Rack-Platz' : c.typ === 'einhausung' ? 'über den Kaltgang' : c.typ === 'geraet' ? `${c.he ?? 1} HE · ins Rack`
-        : c.typ === 'notebook' ? 'auf den Tisch' : c.typ === 'sfp' ? `${c.modul} · für SFP-Einschübe` : c.typ === 'werkzeug' ? 'E auf ein brennendes Gerät' : c.typ === 'etikett' ? 'E auf ein Gerät: beschriften' : c.typ === 'kabeletikett' ? 'E auf einen gesteckten Port: Kabel beschriften' : c.typ === 'ersatzteil' ? 'Server → Speicher → tauschen' : `${c.laenge} m · ${c.farbe_name}`;
+        : c.typ === 'notebook' ? 'auf den Tisch' : c.typ === 'sfp' ? `${c.modul} · für SFP-Einschübe` : c.typ === 'werkzeug' ? 'E auf ein brennendes Gerät' : c.typ === 'messgeraet' ? 'E auf einen Port: messen' : c.typ === 'etikett' ? 'E auf ein Gerät: beschriften' : c.typ === 'kabeletikett' ? 'E auf einen gesteckten Port: Kabel beschriften' : c.typ === 'ersatzteil' ? 'Server → Speicher → tauschen' : `${c.laenge} m · ${c.farbe_name}`;
         return el('div', { class: `card pick ${on ? 'on' : ''}`, onclick: () => pick(c.item), title: 'Anklicken: in die Hand nehmen' },
           el('span', { class: 'stock' }, on ? 'in der Hand' : `${st.inventory[c.item]}×`),
           this._art(c), el('div', { class: 'name' }, c.name),
@@ -1215,9 +1781,9 @@ export class GameUI {
 
   _shopTab() {
     const box = el('div');
-    const FILTER = { Alle: () => true, Hardware: (c) => ['rack', 'geraet', 'notebook', 'kuehler', 'einhausung'].includes(c.typ), Kupfer: (c) => c.typ === 'patchkabel', Glasfaser: (c) => c.typ === 'glasfaser',
+    const FILTER = { Alle: () => true, Hardware: (c) => ['rack', 'geraet', 'notebook', 'kuehler', 'einhausung', 'endgeraet'].includes(c.typ), Kupfer: (c) => c.typ === 'patchkabel', Glasfaser: (c) => c.typ === 'glasfaser',
       Module: (c) => c.typ === 'sfp', Konsole: (c) => c.typ === 'konsolkabel', Strom: (c) => c.typ === 'stromkabel',
-      Sicherheit: (c) => ['werkzeug', 'ersatzteil'].includes(c.typ), Zubehör: (c) => ['etikett', 'kabeletikett'].includes(c.typ) };
+      Sicherheit: (c) => ['werkzeug', 'ersatzteil', 'messgeraet'].includes(c.typ), Zubehör: (c) => ['etikett', 'kabeletikett'].includes(c.typ) };
     let filter = 'Alle';
     const render = () => {
       const st = this.state() ?? {};
@@ -1238,9 +1804,11 @@ export class GameUI {
           : c.typ === 'kuehler' ? '6 kW Kühlleistung · auf einen Rack-Platz · braucht Strom (hinten IN)'
           : c.typ === 'einhausung' ? 'Türen + Dach über dem Kaltgang: kalte und warme Luft mischen sich nicht'
           : c.typ === 'geraet' ? `${c.he ?? 1} HE · ins Rack` : c.typ === 'notebook' ? 'auf einen Platz am Tisch'
+          : c.typ === 'endgeraet' ? { kit_printer: 'Büro: auf den Druckerplatz, Kabel zur Datendose', kit_tablet: 'Büro: auf den Besprechungstisch, verbindet sich per WLAN', kit_roompanel: 'Büro: an die Wand im Besprechungsraum, Kabel zur Datendose' }[c.vorlage]
           : c.typ === 'sfp' ? `${c.modul} · für SFP-Einschübe` : c.typ === 'werkzeug' ? 'CO₂ löscht ohne Rückstände – nie Wasser oder Pulver an Elektronik'
           : c.typ === 'etikett' ? 'Ein Etikett je Gerät: zeigt, welches Gerät welches ist'
           : c.typ === 'kabeletikett' ? 'Fahne an beiden Kabelenden: wohin führt dieses Kabel?'
+          : c.typ === 'messgeraet' ? 'In die Hand nehmen, E auf einen Port: Signal, Augendiagramm, Leitungslänge'
           : c.typ === 'ersatzteil' ? 'Ersatz für eine defekte Disk im RAID (Server → Speicher)' : `${c.laenge} m · ${c.farbe_name}`
           + (c.klasse === 'console' ? ' · USB ↔ RJ45' : c.klasse === 'sfp' ? ' · LC-Duplex' : c.klasse === 'power' ? ' · PDU → Netzteil' : ' · RJ45');
         return el('div', { class: 'card' }, el('span', { class: `stock ${have ? '' : 'zero'}` }, `${have}× im Inventar`),
@@ -1428,7 +1996,8 @@ export class GameUI {
           el('p', {}, `${t.level()?.title ?? tm.me.level} · bis zu 4 Personen. Alle bauen am selben Rechenzentrum; was du tust, sehen die anderen sofort.`),
           el('ul', { class: 'team-list' }, ...tm.members.map((m) => el('li', {}, el('i', { style: `background:${['#1f6fd1', '#e0812a', '#2e9b46', '#b03ab8'][m.color % 4]}` }),
             `${m.name}${m.me ? ' (du)' : ''}${m.host ? ' · führt Takt und Störungen' : ''}${m.online ? '' : ' · offline'}`))),
-          el('div', { class: 'row' }, el('button', { class: 'btn secondary', onclick: async () => { await t.leave(); render(); } }, 'Team verlassen')), msg);
+          el('div', { class: 'row' }, el('button', { class: 'btn secondary', onclick: async () => { await t.leave(); render(); } }, 'Team verlassen')),
+          ...this._versus(t, tm, say, render), msg);
         return;
       }
       const code = el('input', { placeholder: 'Team-Code, z.B. K7MP2Q', maxlength: 8, autocomplete: 'off', spellcheck: 'false', style: 'text-transform:uppercase' });
@@ -1453,6 +2022,51 @@ export class GameUI {
     };
     render();
     return box;
+  }
+
+  /** Plan v16 T3: Team gegen Team - Rangliste und Herausfordern (nur wer fuehrt) */
+  _versus(t, tm, say, render) {
+    const out = [el('h3', {}, 'Team gegen Team')];
+    if (tm.race) {
+      out.push(el('p', {}, tm.race.teacher ? 'Wettkampf der Klasse: alle Teams bauen dasselbe Level. Es zählt, wer zuerst alle Ziele hat.'
+        : 'Wettkampf: Es zählt, wer zuerst alle Ziele hat.'), raceTable(tm.race));
+    } else out.push(el('p', {}, 'Fordert ein anderes Team heraus, das dasselbe Level spielt: Beide sehen dann, wer vorne liegt.'));
+    if (tm.host) {
+      const code = el('input', { placeholder: 'Code des anderen Teams', maxlength: 8, autocomplete: 'off', spellcheck: 'false', style: 'text-transform:uppercase' });
+      const go = el('button', { class: 'btn secondary', onclick: async () => { const e = await t.team.versus(code.value); if (e) say(e); else render(); } }, 'Herausfordern');
+      code.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); if (e.key === 'Enter') go.click(); });
+      out.push(el('div', { class: 'row' }, code, go));
+    }
+    return out;
+  }
+
+  // ---------- Team-Chat (Plan v16 T2) ----------
+  /** c: { team, send(text) -> Fehler|null, here() -> Fehler|null, colors } aus main.js */
+  openChat(c) {
+    const list = el('div', { class: 'chat-list' });
+    const msg = el('div', { class: 'ui-msg' });
+    const fill = () => {
+      list.replaceChildren(...(c.team.chat.length ? c.team.chat.slice(-30).map((m) => chatLine(m, c.colors))
+        : [el('p', { class: 'muted' }, 'Noch keine Nachrichten. Was du schreibst, sehen alle im Team.')]));
+      list.scrollTop = list.scrollHeight;
+    };
+    const input = el('input', { class: 'chat-in', maxlength: 200, autocomplete: 'off', spellcheck: 'true', placeholder: c.team.chatOn ? 'Nachricht ans Team …' : 'Der Team-Chat ist ausgeschaltet.' });
+    if (!c.team.chatOn) input.disabled = true;
+    const send = (text) => { const e = c.send(text); if (e) { msg.className = 'ui-msg err'; msg.textContent = e; return; } this.close(); };
+    input.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); if (input.value.trim()) send(input.value); else this.close(); } });
+    const quick = (label, text) => el('button', { class: 'btn secondary', ...(c.team.chatOn ? {} : { disabled: '' }), onclick: () => send(text) }, label);
+    const here = el('button', { class: 'btn', ...(c.team.chatOn ? {} : { disabled: '' }), title: 'Markiert die Stelle, auf die du schaust, für alle im Team', onclick: () => { const e = c.here(); if (e) { msg.className = 'ui-msg err'; msg.textContent = e; } else this.close(); } }, '📍 Hier!');
+    const w = this._win('Team-Chat', {
+      Chat: () => el('div', { class: 'ui-doc chat-tab' }, list,
+        el('div', { class: 'row' }, input, el('button', { class: 'btn', ...(c.team.chatOn ? {} : { disabled: '' }), onclick: () => input.value.trim() && send(input.value) }, 'Senden')),
+        el('div', { class: 'row' }, here, quick('Hilfe?', 'Kann mir jemand helfen?'), quick('Komme!', 'Bin unterwegs.'), quick('Erledigt', 'Erledigt.'), quick('Danke', 'Danke!')),
+        el('p', { class: 'muted' }, 'Nur dein Team sieht die Nachrichten. Sie bleiben nur, solange das Team offen ist, und werden nicht gespeichert.'), msg),
+    }, { icon: '💬', sub: `Team ${c.team.me?.code ?? ''}` });
+    this._show(w.win);
+    w.select('Chat');
+    fill();
+    this.chatRefresh = fill;
+    setTimeout(() => input.focus(), 0);
   }
 
   // ---------- Esc-Menue (Plan v4) ----------
@@ -1493,7 +2107,8 @@ export class GameUI {
           ...(actions.team ? [btn('Team', actions.team.team.active ? `Team ${actions.team.team.me.code} · ${actions.team.team.members.length} von 4` : 'zu zweit bis zu viert im selben Rechenzentrum', () => w.select('Team'))] : []),
           btn('Klasse', actions.classroom?.joined ? `${actions.classroom.me.name} · ${actions.classroom.me.label}` : 'mit einem Klassencode beitreten', () => w.select('Klasse')),
           btn('Admin-Board', 'für Lehrpersonen: Klassen, Statistik, live zuschauen', () => w.select('Admin')),
-          link('Unterstützen', 'patreon.com/leyonet – freiwillig, leyoNET bleibt kostenlos', LINKS.patreon));
+          link('Unterstützen', 'patreon.com/leyonet – freiwillig, leyoNET bleibt kostenlos', LINKS.patreon),
+          ...(actions.quit ? [btn('Spiel beenden', 'Desktop-App schliessen', () => actions.quit())] : []));
       },
       Über: () => {
         const d = doc(UEBER);
@@ -1530,6 +2145,22 @@ export class GameUI {
     const w = this._win('Menü', tabs, { icon: 'ly', sub: `leyoNET DC ${VERSION} · Esc: weiterspielen` });
     this._show(w.win);
     w.select('Spiel');
+  }
+
+  /** Desktop-App: Rueckfrage vor dem Beenden mit ungespeichertem Stand. o: { steps, save(), quit(), back() } */
+  openQuit(o) {
+    const w = this._win('Spiel beenden', {
+      Beenden: () => el('div', { class: 'ui-doc' },
+        el('h3', {}, 'Ungespeicherter Stand'),
+        el('p', {}, o.steps === 1 ? 'Seit dem letzten Speichern hast du einen Schritt gemacht. Beim Beenden geht er verloren.'
+          : `Seit dem letzten Speichern hast du ${o.steps} Schritte gemacht. Beim Beenden gehen sie verloren.`),
+        el('div', { class: 'row' },
+          el('button', { class: 'btn', onclick: () => o.save() }, 'Zuerst speichern'),
+          el('button', { class: 'btn secondary', onclick: () => o.quit() }, 'Ohne Speichern beenden'),
+          el('button', { class: 'btn secondary', onclick: () => o.back() }, 'Zurück'))),
+    }, { icon: 'ly', sub: 'leyoNET DC', onBack: () => o.back(), backLabel: 'Menü' });
+    this._show(w.win);
+    w.select('Beenden');
   }
 
   // ---------- Level-Menue ----------
@@ -1844,6 +2475,7 @@ export class GameUI {
       const g = s.canvas.getContext('2d');
       const W = s.canvas.width, H = s.canvas.height;
       if (s.id.startsWith('ph') && i.power !== 'off') { this._drawPhone(s, i); continue; } // Plan v14 C4
+      if (/^(pr|tb|dp|bs)\d/.test(s.id) && i.power !== 'off') { this._drawEndpoint(s, i); continue; } // Plan v17 K5, BLE-Sensor
       if (i.power === 'off') {
         // aus: schwarzes Panel mit leichtem Glanz
         const off = g.createLinearGradient(0, 0, W, H);

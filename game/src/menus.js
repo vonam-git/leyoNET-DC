@@ -71,7 +71,7 @@ const keyTable = (settings) => el('table', {}, el('tbody', {}, ...ACTIONS.map((a
 
 // ---------- Einstellungen ----------
 /** stats(): { fps, ms, width, height, calls } ; aaNow: Kantenglaettung dieser Sitzung */
-export function openSettings(ui, settings, { onBack = null, stats, aaNow, hdNow = false, timer = null, tripForce = null, tab = 'Tasten', features = null } = {}) {
+export function openSettings(ui, settings, { onBack = null, stats, aaNow, vr = null, hdNow = false, timer = null, tripForce = null, tab = 'Tasten', features = null } = {}) {
   let capture = null; // laufende Tastenwahl
   const stop = () => { if (capture) { removeEventListener('keydown', capture, true); capture = null; } };
   const keysTab = () => {
@@ -135,12 +135,14 @@ export function openSettings(ui, settings, { onBack = null, stats, aaNow, hdNow 
     return el('div', { class: 'ui-doc' }, el('h3', {}, 'Jetzt gerade'), live,
       el('p', { class: 'muted' }, 'FPS = Bilder pro Sekunde. Ab 30 spielt es sich angenehm, 60 ist sehr flüssig.'),
       el('h3', {}, 'Qualität'), ...opts, note, again,
+      ...(hdNow ? [toggle('Umgebungsverdeckung (HD)', 'Weiche Kontaktschatten in Ecken, unter Geräten, Kabeln und Möbeln (GTAO). Kostet auf schwachen Grafikkarten Bilder pro Sekunde – bei Ruckeln ausschalten.', settings.ssao, (v) => settings.set('ssao', v))] : []),
       toggle('Auflösung automatisch anpassen', 'Läuft das Spiel unter 48 FPS, zeichnet es etwas weniger Bildpunkte (höchstens bis 70 %). Die Menüs bleiben scharf.', settings.autoRes, (v) => settings.set('autoRes', v)),
       el('h3', {}, 'Anzeige'), toggle('FPS im Spiel anzeigen', 'Kleine Zahl unten links, auch während des Spielens.', settings.fps, (v) => settings.set('fps', v)),
       ...(tripForce === true
         ? [el('p', { class: 'muted' }, 'Kabelphysik: immer an – die Lehrperson hat Stolperfallen für alle eingeschaltet.')]
         : [toggle('Kabelphysik', 'Kabel hängen und liegen wie echte Kabel, auch übereinander. Ausgeschaltet lädt ein volles Rechenzentrum schneller (dann gibt es keine Stolperfallen).',
-          settings.physics, (v) => settings.set('physics', v))]));
+          settings.physics, (v) => settings.set('physics', v))]),
+      ...(vr ? [vrBlock(ui, vr)] : []));
   };
   const viewTab = () => {
     stop();
@@ -247,6 +249,19 @@ export function openSettings(ui, settings, { onBack = null, stats, aaNow, hdNow 
 /**
  * a: { current: { title, steps } | null (nichts zu speichern), why: Grund, canServer, list(), store() -> { text, err }, download(), openServer(id), openFile(file), remove(id), onBack }
  */
+/** Plan v18: VR-Brille - Stand und Start (aus dem Klick heraus, der Browser verlangt eine Eingabe) */
+function vrBlock(ui, vr) {
+  const info = el('p', { class: 'muted' }, vr.statusText());
+  const btn = el('button', { type: 'button', class: 'btn' }, 'VR starten');
+  vr.supported.then(() => { info.textContent = vr.statusText(); btn.disabled = vr.status !== 'ja' && vr.status !== 'app'; });
+  btn.addEventListener('click', () => {
+    if (vr.status === 'ja') ui.close(true); // Fenster still zu (ohne Maus fangen): VR beginnt im Raum, nicht in den Einstellungen
+    vr.start();
+  });
+  return el('div', {}, el('h3', {}, 'VR-Brille'), info, btn,
+    el('p', { class: 'muted' }, 'In der Brille: linker Stick laufen, rechter Stick drehen, rechter Abzug benutzen, rechter Griff abbrechen, linker Abzug nächstes Teil, Y Menü. Fenster wie Terminal oder Shop erscheinen als Tafel vor dir: zielen und Abzug klickt, rechter Stick scrollt, Griff, B oder Y schliesst. In Textfeldern erscheint eine Tastatur; eine echte Tastatur am PC geht auch.'));
+}
+
 export function openSaves(ui, a) {
   const msg = el('div', { class: 'ui-msg', role: 'status' });
   const say = (t, err = false) => { msg.className = `ui-msg ${err ? 'err' : 'ok'}`; msg.textContent = t; };

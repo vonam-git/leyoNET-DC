@@ -28,7 +28,7 @@ import bpy
 
 from mathutils import Matrix, Vector
 
-from . import furniture, materials, props, room, uvtools
+from . import buero_moebel, details, furniture, materials, props, room, uvtools
 from .devices import MeshBuilder
 
 W, D, H = 8.0, 6.0, 3.0
@@ -154,8 +154,9 @@ def build_markings():
         # Bodendurchfuehrung (Buerste) unter dem Bodenblech des Racks, ueber der Stromrinne (Plan v11), 520 x 120 mm
         gc = yf - FEED_DEPTH if row == "A" else yf + FEED_DEPTH
         gy = gc - 0.06
-        gr.box(cx - 0.260, cx + 0.260, gy, gy + 0.12, 0.0, z + 0.0004, "plastic_black", skip=("-z",))
-        gr.box(cx - 0.245, cx + 0.245, gy + 0.015, gy + 0.105, z + 0.0004, z + 0.0008, "port_black", skip=("-z",))
+        # bodenbuendig (Plan v17 Q2/Q7): der Rack-Sockel steht massiv darueber - Rahmen 1.2 mm, Buerste 2.4 mm
+        gr.box(cx - 0.260, cx + 0.260, gy, gy + 0.12, 0.0, 0.0012, "plastic_black", skip=("-z",))
+        gr.box(cx - 0.245, cx + 0.245, gy + 0.015, gy + 0.105, 0.0012, 0.0024, "port_black", skip=("-z",))
     return mk.finish("room"), gr.finish("room")
 
 
@@ -164,59 +165,64 @@ TRAY_W, TRAY_H = 0.30, 0.06
 POWER_OFF = 0.104                   # Strom-Spur neben der Rinnenmitte
 
 
+WIRE_R, WIRE_SIDES = 0.0022, 8       # Gitterrinne: runder Stahldraht 4.4 mm, 8 Seiten (45 Grad, glatt schattiert)
+TRAY_BEVEL_ANGLE = 0.87              # 50 Grad: Draht-Rundung bleibt glatt, Kanten der Konsolen/Stangen-Enden bekommen die Fase
+
+
 def build_cable_trays():
     """Kabeltrassen (Ref-Vergleich 2026-11-20, ref_pdc_server_room): Gitterrinnen ueber beiden Rack-Reihen
-    + Querverbindung ueber dem Kaltgang, an Gewindestangen von der Decke (alle 1.2 m). Drahtgitter als
-    duenne Boxen (Quer- alle 10 cm, 4 Laengsdraehte). Kabel zeichnet das Spiel (placement.js): nur was wirklich in ein
-    Rack fuehrt (Zuleitungen der PDUs, Trunks, Tischdose). Returns tray_obj."""
+    + Querverbindung ueber dem Kaltgang, an Gewindestangen von der Decke (alle 1.2 m). Drahtgitter aus runden Draehten
+    (U-Buegel alle 10 cm als ein gebogener Draht, 4 Laengsdraehte unten + 2 oben) ohne Endkappen - sie stecken im Gitter.
+    STATUS 2026-12-16: als Boxen mit Fase 68.7k Tris (Grenze 50k); als Rundraht ein Bruchteil davon.
+    Bevel: room.bevel(..., angle=TRAY_BEVEL_ANGLE) - der Draht ist rund (keine scharfe Kante), nur Konsolen und Stangen
+    bekommen die Fase. Kabel zeichnet das Spiel (placement.js). Returns tray_obj."""
+    from mathutils import Vector
+    from .props import tube
     mb = MeshBuilder("cable_trays")
-    w, d, x0, x1 = 0.004, 0.004, RACK_X0 - 0.30, RACK_X0 + N_PER_ROW * RACK_W + 0.45
+    x0, x1 = RACK_X0 - 0.30, RACK_X0 + N_PER_ROW * RACK_W + 0.45
     rows = [(ROW_A_FRONT - CM_DEPTH), (ROW_B_FRONT + CM_DEPTH)]           # ueber dem Dachschlitz der Racks (Plan v11)
+    zinc = mb._mi("steel_zinc")
 
-    def tray_x(yc, xa, xb):
-        z0, z1 = TRAY_Z, TRAY_Z + TRAY_H
-        for yy in (yc - TRAY_W / 2, yc - TRAY_W / 6, yc + TRAY_W / 6, yc + TRAY_W / 2):     # Laengsdraehte unten
-            mb.box(xa, xb, yy - w / 2, yy + w / 2, z0, z0 + d, "steel_zinc")
-        for yy in (yc - TRAY_W / 2, yc + TRAY_W / 2):                                     # Oberkante Seiten
-            mb.box(xa, xb, yy - w / 2, yy + w / 2, z1 - d, z1, "steel_zinc")
-        x = xa
-        while x <= xb + 1e-6:                                                             # U-Buegel
-            mb.box(x - w / 2, x + w / 2, yc - TRAY_W / 2, yc + TRAY_W / 2, z0, z0 + d, "steel_zinc")
-            for yy in (yc - TRAY_W / 2, yc + TRAY_W / 2):
-                mb.box(x - w / 2, x + w / 2, yy - w / 2, yy + w / 2, z0, z1, "steel_zinc")
-            x += 0.10
-        k = xa + 0.25
-        while k < xb:                                                                     # Abhaengung
-            for yy in (yc - TRAY_W / 2 - 0.02, yc + TRAY_W / 2 + 0.02):
-                mb.box(k - 0.004, k + 0.004, yy - 0.004, yy + 0.004, z0 - 0.02, H, "steel_zinc")
-            mb.box(k - 0.015, k + 0.015, yc - TRAY_W / 2 - 0.04, yc + TRAY_W / 2 + 0.04, z0 - 0.03, z0 - 0.0, "painted_steel")
-            k += 1.2
+    def wire(*pts):
+        tube(mb.bm, [Vector(p) for p in pts], WIRE_R, zinc, sides=WIRE_SIDES)
 
-    def tray_y(xc, ya, yb):
-        z0, z1 = TRAY_Z, TRAY_Z + TRAY_H
-        for xx in (xc - TRAY_W / 2, xc - TRAY_W / 6, xc + TRAY_W / 6, xc + TRAY_W / 2):
-            mb.box(xx - w / 2, xx + w / 2, ya, yb, z0, z0 + d, "steel_zinc")
-        for xx in (xc - TRAY_W / 2, xc + TRAY_W / 2):
-            mb.box(xx - w / 2, xx + w / 2, ya, yb, z1 - d, z1, "steel_zinc")
-        y = ya
-        while y <= yb + 1e-6:
-            mb.box(xc - TRAY_W / 2, xc + TRAY_W / 2, y - w / 2, y + w / 2, z0, z0 + d, "steel_zinc")
-            for xx in (xc - TRAY_W / 2, xc + TRAY_W / 2):
-                mb.box(xx - w / 2, xx + w / 2, y - w / 2, y + w / 2, z0, z1, "steel_zinc")
-            y += 0.10
-        ym = (ya + yb) / 2
-        for xx in (xc - TRAY_W / 2 - 0.02, xc + TRAY_W / 2 + 0.02):
-            mb.box(xx - 0.004, xx + 0.004, ym - 0.004, ym + 0.004, z0 - 0.02, H, "steel_zinc")
+    def tray(a, b, c0, along_x):
+        """Rinne entlang x (along_x) oder y von a bis b, Mitte quer bei c0."""
+        P = (lambda u, v, z: (u, v, z)) if along_x else (lambda u, v, z: (v, u, z))
+        z0, z1 = TRAY_Z + WIRE_R, TRAY_Z + TRAY_H - WIRE_R
+        lo, hi = c0 - TRAY_W / 2, c0 + TRAY_W / 2
+        for v in (lo, c0 - TRAY_W / 6, c0 + TRAY_W / 6, hi):                              # Laengsdraehte unten
+            wire(P(a, v, z0), P(b, v, z0))
+        for v in (lo, hi):                                                                # Oberkante Seiten
+            wire(P(a, v, z1), P(b, v, z1))
+        u = a
+        while u <= b + 1e-6:                                                              # U-Buegel: ein gebogener Draht
+            wire(P(u, lo, z1), P(u, lo, z0), P(u, hi, z0), P(u, hi, z1))
+            u += 0.10
+
+    def hanger(u, c0, along_x):
+        P = (lambda a, b, z: (a, b, z)) if along_x else (lambda a, b, z: (b, a, z))
+        for v in (c0 - TRAY_W / 2 - 0.02, c0 + TRAY_W / 2 + 0.02):                       # Gewindestangen
+            (xa, ya, _), (xb, yb, _) = P(u - 0.004, v - 0.004, 0), P(u + 0.004, v + 0.004, 0)
+            mb.box(xa, xb, ya, yb, TRAY_Z - 0.02, H, "steel_zinc")
+        (xa, ya, _), (xb, yb, _) = P(u - 0.015, c0 - TRAY_W / 2 - 0.04, 0), P(u + 0.015, c0 + TRAY_W / 2 + 0.04, 0)
+        mb.box(xa, xb, ya, yb, TRAY_Z - 0.03, TRAY_Z, "painted_steel")                     # Konsole
 
     for yc, xe in zip(rows, (x1, POLE[0] + TRAY_W / 2)):      # Reihe B verlaengert bis ueber das Pult (Tischdose)
-        tray_x(yc, x0, xe)
-    tray_y(POLE[0], rows[1] + TRAY_W / 2, POLE[1] - 0.04)
-    xq = x1 - TRAY_W / 2                       # Querverbindung ueber dem Kaltgang (Rack-Reihenende)
-    tray_y(xq, rows[0] + TRAY_W / 2, rows[1] - TRAY_W / 2)
-    tray = mb.finish("room")
-    uvtools.box_project(tray, 1.0)
-
-    return tray
+        tray(x0, xe, yc, True)
+        k = x0 + 0.25
+        while k < xe:
+            hanger(k, yc, True)
+            k += 1.2
+    for xc, ya, yb in ((POLE[0], rows[1] + TRAY_W / 2, POLE[1] - 0.04),
+                       (x1 - TRAY_W / 2, rows[0] + TRAY_W / 2, rows[1] - TRAY_W / 2)):   # zum Pult + Querverbindung ueber dem Kaltgang
+        tray(ya, yb, xc, False)
+        hanger((ya + yb) / 2, xc, False)
+    tray_obj = mb.finish("room")
+    uvtools.box_project(tray_obj, 1.0)
+    for f in tray_obj.data.polygons:                       # Draht glatt, Konsolen/Stangen flach
+        f.use_smooth = f.material_index == zinc and len(f.vertices) == 4 and abs(f.normal.z) < 0.999 and f.area < 0.002
+    return tray_obj
 
 
 def uf_rows():
@@ -254,7 +260,8 @@ def _grid():
 def build_underfloor():
     """Unterbau des Doppelbodens (Plan v11, sichtbar unter einer angehobenen Platte): Stuetzen mit Fuss- und Kopfplatte
     an jedem Rasterpunkt, Stromrinnen (Drahtgitter) unter jeder Reihe, Rueckgrat zur Unterverteilung, Stichrinne zum
-    Kanal der Unterverteilung. Returns obj (nicht gebacken: das Spiel beleuchtet es)."""
+    Kanal der Unterverteilung. Returns (stuetzen, rinnen) - zwei Assets (Plan v17: je unter 50k Dreiecke mit Bevel),
+    nicht gebacken: das Spiel beleuchtet sie. Das Spiel erkennt beide am Praefix «underfloor»."""
     mb = MeshBuilder("underfloor")
     xs, ys = _grid()
     z_sub, z_head = -FLOOR_VOID, -FLOOR_THICK
@@ -264,6 +271,9 @@ def build_underfloor():
             mb.box(x - 0.011, x + 0.011, y - 0.011, y + 0.011, z_sub + 0.004, z_head - 0.006, "steel_zinc")  # Rohr
             mb.box(x - 0.045, x + 0.045, y - 0.045, y + 0.045, z_head - 0.006, z_head, "rubber")            # Kopf (Gummiauflage)
     w, z0, z1 = 0.004, UF_TRAY_Z - 0.06, UF_TRAY_Z
+    stuetzen = mb.finish("room")
+    uvtools.box_project(stuetzen, 1.0)
+    mb = MeshBuilder("underfloor_trays")
 
     def tray_x(yc, xa, xb):
         for yy in (yc - UF_TRAY_W / 2, yc, yc + UF_TRAY_W / 2):
@@ -301,7 +311,7 @@ def build_underfloor():
     tray_x(UV_LOC[1], UV_FLOOR_X + 0.06, UF_SPINE_X - UF_TRAY_W / 2)                           # Stich zur Unterverteilung
     obj = mb.finish("room")
     uvtools.box_project(obj, 1.0)
-    return obj
+    return stuetzen, obj
 
 
 def build_meadow():
@@ -457,13 +467,14 @@ def build_corridor():
     uvtools.box_project_aligned(lights, 1.0)
     doors, signs, glasses = [], [], []
     for name, label, wall, pos in CORR_DOORS:
-        frame, leaf, glass = room.build_door(x0=-hw, x1=hw, height=dh, split=True, name=name)
+        frame, leaf, glass = room.build_door(x0=-hw, x1=hw, height=dh, split=True, name=name, style="office")  # Plan v17 M
         rz, off = _corr_door_xform(wall, pos)
         R = Matrix.Rotation(rz, 4, "Z")
         for o in (frame, leaf, glass):
             o.location = (R @ Vector(o.location)) + off
             o.rotation_euler = (0.0, 0.0, rz)
-            uvtools.box_project(o, 1.0)
+            if o is not leaf:                          # Blatt behaelt die Furnier-UVs aus build_door (Maserung senkrecht)
+                uvtools.box_project(o, 1.0)
         doors += [frame, leaf]
         glasses.append(glass)
         # Schild an der Wand rechts neben der Tuer (vom Gang aus), 30 x 12 cm
@@ -514,12 +525,12 @@ def build_room_v3():
     marks, grommets = build_markings()
     trays = build_cable_trays()
     # Plan v11: Strom kommt aus dem Doppelboden (Unterverteilung + Stromrinnen), keine Abgangskaesten an der Decke mehr
-    under = build_underfloor()
+    under, under_trays = build_underfloor()
     uv_box = props.build_subdistribution((UV_LOC[0], UV_LOC[1], 0.0))
     holder = props.build_lifter_holder(LIFTER_HOLDER)
     holder.rotation_euler = (0.0, 0.0, math.pi / 2)    # Blick -x (rechte Wand)
     lifter = props.build_tile_lifter("tile_lifter")
-    lifter.location = (LIFTER_HOLDER[0] - 0.070, LIFTER_HOLDER[1], LIFTER_HOLDER[2] + 0.052 - 0.130)   # Griff liegt auf den Haken, Naepfe unten
+    lifter.location = (LIFTER_HOLDER[0] - 0.075, LIFTER_HOLDER[1], LIFTER_HOLDER[2] + 0.052 - 0.130)   # Griff liegt auf den Haken, Naepfe unten
     lifter.rotation_euler = (0.0, 0.0, math.pi / 2)
     loose = build_loose_tile()
     meadow = build_meadow()
@@ -527,17 +538,20 @@ def build_room_v3():
     # Easter Egg: Schalter fuer die Leuchtbuchstaben an der linken Wand bei der Glasfront (Blick +x)
     garden_switch = props.build_light_switch(loc=GARDEN_SWITCH, name="light_switch_garden")
     garden_switch.rotation_euler = (0.0, 0.0, -math.pi / 2)
-    extinguisher = props.build_fire_extinguisher(loc=(W - 0.015, 1.10, 0.0))   # rechte Wand, beim Tisch-Bereich
+    extinguisher = props.build_fire_extinguisher(loc=(W, 1.10, 0.0))   # rechte Wand, beim Tisch-Bereich; Wandplatte an der Wand (Plan v17 Q2: schwebte 15 mm)
     exit_sign = props.build_exit_sign(loc=((DOOR[0] + DOOR[1]) / 2, 0.0, DOOR[2] + 0.20))
     # Plan v4: Wandbildschirm (Netzplan) an der rechten Wand, Lichtschalter innen neben der Tuer
     display, screen = props.build_wall_display(loc=(W, 3.0, 1.60))
     switch = props.build_light_switch(loc=(DOOR[1] + 0.22, 0.0, 1.10))
+    # Plan v17 Q4: Gang-Schalter auf der Gangseite derselben Wand, links der Tuer (rechts sitzt der Badge-Leser)
+    switch_gang = props.build_light_switch(loc=(DOOR[0] - 0.22, CORR["y1"], 1.10), name="light_switch_gang", facing="-y")
+    hydrant = details.mount(details.build_hydrant_cabinet("corridor_hydrant"), (3.4, CORR["y1"], 0.0), "-y")   # Plan v17 Q5
     pole = props.build_service_pole(POLE, z0=furniture.DESK_H, z1=H)
     sprinklers = [props.build_sprinkler(x, 0.15, D - 0.15, z_ceiling=H, name=f"sprinkler_{i + 1}") for i, x in enumerate((2.80, 5.60))]
-    desk = furniture.build_desk("desk_1", length=DESK["length"], depth=DESK["depth"])
+    desk = buero_moebel.build_office_desk("desk_1", length=DESK["length"], depth=DESK["depth"], wall=1)   # Plan v17 M
     desk.location = (DESK["x"], DESK["y"], 0.0)
     desk.rotation_euler = (0.0, 0.0, math.pi / 2)      # Laenge entlang x
-    chair = furniture.build_chair("chair_1")
+    chair = buero_moebel.build_office_chair("chair_1")
     chair.location = (CHAIR[0], CHAIR[1], 0.0)          # Blick +y zum Tisch / zur Glasfront
     bpy.context.view_layer.update()
 
@@ -547,12 +561,13 @@ def build_room_v3():
         uvtools.box_project_aligned(o, 1.0)
     for o in (door_glass, glass, marks, grommets, exit_sign):
         uvtools.box_project(o, 1.0)
-    parts = [*shell.values(), tiles, perf, sub, door, door_frame, corr_shell, corr_lights, *corr_doors, *leds, frame, marks, grommets, door_glass, glass, paving, trays,
+    parts = [*shell.values(), tiles, perf, sub, door, door_frame, corr_shell, corr_lights, *corr_doors, *leds, frame, marks, grommets, door_glass, glass, paving,
              exit_sign]
     for o in parts:
         room.bevel(o)
-    for o in (display, switch, pole, under, uv_box, holder, lifter, garden_switch, *[x for x in corr_signs if x.name.endswith("_plate")]):       # Detailteile: 0.5 mm / 2 Segmente
+    for o in (display, switch, switch_gang, hydrant, pole, under, under_trays, uv_box, holder, lifter, garden_switch, *[x for x in corr_signs if x.name.endswith("_plate")]):       # Detailteile: 0.5 mm / 2 Segmente
         room.bevel(o, width=0.0005, segments=2)
+    room.bevel(trays, width=0.0005, segments=2, angle=TRAY_BEVEL_ANGLE)    # Rundraht ohne Fase, Konsolen/Stangen mit
     for o in (loose, statue_base):
         room.bevel(o)
 
@@ -573,10 +588,10 @@ def build_room_v3():
         "room": [*shell.values(), tiles, perf, sub, door, door_frame, *leds, frame, marks, grommets],
         "corridor": [corr_shell, corr_lights, *corr_doors, *corr_signs],   # Plan v12: eigene Lightmap
         "desk_1": [o for o in furn if o.type == "MESH"],
-        "props": [trays, extinguisher, exit_sign, display, switch, pole, *sprinklers, uv_box, holder, garden_switch],   # Ref-Vergleich: Trassen + Alltagsobjekte
+        "props": [trays, extinguisher, exit_sign, display, switch, switch_gang, hydrant, pole, *sprinklers, uv_box, holder, garden_switch],   # Ref-Vergleich: Trassen + Alltagsobjekte
     }
     # Plan v11: aussen (Tageslauf) und unter dem Boden beleuchtet das Spiel selbst; Saugheber und lose Platte bewegt es
     unbaked = [door_glass, *corr_glass, glass, sky, screen, *slots, *[o for o in furn if o.type == "EMPTY"],
-               paving, meadow, letters, statue_base, under, lifter, loose]
+               paving, meadow, letters, statue_base, under, under_trays, lifter, loose]
     return {"groups": groups, "unbaked": unbaked, "underfloor": underfloor_manifest(), "corridor": corridor_manifest(), "slots": slots, "parts": parts, "shell": shell,
             "desk": desk, "chair": chair, "sky": sky}

@@ -109,6 +109,18 @@ const KINDS = {
     fixed: (k, t) => !k.links.some((l) => l.id === t.link),
     hints: (k, t) => ['Ein Patchkabel ist defekt: Es steckt, aber die Link-LED bleibt dunkel.', `Das Kabel ${up(t.ports[0])} – ${up(t.ports[1])}: abziehen und durch ein neues ersetzen (Shop).`],
   },
+  // ---------- Plan v17 K1: Port-Defekte (nur, wenn die Lehrperson die Gruppe «Hardware» waehlt: alte Verteilung bleibt gleich) ----------
+  ...Object.fromEntries([['port_crc', 'Ein Switch-Port verwirft alle Rahmen (CRC-Fehler), obwohl die Link-LED leuchtet.'],
+    ['port_duplex', 'Eine Verbindung verliert etwa die Hälfte der Pakete: Ping geht nur manchmal.'],
+    ['port_flap', 'Eine Link-LED blinkt orange: Der Link geht alle paar Sekunden auf und ab.']].map(([kind, first]) => [kind, {
+    optIn: true,
+    targets: (k) => k.faultCandidates().filter((c) => c.kind === kind).map((c) => ({ port: c.target })),
+    apply: (k, t) => { const x = k._applyFault(kind, t.port); t.far = x.far; },
+    fixed: (k, t) => k._portFaultFixed({ target: t.port, far: t.far }),
+    hints: (k, t) => [first, kind === 'port_duplex'
+      ? `Port ${up(t.port)}: «show interfaces counters errors» zeigt FCS-Fehler und späte Kollisionen. An der KVM: interface ${ifName(t.port)}, duplex auto.`
+      : `Port ${up(t.port)} ist defekt («show interfaces counters errors»). Das Kabel auf einen freien Port desselben Switches umstecken und den Port gleich konfigurieren wie den alten.`],
+  }])),
   power: {
     targets: (k) => k.faultCandidates().filter((c) => c.kind === 'power' && /^(sw|srv|rt|fw|cs)/.test(c.target)).map((c) => ({ device: c.target })),
     apply: (k, t) => { k._applyFault('power', t.device); },
@@ -122,6 +134,7 @@ export const FEHLER_ARTEN = [
   { id: 'kabel', name: 'Kabel und Strom', kinds: ['cable', 'power', 'loop'] },
   { id: 'konfig', name: 'Konfiguration', kinds: ['ip', 'shutdown', 'web'] },
   { id: 'doku', name: 'Beschriftung', kinds: ['swap', 'flag'] },
+  { id: 'hardware', name: 'Port-Defekte', kinds: ['port_crc', 'port_duplex', 'port_flap'], optIn: true }, // Plan v17 K1: nur auf Wunsch (nicht im Standard)
 ];
 export const FEHLER_MAX = 6;
 const kindsOf = (arten) => FEHLER_ARTEN.filter((g) => arten.includes(g.id)).flatMap((g) => g.kinds);
@@ -142,7 +155,7 @@ export function rollPuzzle(k, seed, n = 4, arten = null) {
   const r = rng(seed);
   const docN = Math.min(2, Math.max(1, 1 + Math.floor(r() * 2)));
   const docs = shuffle(r, Object.keys(KINDS).filter((x) => KINDS[x].doc));
-  const nets = shuffle(r, Object.keys(KINDS).filter((x) => !KINDS[x].doc));
+  const nets = shuffle(r, Object.keys(KINDS).filter((x) => !KINDS[x].doc && !KINDS[x].optIn));
   const used = new Set();
   const touch = (t) => [t.a, t.b, t.link, t.device, t.port && devOf(t.port), t.port].filter(Boolean);
   const faults = [];

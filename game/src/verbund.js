@@ -25,7 +25,9 @@ const ORTE = ['Aarau', 'Altdorf', 'Arbon', 'Baden', 'Basel', 'Bern', 'Biel', 'Br
 export function seatPlan(n) {
   const t = 4 * n;
   return { seat: n, ort: ORTE[n - 1] ?? 'Referenz', as: 65000 + n, wan: `203.0.113.${t + 2}`, gw: `203.0.113.${t + 1}`, transit: `203.0.113.${t}/30`,
-    pubNet: `192.0.2.${t}`, pub: `192.0.2.${t + 1}`, lan: (v) => `10.${n}.${v}`, pw: `Verbund-${(n * 7919) % 9000 + 1000}` };
+    pubNet: `192.0.2.${t}`, pub: `192.0.2.${t + 1}`, lan: (v) => `10.${n}.${v}`, pw: `Verbund-${(n * 7919) % 9000 + 1000}`,
+    // Plan v17 K7: SIP-Trunk bei der Zentrale - Konto und Durchwahl-Praefix (Nebenstelle 201 ist von aussen 08nn201)
+    sipUser: `standort${n}`, ddi: `08${String(n).padStart(2, '0')}` };
 }
 /** Partnerplatz: 1-2, 3-4, ... Ist er leer, gilt der Referenz-Standort. */
 export const partnerSeat = (n) => (n % 2 ? n + 1 : n - 1);
@@ -45,13 +47,16 @@ function infra() {
   t = val(core.setDnsServerEnabled(t, hub, true));
   t = val(core.addDnsRecord(t, hub, { name: HUB_NAME, type: 'A', value: HUB_IP, ttl: 3600 }));
   t = val(core.connect(t, prov, hub, 'tp', { a: 0, b: 0 })).topology;
+  t = val(core.setSipServer(t, hub, true)); // Plan v17 K7: Die Zentrale ist auch SIP-Provider (Konten: verbundTopology)
   t = val(core.setVerbundProvider(t, prov, true));
   infraBase = t;
   return t;
 }
 
-/** Kleiner Standort der Zentrale bzw. Platzhalter fuer den Partner: Router mit 1:1-NAT und Webserver. level 'online' = ohne Webseite. */
-function stub(seat, level) {
+/** Kleiner Standort der Zentrale bzw. Platzhalter fuer den Partner: Router mit 1:1-NAT und Webserver. level 'online' = ohne Webseite,
+ *  'voice' (Plan v17 K7) = zusaetzlich Telefonanlage auf dem Server mit Trunk zur Zentrale und ein Telefon (Nebenstelle 201). */
+function stub(seat, level, as = seat) {
+  if (level === 'voice') return voiceStub(seat, as);
   const p = seatPlan(seat);
   let t = core.emptyTopology();
   const add = (type, name, opt) => { const r = val(core.addDevice(t, type, name, { x: 0, y: 0 }, opt)); t = r.topology; return r.id; };
@@ -70,6 +75,29 @@ function stub(seat, level) {
   return val(core.setVerbund(t, rt, 0));
 }
 
+function voiceStub(seat, as = seat) {
+  const p = seatPlan(seat);
+  const id = seatPlan(as); // Konto und Nummer: der vertretene Partner (Adressen bleiben die des Referenz-Platzes)
+  let t = core.emptyTopology();
+  const add = (type, name, opt) => { const r = val(core.addDevice(t, type, name, { x: 0, y: 0 }, opt)); t = r.topology; return r.id; };
+  const rt = add('router', 'Router', { ports: 4 });
+  const sw = add('switch', 'Switch', { ports: 8 });
+  const srv = add('server', 'Telefonanlage');
+  const ph = add('ipphone', 'Telefon');
+  t = val(core.setInterfaceAddress(t, rt, 0, p.wan, '30'));
+  t = val(core.setInterfaceAddress(t, rt, 1, `${p.lan(10)}.1`, '24'));
+  t = val(core.addStaticRoute(t, rt, { network: '0.0.0.0', mask: '0.0.0.0', gateway: p.gw }));
+  t = val(core.setInterfaceNat(t, rt, 0, true));
+  t = val(core.configureHost(t, srv, { ip: `${p.lan(10)}.10`, mask: '255.255.255.0', gateway: `${p.lan(10)}.1`, dns: '' }));
+  t = val(core.configureHost(t, ph, { ip: `${p.lan(10)}.21`, mask: '255.255.255.0', gateway: `${p.lan(10)}.1`, dns: '' }));
+  t = val(core.setPowerSource(t, ph, 'local'));
+  t = val(core.setSipServer(t, srv, true));
+  t = val(core.setPbx(t, srv, { trunk: { provider: HUB_IP, user: id.sipUser, password: id.pw, ddi: id.ddi }, dialPlan: [{ pattern: '0.', action: 'trunk' }] }));
+  t = val(core.setVoip(t, ph, { number: '201', server: `${p.lan(10)}.10` }));
+  for (const [dev, port] of [[rt, 1], [srv, 0], [ph, 0]]) t = val(core.connect(t, sw, dev, 'tp', { a: t.cables.filter((c) => c.a.device === sw || c.b.device === sw).length, b: port })).topology;
+  return val(core.setVerbund(t, rt, 0));
+}
+
 /**
  * Netz fuer Simulation und Pruefung: eigener Standort + Infrastruktur + Partner.
  * own: Topologie des Kerns, uplink: { device, iface } | null, names: leyoNET-ID -> Kern-ID (Hostnamen der Lernenden stoeren die Ziele nicht),
@@ -82,11 +110,17 @@ export function verbundTopology({ task, seat, own, uplink, names = new Map(), pa
     return up && d.id === up.device ? { ...x, verbund: { iface: up.iface } } : x;
   }) });
   const pSeat = partner === null ? REF_SEAT : partnerSeat(seat);
-  const pTopo = partner === null || typeof partner === 'string' ? (partner === 'offline' ? null : stub(pSeat, partner ?? 'services')) : mark(partner.topology, partner.uplink);
+  // Plan v17 K7: Bei Telefonie vertritt der Referenz-Standort den Partner mit eigener Anlage - und unter dessen Nummer
+  const voice = !!TASK.get(task)?.voice;
+  const kind = voice ? 'voice' : partner ?? 'services';
+  const pTopo = partner === null || typeof partner === 'string' ? (partner === 'offline' ? null : stub(pSeat, kind, partnerSeat(seat))) : mark(partner.topology, partner.uplink);
   const sites = [{ seat, label: 'ich', topology: mark(own, uplink, names), own: true }];
   if (pTopo) sites.push({ seat: pSeat, label: `Standort ${seatPlan(pSeat).ort}`, topology: pTopo });
   const f = core.federate(infra(), sites);
   let t = f.topology;
+  // Plan v17 K7: Trunk-Konten bei der Zentrale fuer die Standorte in diesem Netz (leyoNET: hoechstens 20 je Anlage)
+  const hub = t.devices.find((d) => d.name === 'Zentrale' && d.sipServer);
+  if (hub) t = val(core.setPbx(t, hub.id, { accounts: [...new Set([...f.sites.map((s) => s.seat), partnerSeat(seat)])].map((n) => seatPlan(n)).map((p) => ({ user: p.sipUser, password: p.pw, ddi: p.ddi })) }));
   // Routen des Providers zu den oeffentlichen Netzen der Standorte: fest eingetragen, bei Aufgaben mit BGP nur ueber BGP
   const bgp = !!TASK.get(task)?.bgp;
   const neighbors = [];
@@ -104,7 +138,8 @@ export function verbundTopology({ task, seat, own, uplink, names = new Map(), pa
 /** Pruefbaustein fuer diesen Platz: '@partnerWan' / '@partnerPub' durch die Adresse des Partners ersetzen */
 export function partnerGoal(check, seat, partner) {
   const p = seatPlan(partner === null ? REF_SEAT : partnerSeat(seat));
-  const fill = (v) => (typeof v === 'string' ? v.replace('@partnerWan', p.wan).replace('@partnerPub', p.pub) : v);
+  const tel = `${seatPlan(partnerSeat(seat)).ddi}201`; // Plan v17 K7: immer die Nummer des Partners (Referenz vertritt ihn)
+  const fill = (v) => (typeof v === 'string' ? v.replace('@partnerWan', p.wan).replace('@partnerPub', p.pub).replace('@partnerTel', tel) : v);
   return Object.fromEntries(Object.entries(check).map(([k, v]) => [k, fill(v)]));
 }
 
@@ -117,6 +152,7 @@ const saved = (id, dev, requires) => core_(id, `${dev.toUpperCase()}: Konfigurat
 const power = (...devices) => ({ id: 'gs', typ: 'power', devices, text: `${devices.map((d) => d.toUpperCase()).join(', ')} mit Strom versorgen` });
 const link = (dev) => ({ id: 'up', typ: 'link_any', a: UEBERGABE, b_device: dev, text: `Verbund-Übergabe (PP1 Dose 24) an ${dev.toUpperCase()} ETH0/WAN gepatcht` });
 const online = (requires) => core_('on', 'Die Zentrale erreicht deinen Standort (Ping auf die WAN-Adresse)', { type: 'verbundSite' }, requires);
+const phone = (p, name, number) => ({ name, type: 'ipphone', dhcp: true, voip: { number, server: `${p.lan(10)}.10` } }); // Plan v17 K7
 const http = (id, text, from, url, requires) => core_(id, text, { type: 'http', from, url }, requires);
 
 export const TASKS = [
@@ -204,6 +240,27 @@ export const TASKS = [
       http('w2', `Die Zentrale öffnet http://${p.pub}/`, 'Zentrale', `http://${p.pub}/`), { id: 'sh', typ: 'ssh_login', device: 'cs1', text: 'SSH-Anmeldung an CS1 von NB1' },
       { ...http('pa', 'Büro öffnet die Webseite des Partner-Standorts', 'Büro', 'http://@partnerPub/'), gemeinsam: true }, saved('s1', 'rt1', 'w2'), saved('s2', 'cs1', 'w2')],
   },
+  {
+    // Plan v17 K7: Telefonie zwischen den Standorten - eigene Telefonanlage, SIP-Trunk zur Zentrale, Anruf beim Partner
+    id: 'V6', sterne: 3, titel: 'Telefonieren im Verbund', dauer: 60, themen: ['SIP', 'Telefonanlage', 'SIP-Trunk', 'PoE', 'NAT'], voice: true,
+    story: 'Der Standort bekommt Telefone. Die Telefonanlage läuft auf einem eigenen Server, die beiden Tischtelefone hinter Dose 11 und 12 bekommen ihren Strom über das Netzwerkkabel. Zum Testen stehen sie bei dir auf dem Pult (E auf das Telefon). '
+      + 'Über einen SIP-Trunk zur Zentrale ruft ihr den Partner-Standort an – wie eine Firma, die beim Provider einen Nummernblock hat.',
+    bedarf: 'Rack, Patchpanel, Router, PoE-Switch, Server, Notebook mit Konsolkabel (oder KVM), Patch- und Stromkabel',
+    schritte: (p) => ['Standort wie in ★ anschliessen (WAN, Standardroute), NAT am WAN-Anschluss.', `LAN an RT1 eth1 = ${p.lan(10)}.1/24, DHCP für ${p.lan(10)}.0/24 (Adressen bis .20 ausnehmen).`,
+      'PoE-Switch SW1 einbauen, RT1 eth1, SRV1 und die Dosen 11 und 12 darauf patchen – die Telefone haben kein Netzteil.',
+      `SRV1: ${p.lan(10)}.10/24, Gateway ${p.lan(10)}.1, im Reiter «Telefonanlage» einschalten. Die Telefone melden sich als 201 und 202 an.`,
+      `SIP-Trunk zur Zentrale: Provider ${HUB_IP}, Benutzer ${p.sipUser}, Passwort ${p.pw}, Durchwahl ${p.ddi}. Wählplan: Nummern mit 0 am Anfang (Muster «0.») gehen über den Trunk.`,
+      'Testen: 201 ruft 202 an, dann ruft 201 den Partner-Standort an (Nummer im Auftragsblatt). Speichern.'],
+    blatt: (p) => [['LAN', `${p.lan(10)}.0/24 · RT1 eth1 = ${p.lan(10)}.1 · DHCP ab .21`], ['Telefonanlage', `SRV1 ${p.lan(10)}.10 · Nebenstellen 201 (Dose 11), 202 (Dose 12)`],
+      ['SIP-Trunk', `Provider ${HUB_IP} · ${p.sipUser} / ${p.pw}`], ['Deine Nummer', `${p.ddi} + Nebenstelle (201 = ${p.ddi}201)`], ['Partner', `Durchwahl ${seatPlan(partnerSeat(p.seat)).ddi}, Nebenstelle 201`]],
+    budget: 7500, aufbau: { 'rack-42he': 1, 'patchpanel-24': 1, 'router-4': 1, 'poe-switch-24': 1, 'server-1u': 1, notebook: 1 },
+    dosen: (p) => ({ [UEBERGABE]: uebergabe, 'pp1/11': phone(p, 'Telefon 201', '201'), 'pp1/12': phone(p, 'Telefon 202', '202') }),
+    ziele: (p) => [power('rt1', 'sw1', 'srv1'), link('rt1'), online('up'),
+      core_('d1', 'Telefon 201 bekommt Strom und eine Adresse (PoE, DHCP)', { type: 'dhcpLease', device: 'Telefon 201' }),
+      core_('in', 'Telefon 201 ruft 202 an (über die Telefonanlage)', { type: 'call', from: 'Telefon 201', to: '202' }, 'd1'),
+      { ...core_('pa', 'Telefon 201 telefoniert mit dem Partner-Standort (über den SIP-Trunk der Zentrale)', { type: 'call', from: 'Telefon 201', to: '@partnerTel' }, 'in'), gemeinsam: true },
+      saved('sv', 'rt1', 'on')],
+  },
 ];
 const TASK = new Map(TASKS.map((t) => [t.id, t]));
 export const taskById = (id) => TASK.get(id) ?? null;
@@ -223,7 +280,7 @@ const ziele = (t, p, modus) => (modus === 'fehler' ? [...t.ziele(p), FEHLER_ZIEL
 /** Ziele einer Aufgabe im Modus (Admin-Board, Abnahme) */
 export const taskGoals = (id, modus) => (TASK.has(id) ? ziele(TASK.get(id), seatPlan(1), modus).map((g) => ({ id: g.id, text: g.text, gemeinsam: !!g.gemeinsam })) : []);
 /** feste Plaetze fuer «Fertig aufgebaut» (Hoeheneinheiten im Rack B4, in Einbau-Reihenfolge) */
-const HE = { 'patchpanel-24': [42], 'switch-24': [41, 39], 'coreswitch-24': [38], 'firewall-4': [36], 'router-4': [35] };
+const HE = { 'patchpanel-24': [42], 'switch-24': [41, 39], 'poe-switch-24': [40], 'coreswitch-24': [38], 'firewall-4': [36], 'router-4': [35], 'server-1u': [33] };
 function aufbauIntents(aufbau) {
   const out = Object.entries(aufbau).map(([item, qty]) => ({ action: 'buy', item, qty }));
   out.push({ action: 'install', item: 'rack-42he', slot: 'slot_rack_8' });

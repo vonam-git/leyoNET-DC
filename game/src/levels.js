@@ -29,6 +29,8 @@ const HARDWARE_KATALOG = [
   { item: 'trunk-cat6-24', name: 'Trunk-Kabel 24 × Cat 6 (Rack ↔ Rack, über die Gitterrinne)', kurz: 'Trunk', typ: 'trunk', klasse: 'trunk', farbe: '#1f4fa8', farbe_name: 'blau', preis: 180 },
   // Plan v5 H: Werkzeug und Ersatzteile fuer physische Vorfaelle (kein Einbau, werden beim Benutzen verbraucht)
   { item: 'co2-loescher', name: 'CO₂-Feuerlöscher 2 kg (für Elektrik)', kurz: 'CO₂-Löscher', typ: 'werkzeug', vorlage_prop: 'kit_co2', farbe: '#c8202a', preis: 120 },
+  // Plan v17 K6: Messgeraet - in die Hand nehmen, E auf einen Port: Signal und Augendiagramm der Leitung
+  { item: 'oszilloskop', name: 'Hand-Oszilloskop 2 Kanäle (100 MHz, mit Tastkopf)', kurz: 'Oszilloskop', typ: 'messgeraet', vorlage_prop: 'kit_oszi', farbe: '#d8a316', preis: 890 },
   { item: 'etikett-geraet', name: 'Geräte-Etikett (Beschriftungsband)', kurz: 'Etikett', typ: 'etikett', farbe: '#f2f1ea', preis: 1 },
   { item: 'etikett-kabel', name: 'Kabelfahne (Paar, beide Enden)', kurz: 'Kabelfahne', typ: 'kabeletikett', farbe: '#f5d33b', preis: 1 },
   { item: 'disk-2tb', name: 'Festplatte 2 TB (Hot-Swap, Server)', kurz: 'Disk 2 TB', typ: 'ersatzteil', farbe: '#8d96a0', preis: 140 },
@@ -42,6 +44,11 @@ const HARDWARE_KATALOG = [
   { item: 'konferenztelefon', name: 'Konferenztelefon (SIP, PoE Klasse 3)', kurz: 'Konferenztelefon', typ: 'telefon', vorlage: 'kit_confphone', farbe: '#30343a', preis: 590 },
   // Plan v14 C6: WLAN mit Controller
   { item: 'access-point', name: 'WLAN-Access-Point Decke (Wi-Fi 6, PoE Klasse 4, vom Controller verwaltet)', kurz: 'Access Point', typ: 'ap', vorlage: 'kit_ap', farbe: '#e8e8e4', preis: 340 },
+  // Plan v17 K5: weitere Endgeraete im Buero
+  { item: 'drucker-mfp', name: 'Multifunktionsdrucker A4 (Farblaser, Scanner, Netzwerk)', kurz: 'Drucker', typ: 'endgeraet', vorlage: 'kit_printer', farbe: '#a9abaa', preis: 650 },
+  { item: 'tablet', name: 'Tablet 11″ im Ladeständer (WLAN)', kurz: 'Tablet', typ: 'endgeraet', vorlage: 'kit_tablet', farbe: '#2a2c30', preis: 700 },
+  { item: 'raum-display', name: 'Raum-Display 10″ für die Raumbuchung (LAN)', kurz: 'Raum-Display', typ: 'endgeraet', vorlage: 'kit_roompanel', farbe: '#1c1d20', preis: 450 },
+  { item: 'ble-sensor', name: 'Temperatursensor mit Bluetooth Low Energy (Knopfzelle, kein Kabel)', kurz: 'BLE-Sensor', typ: 'endgeraet', vorlage: 'kit_sensor', farbe: '#e6e6e2', preis: 45 }, // 2026-12-24
   { item: 'wlan-controller', name: 'WLAN-Controller 1 HE (bis 50 Access Points, CAPWAP)', kurz: 'WLAN-Controller', typ: 'geraet', vorlage: 'kit_wlc', he: 1, farbe: '#3a6ea5', preis: 1900 },
 ];
 
@@ -72,15 +79,20 @@ const at = (item, u) => ({ item, rack: 'rack_8', u });
 const nb = (k) => ({ item: 'notebook', slot: `slot_nb_${k}` });
 const at1 = (item, u) => ({ item, rack: 'rack_1', u }); // Plan v5 E: zweiter Standort im Rack A1 (gegenueber)
 
-/** Demo-RZ: 8 Racks voll ausgebaut (Netzwerk-Rack A1, 7 Server-Racks), Patchkabel Switch <-> Patchpanel. */
-function demo() {
+/** Demo-RZ: 8 Racks voll ausgebaut (Netzwerk-Rack A1, 7 Server-Racks), Patchkabel Switch <-> Patchpanel.
+ *  Plan v17 D (User 2026-12-22): buero = dazu das ganze Buero (DEMOB, nur Desktop-App: das Web sperrt den Buerotrakt) -
+ *  PP1 in A1 ist das Gebaeude-Panel (DEMO_DOSEN), SW1 darunter ein PoE-Switch, Router/WLAN-Controller/Intranet- und
+ *  SIP-Server am Core-Switch, alle Plaetze mit Geraeten. */
+function demo({ buero = false } = {}) {
   const aufbau = [];
   const kabel = [];
   for (let r = 1; r <= 8; r++) aufbau.push({ vorlage: 'kit_rack', slot: `slot_rack_${r}` });
   const put = (r, vorlage, u) => aufbau.push({ vorlage, rack: `rack_${r}`, u });
   // A1: Netzwerk-Rack
-  [['kit_patchpanel', 42], ['kit_switch', 41], ['kit_patchpanel', 40], ['kit_switch', 39], ['kit_coreswitch', 37],
-    ['kit_firewall', 36], ['kit_router', 35], ['kit_kvm', 34], ['kit_blank_2u', 30]].forEach(([v, u]) => put(1, v, u));
+  [['kit_patchpanel', 42]].forEach(([v, u]) => put(1, v, u));
+  aufbau.push({ vorlage: 'kit_poeswitch', rack: 'rack_1', u: 41, item: 'poe-switch-24', etikett: 'SW1 Büro PoE' });
+  [['kit_patchpanel', 40], ['kit_switch', 39], ['kit_coreswitch', 37], ['kit_firewall', 36], ['kit_router', 35], ['kit_kvm', 34],
+    ['kit_wlc', 31], ['kit_blank_1u', 30]].forEach(([v, u]) => put(1, v, u));
   for (let u = 29; u >= 20; u--) put(1, 'kit_server', u);
   // A2..B4: Top-of-Rack (Patchpanel + Switch), Server, Blindplatten
   for (let r = 2; r <= 8; r++) {
@@ -93,7 +105,12 @@ function demo() {
   }
   // Patchkabel: Switch-Ports 1-8 auf Patchpanel 1-8 in jedem Rack (Kern-IDs in Einbau-Reihenfolge)
   // A1: sw1 (U41) <-> pp1 (U42), sw2 (U39) <-> pp2 (U40); Rack r >= 2: sw(r+1) <-> pp(r+1)
-  const pair = [['sw1', 'pp1'], ['sw2', 'pp2'], ...Array.from({ length: 7 }, (_, i) => [`sw${i + 3}`, `pp${i + 3}`])];
+  const pair = [['sw2', 'pp2'], ...Array.from({ length: 7 }, (_, i) => [`sw${i + 3}`, `pp${i + 3}`])];
+  // Gebaeude-Panel PP1: Dosen und AP-Montagepunkte 1:1 auf den PoE-Switch (gleiche Portnummer)
+  for (const port of buero ? [...Object.values(DEMO_DOSEN), ...Object.values(DEMO_AP)] : []) {
+    const n = String(port).padStart(2, '0');
+    kabel.push({ from: `sw1/${n}`, to: `pp1/${n}`, item: 'patch-cat6-0.25-blau' });
+  }
   for (const [sw, pp] of pair) {
     for (let k = 1; k <= 8; k++) {
       const n = String(k).padStart(2, '0');
@@ -110,8 +127,52 @@ function demo() {
   kabel.push({ from: 'sw1/20', to: 'pp10/20', item: 'patch-cat6-1.0-gelb' }, { from: 'sw3/20', to: 'pp3/20', item: 'patch-cat6-0.25-blau' },
     { from: 'sw2/20', to: 'pp11/20', item: 'patch-cat6-1.0-gelb' }, { from: 'sw6/20', to: 'pp6/20', item: 'patch-cat6-0.25-blau' });
   for (let k = 1; k <= 3; k++) aufbau.push({ vorlage: 'kit_notebook', slot: `slot_nb_${k}` });
-  return { aufbau, kabel, trunks };
+  // Netz-Dienste am Core-Switch: Router (DHCP), WLAN-Controller, SRV1 (Intranet + Telefonanlage)
+  kabel.push({ from: 'rt1/02', to: 'cs1/10', item: 'patch-cat6-1.0-gelb' }, { from: 'wc1/01', to: 'cs1/11', item: 'patch-cat6-0.5-blau' },
+    { from: 'srv1/01', to: 'cs1/12', item: 'patch-cat6-2.0-gruen' });
+  const konfigRz = [
+    { action: 'cli', device: 'rt1', lines: ['enable', 'configure terminal', 'hostname RT1', 'interface eth1', 'ip address 192.168.10.1 255.255.255.0',
+      'no shutdown', 'exit', ...DHCP_BUERO, 'ip dhcp pool BUERO', 'option 43 ip 192.168.10.5', 'end'] },
+    { action: 'set_ip', device: 'wc1', ip: '192.168.10.5', mask: '255.255.255.0', gateway: '192.168.10.1' },
+    { action: 'wlc_config', device: 'wc1', profiles: [{ id: 1, name: 'BUERO', ssid: 'leyoNET-Büro', password: 'Sommer2026!', vlan: 1, band: 'both' }] },
+    { action: 'set_ip', device: 'srv1', ip: '192.168.10.80', mask: '255.255.255.0', gateway: '192.168.10.1' },
+    { action: 'server_web', device: 'srv1', enabled: true, file: { path: '/index.html', content: '<h1>Intranet</h1><p>Willkommen bei der Shop AG</p>' } },
+  ];
+  if (!buero) return { aufbau, kabel, trunks, konfig: konfigRz };
+  // Buero: Plaetze im Bestand an den Dosen, Ostfluegel ueber WLAN
+  const ws = { desktop: 'kit_desktop_pc', notebook: 'kit_notebook', notebook_dock: 'kit_notebook' };
+  const plaetze = [['B1', 'desktop'], ['B2', 'notebook_dock'], ['B3', 'notebook'], ['B4', 'desktop'], ['B5', 'notebook_dock'], ['B6', 'desktop'],
+    ['S1', 'desktop'], ['S2', 'notebook_dock'], ['K1', 'notebook'], ['B7', 'desktop'], ['B8', 'notebook_dock'], ['B9', 'notebook'],
+    ['B10', 'desktop'], ['B11', 'notebook_dock'], ['B12', 'desktop'], ['L1', 'desktop'], ['E1', 'notebook']];
+  for (const [w, kind] of plaetze) aufbau.push({ vorlage: ws[kind], slot: `slot_ws_${w}` });
+  for (const w of ['B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'S1', 'S2']) aufbau.push({ vorlage: 'kit_ipphone', slot: `slot_phone_${w}` });
+  aufbau.push({ vorlage: 'kit_confphone', slot: 'slot_conf_K' }, { vorlage: 'kit_printer', slot: 'slot_printer_B' },
+    { vorlage: 'kit_tablet', slot: 'slot_tablet_K' }, { vorlage: 'kit_roompanel', slot: 'slot_panel_K' },
+    ...Object.keys(DEMO_AP).map((k) => ({ vorlage: 'kit_ap', slot: `slot_ap_${k}` })));
+  // Kabel Platz -> Dose (IDs in Einbau-Reihenfolge: pc1 B1, dk1 Dock B2, nb5 B3, pc2 B4, dk2 B5, pc3 B6, pc4 S1, dk3 S2; ph1..ph8, Konferenz ph9)
+  [['pc1', 1], ['ph1', 2], ['dk1', 3], ['ph2', 4], ['nb5', 5], ['ph3', 6], ['pr1', 7], ['pc2', 9], ['ph4', 10], ['dk2', 11], ['ph5', 12],
+    ['pc3', 13], ['ph6', 14], ['pc4', 17], ['ph7', 18], ['dk3', 19], ['ph8', 20], ['ph9', 24], ['dp1', 26]]
+    .forEach(([d, wd]) => kabel.push({ from: `${d}/01`, to: `wd${wd}/01`, item: 'patch-cat6-3.0-grau' }));
+  const konfig = [
+    ...konfigRz,
+    { action: 'server_web', device: 'srv1', enabled: true, file: { path: '/raum.html', content: '<h1>Besprechung</h1><p>frei – nächste Buchung 14:00</p>' } },
+    { action: 'server_sip', device: 'srv1', enabled: true },
+    ...Array.from({ length: 9 }, (_, i) => i + 1).flatMap((k) => [
+      { action: 'set_ip', device: `ph${k}`, ip: `192.168.10.${k === 9 ? 30 : 20 + k}`, mask: '255.255.255.0', gateway: '192.168.10.1' },
+      { action: 'phone_voip', device: `ph${k}`, number: k === 9 ? '300' : `20${k}`, server: '192.168.10.80' }]),
+    ...['nb4', 'nb5', 'nb6', 'nb7', 'nb8', 'nb9', 'nb10', 'nb11', 'nb12'].map((device) => ({ action: 'power', device, on: true })),
+    ...['pc1', 'pc2', 'pc3', 'pc4', 'nb4', 'nb5', 'nb6', 'nb7', 'pr1', 'dp1'].map((device) => ({ action: 'set_ip', device, dhcp: true })),
+    { action: 'panel_url', device: 'dp1', url: '192.168.10.80/raum.html' },
+    ...['tb1', 'nb8', 'nb9', 'nb10', 'nb11', 'nb12'].map((device) => ({ action: 'wifi', device, ssid: 'leyoNET-Büro', password: 'Sommer2026!' })),
+    ...['nb8', 'nb9', 'nb10', 'nb11', 'nb12'].map((device) => ({ action: 'set_ip', device, dhcp: true })),
+  ];
+  return { aufbau, kabel, trunks, konfig };
 }
+
+/** Plan v17 D: Dosen am Gebaeude-Panel PP1 der Demo (Port = Switch-Port auf SW1). sw1/20 Trunk, sw1/24 Uplink bleiben frei. */
+const DEMO_DOSEN = { 'B-01': 1, 'B-02': 2, 'B-03': 3, 'B-04': 4, 'B-05': 5, 'B-06': 6, 'B-07': 7, 'B-09': 8, 'B-10': 9, 'B-11': 10,
+  'B-12': 11, 'B-13': 12, 'B-14': 13, 'S-03': 14, 'S-04': 15, 'S-05': 16, 'S-06': 17, 'K-02': 18, 'K-04': 19 };
+const DEMO_AP = { B: 21, K: 22, C: 23 };
 
 const DOSEN = {
   'pp1/07': { name: 'AP07', type: 'pc', ip: '192.168.1.107', mask: '255.255.255.0' },
@@ -135,6 +196,14 @@ const BETRIEB_RZ = {
     { action: 'server_web', device: 'srv3', enabled: true, file: { path: '/index.html', content: '<h1>Shop AG · Praxis Meier</h1><p>Ausgeliefert von SRV3</p>' } },
     { action: 'server_lb', device: 'srv1', config: { port: 80, method: 'roundRobin', backends: [{ ip: '192.168.1.81' }, { ip: '192.168.1.82' }] } },
   ],
+};
+// Plan v17 K3: Netzueberwachung - Rechenzentrum wie im Betrieb, dazu SW2 und Router RT1 (192.168.1.1) im selben Rack
+const NMS_RZ = {
+  aufbau: [...BETRIEB_RZ.aufbau, { vorlage: 'kit_switch', rack: 'rack_8', u: 40, strom: false }, { vorlage: 'kit_router', rack: 'rack_8', u: 39, strom: false }],
+  kabel: [...BETRIEB_RZ.kabel, { from: 'sw2/psu', to: 'pdu2/06', item: 'strom-c13-2.0' }, { from: 'rt1/psu', to: 'pdu2/07', item: 'strom-c13-2.0' },
+    { from: 'sw1/24', to: 'sw2/24', item: 'patch-cat6-0.5-blau' }, { from: 'sw1/23', to: 'rt1/01', item: 'patch-cat6-1.0-gelb' }],
+  konfig: [...BETRIEB_RZ.konfig,
+    { action: 'cli', device: 'rt1', lines: ['enable', 'configure terminal', 'interface eth0', 'ip address 192.168.1.1 255.255.255.0', 'no shutdown', 'end'] }],
 };
 // Plan v13 B4: Buero-Levels - Rechenzentrum mit Gebaeude-Panel (PP1, Dosen der Reihe nach B-01 = Port 1 ...), Switch, Router, Intranet-Server
 const BUERO_RACK = [{ vorlage: 'kit_rack', slot: 'slot_rack_8' }, { vorlage: 'kit_patchpanel', rack: 'rack_8', u: 42, etikett: 'PP1 Gebäude' },
@@ -1014,6 +1083,337 @@ export const LEVELS = [
     },
   },
   {
+    // Plan v17 K3: Netzueberwachung 1 - LLDP (IEEE 802.1AB): Nachbarn statt veralteter Doku
+    id: 'L36', tags: ['NMS', 'LLDP', 'Konsole'], title: 'Level 36 - NMS: Wer hängt wo? (LLDP)',
+    text: 'Ein Dienstleister hat letzte Nacht im Rack 8 umgebaut – die Dokumentation stimmt nicht mehr. Statt jedes Kabel von Hand zu verfolgen, '
+      + 'fragen die Netzgeräte ihre Nachbarn: Mit LLDP schickt jedes Gerät regelmässig seinen Namen und den Port, an dem das Kabel steckt. '
+      + 'Über die KVM an SW1, SW2 und RT1: enable, configure terminal, lldp run. Dann zeigt show lldp neighbors, wer an welchem Port hängt.',
+    scenario: {
+      id: 'L36-lldp', modus: 'katalog', budget: 50, hardware_katalog: KATALOG, inventar: {},
+      ...NMS_RZ,
+      ziele: [
+        { id: 'g1', typ: 'core', text: 'SW1 sieht SW2 als LLDP-Nachbarn', check: { type: 'lldpNeighbor', device: 'sw1', neighbor: 'sw2' } },
+        { id: 'g2', typ: 'core', text: 'SW1 sieht RT1 als LLDP-Nachbarn', check: { type: 'lldpNeighbor', device: 'sw1', neighbor: 'rt1' } },
+        { id: 'g3', typ: 'core', text: 'RT1 sieht SW1 als LLDP-Nachbarn', check: { type: 'lldpNeighbor', device: 'rt1', neighbor: 'sw1' } },
+      ],
+    },
+  },
+  {
+    // Plan v17 K3: Netzueberwachung 2 - IP SLA am Router, Kennzahlen (Pull) und Alarm auf dem Wandbildschirm
+    id: 'L37', tags: ['NMS', 'IP SLA', 'Kennzahlen', 'Alarm'], title: 'Level 37 - NMS: Verfügbarkeit und Alarme',
+    text: 'Die Kunden wollen wissen, ob der Shop wirklich immer läuft. RT1 misst die Verfügbarkeit: ip sla 1 icmp-echo 192.168.1.81 (SRV2), '
+      + 'prüfen mit show ip sla. SRV3 (192.168.1.82) sammelt Kennzahlen: An SRV1 und SRV2 im Reiter «Dienste» «Kennzahlen anbieten» einschalten, '
+      + 'an SRV3 den Metrik-Server mit den Zielen 192.168.1.80 und 192.168.1.81 und dem Alarm «Ziel nicht erreichbar» einrichten. '
+      + 'Der Wandbildschirm zeigt die Überwachung. Zum Test das Kabel von SRV2 ziehen: Der Alarm muss rot erscheinen – dann wieder einstecken.',
+    scenario: {
+      id: 'L37-sla', modus: 'katalog', budget: 50, hardware_katalog: KATALOG, inventar: {},
+      ...NMS_RZ,
+      ziele: [
+        { id: 'g1', typ: 'core', text: 'RT1 misst SRV2 per IP SLA als erreichbar', check: { type: 'slaOk', device: 'rt1', target: 'srv2' } },
+        { id: 'g2', typ: 'metrics', server: 'srv3', targets: ['192.168.1.80', '192.168.1.81'], text: 'SRV3 holt die Kennzahlen von SRV1 und SRV2' },
+        { id: 'g3', typ: 'alarm', server: 'srv3', text: 'Alarm «Ziel nicht erreichbar» ausgelöst und wieder behoben', requires: 'g2' },
+      ],
+    },
+  },
+  {
+    // Plan v17 K3: Netzueberwachung 3 - Port-Mirroring (SPAN) zum Mitschneiden, Streaming-Telemetrie, NETCONF
+    id: 'L38', tags: ['NMS', 'SPAN', 'Telemetrie', 'NETCONF'], title: 'Level 38 - NMS: Mitschneiden und Telemetrie',
+    text: 'Der Shop auf SRV2 ist manchmal langsam. Ein Analyse-Notebook (NB2, Port 12) soll den Verkehr von SRV2 mitschneiden, ohne dass jemand umsteckt: '
+      + 'An SW1 eine SPAN-Sitzung, monitor session 1 source interface port2 und monitor session 1 destination interface port12. '
+      + 'Ausserdem soll RT1 seinen Zustand von sich aus melden (Streaming-Telemetrie statt Abfrage): an SRV3 im Reiter «Dienste» den Telemetrie-Collector einschalten, '
+      + 'an RT1 telemetry destination 192.168.1.82 tls. Und für die Automatisierung braucht RT1 eine Programmierschnittstelle: netconf-yang.',
+    scenario: {
+      id: 'L38-span', modus: 'katalog', budget: 50, hardware_katalog: KATALOG, inventar: {},
+      ...NMS_RZ,
+      aufbau: [...NMS_RZ.aufbau, { vorlage: 'kit_notebook', slot: 'slot_nb_2' }],
+      kabel: [...NMS_RZ.kabel, { from: 'nb2/01', to: 'sw1/12', item: 'patch-cat6-5.0-grau' }],
+      konfig: [...NMS_RZ.konfig, { action: 'power', device: 'nb2', on: true }, { action: 'set_ip', device: 'nb2', ip: '192.168.1.11', mask: '255.255.255.0', gateway: '' }],
+      ziele: [
+        { id: 'g1', typ: 'core', text: 'NB2 schneidet am Spiegelport den Verkehr von SRV2 mit (SPAN)', check: { type: 'mirror', device: 'sw1', source: 'srv2', analyzer: 'nb2' } },
+        { id: 'g2', typ: 'core', text: 'RT1 streamt Telemetrie an SRV3', check: { type: 'telemetrySubscribed', device: 'rt1', collector: 'srv3' } },
+        { id: 'g3', typ: 'core', text: 'RT1 bietet NETCONF (Konfiguration per API)', check: { type: 'netconfEnabled', device: 'rt1' } },
+      ],
+    },
+  },
+  {
+    // Plan v17 K4: Portzugang 802.1X mit RADIUS - nur angemeldete Geraete kommen an der Datendose ins Netz
+    id: 'L39', tags: ['Büro', '802.1X', 'RADIUS', 'Sicherheit'], title: 'Level 39 - Büro: Portzugang mit 802.1X',
+    text: 'Gestern hat ein Besucher sein Notebook im Besprechungsraum in die Dose K-01 gesteckt – und war sofort im Firmennetz. Ab heute kommt nur noch ins Netz, '
+      + 'wer sich anmeldet. SRV1 (192.168.10.80) wird RADIUS-Server: im Reiter «Dienste» das Geheimnis «Rz-Geheim26» und die Benutzer b1:Bern-2026, b2:Thun-2026 und b3:Biel-2026 eintragen. '
+      + 'PC1 (B1) und das Notebook an B2 haben ihre Anmeldung schon; am Notebook NB2 (B3) im Reiter «Netzwerk» Benutzer b3 und Passwort Biel-2026 eintragen. '
+      + 'An SW1 (Adresse 192.168.10.2): radius-server host 192.168.10.80 key Rz-Geheim26, dot1x system-auth-control, und an den Ports der Dosen '
+      + '(port1, port3, port5, port23): dot1x port-control auto. Nicht an Port 20 (Server) und 24 (Router)!',
+    scenario: {
+      id: 'L39-dot1x', modus: 'katalog', budget: 50, hardware_katalog: KATALOG, buero: true, gebaeude: { panel: 'pp1' }, inventar: {},
+      aufbau: [...BUERO_RACK, ...BUERO_PLAETZE, { vorlage: 'kit_notebook', slot: 'slot_ws_K1' }],
+      kabel: [...BUERO_KABEL, ...BUERO_PATCH, { from: 'nb3/01', to: 'wd23/01', item: 'patch-cat6-3.0-grau' }, { from: 'pp1/23', to: 'sw1/23', item: 'patch-cat6-0.5-blau' }],
+      konfig: [...BUERO_KONFIG, ...BUERO_START('nb1', 'nb2', 'nb3'),
+        { action: 'cli', device: 'rt1', lines: ['enable', 'configure terminal', ...DHCP_BUERO, 'end'] },
+        { action: 'cli', device: 'sw1', lines: ['enable', 'configure terminal', 'interface vlan 1', 'ip address 192.168.10.2 255.255.255.0', 'no shutdown', 'end'] },
+        ...['pc1', 'nb1', 'nb2', 'nb3'].map((device) => ({ action: 'set_ip', device, dhcp: true })),
+        { action: 'dot1x_login', device: 'pc1', user: 'b1', pass: 'Bern-2026' }, { action: 'dot1x_login', device: 'nb1', user: 'b2', pass: 'Thun-2026' }],
+      ziele: [
+        { id: 'g1', typ: 'core', text: 'PC1 (B1) ist per 802.1X angemeldet', check: { type: 'dot1x', device: 'pc1' } },
+        { id: 'g2', typ: 'core', text: 'Das Notebook an B2 ist per 802.1X angemeldet', check: { type: 'dot1x', device: 'nb1' } },
+        { id: 'g3', typ: 'core', text: 'NB2 (B3) ist per 802.1X angemeldet', check: { type: 'dot1x', device: 'nb2' } },
+        { id: 'g4', typ: 'core', text: 'Das Notebook des Besuchers (K1) kommt nicht mehr ins Netz (kein Ping an 192.168.10.80)', requires: 'g1', check: { type: 'noPing', from: 'nb3', to: '192.168.10.80' } },
+        { id: 'g5', typ: 'core', text: 'PC1 erreicht das Intranet weiterhin', requires: 'g1', check: { type: 'http', from: 'pc1', url: 'http://192.168.10.80/' } },
+      ],
+    },
+  },
+  {
+    // Plan v17 K5: weitere Endgeraete - Netzwerkdrucker (Kabel), Tablet (WLAN), Raum-Display (Kabel, zeigt eine Intranetseite)
+    id: 'L40', tags: ['Büro', 'Drucker', 'Tablet', 'WLAN', 'Raum-Display'], title: 'Level 40 - Büro: Drucker, Tablet und Raum-Display',
+    text: 'Das Büro bekommt drei neue Geräte. Kaufe einen Multifunktionsdrucker und stelle ihn auf den Druckerplatz im Grossraumbüro (Sideboard am Fenster); '
+      + 'das Kabel geht in die Dose B-07 daneben, die im Serverraum auf PP1 Port 07 liegt. Kaufe ein Raum-Display und montiere es im Besprechungsraum an der Wand '
+      + 'links vom grossen Bildschirm; Kabel in die Dose K-04 (PP1 Port 12). Im Rack beide Panel-Ports auf SW1 patchen (gleiche Nummer). Drucker und Display holen ihre Adresse per DHCP. '
+      + 'Am Raum-Display im Reiter «Anzeige» die Seite 192.168.10.80/raum.html einstellen. Dann ein Tablet auf den Besprechungstisch stellen und ins WLAN «leyoNET-Büro» '
+      + '(Schlüssel «Sommer2026!») bringen. Zum Schluss je eine Testseite drucken: vom PC1 (Platz B1, Reiter «Drucken») und vom Tablet.',
+    scenario: {
+      id: 'L40-endgeraete', modus: 'katalog', budget: 2000, hardware_katalog: KATALOG, buero: true,
+      gebaeude: { panel: 'pp1', dosen: { 'B-01': 1, 'B-07': 7, 'K-04': 12 }, ap: { K: 22 } }, inventar: {},
+      aufbau: [{ vorlage: 'kit_rack', slot: 'slot_rack_8' }, { vorlage: 'kit_patchpanel', rack: 'rack_8', u: 42, etikett: 'PP1 Gebäude' },
+        { vorlage: 'kit_poeswitch', rack: 'rack_8', u: 41, strom: false, item: 'poe-switch-24', etikett: 'SW1' }, { vorlage: 'kit_router', rack: 'rack_8', u: 39, strom: false },
+        { vorlage: 'kit_server', rack: 'rack_8', u: 37, strom: false }, { vorlage: 'kit_kvm', rack: 'rack_8', u: 35, strom: false },
+        { vorlage: 'kit_wlc', rack: 'rack_8', u: 33, strom: false }, { vorlage: 'kit_ap', slot: 'slot_ap_K' },
+        { vorlage: 'kit_desktop_pc', slot: 'slot_ws_B1' }],
+      kabel: [...BUERO_KABEL, { from: 'wc1/psu', to: 'pdu2/05', item: 'strom-c13-2.0' }, { from: 'wc1/01', to: 'sw1/19', item: 'patch-cat6-2.0-gruen' },
+        { from: 'pp1/22', to: 'sw1/22', item: 'patch-cat6-0.5-blau' }, { from: 'pc1/01', to: 'wd1/01', item: 'patch-cat6-3.0-grau' }, { from: 'pp1/01', to: 'sw1/01', item: 'patch-cat6-0.5-blau' }],
+      konfig: [...BUERO_KONFIG,
+        { action: 'server_web', device: 'srv1', enabled: true, file: { path: '/raum.html', content: '<h1>Besprechung</h1><p>frei – nächste Buchung 14:00</p>' } },
+        { action: 'cli', device: 'rt1', lines: ['enable', 'configure terminal', ...DHCP_BUERO, 'ip dhcp pool BUERO', 'option 43 ip 192.168.10.5', 'end'] },
+        { action: 'set_ip', device: 'wc1', ip: '192.168.10.5', mask: '255.255.255.0', gateway: '192.168.10.1' },
+        { action: 'wlc_config', device: 'wc1', profiles: [{ id: 1, name: 'BUERO', ssid: 'leyoNET-Büro', password: 'Sommer2026!', vlan: 1, band: 'both' }] },
+        { action: 'set_ip', device: 'pc1', dhcp: true }],
+      ziele: [
+        { id: 'g1', typ: 'core', text: 'Der Drucker hat eine Adresse aus dem Büronetz', check: { type: 'dhcpLease', device: 'pr1' } },
+        { id: 'g2', typ: 'printed', printer: 'pr1', from: 'pc1', text: 'PC1 hat eine Testseite gedruckt', requires: 'g1' },
+        { id: 'g3', typ: 'panel', device: 'dp1', text: 'Das Raum-Display zeigt die Belegung (192.168.10.80/raum.html)' },
+        { id: 'g4', typ: 'wlan', device: 'tb1', ssid: 'leyoNET-Büro', text: 'Das Tablet ist im WLAN «leyoNET-Büro»' },
+        { id: 'g5', typ: 'printed', printer: 'pr1', from: 'tb1', text: 'Das Tablet hat eine Testseite gedruckt', requires: 'g4' },
+      ],
+    },
+  },
+  {
+    // Plan v17 K6: Fehlersuche mit dem Oszilloskop - drei Port-Defekte im laufenden Betrieb (K1), Leitung messen statt raten
+    id: 'L41', tags: ['Oszilloskop', 'Signal', 'Port-Defekte', 'Betrieb', 'Fehlersuche'], title: 'Level 41 - Messen: Signal mit dem Oszilloskop',
+    text: 'Im Rechenzentrum laufen Load Balancer SRV1 und die Webserver SRV2/SRV3. Heute melden sich nacheinander drei Störungen, bei denen Kabel und Strom stecken '
+      + 'und die Link-LED trotzdem leuchtet. Statt Kabel auf Verdacht zu tauschen: Oszilloskop kaufen (Shop, Sicherheit), in die Hand nehmen und E auf den Switch-Port. '
+      + 'Ein geschlossenes Auge heisst kaputte Buchse (CRC), ein abbrechendes Signal ein Wackelkontakt, ein offenes Auge mit Hinweis auf Duplex ein Einstellungsfehler. '
+      + 'Defekte Buchsen meidest du, indem du die Gegenstelle auf einen freien Port umsteckst; den Duplex-Konflikt löst du an der Konsole von SW1 (interface …, duplex auto). '
+      + 'Gemessen wird, solange der Defekt besteht.',
+    scenario: {
+      id: 'L41-oszi', modus: 'katalog', budget: 1100, hardware_katalog: KATALOG, inventar: { 'konsolkabel-usb-3.0': 1, 'patch-cat6-2.0-gruen': 2 },
+      ...BETRIEB_RZ,
+      betrieb: { takt_s: 15, stoerung_alle: 0, dienste: DIENSTE,
+        vorfaelle: [{ tick: 4, kind: 'port_crc', target: 'sw1/02' }, { tick: 8, kind: 'port_flap', target: 'sw1/03' }, { tick: 12, kind: 'port_duplex', target: 'sw1/01' }] },
+      ziele: [
+        { id: 'g1', typ: 'gemessen', min: 2, text: 'Mit dem Oszilloskop an mindestens zwei defekten Ports gemessen' },
+        { id: 'g2', typ: 'tickets', kind: 'port_crc', min: 1, text: 'Ticket gelöst: CRC-Fehler (kaputte Buchse umgangen)' },
+        { id: 'g3', typ: 'tickets', kind: 'port_flap', min: 1, text: 'Ticket gelöst: flackernder Link' },
+        { id: 'g4', typ: 'tickets', kind: 'port_duplex', min: 1, text: 'Ticket gelöst: Duplex-Konflikt an der Konsole behoben' },
+        { id: 'g5', typ: 'core', text: 'Shop wieder online über den Load Balancer', check: { type: 'http', from: 'nb1', url: 'http://192.168.1.80/' } },
+      ],
+    },
+  },
+  {
+    // Nachtsitzung 2026-12-23 (leyoNET 1.23): HTTPS mit eigener Zertifizierungsstelle - CA, Zertifikat, Trust Store, Schloss im Browser
+    id: 'L42', tags: ['HTTPS', 'Zertifikate', 'CA', 'Sicherheit'], title: 'Level 42 - HTTPS mit eigener Zertifizierungsstelle',
+    text: 'Das Intranet auf SRV1 (192.168.1.80) läuft nur über http – Passwörter gingen im Klartext durchs Netz. Mach daraus https: '
+      + 'SRV2 wird die Zertifizierungsstelle der Firma (Server-Fenster → Zertifikate → CA einschalten) und stellt ein Zertifikat für 192.168.1.80 aus, '
+      + 'installiert auf SRV1. Ruf auf NB1 https://192.168.1.80/ auf: Der Browser warnt, weil er der neuen CA noch nicht vertraut. '
+      + 'Trag die CA im Notebook unter «Zertifikate» als vertrauenswürdig ein – dann erscheint das Schloss 🔒. Achtung: Der Name im Zertifikat muss zur Adresse passen.',
+    scenario: {
+      id: 'L42-https', modus: 'katalog', budget: 300, hardware_katalog: KATALOG, inventar: {},
+      aufbau: BETRIEB_RZ.aufbau, kabel: BETRIEB_RZ.kabel,
+      konfig: [
+        { action: 'power', device: 'nb1', on: true },
+        ...[['nb1', 10], ['srv1', 80], ['srv2', 81], ['srv3', 82]].map(([device, x]) => ({ action: 'set_ip', device, ip: `192.168.1.${x}`, mask: '255.255.255.0', gateway: '' })),
+        { action: 'server_web', device: 'srv1', enabled: true, file: { path: '/index.html', content: '<h1>Intranet der Shop AG</h1><p>Anmeldung für Mitarbeitende</p><form><input placeholder="Benutzer"> <input type="password" placeholder="Passwort"></form>' } },
+      ],
+      ziele: [
+        { id: 'g1', typ: 'core', text: 'SRV2 ist Zertifizierungsstelle und hat ein Zertifikat für 192.168.1.80 ausgestellt', check: { type: 'certIssued', ca: 'srv2', subject: '192.168.1.80' } },
+        { id: 'g2', typ: 'core', text: 'NB1 öffnet https://192.168.1.80/ mit Schloss (Zertifikat installiert und vertraut)', check: { type: 'http', from: 'nb1', url: 'https://192.168.1.80/' } },
+      ],
+    },
+  },
+  {
+    // Nachtsitzung 2026-12-24 (leyoNET 1.23): WLAN-Sicherheit - WPA3-Enterprise mit RADIUS statt gemeinsamem Schluessel
+    id: 'L43', tags: ['Büro', 'WLAN', 'WPA3', '802.1X', 'RADIUS', 'Sicherheit'], title: 'Level 43 - Firmen-WLAN mit eigener Anmeldung (WPA3-Enterprise)',
+    text: 'Der WLAN-Schlüssel «Sommer2026!» hängt seit Monaten am Kühlschrank – und eine ausgetretene Mitarbeiterin kennt ihn auch. '
+      + 'Ab heute meldet sich jede Person mit eigenem Benutzer an: Auf SRV1 (192.168.10.80) den RADIUS-Server einschalten (Server → Sicherheit, Geheimnis frei wählbar) '
+      + 'und zwei Benutzer anlegen, z.B. anna:Blau-Turm-7 und ben:Gelb-Fluss-3. Dann am WLAN-Controller WC1 das Profil BUERO auf WPA3-Enterprise stellen, RADIUS-Server 192.168.10.80. '
+      + 'Danach verlieren alle Geräte das WLAN: NB1 meldet sich im WLAN-Reiter mit anna an, NB2 mit ben.',
+    scenario: {
+      id: 'L43-wlan-enterprise', modus: 'katalog', budget: 0, hardware_katalog: KATALOG, buero: true, gebaeude: { panel: 'pp1', ap: { B: 21, K: 22 } },
+      inventar: {},
+      aufbau: [{ vorlage: 'kit_rack', slot: 'slot_rack_8' }, { vorlage: 'kit_patchpanel', rack: 'rack_8', u: 42, etikett: 'PP1 Gebäude' },
+        { vorlage: 'kit_poeswitch', rack: 'rack_8', u: 41, strom: false, item: 'poe-switch-24', etikett: 'SW1' }, { vorlage: 'kit_router', rack: 'rack_8', u: 39, strom: false },
+        { vorlage: 'kit_server', rack: 'rack_8', u: 37, strom: false }, { vorlage: 'kit_kvm', rack: 'rack_8', u: 35, strom: false },
+        { vorlage: 'kit_wlc', rack: 'rack_8', u: 33, strom: false },
+        { vorlage: 'kit_ap', slot: 'slot_ap_B' }, { vorlage: 'kit_ap', slot: 'slot_ap_K' },
+        { vorlage: 'kit_notebook', slot: 'slot_ws_B3' }, { vorlage: 'kit_notebook', slot: 'slot_ws_K1' }],
+      kabel: [...BUERO_KABEL, { from: 'wc1/psu', to: 'pdu2/05', item: 'strom-c13-2.0' }, { from: 'wc1/01', to: 'sw1/19', item: 'patch-cat6-2.0-gruen' },
+        { from: 'pp1/21', to: 'sw1/21', item: 'patch-cat6-0.5-blau' }, { from: 'pp1/22', to: 'sw1/22', item: 'patch-cat6-0.5-blau' }],
+      konfig: [...BUERO_KONFIG, ...BUERO_START('nb1', 'nb2'),
+        { action: 'cli', device: 'rt1', lines: ['enable', 'configure terminal', ...DHCP_BUERO, 'ip dhcp pool BUERO', 'option 43 ip 192.168.10.5', 'end'] },
+        { action: 'set_ip', device: 'wc1', ip: '192.168.10.5', mask: '255.255.255.0', gateway: '192.168.10.1' },
+        { action: 'wlc_config', device: 'wc1', profiles: [{ id: 1, name: 'BUERO', ssid: 'leyoNET-Büro', password: 'Sommer2026!', vlan: 1, band: 'both' }] },
+        ...['nb1', 'nb2'].map((device) => ({ action: 'set_ip', device, dhcp: true })),
+        ...['nb1', 'nb2'].map((device) => ({ action: 'wifi', device, ssid: 'leyoNET-Büro', password: 'Sommer2026!' }))],
+      ziele: [
+        { id: 'g1', typ: 'core', text: 'Das Büro-WLAN «leyoNET-Büro» verlangt WPA3-Enterprise (eigene Anmeldung statt Schlüssel)', check: { type: 'wlanSecurity', ssid: 'leyoNET-Büro', security: 'wpa3-enterprise' } },
+        { id: 'g2', typ: 'core', text: 'NB1 ist mit eigener Anmeldung im Büro-WLAN', requires: 'g1', check: { type: 'wlanJoined', device: 'nb1', ssid: 'leyoNET-Büro' } },
+        { id: 'g3', typ: 'core', text: 'NB2 ist mit eigener Anmeldung im Büro-WLAN', requires: 'g1', check: { type: 'wlanJoined', device: 'nb2', ssid: 'leyoNET-Büro' } },
+        { id: 'g4', typ: 'core', text: 'NB1 öffnet das Intranet über das WLAN', requires: 'g2', check: { type: 'http', from: 'nb1', url: 'http://192.168.10.80/' } },
+      ],
+    },
+  },
+  {
+    // Nachtsitzung 2026-12-24 (leyoNET 1.24): Bluetooth - Gast druckt ohne Netzzugang (Koppeln mit PIN, Reichweite, BPP/OBEX)
+    id: 'L44', tags: ['Büro', 'Bluetooth', 'Drucker', 'Gäste', 'Funk'], title: 'Level 44 - Drucken ohne Netz: Bluetooth',
+    text: 'Im Besprechungsraum sitzt ein Gast mit seinem Notebook NB2 (Platz K1). Ins Firmennetz darf er nicht – drucken soll er trotzdem. '
+      + 'Bluetooth verbindet zwei Geräte direkt, ganz ohne Netz: Am Drucker PR1 (Grossraumbüro, am Fenster) im Reiter «Bluetooth» einschalten – das Display zeigt die PIN. '
+      + 'Auf NB2 Bluetooth einschalten, den Drucker in der Liste wählen, mit der PIN koppeln und im Reiter «Drucken» über Bluetooth drucken. '
+      + 'Dann schickt der Gast seine Präsentation per Bluetooth an NB1 (Platz B3): Auch NB1 muss Bluetooth einschalten und gekoppelt sein. Achtung: Bluetooth reicht nur etwa 7 m.',
+    scenario: {
+      id: 'L44-bluetooth', modus: 'katalog', budget: 0, hardware_katalog: KATALOG, buero: true, inventar: {},
+      aufbau: [{ vorlage: 'kit_rack', slot: 'slot_rack_8' }, { vorlage: 'kit_patchpanel', rack: 'rack_8', u: 42, etikett: 'PP1 Gebäude' },
+        { vorlage: 'kit_poeswitch', rack: 'rack_8', u: 41, strom: false, item: 'poe-switch-24', etikett: 'SW1' }, { vorlage: 'kit_router', rack: 'rack_8', u: 39, strom: false },
+        { vorlage: 'kit_server', rack: 'rack_8', u: 37, strom: false }, { vorlage: 'kit_kvm', rack: 'rack_8', u: 35, strom: false },
+        { vorlage: 'kit_printer', slot: 'slot_printer_B' }, { vorlage: 'kit_notebook', slot: 'slot_ws_B3' }, { vorlage: 'kit_notebook', slot: 'slot_ws_K1' }],
+      kabel: [...BUERO_KABEL],
+      konfig: [...BUERO_KONFIG, ...BUERO_START('nb1', 'nb2'), { action: 'bt', device: 'pr1', on: false, pin: '4711' }],
+      ziele: [
+        { id: 'g1', typ: 'core', text: 'Drucker PR1 ist per Bluetooth mit einem Gerät verbunden (gekoppelt, in Reichweite)', check: { type: 'btPiconet', device: 'pr1', min: 1 } },
+        { id: 'g2', typ: 'printed', printer: 'pr1', from: 'nb2', via: 'bluetooth', text: 'Der Gast (NB2) hat über Bluetooth gedruckt', requires: 'g1' },
+        { id: 'g3', typ: 'core', text: 'NB2 kann NB1 per Bluetooth eine Datei schicken', check: { type: 'btFile', from: 'nb2', to: 'nb1' } },
+        { id: 'g4', typ: 'core', text: 'NB2 bleibt trotzdem draussen: kein Ping ins Firmennetz (192.168.10.80)', requires: 'g2', check: { type: 'noPing', from: 'nb2', to: '192.168.10.80' } },
+      ],
+    },
+  },
+  {
+    // Nachtsitzung 2026-12-24 (leyoNET 1.23): Verschluesseltes DNS - DoH/DoT mit Server-Zertifikat der eigenen CA
+    id: 'L45', tags: ['DNS', 'DoH', 'DoT', 'Zertifikate', 'Datenschutz'], title: 'Level 45 - Verschlüsseltes DNS (DoH und DoT)',
+    text: 'Der DNS-Server SRV3 (192.168.1.82) beantwortet Anfragen im Klartext: Wer im Netz mithört, sieht jeden Namen, den ein Notebook nachschlägt. '
+      + 'Teste zuerst im Terminal von NB1: nslookup intranet.shop.example 192.168.1.82 – klappt, aber unverschlüsselt. '
+      + 'Schalte auf SRV3 im Reiter «DNS» DNS over HTTPS und DNS over TLS ein und prüfe im Terminal: doh 192.168.1.82 intranet.shop.example (und dot …). '
+      + 'Ohne Zertifikat ist die Verbindung zwar verschlüsselt, aber NB1 weiss nicht, ob wirklich SRV3 antwortet – ein Angreifer könnte sich dazwischenschalten. '
+      + 'Die Firmen-CA läuft schon auf SRV2, und NB1 vertraut ihr: Stelle dort ein Zertifikat für 192.168.1.82 aus und installiere es auf SRV3. Danach meldet doh «Verbindung ist sicher».',
+    scenario: {
+      id: 'L45-doh', modus: 'katalog', budget: 0, hardware_katalog: KATALOG, inventar: {},
+      aufbau: BETRIEB_RZ.aufbau, kabel: BETRIEB_RZ.kabel,
+      konfig: [
+        { action: 'power', device: 'nb1', on: true },
+        ...[['nb1', 10], ['srv1', 80], ['srv2', 81], ['srv3', 82]].map(([device, x]) => ({ action: 'set_ip', device, ip: `192.168.1.${x}`, mask: '255.255.255.0', gateway: '' })),
+        { action: 'server_web', device: 'srv1', enabled: true, file: { path: '/index.html', content: '<h1>Intranet der Shop AG</h1>' } },
+        { action: 'server_dns', device: 'srv3', enabled: true },
+        { action: 'server_dns', device: 'srv3', add: { name: 'intranet.shop.example', type: 'A', value: '192.168.1.80' } },
+        { action: 'server_ca', device: 'srv2', on: true },
+        { action: 'ca_trust', device: 'nb1', ca: 'srv2', trust: true },
+      ],
+      ziele: [
+        { id: 'g1', typ: 'core', text: 'NB1 löst intranet.shop.example verschlüsselt über DoH bei SRV3 auf', check: { type: 'secureDns', from: 'nb1', server: 'srv3', name: 'intranet.shop.example', protocol: 'doh' } },
+        { id: 'g2', typ: 'core', text: '… und auch über DoT (TLS auf Port 853)', check: { type: 'secureDns', from: 'nb1', server: 'srv3', name: 'intranet.shop.example', protocol: 'dot' } },
+        { id: 'g3', typ: 'core', text: 'SRV3 weist sich mit einem Zertifikat der Firmen-CA aus (192.168.1.82)', check: { type: 'certIssued', ca: 'srv2', subject: '192.168.1.82' } },
+      ],
+    },
+  },
+  {
+    // Nachtsitzung 2026-12-24 (leyoNET 1.23): Reverse Proxy - ein Eingang, Weiterleitung nach Pfad, TLS-Terminierung am Proxy
+    id: 'L46', tags: ['Reverse Proxy', 'HTTPS', 'Webserver', 'Zertifikate'], title: 'Level 46 - Reverse Proxy: ein Eingang für zwei Kunden',
+    text: 'Die Shop AG (Webserver SRV2, Seite /shop.html) und die Praxis Meier (SRV3, Seite /praxis.html) sollen beide unter einer einzigen Adresse erreichbar sein: 192.168.1.80. '
+      + 'Mach SRV1 zum Reverse Proxy (Server-Fenster → «Reverse Proxy»): Pfad /shop geht an 192.168.1.81, Pfad /praxis an 192.168.1.82. '
+      + 'Teste auf NB1: http://192.168.1.80/shop.html und …/praxis.html. Danach soll alles verschlüsselt laufen – aber nur einmal, am Eingang: '
+      + 'Die Firmen-CA auf SRV3 stellt ein Zertifikat für 192.168.1.80 aus, installiert auf SRV1 (NB1 vertraut der CA schon). Die Webserver dahinter bleiben bei http.',
+    scenario: {
+      id: 'L46-proxy', modus: 'katalog', budget: 0, hardware_katalog: KATALOG, inventar: {},
+      aufbau: BETRIEB_RZ.aufbau, kabel: BETRIEB_RZ.kabel,
+      konfig: [
+        { action: 'power', device: 'nb1', on: true },
+        ...[['nb1', 10], ['srv1', 80], ['srv2', 81], ['srv3', 82]].map(([device, x]) => ({ action: 'set_ip', device, ip: `192.168.1.${x}`, mask: '255.255.255.0', gateway: '' })),
+        { action: 'server_web', device: 'srv2', enabled: true, file: { path: '/shop.html', content: '<h1>Shop AG</h1><p>Willkommen im Shop</p>' } },
+        { action: 'server_web', device: 'srv3', enabled: true, file: { path: '/praxis.html', content: '<h1>Praxis Meier</h1><p>Termine online buchen</p>' } },
+        { action: 'server_ca', device: 'srv3', on: true },
+        { action: 'ca_trust', device: 'nb1', ca: 'srv3', trust: true },
+      ],
+      ziele: [
+        { id: 'g1', typ: 'core', text: 'NB1 öffnet den Shop über den Proxy: http://192.168.1.80/shop.html', check: { type: 'http', from: 'nb1', url: 'http://192.168.1.80/shop.html' } },
+        { id: 'g2', typ: 'core', text: 'NB1 öffnet die Praxis über den Proxy: http://192.168.1.80/praxis.html', check: { type: 'http', from: 'nb1', url: 'http://192.168.1.80/praxis.html' } },
+        { id: 'g3', typ: 'core', text: 'Beide auch verschlüsselt: https://192.168.1.80/shop.html mit Schloss', requires: 'g1', check: { type: 'http', from: 'nb1', url: 'https://192.168.1.80/shop.html' } },
+        { id: 'g4', typ: 'core', text: '… und https://192.168.1.80/praxis.html', requires: 'g2', check: { type: 'http', from: 'nb1', url: 'https://192.168.1.80/praxis.html' } },
+      ],
+    },
+  },
+  {
+    // leyoNET 1.23: Remote-Access-VPN (IKEv2/EAP) - Einwahl am Router-Fenster, VPN-Client auf dem Notebook
+    id: 'L47', tags: ['VPN', 'Internet', 'Router', 'Homeoffice'], title: 'Level 47 - VPN-Einwahl: von unterwegs ins Firmennetz',
+    text: 'Mika arbeitet heute auswärts: Sein Notebook NB2 hängt am zweiten Anschluss des Providers (LAN2) – das steht für «irgendwo im Internet». '
+      + 'Das Intranet auf SRV1 (192.168.1.80) soll er trotzdem öffnen können, aber nur verschlüsselt und mit Anmeldung. '
+      + 'RT1 im Rack anvisieren und benutzen (Weboberfläche des Routers) → «VPN-Einwahl»: Adressbereich für die Clients 10.0.9.0/24, geschütztes Netz 192.168.1.0/24, '
+      + 'ein Zugang für Benutzer mika. Dann auf NB2, Reiter «VPN»: Gateway = öffentliche Adresse von RT1 (203.0.113.2), Benutzer und Passwort, «Verbinden». '
+      + 'Ohne VPN kommt NB2 nicht hinein – private Adressen werden im Internet nicht geroutet.',
+    scenario: {
+      id: 'L47-ravpn', modus: 'katalog', budget: 0, hardware_katalog: KATALOG, inventar: {},
+      aufbau: [{ vorlage: 'kit_rack', slot: 'slot_rack_8' }, { vorlage: 'kit_isp', rack: 'rack_8', u: 30 }, { vorlage: 'kit_router', rack: 'rack_8', u: 31 },
+        { vorlage: 'kit_switch', rack: 'rack_8', u: 33 }, { vorlage: 'kit_server', rack: 'rack_8', u: 35 },
+        { vorlage: 'kit_notebook', slot: 'slot_nb_1' }, { vorlage: 'kit_notebook', slot: 'slot_nb_2' }],
+      kabel: [{ from: 'rt1/01', to: 'isp1/01', item: 'patch-cat6-1.0-gelb' }, { from: 'rt1/02', to: 'sw1/01', item: 'patch-cat6-1.0-gelb' },
+        { from: 'srv1/01', to: 'sw1/02', item: 'patch-cat6-2.0-gruen' }, { from: 'nb1/01', to: 'sw1/10', item: 'patch-cat6-5.0-grau' },
+        { from: 'nb2/01', to: 'isp1/02', item: 'patch-cat6-5.0-grau' }],
+      konfig: [
+        { action: 'power', device: 'nb1', on: true }, { action: 'power', device: 'nb2', on: true },
+        { action: 'cli', device: 'rt1', lines: ['enable', 'configure terminal', 'hostname RT1', 'interface eth0', 'ip address 203.0.113.2 255.255.255.252', 'no shutdown',
+          'interface eth1', 'ip address 192.168.1.1 255.255.255.0', 'no shutdown', 'exit', 'ip route 0.0.0.0 0.0.0.0 203.0.113.1', 'end'] },
+        { action: 'set_ip', device: 'srv1', ip: '192.168.1.80', mask: '255.255.255.0', gateway: '192.168.1.1' },
+        { action: 'set_ip', device: 'nb1', ip: '192.168.1.10', mask: '255.255.255.0', gateway: '192.168.1.1' },
+        { action: 'set_ip', device: 'nb2', ip: '203.0.113.6', mask: '255.255.255.252', gateway: '203.0.113.5' },
+        { action: 'server_web', device: 'srv1', enabled: true, file: { path: '/index.html', content: '<h1>Intranet</h1><p>Nur für Mitarbeitende</p>' } },
+      ],
+      ziele: [
+        { id: 'g1', typ: 'core', text: 'NB2 erreicht RT1 über das Internet (Ping 203.0.113.2)', check: { type: 'ping', from: 'nb2', to: '203.0.113.2' } },
+        { id: 'g2', typ: 'vpn', device: 'nb2', text: 'VPN-Verbindung von NB2 steht (Adresse aus 10.0.9.0/24)' },
+        { id: 'g3', typ: 'core', text: 'NB2 öffnet das Intranet durch den Tunnel: http://192.168.1.80/', requires: 'g2', check: { type: 'http', from: 'nb2', url: 'http://192.168.1.80/' } },
+      ],
+    },
+  },
+  {
+    // 2026-12-24 (leyoNET 1.24): BLE-Sensor - Peripheriegeraet ohne Pairing, eine Verbindung, Reichweite, GATT lesen
+    id: 'L48', tags: ['Bluetooth', 'BLE', 'Funk', 'Kühlung'], title: 'Level 48 - BLE: Temperatur im Serverraum messen',
+    text: 'Die Kühlung soll überwacht werden, ohne ein einziges Kabel zu ziehen: ein kleiner Temperatursensor mit Bluetooth Low Energy (BLE). '
+      + 'Kauf im Shop einen BLE-Sensor und stell ihn auf den Sensorplatz vorne links auf dem Pult. Er sendet sofort seine Kennung (Advertising, die LED blinkt blau). '
+      + 'Auf NB1 im Reiter «Bluetooth» unter «Sensoren» verbinden – BLE braucht kein Pairing, aber Reichweite. Dann im Terminal: ble read BS1. '
+      + 'Achtung: Ein Sensor hält genau eine Verbindung. Soll NB2 lesen, muss NB1 zuerst trennen.',
+    scenario: {
+      id: 'L48-ble', modus: 'katalog', budget: 100, hardware_katalog: KATALOG, inventar: {},
+      aufbau: [{ vorlage: 'kit_notebook', slot: 'slot_nb_1' }, { vorlage: 'kit_notebook', slot: 'slot_nb_2' }],
+      kabel: [],
+      konfig: [{ action: 'power', device: 'nb1', on: true }, { action: 'power', device: 'nb2', on: true }],
+      ziele: [
+        { id: 'g1', typ: 'ble', from: 'nb1', sensor: 'bs1', text: 'NB1 liest den Sensor: ble read BS1 (Temperatur und Batterie)' },
+        { id: 'g2', typ: 'ble', from: 'nb2', sensor: 'bs1', requires: 'g1', text: 'Danach liest NB2 den Sensor (NB1 hat vorher getrennt)' },
+      ],
+    },
+  },
+  {
+    id: 'L49', tags: ['Büro', 'Hausinstallation', 'Elektriker', 'Datendose'], title: 'Level 49 - Neue Datendose am Empfang',
+    text: 'Am Empfang im Ostflügel kommt ein zweiter Arbeitsplatz dazu, aber die einzige Doppeldose (E-01/E-02) ist schon vergeben. '
+      + 'Öffne den Hausinstallationsplan (Taste P), wähle «Dose setzen» und klicke im Empfang an die Wand mit dem Brüstungskanal: '
+      + 'Die neue Doppeldose bekommt die Nummern E-03 und E-04. Plane beide Buchsen auf freie Ports von PP1 im Rack 8, prüfe die Offerte '
+      + '(Doppeldose setzen + anschliessen + Kabel + Messung) und beauftrage den Elektriker. Nach der Ausführung das Messprotokoll lesen, '
+      + 'Mängel reklamieren und abnehmen.',
+    scenario: {
+      id: 'L49-neue-dose', modus: 'katalog', budget: 700, hardware_katalog: KATALOG, buero: true, elektriker: true,
+      inventar: {},
+      aufbau: [...BUERO_RACK],
+      kabel: [...BUERO_KABEL],
+      konfig: [...BUERO_KONFIG],
+      ziele: [
+        { id: 'g1', typ: 'haus', ziele: ['E-03', 'E-04'], panel: 'pp1', text: 'Neue Doppeldose E-03/E-04 am Empfang gesetzt, beide Buchsen auf PP1 verkabelt – abgenommen ohne Mängel' },
+      ],
+    },
+  },
+  {
     id: 'SB', tags: ['Sandbox', 'Budget ∞'], title: 'Sandbox - einfach drauflos bauen',
     text: 'Unbeschränktes Budget, leerer Raum: kaufe Racks, Switches, Router, Firewalls, Patchpanels, KVM und Notebooks '
       + 'und baue dein eigenes Netz. Keine Ziele - alles, was der leyoNET-Kern kann, funktioniert. ' + BAU,
@@ -1032,10 +1432,22 @@ export const LEVELS = [
   },
   {
     id: 'DEMO', tags: ['Demo', 'Rechenzentrum'], title: 'Demo - Rechenzentrum',
-    text: 'Ein fertig ausgebautes Rechenzentrum: 8 Racks mit Patchpanels, Top-of-Rack-Switches, Servern, Netzwerk-Rack '
-      + 'mit Core-Switch, Firewall, Router und KVM. Umsehen, einstecken, ausprobieren - Budget unbeschränkt.',
+    text: 'Ein fertig ausgebautes Rechenzentrum: 8 volle Racks mit Patchpanels, Top-of-Rack-Switches und Servern, Netzwerk-Rack '
+      + 'mit Core-Switch, PoE-Switch, Firewall, Router, KVM und WLAN-Controller, Intranet auf SRV1. Umsehen, einstecken, '
+      + 'ausprobieren - Budget unbeschränkt.',
     sandbox: true,
     scenario: { id: 'DEMO-rz', modus: 'katalog', budget: null, hardware_katalog: KATALOG, inventar: {}, ...demo(), ziele: [] },
+  },
+  {
+    // Plan v17 D (User 2026-12-22): voller Ausbau mit Buero - nur in der Desktop-App (das Web sperrt den Buerotrakt, User 2026-12-15)
+    id: 'DEMOB', tags: ['Demo', 'Rechenzentrum', 'Büro'], title: 'Demo - Rechenzentrum und Büro',
+    text: 'Alles fertig ausgebaut: 8 volle Racks mit Patchpanels, Top-of-Rack-Switches und Servern, Netzwerk-Rack mit Core-Switch, '
+      + 'Firewall, Router, KVM und WLAN-Controller. Dazu das ganze Büro mit Ostflügel: alle Arbeitsplätze mit PC oder Notebook, '
+      + 'IP-Telefone (201–208, Konferenz 300), Drucker, Tablet, Raum-Display und drei Access Points im WLAN «leyoNET-Büro». '
+      + 'Umsehen, anrufen, drucken, umstecken, ausprobieren - Budget unbeschränkt.',
+    sandbox: true,
+    scenario: { id: 'DEMOB-rz', modus: 'katalog', budget: null, hardware_katalog: KATALOG, inventar: {}, buero: true,
+      gebaeude: { panel: 'pp1', dosen: DEMO_DOSEN, ap: DEMO_AP }, ...demo({ buero: true }), ziele: [] },
   },
 ];
 

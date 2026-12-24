@@ -93,11 +93,15 @@ def build_room_shell(w=W, d=D, h=H, door=(DOOR_X0, DOOR_X1, DOOR_H)):
     return out
 
 
-def build_door(x0=DOOR_X0, x1=DOOR_X1, height=DOOR_H, wall_t=WALL_T, split=False, name="door"):
+def build_door(x0=DOOR_X0, x1=DOOR_X1, height=DOOR_H, wall_t=WALL_T, split=False, name="door", style="steel"):
     """Steel door in the front wall (y = 0 is the interior wall face): wrap-around
     frame, leaf with vision panel, lever handles both sides.
     Returns (door_obj, glass_obj); split=True (Plan v12, Tuer laesst sich oeffnen): (frame_obj "door_frame",
-    leaf_obj "door" mit Ursprung im Scharnier, glass_obj)."""
+    leaf_obj "door" mit Ursprung im Scharnier, glass_obj).
+    style "office" (Plan v17 M): Buerotuer - Zarge Alu anthrazit, Blatt Eiche furniert, schmaler Glasstreifen auf der
+    Bandseite, Edelstahl-Drueckergarnitur mit Rosette, flacher Obentuerschliesser schwarz."""
+    if style == "office":
+        return _office_door(x0, x1, height, wall_t, split, name)
     mb = MeshBuilder(name)
     fb = MeshBuilder(f"{name}_frame") if split else mb
     f = 0.05                                    # frame profile
@@ -142,6 +146,56 @@ def build_door(x0=DOOR_X0, x1=DOOR_X1, height=DOOR_H, wall_t=WALL_T, split=False
         return door, glass
     frame = fb.finish("room")
     hinge = Vector((lx0, ly0, 0.0))                 # Scharnier links, Blatt schwenkt nach -y (in den Gang)
+    for o in (door, glass):
+        o.data.transform(Matrix.Translation(-hinge))
+        o.location = hinge
+    return frame, door, glass
+
+
+def _office_door(x0, x1, height, wall_t, split, name):
+    mb = MeshBuilder(name)
+    fb = MeshBuilder(f"{name}_frame") if split else mb
+    fm, lm, hm = "window_anthracite", "door_oak", "brushed_steel_fingerprints"
+    f = 0.05
+    yo, yi = -wall_t - 0.01, 0.012
+    for (a, b) in ((x0, x0 + f), (x1 - f, x1)):
+        fb.box(a, b, yo, yi, 0.0, height, fm)
+    fb.box(x0 + f, x1 - f, yo, yi, height - f, height, fm)
+    for y0, y1 in ((0.0, yi), (yo, -wall_t)):                       # schmale Verkleidung 30 mm
+        fb.box(x0 - 0.03, x0, y0, y1, 0.0, height, fm)
+        fb.box(x1, x1 + 0.03, y0, y1, 0.0, height, fm)
+        fb.box(x0 - 0.03, x1 + 0.03, y0, y1, height, height + 0.03, fm)
+    lx0, lx1, lz0, lz1 = x0 + f + 0.005, x1 - f - 0.005, 0.008, height - f - 0.004
+    ly0, ly1 = -0.065, -0.020
+    gx0, gx1, gz0, gz1 = lx0 + 0.10, lx0 + 0.24, 0.30, height - 0.25     # Glasstreifen Bandseite
+    for b in ((lx0, lx1, lz0, gz0), (lx0, lx1, gz1, lz1), (lx0, gx0, gz0, gz1), (gx1, lx1, gz0, gz1)):
+        mb.box(b[0], b[1], ly0, ly1, b[2], b[3], lm)
+    for yb in ((ly1, ly1 + 0.004), (ly0 - 0.004, ly0)):              # flache Glasleisten anthrazit
+        for b in ((gx0 - 0.012, gx1 + 0.012, gz0 - 0.012, gz0), (gx0 - 0.012, gx1 + 0.012, gz1, gz1 + 0.012),
+                  (gx0 - 0.012, gx0, gz0, gz1), (gx1, gx1 + 0.012, gz0, gz1)):
+            mb.box(b[0], b[1], yb[0], yb[1], b[2], b[3], fm)
+    hx, hz = lx1 - 0.065, 1.05
+    for side in (1, -1):
+        yf = ly1 if side > 0 else ly0
+        s = side
+        mb.box(hx - 0.026, hx + 0.026, *sorted((yf, yf + s * 0.008)), hz - 0.026, hz + 0.026, hm)          # Rosette quadratisch
+        mb.box(hx - 0.009, hx + 0.009, *sorted((yf + s * 0.008, yf + s * 0.060)), hz - 0.009, hz + 0.009, hm)  # Hals
+        mb.box(hx - 0.14, hx + 0.009, *sorted((yf + s * 0.046, yf + s * 0.064)), hz - 0.010, hz + 0.010, hm)  # Druecker
+        mb.box(hx - 0.019, hx + 0.019, *sorted((yf, yf + s * 0.007)), hz - 0.20, hz - 0.13, hm)             # Schluesselrosette
+    mb.box(lx0 + 0.05, lx0 + 0.40, ly1, ly1 + 0.035, lz1 - 0.05, lz1 - 0.012, "steel_black")                # Schliesser
+    door = mb.finish("room")
+    uv = uvtools.box_project(door, 1.0, world=False)                 # Furnier: Maserung senkrecht durchgehend
+    for p in door.data.polygons:
+        for li in p.loop_indices:
+            u, v = uv.data[li].uv
+            uv.data[li].uv = (v, -u) if abs(p.normal.z) < 0.5 else (u, v)
+    gb = MeshBuilder(f"{name}_glass")
+    gb.box(gx0, gx1, -0.046, -0.040, gz0, gz1, "glass_smudged")
+    glass = gb.finish("room_glass")
+    if not split:
+        return door, glass
+    frame = fb.finish("room")
+    hinge = Vector((lx0, ly0, 0.0))
     for o in (door, glass):
         o.data.transform(Matrix.Translation(-hinge))
         o.location = hinge
@@ -245,13 +299,14 @@ def build_raised_floor(w=W, d=D, cell=0.60, origin=(RACK_FRONT_X, ROW_Y0), joint
     return tiles, perf_obj, sub
 
 
-def bevel(obj, width=0.002, segments=3):
-    """Realismus-Regel 1: bevel modifier (applied before lightmap unwrap/export)."""
+def bevel(obj, width=0.002, segments=3, angle=0.5236):
+    """Realismus-Regel 1: bevel modifier (applied before lightmap unwrap/export). angle: Kanten ab diesem Winkel
+    (Standard 30 Grad); groesser nur fuer runde Teile aus Facetten (Rundraht), deren Rundung glatt bleiben soll."""
     m = obj.modifiers.new("Bevel", "BEVEL")
     m.width = width
     m.segments = segments
     m.limit_method = "ANGLE"
-    m.angle_limit = 0.5236           # 30 deg: every real edge, no coplanar seams
+    m.angle_limit = angle            # 30 deg: every real edge, no coplanar seams
     m.use_clamp_overlap = True
     # flat shading: smooth + harden_normals produced blotchy normals on the
     # 600 mm tiles; 2 mm / 3 segment facets are invisible at viewing distance

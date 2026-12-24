@@ -48,11 +48,18 @@ jobs:
         working-directory: game
       - run: npm ci --no-audit --no-fund
         working-directory: desktop
+      # cargo-about zu kompilieren dauert 2-7 Minuten: das fertige Programm im Cache behalten
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/cargo-about
+            ~/.cargo/bin/cargo-about.exe
+          key: cargo-about-0.9.3-${{ runner.os }}
       - name: Rust-Lizenzhinweise (landen im Installer)
         working-directory: desktop/src-tauri
         shell: bash
         run: |
-          cargo install cargo-about --version 0.9.3 --locked --features cli
+          cargo about --version 2>/dev/null | grep -q ' 0\.9\.3' || cargo install cargo-about --version 0.9.3 --locked --features cli
           cargo about generate about.hbs -o THIRD_PARTY_RUST.md
       - name: Installer bauen (baut vorher game/dist)
         working-directory: desktop

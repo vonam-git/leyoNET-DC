@@ -38,7 +38,7 @@ export function nextPort(panel, entwurf) {
  * Rueckgabe: Element mit render() (bei jeder Kern-Aenderung).
  */
 export function hausplanView({ state, send, flash, geo }) {
-  const ui = { panel: null, sel: null };
+  const ui = { panel: null, sel: null, tool: null }; // tool 'dose': Klick auf eine Kanalwand setzt eine neue Doppeldose
   const rooms = planRooms(geo);
   const box = el('div', { class: 'ui-form wide ops haus' });
   const post = async (intent, okText) => {
@@ -69,10 +69,23 @@ export function hausplanView({ state, send, flash, geo }) {
     const zs = rooms.flatMap((r) => [r.z0, r.z1]);
     const [X0, X1, Z0, Z1] = [Math.min(...xs) - 0.6, Math.max(...xs) + 0.6, Math.min(...zs) - 0.6, Math.max(...zs) + 0.6];
     const planned = new Map(h.entwurf.map((l) => [l.ziel, l]));
-    const g = svg('svg', { viewBox: `${X0} ${Z0} ${X1 - X0} ${Z1 - Z0}`, class: 'haus-svg', role: 'img', 'aria-label': 'Grundriss mit Datendosen und Montagepunkten' });
+    const setzen = ui.tool === 'dose' && h.erlaubt;
+    const g = svg('svg', { viewBox: `${X0} ${Z0} ${X1 - X0} ${Z1 - Z0}`, class: `haus-svg ${setzen ? 'setzen' : ''}`, role: 'img', 'aria-label': 'Grundriss mit Datendosen und Montagepunkten' });
     for (const r of rooms) {
-      g.append(svg('rect', { x: r.x0, y: r.z0, width: r.x1 - r.x0, height: r.z1 - r.z0, class: `room ${r.key === 'raum' ? 'srv' : ''}` }));
+      g.append(svg('rect', { x: r.x0, y: r.z0, width: r.x1 - r.x0, height: r.z1 - r.z0, class: `room ${r.key === 'raum' ? 'srv' : ''}`,
+        ...(setzen ? { onclick: (ev) => setzeDose(g, r, ev) } : {}) }));
       g.append(svg('text', { x: r.x0 + 0.15, y: r.z0 + 0.42, class: 'rl' }, r.name));
+    }
+    // Bruestungskanaele (dort lassen sich neue Doppeldosen setzen)
+    for (const k of h.kanal ?? []) {
+      const [x1, y1, x2, y2] = k.langs === 'z' ? [k.c, k.lo, k.c, k.hi] : [k.lo, k.c, k.hi, k.c];
+      g.append(svg('line', { x1, y1, x2, y2, class: `kanal ${setzen ? 'on' : ''}` }));
+    }
+    // neue Doppeldosen: Rahmen (gestrichelt, solange nur geplant)
+    for (const f of h.neu ?? []) {
+      const [w, d] = f.langs === 'z' ? [0.16, 0.5] : [0.5, 0.16];
+      g.append(svg('rect', { x: f.mitte[0] - w / 2, y: f.mitte[2] - d / 2, width: w, height: d, rx: 0.05, class: `rahmen ${f.status}` },
+        svg('title', {}, `Neue Doppeldose ${f.ids.join('/')} – ${f.status === 'plan' ? 'geplant' : f.status === 'bestellt' ? 'beim Elektriker' : 'gesetzt'}`)));
     }
     // Glasfaser-Steigleitungen zwischen den LWL-Panels (geplant gestrichelt)
     const pos = new Map(h.panels.map((p) => [p.id, p.pos]));
@@ -97,9 +110,17 @@ export function hausplanView({ state, send, flash, geo }) {
       const attrs = { class: `pt ${st} ${ui.sel === z.ziel ? 'sel' : ''}`, onclick: () => toggle(h, z) };
       g.append(isAp(z.ziel)
         ? svg('rect', { ...attrs, x: z.pos[0] - 0.22, y: z.pos[2] - 0.22, width: 0.44, height: 0.44, rx: 0.08 }, title)
-        : svg('circle', { ...attrs, cx: z.pos[0], cy: z.pos[2], r: 0.17 }, title));
+        : svg('circle', { ...attrs, cx: z.pos[0], cy: z.pos[2], r: z.neu ? 0.12 : 0.17 }, title));
     }
     return g;
+  };
+
+  /** Klick in einen Raum (Werkzeug «Dose setzen»): der Kern rastet auf die naechste Kanalwand ein */
+  const setzeDose = (g, r, ev) => {
+    const m = g.getScreenCTM?.();
+    if (!m) return;
+    const p = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(m.inverse());
+    post({ action: 'install_dose', room: r.key, x: +p.x.toFixed(2), z: +p.y.toFixed(2) }, (x) => `Neue Doppeldose ${x.ids.join('/')} geplant – jetzt die Buchsen auf Ports planen.`);
   };
 
   const draft = (h) => {
@@ -120,14 +141,24 @@ export function hausplanView({ state, send, flash, geo }) {
         el('td', {}, el('button', { class: 'btn secondary small', onclick: () => setPlan(h.entwurf.filter((x) => x.ziel !== l.ziel)) }, '✕')));
     });
     const of = h.offerte;
+    const neu = h.neu ?? [];
+    const st = { plan: 'geplant', bestellt: 'beim Elektriker', gesetzt: 'gesetzt' };
     return el('div', { class: 'haus-draft' },
       el('div', { class: 'tix-bar' }, el('label', {}, 'Leitungen enden auf ', pp)),
+      el('div', { class: 'tix-bar' },
+        el('button', { class: `btn ${ui.tool === 'dose' ? '' : 'secondary'} small`, 'aria-pressed': String(ui.tool === 'dose'),
+          onclick: () => { ui.tool = ui.tool === 'dose' ? null : 'dose'; box.render(); } }, ui.tool === 'dose' ? 'Dose setzen: fertig' : 'Dose setzen'),
+        el('small', {}, ui.tool === 'dose' ? 'In einen Raum klicken – die Doppeldose rastet am nächsten Brüstungskanal ein (blau).' : `Neue Doppeldose im Brüstungskanal (CHF ${h.preise.rahmen} je Dose).`)),
+      neu.length ? el('table', { class: 'mon' }, el('thead', {}, el('tr', {}, ...['Neue Dose', 'Raum', 'Status', ''].map((x) => el('th', {}, x)))),
+        el('tbody', {}, ...neu.map((f) => el('tr', {}, el('td', { class: 'mono' }, f.ids.join(' / ')), el('td', {}, f.room), el('td', {}, st[f.status]),
+          el('td', {}, f.status === 'plan' ? el('button', { class: 'btn secondary small', 'aria-label': `${f.ids.join('/')} entfernen`,
+            onclick: () => post({ action: 'install_dose_remove', dose: f.id }) }, '✕') : ''))))) : '',
       kupfer(h).length ? '' : el('div', { class: 'lead neg' }, 'Noch kein Patchpanel im Rack – zuerst einbauen.'),
       riser(h),
       el('h4', {}, `Entwurf (${h.entwurf.length})`),
       h.entwurf.length ? el('table', { class: 'mon' }, el('thead', {}, el('tr', {}, ...['Ziel', 'Panel', 'Port', 'Länge', ''].map((x) => el('th', {}, x)))), el('tbody', {}, ...rows))
         : el('div', { class: 'lead' }, 'Im Grundriss eine freie Dose (Kreis) oder einen Montagepunkt (Quadrat) anklicken.'),
-      h.entwurf.length ? el('div', { class: 'haus-offerte' }, el('h4', {}, 'Offerte Elektriker'),
+      of.total ? el('div', { class: 'haus-offerte' }, el('h4', {}, 'Offerte Elektriker'),
         el('table', { class: 'mon' }, el('tbody', {}, ...of.posten.map((p) => el('tr', {}, el('td', {}, p.text), el('td', { class: 'num' }, chf(p.chf)))),
           el('tr', { class: 'sum' }, el('td', {}, 'Total'), el('td', { class: 'num' }, chf(of.total))))),
         el('button', { class: 'btn', onclick: () => post({ action: 'install_order' }, (r) => `Auftrag ${r.order} erteilt – der Elektriker legt los.`) }, 'Elektriker beauftragen')) : '');

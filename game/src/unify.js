@@ -73,14 +73,24 @@ function plan(mesh) {
  *  hat - sonst gilt scene.environmentIntensity. Der Lichtschalter regelt alle gemeinsam (setOwnEnv). */
 const ownEnvMats = new Set();
 let ownEnvLevel = 1;
+let ownEnvRot = null;
 export function ownEnv(m, envMap) {
   m.envMap = envMap;
   m.envMapIntensity = ownEnvLevel;
+  if (ownEnvRot) m.envMapRotation.copy(ownEnvRot);
   ownEnvMats.add(m);
 }
 export function setOwnEnv(level) {
   ownEnvLevel = level;
   for (const m of ownEnvMats) m.envMapIntensity = level;
+}
+/** Umgebung tauschen (F1: Panorama aus Blender ersetzt RoomEnvironment, sobald geladen); Drehung wie scene.environmentRotation */
+export function setOwnEnvMap(envMap, rotation) {
+  ownEnvRot = rotation ?? null;
+  for (const m of ownEnvMats) {
+    m.envMap = envMap;
+    if (rotation) m.envMapRotation.copy(rotation);
+  }
 }
 
 const PATCH_KEY = 'leyonet-uni';

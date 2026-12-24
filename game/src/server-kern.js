@@ -16,7 +16,8 @@ import { roleOf } from './kern.js';
 
 /** Absichten, die am Zustand nichts aendern, gehoeren nicht ins Protokoll (auch im Spiel: classroom.js). */
 // Plan v14 C6: wifi_aps (Heatmap) lesen; C6b: handy_move = Standort des Handys (nur lokal, nicht im Spielstand, aendert keine Ziele)
-export const READ_ONLY = new Set(['device_info', 'console_complete', 'wifi_aps', 'handy_move']);
+// scope (Oszilloskop) wird nachgespielt: Ziel «gemessen» (Plan v17 K6, Level 41)
+export const READ_ONLY = new Set(['device_info', 'console_complete', 'wifi_aps', 'handy_move', 'nms_status', 'host_cmd']);
 export const LEVEL_LIST = LEVELS.map((l) => ({ id: l.id, title: l.title, goals: l.scenario.ziele?.length ?? 0, ziele: (l.scenario.ziele ?? []).map((z) => ({ id: z.id, text: z.text })), plan: !!l.bauplan, buero: !!l.scenario.buero, features: levelMissing(l, new Set()) })); // Plan v14 C2: gebrauchte Funktionen
 export { FEATURES, cleanProfile, enabledSet } from './features.js';
 

@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { bildWieBlender } from './bild.js'; // zuerst: aendert Shader-Bausteine von three
+import { Umgebungsverdeckung } from './ssao.js'; // HD: GTAO (User 2026-12-24)
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
@@ -9,6 +11,11 @@ const CHARACTER = false;
 // Plan v3: leerer Raum v3 + Bausatz (Geraete werden gekauft und zur Laufzeit eingebaut)
 import roomUrl from '../../assets/out/room_v3.glb?url';
 import kitUrl from '../../assets/out/kit.glb?url';
+import envUrl from '../../assets/out/room_v3_env.hdr?url';
+import himmelUrl from '../../assets/out/himmel.jpg?url'; // Plan v17 A: HDRI-Himmel (Poly Haven, CC0)
+import naturUrl from '../../assets/out/aussen_natur.glb?url'; // Plan v17 A: Baeume, Buesche, Weg
+import figurUrl from '../../assets/out/figur.glb?url'; // Plan v16 T1: Gliederpuppe der Mitspieler (erst im Team geladen)
+import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 import officeUrl from '../../assets/out/office_v1.glb?url';
 import officeExtUrl from '../../assets/out/office_ext.glb?url'; // Plan v14 C3: Ostfluegel
 import kitJson from '../../assets/out/kit.kit.json';
@@ -16,16 +23,17 @@ import { CharacterAnimator } from './character.js';
 import { prepareRoom, resolveCollisions } from './room.js';
 import { batchRoom } from './batch.js';
 import { addGraffiti } from './graffiti.js';
-import { setOwnEnv } from './unify.js';
+import { setOwnEnv, setOwnEnvMap } from './unify.js';
 import { PortInteraction } from './interact.js';
 import { CableManager, deviceHulls, rackWalls, roomObstacles } from './cables.js';
-import { HARDWARE, KIT_ENV, Placement } from './placement.js';
+import { HARDWARE, KIT_ENV, kitEnvLevel, Placement } from './placement.js';
 import { addPortLabels, cableFlags, deviceLabels, disposeDeviceLabels } from './labels.js';
 import * as leyonet from '@leyonet/core'; // Simulationskern (vendor/leyonet, AGPL-3.0-or-later)
 import { CASH_CHF, RoomManifest, defaultCableLabel, defaultLabel, reduceState } from './kern.js';
 import { ATTACKS, EmbeddedKern, FAULTS } from './embedded-kern.js';
 import { BUERO_OFFEN, DESKTOP, apiBase, apiFetch, hasWebGL2, versionBlock } from './desktop.js'; // Plan v14 C8
 import { Papierkorb } from './papierkorb.js'; // Easteregg
+import { Wandschrank } from './wandschrank.js'; // Glastuer des Wandschranks (STATUS 2026-12-16)
 import { Baustelle } from './baustelle.js'; // Hausplan: Leiter + offene Deckenplatte beim Elektriker
 import { FAULT_FEATURE, FEATURE_BY_ID, effective, levelMissing } from './features.js'; // Plan v14 C2 // leyoNET-Simulationskern (vendor/leyonet)
 import { verbundLevel } from './verbund.js';
@@ -37,7 +45,7 @@ import { AutoAufloesung, depthPrepass } from './leistung.js';
 import { hinweise, kaufliste, schrittStand } from './anleitung.js';
 import { cableGrade } from './ordnung.js';
 import { loadLocal, profileOf, recordRun } from './profile.js';
-import { GameUI, toast } from './ui.js';
+import { chatLine, GameUI, toast } from './ui.js';
 import { drawPlan, drawRoomMap, drawWall, fitView, planModel, roomMapScale, setWallLogo, THEME } from './netplan.js';
 import { LOGO_URL } from './logo.js';
 import { SpeedTimer } from './timer.js';
@@ -58,6 +66,7 @@ import { openDownload, openHelp, openSaves, openSettings, openUnlock, openWelcom
 import { Sound } from './sound.js';
 import { ZutrittView } from './zutritt.js';
 import { Boden, LIFT_REACH } from './boden.js';
+import { VR, IN_APP_WEBVIEW } from './vr.js';
 import { Gang, DOOR_REACH } from './gang.js';
 import { bauzaun } from './bauzaun.js';
 import { ladeanzeige } from './ladeanzeige.js';
@@ -65,6 +74,8 @@ import { Office, areaAt, officeWalls } from './office.js';
 import { doseOfNode, siteManifest, officeManifest } from './site.js';
 import { Coverage } from './coverage.js'; // Plan v14 C6
 import { Aussen } from './aussen.js';
+import { Licht, zonesFrom, zoneOfSwitch } from './licht.js';
+import { Kontakt } from './kontakt.js';
 import './style.css'; // Designsystem
 // Raum-Manifest (E1): liegt beim Kern; LocalKern laedt es hier stellvertretend
 import roomManifest from '../../assets/out/room_v3.manifest.json';
@@ -108,13 +119,16 @@ const aaNow = QUALITY[settings.quality].aa; // nur beim Erzeugen waehlbar
 const hdNow = hdWanted(settings.quality); // Plan v15: HD-Satz wird beim Start gewaehlt, Wechsel = neu laden
 const renderer = new THREE.WebGLRenderer({ antialias: aaNow, powerPreference: 'high-performance' });
 if (!import.meta.env.DEV) renderer.debug.checkShaderErrors = false; // Protokoll lesen haelt das erste Bild je Shader ~60 ms an
-const autoRes = new AutoAufloesung();
-const applyRatio = () => renderer.setPixelRatio(pixelRatio(settings.quality, window.devicePixelRatio) * (settings.autoRes ? autoRes.scale : 1));
+// Gefundene Stufe je Grafikstufe merken (Plan v17: die Umschaltung kostet in HD ~90 ms - einmal beim Laden statt beim Gehen)
+const autoRes = new AutoAufloesung({
+  get: () => { try { return localStorage.getItem(`leyonet-dc.aufloesung.${settings.quality}`); } catch { return null; } },
+  set: (s) => { try { localStorage.setItem(`leyonet-dc.aufloesung.${settings.quality}`, String(s)); } catch { /* gesperrt */ } },
+});
+const applyRatio = () => !renderer.xr.isPresenting && renderer.setPixelRatio(pixelRatio(settings.quality, window.devicePixelRatio) * (settings.autoRes ? autoRes.scale : 1));
 applyRatio();
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.0;
+bildWieBlender(renderer); // AgX wie Blender (F2, bild.js)
 document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
@@ -122,11 +136,71 @@ scene.background = new THREE.Color(0x1b1d22);
 scene.fog = new THREE.Fog(0x1b1d22, 25, 60);
 
 const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.05, 200);
+const ao = new Umgebungsverdeckung(renderer, scene, camera); // nur HD-Stufe, abschaltbar (Einstellungen -> Grafik)
+let aoPaused = false, aoSlow = 0; // zu langsam -> fuer diese Sitzung aus (trackFps)
+const aoOn = () => hdNow && settings.ssao && !aoPaused; // hdNow: HD-Satz geladen (Stufe HD bzw. im Dev-Server ?hd=1)
 
-// Reflexionen (Metall!) ueber PMREM; bis ein gebackenes Raum-HDR existiert: RoomEnvironment.
+// Plan v18: VR-Brille (WebXR). Alle Treffer-Abfragen zielen ueber vr.aim (ohne VR = Fadenkreuz der Spielkamera).
+let vrMove = null; // Stick-Eingabe in VR (statt Tastatur/Gamepad), pro Bild aus vr.update
+let vrWasFirst = true;
+const vr = new VR({ renderer, scene, camera, on: {
+  player: () => player,
+  yaw: () => yaw,
+  moveBy: (dx, dz) => { // physisch gehen: in Teilschritten mit Kollision wie beim Laufen
+    const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.08));
+    for (let k = 0; k < n; k++) {
+      player.position.x += dx / n;
+      player.position.z += dz / n;
+      if (room) resolveCollisions(player.position, PLAYER_R, room.colliders);
+    }
+  },
+  use: () => { if (ui && !ui.open && !classroom.blocked) useTarget(); },
+  cancel: () => cancelCable(),
+  hotbar: (step) => {
+    if (!ui || !hotbarItems.length) return;
+    const k = hotbarItems.indexOf(room.cables.selected ?? null);
+    selectSlot((k + step + hotbarItems.length) % hotbarItems.length);
+  },
+  menu: () => ui && openMenu(),
+  panel: () => ui?.overlay?.querySelector('.ui-win') ?? null, // offenes Fenster -> Tafel in der Brille
+  closeUi: () => ui?.close(),
+  blocked: () => classroom.blocked,
+  flash: (t, ms, kind) => flash(t, ms, kind),
+  started: () => {
+    if (document.pointerLockElement) document.exitPointerLock();
+    vrWasFirst = firstPerson;
+    firstPerson = true;
+    if (player) player.visible = false;
+    zoomHeld = false;
+  },
+  ended: () => {
+    vrMove = null;
+    firstPerson = vrWasFirst;
+    if (player) player.visible = !firstPerson;
+    snapCamera = true;
+  },
+} });
+
+// Reflexionen (Metall!) ueber PMREM. F1 (2026-12-22): Umgebung aus dem echten Raum, Panorama aus Blender
+// (blender/tasks/env_v3.py, linear). Bis es geladen ist: RoomEnvironment (darum andere Staerke, ENV).
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-scene.environmentIntensity = 0.35;
+const ENV = { an: 0.35, aus: 0.12 }; // Staerke bei Licht an/aus; nach dem Laden des Panoramas: ENV_RAUM
+const ENV_RAUM = { an: 0.6, aus: 0.2 }; // Boden wie Blender (Grauwert 122 zu 120), Licht aus im selben Verhaeltnis wie vorher
+scene.environmentIntensity = ENV.an;
+assetUrl('room_v3_env', envUrl, hdNow && !!HD_BYTES.umgebung, 'hdr').then((u) => new RGBELoader().loadAsync(u.url)).then((t) => {
+  t.mapping = THREE.EquirectangularReflectionMapping;
+  const alt = scene.environment;
+  scene.environment = pmrem.fromEquirectangular(t).texture;
+  t.dispose();
+  alt.dispose();
+  setOwnEnvMap(scene.environment, scene.environmentRotation);
+  const an = scene.environmentIntensity === ENV.an;
+  Object.assign(ENV, ENV_RAUM);
+  KIT_ENV.f = KIT_ENV.raum;
+  scene.environmentIntensity = an ? ENV.an : ENV.aus;
+  setOwnEnv(kitEnvLevel(scene));
+}).catch((e) => log('[umgebung] Panorama nicht geladen, bleibt bei RoomEnvironment', e?.message ?? e));
 // Lightmaps tragen das diffuse Licht im Raum; Hemi nur als Grundlicht (Figur, Rack ohne Bake).
 const hemi = new THREE.HemisphereLight(0xdfe6ff, 0x3a3530, 1.4);
 scene.add(hemi);
@@ -214,7 +288,7 @@ addEventListener('keydown', (e) => {
 let menuAt = -1e9; // Zeitpunkt, zu dem Esc (Maus frei) das Menue geoeffnet hat
 /** Maus einfangen; der Browser darf ablehnen (kurz nach Esc, ohne Klick/Taste) */
 function lockPointer() {
-  if (touch.active || document.pointerLockElement) return;
+  if (touch.active || document.pointerLockElement || vr.active) return; // in VR bleibt die Maus frei
   try { renderer.domElement.requestPointerLock?.()?.catch?.(() => {}); } catch { /* abgelehnt */ }
 }
 addEventListener('keyup', (e) => keys.delete(normCode(e.code)));
@@ -235,6 +309,7 @@ const WINDOW_ACTIONS = {
   guide: needLevel(() => ui.openGuide()),
   help: () => openUi(() => openHelp(ui, settings)),
   clue: () => askClue(),
+  chat: () => (team.active ? openUi(() => ui.openChat(chatApi)) : flash(`Der Chat ist fürs Team: im Menü unter «Team» eines öffnen oder beitreten (${settings.key('chat')} öffnet ihn dann).`, 3200)), // Plan v16 T2
   hints: () => { settings.set('hints', !settings.hints); flash(settings.hints ? 'Tastenhinweise ein' : `Tastenhinweise aus – ${settings.key('hints')} blendet sie wieder ein`, 2200); },
 };
 addEventListener('wheel', (e) => {
@@ -306,7 +381,7 @@ document.addEventListener('pointerlockchange', () => {
   // Maus wird erst nach dem Oeffnen eines Fensters gefangen (schliessen + sofort wieder oeffnen): freigeben
   if (classroom.blocked) { if (document.pointerLockElement) document.exitPointerLock(); return; }
   if (document.pointerLockElement && ui?.open) { document.exitPointerLock(); return; }
-  if (document.pointerLockElement || !ui || ui.open || touch.active) return;
+  if (document.pointerLockElement || !ui || ui.open || touch.active || vr.active) return; // VR gibt die Maus frei, das ist kein Esc
   menuAt = performance.now();
   openMenu();
 });
@@ -338,6 +413,7 @@ function openMenu() {
     openVerbund: () => openVerbund(),
     team: { team, open: openTeam, join: joinTeam, leave: leaveTeam, list: () => team.list(), canList: () => classroom.joined, level: () => currentLevel },
     // Plan v10 E1: Aufbau dieses Laufs fuer den Level-Editor merken (nur auf diesem Geraet, das Admin-Board liest ihn)
+    quit: IN_APP_WEBVIEW ? () => quitGame() : null, // nur in der Desktop-App (im Browser schliesst man den Tab)
     startzustand: currentLevel && !currentLevel.verbund && !currentLevel.uebung ? () => {
       const intents = classroom.log.filter((i) => i.action !== 'hello');
       try { localStorage.setItem('leyonet-dc.startzustand', JSON.stringify({ level: currentLevel.id, ready: currentReady, title: currentLevel.title, intents, at: Date.now() })); } catch { return 'Konnte nicht gemerkt werden (Speicher voll oder gesperrt).'; }
@@ -408,8 +484,9 @@ let lastQuality = `${settings.quality}${settings.autoRes}`;
 function applySettings() {
   if (lastQuality !== `${settings.quality}${settings.autoRes}`) { lastQuality = `${settings.quality}${settings.autoRes}`; autoRes.reset(); }
   applyRatio();
+  if (!aoOn()) ao.dispose(); // HD-Verdeckung aus: Zwischenbilder freigeben
   sound?.setVolume(settings.volume);
-  if (room?.aussen) room.aussen.dayMinutes = settings.dayMinutes;
+  if (room?.aussen) { room.aussen.dayMinutes = settings.dayMinutes; room.aussen.setQuality(settings.quality); }
   document.getElementById('hud').hidden = !settings.hints;
   const f = document.getElementById('fps');
   f.hidden = !settings.fps;
@@ -434,11 +511,23 @@ navigator.keyboard?.getLayoutMap?.().then((m) => { settings.layout = m; applySet
 const showWelcome = () => openUi(() => openWelcome(ui, { settings, levels: () => ui.openLevels(), open: () => showSaves(showWelcome), openSettings: () => showSettings(showWelcome), openHelp: () => openHelp(ui, settings, { onBack: showWelcome }) }));
 function showSettings(onBack) {
   const st = classTrip();
-  openSettings(ui, settings, { onBack, aaNow, hdNow, timer, features: { get: features, classSet: () => (classroom.joined ? classroom.info.settings?.features ?? null : null) }, tripForce: st === 'ein' ? true : st === 'aus' ? false : null, stats: () => ({ fps: live.fps, ms: live.ms, width: renderer.domElement.width, height: renderer.domElement.height, calls: renderer.info.render.calls }) });
+  openSettings(ui, settings, { onBack, aaNow, vr, hdNow, timer, features: { get: features, classSet: () => (classroom.joined ? classroom.info.settings?.features ?? null : null) }, tripForce: st === 'ein' ? true : st === 'aus' ? false : null, stats: () => ({ fps: live.fps, ms: live.ms, width: renderer.domElement.width, height: renderer.domElement.height, calls: renderer.info.render.calls }) });
 }
 function askCode(level, onOk, onBack) { openUnlock(ui, { unlock, title: level.title, onOk, onBack }); }
 
 const levelIds = () => LEVELS.map((l) => l.id);
+// Desktop-App «Spiel beenden» (STATUS 2026-12-16): Rueckfrage, wenn seit dem letzten Speichern/Laden Schritte dazukamen
+const AUTO = new Set(['hello', 'trip']); // schickt das Spiel selbst (trip: Stolperfallen-Abgleich), kein Schritt des Spielers
+const steps = () => classroom.log.filter((i) => !AUTO.has(i.action)).length;
+let saved = { log: null, n: 0 };
+function markSaved() { saved = { log: classroom.log, n: steps() }; }
+const unsaved = () => !!(currentLevel && !currentLevel.verbund && !currentLevel.uebung && room?.kernState
+  && (classroom.log !== saved.log || steps() > saved.n));
+function quitGame() {
+  const quit = () => window.__TAURI_INTERNALS__?.invoke('beenden').catch((e) => flash(`Beenden ging nicht: ${e}`, 4000, 'err'));
+  if (!unsaved()) { quit(); return; }
+  openUi(() => ui.openQuit({ steps: steps() - (classroom.log === saved.log ? saved.n : 0), save: () => showSaves(() => openMenu()), quit, back: () => openMenu() }));
+}
 function makeSave() {
   const p = player?.position;
   return buildSave({ version: VERSION, level: currentLevel.id, ready: currentReady, intents: classroom.log, state: room.kernState, ms: timer.ms, player: p ? [p.x, p.z, yaw, pitch].map((v) => +v.toFixed(3)) : null });
@@ -458,11 +547,12 @@ async function storeSave() {
   if (currentLevel.uebung) return { text: 'Die Übung lässt sich nicht speichern – der Stand des Levels davor bleibt, wie er ist.' };
   const save = makeSave();
   const size = saveSize(save);
-  const asFile = (why) => ({ text: `${why}Als Datei gespeichert: ${downloadSave(save)} (${sizeText(size)}).` });
+  const asFile = (why) => { const t = `${why}Als Datei gespeichert: ${downloadSave(save)} (${sizeText(size)}).`; markSaved(); return { text: t }; };
   if (!classroom.canSave) return asFile('');
   if (size > classroom.saveMax - 512) return asFile(`Der Spielstand ist zu gross für den Server (${sizeText(size)}, möglich sind ${sizeText(classroom.saveMax)}). `);
   try {
     const r = await classroom.storeSave(save);
+    markSaved();
     return { text: `Auf dem Server gespeichert (${sizeText(size)}).`, saves: r.saves, max: r.max };
   } catch (e) { return asFile(`${errorText(e.message)} `); }
 }
@@ -506,7 +596,7 @@ function showSaves(onBack = null) {
     title: (s) => `${LEVELS.find((l) => l.id === s.level)?.title ?? s.level}${s.ready ? ' (fertig aufgebaut)' : ''}`,
     list: () => text(classroom.listSaves()),
     store: () => storeSave(),
-    download: () => `Als Datei gespeichert: ${downloadSave(makeSave())}.`,
+    download: () => { const t = `Als Datei gespeichert: ${downloadSave(makeSave())}.`; markSaved(); return t; },
     remove: (id) => text(classroom.deleteSave(id)),
     openServer: async (id) => {
       const r = await text(classroom.openSave(id));
@@ -560,14 +650,56 @@ let teamDetach = null;
 const team = new Team({
   base: apiBase(), fetchFn: apiFetch,
   token: () => classroom.me?.token ?? null,
-  onChange: () => { avatars.update(team.members); if (room?.kernState && currentLevel) renderGoals(room.kernState); },
+  onChange: () => { loadFigur(); avatars.update(team.members); if (room?.kernState && currentLevel) renderGoals(room.kernState); },
+  onAct: (by) => avatars.act(by),
+  onChat: (fresh, error) => chatIn(fresh, error),
+  onProgress: () => (room?.kernState?.goals?.length && currentLevel ? { done: room.kernState.goals.filter(Boolean).length, total: room.kernState.goals.length } : null),
   onPose: () => (player ? { x: +player.position.x.toFixed(3), y: +hop.y.toFixed(3), z: +player.position.z.toFixed(3), yaw: +yaw.toFixed(3), pitch: +pitch.toFixed(3), crouch: crouched } : null),
 });
+// ---------- Team-Chat (Plan v16 T2): Nachrichten unten links, Markierung «Hier!» im Raum ----------
+const chatFeed = document.body.appendChild(Object.assign(document.createElement('div'), { id: 'chatfeed' }));
+const CHAT_SHOW_MS = 12_000;
+function chatIn(fresh, error) {
+  if (error) flash(error, 3500, 'err');
+  for (const m of fresh) {
+    const line = chatLine(m, TEAM_COLORS);
+    chatFeed.append(line);
+    setTimeout(() => line.classList.add('alt'), CHAT_SHOW_MS);
+    setTimeout(() => line.remove(), CHAT_SHOW_MS + 1500);
+    while (chatFeed.children.length > 6) chatFeed.firstChild.remove();
+    if (m.ping) avatars.ping(m.ping, TEAM_COLORS[m.color % TEAM_COLORS.length], m.name);
+    const mine = team.members.find((x) => x.id === m.by)?.me;
+    if (!mine) { sound.chat?.(); vr.note(`${m.name}: ${m.ping ? '📍 ' : ''}${m.text || 'Hier!'}`, 4000); }
+  }
+  ui?.chatRefresh?.();
+}
+/** Stelle, auf die man schaut (erster Treffer im Raum, sonst 6 m voraus) */
+function aimPoint() {
+  const dir = new THREE.Vector3();
+  camera.getWorldDirection(dir);
+  const rc = new THREE.Raycaster(camera.getWorldPosition(new THREE.Vector3()), dir, 0, 25);
+  const hit = room ? rc.intersectObjects(occluders(), false)[0] : null;
+  const p = hit ? hit.point : rc.ray.at(6, new THREE.Vector3());
+  return { x: +p.x.toFixed(2), y: +p.y.toFixed(2), z: +p.z.toFixed(2) };
+}
+const chatApi = {
+  team, colors: TEAM_COLORS,
+  send: (text) => (!team.chatOn ? teamError('chatOff') : team.say(text) ? null : 'Leere Nachricht.'),
+  here: () => (!team.chatOn ? teamError('chatOff') : team.say('', aimPoint()) ? null : 'Geht gerade nicht.'),
+};
+
+/** Plan v16 T1: Gliederpuppe erst laden, wenn jemand im Team ist (0.7 MB, nicht im Ladebudget des Spielstarts) */
+let figurLoad = null;
+function loadFigur() {
+  if (figurLoad || !team.active) return;
+  figurLoad = loader.loadAsync(figurUrl).then((g) => avatars.setFigur(g.scene)).catch((e) => console.warn('[team] Figur fehlt, Kapseln bleiben', e));
+}
 team.onLost = () => { teamDetach?.(); teamDetach = null; avatars.clear(); flash('Die Team-Verbindung ist weg – du spielst allein weiter.', 5000, 'err'); };
 function teamHtml() {
   if (!team.active) return '';
   const dots = team.members.map((m) => `<span class="tm ${m.online ? '' : 'off'}" style="--c:${TEAM_COLORS[m.color % 4]}" title="${esc(m.name)}${m.host ? ' (führt)' : ''}">${esc(m.name)}${m.me ? ' (du)' : ''}</span>`).join('');
-  return `<div class="hud-team"><b>Team ${esc(team.me.code)}</b>${dots}</div>`;
+  const race = team.race?.teams?.length > 1 ? `<div class="hud-race"><b>Wettkampf</b>${team.race.teams.map((r, k) => `<span class="${r.me ? 'me' : ''}">${k + 1}. ${esc(r.code)}${r.me ? ' (ihr)' : ''} · ${r.ms !== null ? '✓' : `${r.done}/${r.total || '?'}`}</span>`).join('')}</div>` : '';
+  return `<div class="hud-team"><b>Team ${esc(team.me.code)}</b>${dots}<span class="tm-chat">${esc(settings.key('chat'))} Chat</span></div>${race}`;
 }
 /** Team fuer das laufende Level oeffnen: der bisherige Stand geht mit */
 async function openTeam() {
@@ -664,12 +796,27 @@ function makeWall(root) {
 }
 function updatePlan(st) {
   room.plan = planModel(st);
-  if (room.wall) {
-    const { canvas, tex } = room.wall;
-    drawWall(canvas.getContext('2d'), room.plan, { w: canvas.width, h: canvas.height, title: currentLevel?.title ?? '' });
-    tex.needsUpdate = true;
-  }
+  drawWallNow();
+  if (room.wall) scheduleNms();
   drawMap();
+}
+// Plan v17 K3: Ueberwachung auf dem Wandbildschirm - nach Aenderungen etwas verzoegert holen (rechnet eine kurze Simulation)
+let wallNms = null, nmsTimer = 0;
+function drawWallNow() {
+  if (!room?.wall || !room.plan) return;
+  const { canvas, tex } = room.wall;
+  drawWall(canvas.getContext('2d'), room.plan, { w: canvas.width, h: canvas.height, title: currentLevel?.title ?? '', nms: wallNms });
+  tex.needsUpdate = true;
+}
+function scheduleNms() {
+  clearTimeout(nmsTimer);
+  nmsTimer = setTimeout(async () => {
+    const r = await room?.kern?.send?.({ action: 'nms_status' }).catch(() => null);
+    const next = r?.type === 'ack' ? r.nms : null;
+    if (JSON.stringify(next) === JSON.stringify(wallNms)) return;
+    wallNms = next;
+    drawWallNow();
+  }, 700);
 }
 /** Plan v14 C1: Ticket-Bildschirm an der Servicedesk-Wand */
 function ticketScreenHover() {
@@ -722,6 +869,7 @@ async function buildKit() {
   room.kitScene = kitGltf.scene; // nur fuer warmShaders
   room.placement = new Placement({ scene, kitScene: kitGltf.scene, kit: kitJson, slots: SITE.slots, trays: roomManifest.trays ?? null, underfloor: roomManifest.underfloor ?? null });
   room.zutritt = new ZutrittView({ scene, placement: room.placement, doorBox, bounds: room.bounds });
+  room.wandschrank = new Wandschrank();
   // Plan v5 H: physische Vorfaelle im Raum (Stick, Loescher, Brand)
   room.incidents = new Incidents({ scene, placement: room.placement, nodeOf: (id) => room.cables?.manifest?.byId.get(id)?.node,
     tableSlot: (roomManifest.slots ?? []).find((x) => x.node === 'slot_nb_1') ?? { pos: [5.5, 0.74, -4.67] },
@@ -796,20 +944,39 @@ async function loadRoom() {
   // Plan v13 B2: Buerokomplex - Waende sofort (Manifest), das GLB laedt nach dem Levelstart bzw. beim Oeffnen einer Tuer
   if (room.gang && !BUERO_OFFEN) room.bauzaun = bauzaun(scene, roomManifest.corridor.doors);
   if (room.gang && officeManifest.office && BUERO_OFFEN) {
-    room.office = new Office({ scene, manifest: officeManifest, url: [officeUrl, officeExtUrl], loader });
+    // Plan v17: Bueros auch in HD (fehlt der HD-Satz, die Web-Fassung)
+    const bueroUrl = await Promise.all([assetUrl('office_v1', officeUrl, hdNow && !!HD_BYTES.buero), assetUrl('office_ext', officeExtUrl, hdNow && !!HD_BYTES.ostfluegel)]);
+    room.office = new Office({ scene, manifest: officeManifest, url: bueroUrl.map((u) => u.url), loader });
     room.baseColliders.push(...officeWalls(officeManifest.office, roomManifest.corridor));
     room.coverage = new Coverage(scene, officeManifest.office.rooms); // Plan v14 C6
   }
   // Plan v11: Aussenwelt (Tageslauf) und Doppelboden (Saugheber, lose Platte) vor dem Buendeln herausloesen
-  room.aussen = new Aussen({ scene, root: gltf.scene, uf: roomManifest.underfloor });
+  const himmel = await assetUrl('himmel', himmelUrl, hdNow && !!HD_BYTES.himmel, 'jpg');
+  room.aussen = new Aussen({ scene, root: gltf.scene, uf: roomManifest.underfloor, himmel: himmel.url, gras: hdNow ? 40000 : 20000,
+    quality: settings.quality });
+  // erst nach dem Bausatz: Raum + Bausatz zuerst durch die Leitung, die Landschaft kommt danach (Ladebudget, Plan v17)
+  loadKit().catch(() => null).then(() => assetUrl('aussen_natur', naturUrl, hdNow && !!HD_BYTES.natur)).then((u) => loader.loadAsync(u.url))
+    .then((g) => room.aussen.setNatur(g.scene, { fern: settings.quality === 'niedrig' ? 90 : 260 }))
+    .catch((e) => console.warn('[aussen] Natur fehlt', e));
   room.aussen.dayMinutes = settings.dayMinutes;
   room.boden = roomManifest.underfloor ? new Boden({ scene, uf: roomManifest.underfloor, root: gltf.scene }) : null;
   if (raum.hd) sharpen(gltf.scene, renderer.capabilities.getMaxAnisotropy());
   room.hd = raum.hd;
   room.static = batchRoom(gltf.scene); // Raum: statisch, einmal gebuendelt
   room.boden?.patch(room.static.merged.map((m) => m.material));
+  // Plan v17 Q4: Licht je Raum (Zonen aus den Manifesten), Schalter schalten nur ihre Zone
+  room.licht = new Licht(zonesFrom({ bounds: room.bounds, corridor: roomManifest.corridor, office: officeManifest.office }));
+  room.licht.patch(room.static.merged.map((m) => m.material));
   const tueren = [];
   scene.traverse((o) => o.isMesh && /^corridor_/.test(o.name) && !room.static.merged.includes(o) && tueren.push(o));
+  // Plan v17 Q3: Tuerblaetter schwenken und ihre Bueroseite war beim Raum-Bake dunkel (Bueros nicht im Bake) -> schwarz.
+  // Wie bewegliche Teile: ohne Lightmap, Licht aus Umgebung und Grundlicht.
+  const ohneLm = new Map();
+  for (const o of tueren) {
+    if (!o.material?.lightMap) continue;
+    if (!ohneLm.has(o.material)) { const m = o.material.clone(); m.lightMap = null; m.needsUpdate = true; ohneLm.set(o.material, m); }
+    o.material = ohneLm.get(o.material);
+  }
   room.vorab = depthPrepass([...room.static.merged, ...tueren]);
   room.boden?.patch(room.vorab.holed); // offene Bodenplatten auch dort aussparen
   scene.remove(ground, grid);
@@ -859,12 +1026,19 @@ async function loadRoom() {
   else openUi(() => ui.onLocked(levelById(want)));
 }
 
+/** Plan v17 Q3: Kontaktschatten (kontakt.js) nach jedem Neuaufbau der Geraete und wenn die Bueros dazukommen */
+function kontaktNeu() {
+  if (!room?.placement) return;
+  room.kontakt ??= new Kontakt(scene);
+  room.kontakt.update(room.placement.devBoxes, [...(room.supports ?? []), ...(room.office?.ready ? room.office.supports : [])]);
+}
 /** Plan v3: Geraete-Gruppe aus der Kern-Liste `placed` neu aufbauen und alles daran haengen. */
 function rebuildDevices(placed) {
   // Kollision 5: neu eingebaute Rack-Geraete gleiten auf den Schienen hinein (bleiben dafuer ungebuendelt)
   const before = room.placedKey ? new Set(JSON.parse(room.placedKey).map(([n]) => n)) : null;
   const fresh = before ? placed.filter((p) => !before.has(p.node) && p.rack) : [];
   const root = room.placement.buildDevices(placed);
+  kontaktNeu(); // Plan v17 Q3: Kontaktschatten unter Geraeten auf Boden/Tisch
   room.placedKey = JSON.stringify(placed.map((p) => [p.node, p.vorlage]));
   const hulls = deviceHulls(root);
   room.labels?.removeFromParent();
@@ -880,6 +1054,7 @@ function rebuildDevices(placed) {
   if (fresh.length) sound.slide();
   coolingView.bind(room.placement, root);
   room.zutritt?.bind(root);
+  room.wandschrank?.bind(root);
   room.labels = addPortLabels(scene, room.batch);
   room.deviceLabelKey = null; // Etiketten an die neuen Geraete-Plaetze
   room.cables.rebind(room.batch, hulls, rackWalls(room.placement.rackFrames()), room.placement.rackFrames());
@@ -889,9 +1064,14 @@ function rebuildDevices(placed) {
     ...room.supports.map((t) => pad({ x0: t.min.x, x1: t.max.x, z0: t.min.z, z1: t.max.z }, 0.05))] };
   updateColliders();
   room.interact = new PortInteraction({
-    scene, camera, batch: room.batch, occluders: occluders(),
-    getHead: () => headPos.set(player?.position.x ?? 0, eyeHeight(), player?.position.z ?? 0),
+    scene, camera: vr.aim, batch: room.batch, occluders: occluders(),
+    getHead: () => (vr.active ? camera.getWorldPosition(headPos) : headPos.set(player?.position.x ?? 0, eyeHeight(), player?.position.z ?? 0)),
     onUse: (hover) => {
+      if (room.cables.catalog.find((c) => c.item === room.cables.selected)?.typ === 'messgeraet') { // Plan v17 K6: Oszilloskop
+        const ref = room.cables.manifest.portRef(room.cables.port(hover.index).name);
+        if (ref) openUi(() => ui.openScope(ref));
+        return { action: 'scope' };
+      }
       const ev = room.cables.use(hover);
       if (!ev) return null;
       room.interact.mark(room.cables.pending?.index ?? null);
@@ -1295,6 +1475,7 @@ async function startSession(levelId, ready = false, verbund = null, load = null,
   if (verbund) { room.kern.partner = verbund.partner ?? null; room.kern.deferGoals(); }
   classroom.setRun(load?.run ?? null); // der Lauf des verlassenen Levels gilt nicht mehr
   classroom.record(room.kern, intents);
+  markSaved(); // eingespielter Stand (Level-Start, Spielstand) gilt als gespeichert
   standUp();
   room.kernState = null;
   room.celebrated = false;
@@ -1319,6 +1500,8 @@ async function startSession(levelId, ready = false, verbund = null, load = null,
     if (msg.type === 'state' && msg.placed) {
       const key = JSON.stringify(msg.placed.map((p) => [p.node, p.vorlage]));
       room.cables.manifest = new RoomManifest({ ...SITE, devices: msg.devices ?? [] });
+      const neu = JSON.stringify(next.haus?.neu ?? []);
+      if (neu !== room.dosenKey) { room.dosenKey = neu; room.placement.setDosenNeu(next.haus?.neu); room.placedKey = null; } // freie Dosen: Slots + Rahmen
       if (key !== room.placedKey) rebuildDevices(msg.placed);
     }
     const relaid = room.cables.applyState(next);
@@ -1332,6 +1515,7 @@ async function startSession(levelId, ready = false, verbund = null, load = null,
     syncDeviceLabels(next);
     updatePlan(next);
     room.incidents?.sync(next);
+    if (room.incidents?.takeChanged?.()) room.interact?.setOccluders(occluders()); // Plan v17 K7: Pult-Telefone
     coolingView.update(next, next.placed ?? []);
     const wasOn = room.zutritt?.enabled;
     room.zutritt?.sync(next, !!currentLevel?.scenario?.zutritt);
@@ -1373,7 +1557,8 @@ async function startSession(levelId, ready = false, verbund = null, load = null,
     await room.kern.send({ action: 'puzzle', seed: crypto.getRandomValues(new Uint32Array(1))[0] });
   }
   // Plan v13 B2: Buerotrakt im Hintergrund nachladen (Levelstart zuerst, dann ~5 MB)
-  setTimeout(() => ensureOffice().catch((e) => log('[office] laden fehlgeschlagen', e)), 4000);
+  setTimeout(() => warmLate(), 300); // Plan v17: Level-Objekte vorkompilieren (HD-Ruckler)
+  setTimeout(() => ensureOffice().then(() => warmLate()).catch((e) => log('[office] laden fehlgeschlagen', e)), 4000);
   if (currentLevel.scenario.ziele?.length && classroom.joined && !verbund && !load && !currentLevel.probe && !currentLevel.uebung) classroom.startRun(currentLevel.id, !!ready, !!opts.team).then((e) => e && flash(e, 5000, 'err'));
   if (currentLevel.scenario.ziele?.length && !verbund && !currentLevel.uebung) timer.start(levelKey(currentLevel.id, ready), load ? { ms: load.save.ms, counts: false } : {});
   log(`[kern] hello ok (${currentLevel.id}): ${res.manifest.devices.length} Geraete, Modus ${res.modus}, `
@@ -1404,7 +1589,7 @@ function electrician(st) {
   for (const a of st.haus.auftraege) {
     if (a.status !== 'offen' || jobs.has(a.id)) continue;
     jobs.add(a.id);
-    flash(a.typ === 'neu' ? `Elektriker unterwegs: Auftrag ${a.id} (${a.lines.length} Leitungen)` : `Elektriker prüft die Reklamation ${a.ziel}`, 2600);
+    flash(a.typ === 'neu' ? `Elektriker unterwegs: Auftrag ${a.id} (${[a.lines.length && `${a.lines.length} Leitungen`, a.rahmen?.length && `${a.rahmen.length} neue Doppeldose${a.rahmen.length > 1 ? 'n' : ''}`].filter(Boolean).join(', ')})` : `Elektriker prüft die Reklamation ${a.ziel}`, 2600);
     setTimeout(async () => {
       if (room?.kern !== k) return;
       const r = await k.send({ action: 'install_done', order: a.id });
@@ -1464,6 +1649,7 @@ function showTrips(announce = false) {
 
 function flash(text, ms = 2600, kind = '') {
   toast(settings.legacy(text), kind, ms);
+  vr.note(settings.legacy(text), ms);
 }
 
 function usePort() {
@@ -1474,7 +1660,7 @@ function usePort() {
 function useTarget() {
   if (!room?.bereit) return;
   if (!room?.interact) return;
-  if (room.papier?.held) { room.papier.throw(camera); return; } // Easteregg: Papierkugel werfen
+  if (room.papier?.held) { room.papier.throw(vr.aim); return; } // Easteregg: Papierkugel werfen
   // Plan v3: Hardware in der Hand -> einbauen (Rack-Platz, HE im Rack, Tisch-Platz)
   const inHand = room.cables.catalog.find((c) => c.item === room.cables.selected);
   if (room.place && HARDWARE.has(inHand?.typ)) {
@@ -1510,22 +1696,27 @@ function useTarget() {
   if (ft) { useFloorTile(ft); return; }
   const dh = !room.interact.hover && doorHover();
   if (dh) { toggleDoor(dh); return; }
+  const wd = !room.interact.hover && wallDoorHover();
+  if (wd) { const open = room.wandschrank.toggle(wd); sound.door(); flash(open ? 'Wandschrank offen.' : 'Wandschrank zu – zum Patchen wieder öffnen.', 1600); return; }
   if (room.interact.hover) { usePort(); return; }
   if (outletHover()) { openUi(() => ui.openDeskOutlet(outletHover())); return; }
   if (!seated && chairHover()) { sitDown(); return; }
-  if (switchHover()) { setLights(!lightsOn); return; }
+  { const z = switchHover(); if (z) { setLights(!room.licht.isOn(z), z); return; } }
   if (ticketScreenHover()) { openUi(() => ui.openTickets()); return; }
   if (wallHover()) { if (room.wall) room.wall.mesh.visible = true; openUi(() => ui.openPlan()); return; }
   const srv = serverHover();
-  if (srv) { openUi(() => (srv.startsWith('wc') ? ui.openWlc(srv) : ui.openServer(srv))); return; }
+  if (srv) { openUi(() => (srv.startsWith('wc') ? ui.openWlc(srv) : /^(rt|fw)/.test(srv) ? ui.openRouter(srv) : ui.openServer(srv))); return; } // leyoNET 1.23: Router-Fenster
   const ap = apHover();
   if (ap) { openUi(() => ui.openAp(ap)); return; } // Plan v14 C6
+  const dp = dosePhoneHover();
+  if (dp) { openUi(() => ui.openPhone(`dose:${dp.ref}`, dp.name)); return; } // Plan v17 K7
   const node = room.interact.screenHover;
   const id = node && room.cables.manifest?.byNode.get(node)?.id;
   if (id?.startsWith('kvm')) {
     const net = room.cables.manifest.json.devices.filter((d) => /^(cs|sw|rt|fw|wc)/.test(d.id)); // Plan v14 C6: WLAN-Controller
     openUi(() => ui.openKvm(id, net));
   } else if (id?.startsWith('ph')) openUi(() => ui.openPhone(id)); // Plan v14 C4
+  else if (/^(pr|tb|dp|bs)\d/.test(id ?? '')) openUi(() => ui.openEndpoint(id)); // Plan v17 K5, BLE-Sensor
   else if (id) openUi(() => ui.openNotebook(id, id.toUpperCase()));
   else if (seated) standUp(); // im Sitzen: E ohne Ziel = aufstehen
 }
@@ -1641,13 +1832,13 @@ function syncDeviceLabels(st) {
 /** Easteregg: anvisierte Papierkugel (liegend, keine Hardware in der Hand) */
 function papierHover() {
   if (!room?.papier?.on || room.cables?.selected && HARDWARE.has(room.cables.catalog.find((c) => c.item === room.cables.selected)?.typ)) return null;
-  ray.setFromCamera(new THREE.Vector2(0, 0), camera);
+  ray.setFromCamera(new THREE.Vector2(0, 0), vr.aim);
   return room.papier.hit(ray);
 }
 
 function stickHover() {
   if (!room?.incidents?.stick) return false;
-  ray.setFromCamera(new THREE.Vector2(0, 0), camera);
+  ray.setFromCamera(new THREE.Vector2(0, 0), vr.aim);
   return room.incidents.stickHit(ray);
 }
 
@@ -1657,7 +1848,7 @@ function serverHover() {
   if (!h || h.distance > 2.2 || room.interact.hover) return null;
   const e = room.placement.entryOf(h.name);
   const id = e && room.cables.manifest?.byNode.get(e.node)?.id;
-  return /^(srv|wc)\d/.test(id ?? '') && room.kern?.coreId?.has(id) ? id : null;
+  return /^(srv|wc|rt|fw)\d/.test(id ?? '') && room.kern?.coreId?.has(id) ? id : null;
 }
 
 /** Plan v14 C6: Access Point an der Decke vor dem Fadenkreuz (von unten, etwas weiter weg als ein Rack) */
@@ -1686,28 +1877,33 @@ function fixedLineText(ref) {
   return ` → ${d.startsWith('td') ? 'Tischdose' : d.toUpperCase()} Port ${Number(p)}`;
 }
 
-// ---------- Licht (Plan v4): Schalter an der Wand beim Eingang ----------
-let lightsOn = true;
+// ---------- Licht (Plan v4, je Raum ab Plan v17 Q4): Schalter neben jeder Tuer ----------
+/** Zone des Schalters unter dem Fadenkreuz (Serverraum, Gang, Bueroraum) oder null */
 function switchHover() {
   const h = room?.interact?.lastHit;
-  return !!(h && h.distance <= 1.8 && /^light_switch/.test(h.name ?? ''));
+  if (!h || h.distance > 1.8) return null;
+  const z = zoneOfSwitch(h.name);
+  return z && room.licht?.has(z) ? z : null;
 }
-/** Licht aus: LED-Baender dunkel, gebackenes Licht auf das Tageslicht durch die Glasfront reduziert. */
-function setLights(on) {
-  lightsOn = on;
-  const k = on ? 1 : 0.22;
-  for (const m of room.static.merged.map((x) => x.material)) {
-    m.userData.lmBase ??= m.lightMapIntensity;
-    if (m.lightMap) m.lightMapIntensity = m.userData.lmBase * k;
-    if (/led_diffuser/.test(m.name)) {
-      m.userData.emBase ??= m.emissiveIntensity;
-      m.emissiveIntensity = on ? m.userData.emBase : 0.02;
-    }
-  }
+/** Grundlicht/Umgebung fuer Ungebackenes (Figur, Geraete) folgt dem Licht der Zone, in der man steht. */
+let lichtZone = null;
+function lichtFolgen(force = false) {
+  if (!room?.licht || !player) return;
+  const z = areaAt(player.position.x, player.position.z, { bounds: room.bounds, corridor: roomManifest.corridor, office: officeManifest.office });
+  if (!force && z === lichtZone) return;
+  lichtZone = z;
+  const on = room.licht.isOn(z);
   hemi.intensity = on ? 0.6 : 0.2;
-  scene.environmentIntensity = on ? 0.35 : 0.12;
-  setOwnEnv(KIT_ENV * scene.environmentIntensity); // Racks/Geraete dimmen mit
-  flash(on ? 'Licht an' : 'Licht aus', 1400);
+  scene.environmentIntensity = room.licht.isOn('raum') ? ENV.an : ENV.aus; // Geraete stehen im Serverraum
+  setOwnEnv(kitEnvLevel(scene));
+}
+/** Licht einer Zone schalten (zone null = alle, fuer Aufnahmen und Tests). Licht aus: Leuchten dunkel, gebackenes
+ *  Licht auf den Tageslicht-Rest reduziert - nur in dieser Zone (Shader, licht.js). */
+function setLights(on, zone = null) {
+  if (!room?.licht) return;
+  if (zone == null) room.licht.setAll(on); else room.licht.set(zone, on);
+  lichtFolgen(true);
+  flash(`${zone ? `${room.licht.name(zone)}: ` : ''}${on ? 'Licht an' : 'Licht aus'}`, 1400);
 }
 
 // ---------- Stuhl: hinsetzen / aufstehen ----------
@@ -1718,7 +1914,15 @@ function updateColliders() {
 }
 /** Raycast-Ziele fuer E/R (Raum, Geraete, Stuhl, Rack-Tueren, Saugheber) */
 function occluders() {
-  return [...room.static.merged, ...room.batch.merged, ...room.batch.kept, ...(room.chair?.meshes ?? []), ...(room.zutritt?.meshes() ?? []), ...(room.boden?.meshes() ?? []), ...(room.gang?.meshes() ?? []), ...(room.office?.meshes() ?? [])];
+  return [...room.static.merged, ...room.batch.merged, ...room.batch.kept, ...(room.chair?.meshes ?? []), ...(room.zutritt?.meshes() ?? []), ...(room.wandschrank?.meshes() ?? []), ...(room.boden?.meshes() ?? []), ...(room.gang?.meshes() ?? []), ...(room.office?.meshes() ?? []), ...(room.incidents?.phoneMeshes?.() ?? [])];
+}
+
+/** Plan v17 K7: Telefon hinter einer Wanddose, das auf dem Pult steht -> { ref, name } */
+function dosePhoneHover() {
+  const h = room?.interact?.lastHit;
+  if (!h || h.distance > 2.2 || room.interact.hover || !h.name?.startsWith('dosephone:')) return null;
+  const ref = h.name.slice(10);
+  return { ref, name: room.incidents?.phones?.find((g) => g.name === h.name)?.userData.label ?? 'Telefon' };
 }
 
 // ---------- Doppelboden + Garten (Plan v11) ----------
@@ -1754,6 +1958,8 @@ function ensureOffice() {
       updateColliders();
       room.interact?.setOccluders(occluders());
       depthPrepass(o.batch.merged);
+      room.licht?.patch(o.batch.merged.map((m) => m.material)); // Plan v17 Q4
+      kontaktNeu(); // Geraete auf den Bueroschreibtischen
       log('[office]', o.colliders.length, 'Kollider, Lightmaps', JSON.stringify(o.stats), JSON.stringify(o.batch.stats));
     }
     return o;
@@ -1832,6 +2038,11 @@ function doorHover() {
   const h = room?.interact?.lastHit;
   const m = h && h.distance <= 2.4 && room.zutritt?.enabled ? /^(rack_\d+)_door_(front|rear)/.exec(h.name ?? '') : null;
   return m ? { rack: m[1], side: m[2] } : null;
+}
+/** Glastuer des Wandschranks (Etagenverteiler) -> wallrack_<n> oder null */
+function wallDoorHover() {
+  const h = room?.interact?.lastHit;
+  return h && h.distance <= 2.2 ? room.wandschrank?.hover(h.name) ?? null : null;
 }
 function readerHover() {
   const h = room?.interact?.lastHit;
@@ -1947,9 +2158,11 @@ function niceDevice(node) {
 
 /** Text -> Prompt-Pille; "E:", "Q:", "R:" und "{left}" werden zu Tastenkappen (aktuelle Belegung). */
 const LETTER = { E: 'use', Q: 'cancel', R: 'remove', B: 'shop' };
+let vrPrompt = ''; // Hinweiszeile fuer die VR-Tafel (Controller statt Tasten)
 function setPrompt(text) {
   if (text === lastPrompt) return;
   lastPrompt = text;
+  vrPrompt = text ? settings.legacy(text).replace(/\bE: ?/g, 'Abzug: ').replace(/\bQ: ?/g, 'Griff: ').replace(/\{(\w+)\}/g, '') : '';
   promptEl.innerHTML = text ? esc(settings.legacy(text)).replace(/\b([EQRB]): ?/g, (m, l) => `${cap(LETTER[l])} `).replace(/\{(\w+)\}/g, (m, id) => (id in settings.keys ? cap(id) : m)).replace(/^([^·—]+ · [^—]+) — /, '<span class="dev">$1</span>') : '';
 }
 
@@ -1960,7 +2173,7 @@ function updatePrompt() {
   const hand = room.cables.catalog.find((c) => c.item === room.cables.selected);
   room.place = null;
   if (hand && HARDWARE.has(hand.typ) && !seated) {
-    room.place = room.placement.target(hand, camera, headPos.set(player?.position.x ?? 0, eyeHeight(), player?.position.z ?? 0));
+    room.place = room.placement.target(hand, vr.aim, headPos.set(player?.position.x ?? 0, eyeHeight(), player?.position.z ?? 0));
     it?.update();
     crosshairEl.classList.toggle('on', !!room.place?.ok);
     setPrompt(room.place?.text ?? `${hand.kurz ?? hand.name} in der Hand — Platz/Rack anvisieren · 1: Hand leeren`);
@@ -2002,7 +2215,7 @@ function updatePrompt() {
       : officeHover() ? `Tür «${officeHover().label}» — E: ${officeHover().open ? 'schliessen' : 'öffnen'}`
       : lifterHover() ? (room.boden.held ? 'Halterung — E: Saugheber zurückhängen' : 'Saugheber für Bodenplatten — E: nehmen')
       : floorTileHover() ? floorTilePrompt(floorTileHover())
-      : switchHover() ? `Lichtschalter — E: Licht ${lightsOn ? 'aus' : 'an'}`
+      : switchHover() ? `Lichtschalter «${room.licht.name(switchHover())}» — E: Licht ${room.licht.isOn(switchHover()) ? 'aus' : 'an'}`
       : ticketScreenHover() ? 'Ticket-Bildschirm — E: Ticketsystem öffnen'
       : wallHover() ? `Wandbildschirm — E: Netzplan öffnen · R: Bildschirm ${room.wall?.mesh.visible === false ? 'ein' : 'aus'}`
       : outletHover() ? 'Tischdose — E: auf ein Patchpanel auflegen'
@@ -2010,11 +2223,14 @@ function updatePrompt() {
       : readerHover() ? 'Badge-Leser — E: Zutrittssystem (Badges, Protokoll)'
       : doorHover() ? (() => { const d = doorHover(); const s = room.kernState?.racksec?.[d.rack] ?? { front: true, rear: true }; const name = `${d.rack.replace('rack_', 'Rack ')}, Tür ${d.side === 'front' ? 'vorne' : 'hinten'}`;
         return s.locked ? `${name} (abgeschlossen) — R: aufschliessen` : `${name} — E: ${s[d.side] ? 'schliessen' : 'öffnen'}${!s.front && !s.rear ? ' · R: abschliessen' : ''}`; })()
+      : wallDoorHover() ? `Wandschrank, Glastür — E: ${room.wandschrank.isOpen(wallDoorHover()) ? 'schliessen' : 'öffnen'}`
       : fireHover() ? `Brand an ${fireHover().toUpperCase()} — E: mit dem CO₂-Löscher löschen`
       : stickHover() ? 'USB-Stick, gefunden — E: untersuchen'
       : papierHover() ? 'Papierkugel — E: aufheben'
       : serverHover()?.startsWith('wc') ? `WLAN-Controller ${serverHover().toUpperCase()} — E: verwalten (WLANs, Access Points, Clients) · R: ausbauen`
+      : /^(rt|fw)/.test(serverHover() ?? '') ? `${serverHover().startsWith('fw') ? 'Firewall' : 'Router'} ${serverHover().toUpperCase()} — E: Weboberfläche (Übersicht, VPN-Einwahl) · R: ausbauen`
       : serverHover() ? `Server ${serverHover().toUpperCase()} — E: verwalten (IP, Webserver, Load Balancer, Speicher) · R: ausbauen`
+      : dosePhoneHover() ? `${dosePhoneHover().name} (hinter Dose ${dosePhoneHover().ref.split('/')[1]}) — E: Display (Anruf, Anmeldung, PoE)`
       : apHover() ? `Access Point ${apHover().toUpperCase()} — E: Status (Strom, Controller, Funknetze) · R: abmontieren`
       : uninstallTarget() ? `${niceDevice(uninstallTarget().node)} — R: ausbauen` : '');
     return;
@@ -2041,6 +2257,48 @@ function triggerAction(state) {
  * Bausatz-Vorlagen gleich mit (Licht/Umgebung der Szene), damit auch der erste Geraete-Einbau nicht ruckelt.
  */
 /** kit: nur der nachgeladene Bausatz (der Raum ist schon warm) */
+/** Leistung (HD-Ruckler, Plan v17): Was erst mit dem Level entsteht (Stolperfallen-Ringe, Vorschau-Kanten, Markierungen, Props),
+ *  nachkompilieren, bevor es zum ersten Mal ins Bild kommt - sonst wartet ein Bild synchron auf den Shader (HD: 45-100 ms).
+ *  Unsichtbare Hilfsobjekte kurz sichtbar und synchron im selben Takt (kein Bild dazwischen), den Rest parallel. */
+async function warmLate() {
+  if (!renderer || !scene || !camera) return;
+  const t0 = performance.now();
+  const lacks = (o) => [].concat(o.material ?? []).some((m) => m && !renderer.properties.get(m).currentProgram);
+  let n = 0;
+  try {
+    const hidden = [];
+    scene.traverse((o) => { if ((o.isMesh || o.isLine || o.isPoints || o.isSprite) && lacks(o)) { let p = o; while (p && p.visible) p = p.parent; if (p) hidden.push([o, p]); } });
+    for (const [o, p] of hidden) {
+      const chain = []; for (let x = o; x; x = x.parent) if (!x.visible) { chain.push(x); x.visible = true; }
+      try { renderer.compile(o, camera, scene); n++; } finally { for (const x of chain) x.visible = false; }
+      void p;
+    }
+    if (renderer.extensions.has('KHR_parallel_shader_compile')) await renderer.compileAsync(scene, camera);
+    else renderer.compile(scene, camera);
+    // Geometrie (beim Levelstart neu zusammengelegte Geraete) und Texturen kommen sonst erst beim ersten Blick auf die GPU:
+    // einmal alles ohne Sichtfeld-Pruefung in 1 x 1 Bildpunkt zeichnen (gleiche Shader wie im Bild, fast keine Pixelkosten).
+    // Das naechste Bild zeichnet den ganzen Schirm neu.
+    const off = [];
+    scene.traverse((o) => { if (o.frustumCulled && (o.isMesh || o.isLine || o.isPoints)) { off.push(o); o.frustumCulled = false; } });
+    const vp = renderer.getViewport(new THREE.Vector4()), sc = renderer.getScissor(new THREE.Vector4()), st = renderer.getScissorTest();
+    try {
+      renderer.setViewport(0, 0, 1, 1); renderer.setScissor(0, 0, 1, 1); renderer.setScissorTest(true);
+      renderer.render(scene, camera);
+    } finally {
+      renderer.setViewport(vp); renderer.setScissor(sc); renderer.setScissorTest(st);
+      for (const o of off) o.frustumCulled = true;
+    }
+  } catch (err) { console.warn('[shader] Nachkompilieren fehlgeschlagen', err); }
+  // Texturen, die noch nie auf der GPU waren (Buero, Props): je eine pro Leerlauf hochladen statt alle beim ersten Blick
+  const tex = new Set();
+  scene.traverse((o) => { for (const m of [].concat(o.material ?? [])) for (const v of Object.values(m ?? {})) if (v?.isTexture && !renderer.properties.get(v).__webglInit) tex.add(v); });
+  const idle = () => new Promise((r) => (window.requestIdleCallback ? requestIdleCallback(r, { timeout: 200 }) : setTimeout(r, 16)));
+  for (const t of tex) { await idle(); try { renderer.initTexture(t); } catch { /* naechstes Bild laedt sie */ } }
+  log(`[shader] nachkompiliert (${n} versteckte Objekte), ${tex.size} Texturen, ${Math.round(performance.now() - t0)} ms`);
+  // Betrieb: Dienst-Pruefungen des ersten Takts im Leerlauf vorrechnen (sonst ~50-120 ms Haenger beim ersten Takt)
+  for (let k = 0; k < 20; k++) { await idle(); if (!room?.kern?.prewarmTick?.()) break; }
+}
+
 async function warmShaders(kit = false) {
   const t0 = performance.now();
   try {
@@ -2149,7 +2407,7 @@ function updatePlayer(dt) {
   if (down('back')) move.sub(forward);
   if (down('right')) move.add(right);
   if (down('left')) move.sub(right);
-  const tm = gamepad.move.x || gamepad.move.y ? gamepad.move : touch.move;
+  const tm = vrMove ?? (gamepad.move.x || gamepad.move.y ? gamepad.move : touch.move);
   if (tm.x || tm.y) move.addScaledVector(forward, tm.y).addScaledVector(right, tm.x);
   // Plan v4: sitzend mit A/D am Pult entlangrollen, W/S = aufstehen
   if (seated && (down('forward') || down('back') || Math.abs(tm.y) > 0.7)) standUp();
@@ -2318,6 +2576,7 @@ function pushFromAvatars(pos) {
 }
 
 function updateCamera(dt) {
+  if (vr.active) return; // die Brille fuehrt die Kamera (Rig an der Spielerposition, vr.update)
   const fov = zoomHeld ? FOV_ZOOM : FOV;
   if (Math.abs(camera.fov - fov) > 0.05) {
     camera.fov += (fov - camera.fov) * (1 - Math.exp(-12 * dt));
@@ -2365,7 +2624,7 @@ let fpsStart = performance.now();
 let renderMs = 0;
 const fpsEl = document.getElementById('fps');
 const live = { fps: 0, ms: 0, frames: 0, t0: performance.now() }; // Anzeige: Mittel ueber eine halbe Sekunde
-const second = { n: 0, t: performance.now() };
+const second = { n: 0, t: performance.now(), busy: 0 }; // busy: ms im Prozessor (ganzer Bild-Durchlauf) in dieser Sekunde
 function trackFps() {
   fpsFrames++;
   live.frames++;
@@ -2378,8 +2637,14 @@ function trackFps() {
   if (performance.now() - second.t >= 1000) {
     const dt = performance.now() - second.t;
     // nur im Spiel und ohne Pause dazwischen (Tab im Hintergrund, Level-Aufbau)
-    if (settings.autoRes && currentLevel && !document.hidden && dt < 1500 && autoRes.second((second.n * 1000) / dt)) { applyRatio(); log(`[aufloesung] ${autoRes.scale}`); }
+    if (settings.autoRes && currentLevel && !document.hidden && dt < 1500 && autoRes.second((second.n * 1000) / dt, second.busy / dt)) { applyRatio(); log(`[aufloesung] ${autoRes.scale}`); }
+    // HD-Verdeckung: 5 Sekunden am Stueck unter 40 FPS (Aufloesung schon ganz unten) -> fuer diese Sitzung aus
+    if (aoOn() && currentLevel && !document.hidden && dt < 1500) {
+      aoSlow = (second.n * 1000) / dt < 40 && (!settings.autoRes || autoRes.scale <= 0.7) ? aoSlow + 1 : 0;
+      if (aoSlow >= 5) { aoPaused = true; ao.dispose(); log('[verdeckung] zu langsam - fuer diese Sitzung aus'); flash('Umgebungsverdeckung (HD) wegen zu wenig Bildern pro Sekunde ausgeschaltet.', 3000); }
+    }
     second.n = 0;
+    second.busy = 0;
     second.t = performance.now();
   }
   const t = performance.now() - fpsStart;
@@ -2395,7 +2660,15 @@ function trackFps() {
 // ---------- Loop ----------
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
+  const t0 = performance.now();
+  frame();
+  second.busy += performance.now() - t0;
+});
+function frame() {
   const dt = Math.min(clock.getDelta(), 0.1);
+  const vin = vr.update(dt); // Plan v18: Brille, Controller, Zielstrahl (ohne VR: nur Zielkamera = Fadenkreuz)
+  vrMove = vin?.move ?? null;
+  if (vin) yaw = vin.yaw; // Laufen in Blickrichtung der Brille
   coolingView.tick(dt, player?.position);
   gamepad.poll(dt);
   if (room && !room.bereit) { // Bausatz laedt noch: nur das Bild
@@ -2412,7 +2685,9 @@ renderer.setAnimationLoop(() => {
   updateHop(dt);
   updateSlides(dt);
   if (room?.zutritt?.tick(dt)) updateColliders();
+  room?.wandschrank?.tick(dt);
   room?.aussen?.update(dt);
+  lichtFolgen(); // Plan v17 Q4: Grundlicht der Zone, in der man steht
   if (room?.gang?.update(dt)) updateColliders();
   updateOfficeVisibility();
   trackHandy(); // Plan v14 C6b
@@ -2421,15 +2696,17 @@ renderer.setAnimationLoop(() => {
   updateCamera(dt);
   updatePrompt();
   moveMapArrow();
+  if (vr.active) { vr.setRayEnd(room?.interact?.lastHit?.point ?? null); vr.hud(vrPrompt); }
   timer.tick();
   if (room?.boden) room.vorab?.setHoles(room.boden.uHoleN.value > 0);
   const t0 = performance.now();
-  renderer.render(scene, camera);
+  if (aoOn()) ao.render(dt); else renderer.render(scene, camera);
   renderMs += performance.now() - t0;
   trackFps();
-});
+}
 
 addEventListener('resize', () => {
+  if (vr.active) return; // in VR bestimmt die Brille Groesse und Bildausschnitt
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   applyRatio();
@@ -2453,6 +2730,7 @@ if (import.meta.env.DEV) {
     get room() { return room; },
     get player() { return player; },
     get anim() { return anim; },
+    avatars, team, openTeam: () => openTeam(), joinTeam: (c) => joinTeam(c), loadFigurNow: () => loader.loadAsync(figurUrl).then((g) => avatars.setFigur(g.scene)),
     usePort,
     useTarget,
     sitDown: () => sitDown(),
@@ -2465,13 +2743,14 @@ if (import.meta.env.DEV) {
     get yaw() { return yaw; },
     setView(y, p = pitch) { yaw = y; pitch = p; },
     openMenu: () => openMenu(),
-    setLights: (on) => setLights(on),
+    setLights: (on, zone) => setLights(on, zone),
+    licht: () => room?.licht,
     setHour: (h) => { room.aussen.hour = h; room.aussen.update(0); },
     get boden() { return room?.boden; },
     timer,
     settings,
     classroom,
-    settings,
+    ao, // HD-Verdeckung (Bildvergleich in Tests)
     unlock,
     live,
     makeSave: () => makeSave(),
@@ -2479,6 +2758,7 @@ if (import.meta.env.DEV) {
     ensureOffice: () => ensureOffice(),
     get gang() { return room?.gang; },
     get office() { return room?.office; },
+    vr,
   };
 }
 

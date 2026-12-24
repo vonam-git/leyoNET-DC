@@ -53,7 +53,7 @@ export function areaAt(x, z, { bounds, corridor, office }) {
 }
 
 // Moebel, die man nicht durchlaufen kann. Buerostuehle am Platz nicht: sie stehen zwischen Spieler und Tisch (Dose, Geraete).
-const SOLID = /^(desk_[A-Z]\d+_top|service_shelf|office_sideboard|meeting_table_top|meeting_chair_\d+|reception_counter|print_table|print_shelf|network_shelf)$/; // Plan v14 C3: Ostfluegel
+const SOLID = /^(desk_[A-Z]\d+_top|plant_floor_[A-Z]\d+|service_shelf|office_sideboard|meeting_table_top|meeting_chair_\d+|reception_counter|print_table|print_shelf|network_shelf)$/; // Plan v14 C3: Ostfluegel
 const SHRINK_CHAIR = 0.12;
 
 /** Moebel-Kollider und Tischplatten aus dem Buero-GLB (vor dem Buendeln) */

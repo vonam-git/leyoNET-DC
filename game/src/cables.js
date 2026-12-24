@@ -538,6 +538,8 @@ export class CableManager {
   preview_text(hover) {
     if (!hover) return null;
     const p = this.port(hover.index);
+    // Plan v17 K6: Oszilloskop in der Hand - messen statt stecken
+    if (this.catalog.find((c) => c.item === this.selected)?.typ === 'messgeraet') return { action: 'scope', text: 'E: Signal messen (Oszilloskop)' };
     if (this.byPort.has(p.name)) return { action: 'unplug', text: 'E: Kabel abziehen' };
     if (p.cls === 'sfp' && !this.pending) {
       const mod = this.sfpAt(p.name);

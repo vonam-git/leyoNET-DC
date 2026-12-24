@@ -5,9 +5,11 @@ import * as THREE from 'three';
 const G = 9.81;
 const SPEED = 5.2; // m/s Abwurf
 const STORE = 'leyonet-dc-papierkorb';
-/** Korb (glTF: x, Boden y, z) im Grossraumbuero an der Rueckwand, Kugeln verstreut (Boden bzw. Tischkante) */
-export const KORB = [2.6, 0, 8.02];
-export const KUGELN = [[1.55, 0, 7.05], [3.45, 0, 4.7], [2.1, 0, 3.35], [3.9, 0, 6.6], [0.52, 0.74, 7.85]];
+/** Korb (glTF: x, Boden y, z) im Grossraumbuero an der Rueckwand, Kugeln verstreut (Boden bzw. Tischkante).
+ *  Plaetze frei von Moebeln (STATUS 2026-12-16; geprueft mit scripts/ueberlappung.mjs): Korb neben dem Schreibtischende
+ *  statt darunter im Gestell, Kugel 0 vor statt unter dem Stuhl. */
+export const KORB = [3.4, 0, 8.02];
+export const KUGELN = [[1.55, 0, 6.8], [3.45, 0, 4.7], [2.1, 0, 3.35], [3.9, 0, 6.6], [0.52, 0.74, 7.85]];
 
 export class Papierkorb {
   /** rooms: Buero-Raeume aus dem Manifest (Waende fuer den Abprall); ohne die Bausatz-Vorlagen bleibt alles aus */
@@ -28,12 +30,14 @@ export class Papierkorb {
     this.h = spec.height ?? 0.32;
     this.br = placement.kit.get?.('kit_papierkugel')?.r ?? 0.034;
     this.bin = placement.propClone('kit_papierkorb', 'easter_papierkorb');
-    this.bin.position.set(...KORB);
+    // auf den Boden stellen: Hoehe aus der echten Huelle (das Modell beginnt nicht genau bei 0)
+    this.bin.position.set(KORB[0], KORB[1] - new THREE.Box3().setFromObject(this.bin).min.y, KORB[2]);
     scene.add(this.bin);
     KUGELN.forEach((p, i) => {
       const o = placement.propClone('kit_papierkugel', `easter_papierkugel_${i}`);
       o.rotation.set(i * 1.3, i * 0.7, i * 2.1);
-      const home = new THREE.Vector3(p[0], p[1] + this.br, p[2]);
+      // zerknuellt ist die Kugel nicht rund: so hoch legen, dass die tiefste Stelle aufliegt (nicht im Boden/Tisch)
+      const home = new THREE.Vector3(p[0], p[1] - new THREE.Box3().setFromObject(o).min.y, p[2]);
       o.position.copy(home);
       scene.add(o);
       this.balls.push({ obj: o, home, vel: null, state: 'liegt', t: 0 });
@@ -64,8 +68,9 @@ export class Papierkorb {
     if (!b) return;
     const dir = new THREE.Vector3();
     camera.getWorldDirection(dir);
-    b.obj.position.copy(camera.position).addScaledVector(dir, 0.3); // fliegt Richtung Fadenkreuz, nicht seitlich aus der Hand
-    b.room = this._room(camera.position);
+    const from = new THREE.Vector3().setFromMatrixPosition(camera.matrixWorld); // Weltposition (in VR haengt die Kamera am Rig)
+    b.obj.position.copy(from).addScaledVector(dir, 0.3); // fliegt Richtung Fadenkreuz, nicht seitlich aus der Hand
+    b.room = this._room(from);
     b.vel = dir.multiplyScalar(SPEED).add(new THREE.Vector3(0, 1.4, 0));
     b.state = 'fliegt';
     b.scored = false;
@@ -103,7 +108,7 @@ export class Papierkorb {
       const d = new THREE.Vector3();
       camera.getWorldDirection(d);
       const right = new THREE.Vector3().crossVectors(d, camera.up).normalize();
-      o.position.copy(camera.position).addScaledVector(d, 0.38).addScaledVector(right, 0.14).add(new THREE.Vector3(0, -0.13, 0));
+      o.position.setFromMatrixPosition(camera.matrixWorld).addScaledVector(d, 0.38).addScaledVector(right, 0.14).add(new THREE.Vector3(0, -0.13, 0));
     }
     const c = new THREE.Vector2(this.bin.position.x, this.bin.position.z);
     for (const b of this.balls) {

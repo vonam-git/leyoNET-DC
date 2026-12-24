@@ -106,6 +106,41 @@ glatt mit wenigen Schlitzen. Punkt 2 und 3 gehören in den HD-Bausatz, am Testra
   Zeichenaufrufe 146 / 267, Dreiecke 193 000 / 776 000. Nicht gemessen: acht volle Racks (Demo), Desktop-GPU, Windows.
 - Nicht umgesetzt: Echtzeit-Schatten und SSAO (erst nach der Messung auf einer Desktop-GPU), Büro und Aussenwelt in HD
 
+### F – Fotorealismus (User 2026-12-22: «so weiter machen wie beschrieben», getestet wird auf integrierter Grafik)
+
+Etappen: F0 HD-Ruckeln, F1 echte Raum-Spiegelung aus Blender + Lichtsonden für die Geräte, F2 Farbabstimmung wie Blender,
+F3 SSAO/Glühen/Kantenglättung (nur HD), F4 Echtzeit-Schatten (nur HD, dedizierte Grafik), F5 Fotomodus (Option).
+Massstab: dieselbe Kamera wie die Cycles-Ansichten (`room_v3.VIEWS`), Bild neben Bild, Grauwert und Sättigung je Bildhälfte.
+
+#### Ergebnis F0 (2026-12-22)
+HD beim Gehen 42 → 54 FPS (Intel HD P530, Notebook 150 %), siehe `docs/PERFORMANCE.md`.
+
+#### Ergebnis F2 (2026-12-22, vor F1 gezogen: grösster Unterschied)
+`game/src/bild.js`. Boden (untere Bildhälfte, Grauwert, Blender 111–127):
+
+| Ansicht | vorher | nachher | Blender |
+|---|---|---|---|
+| Tür | 146 | 116 | 118 |
+| Gang | 148 | 117 | 111 |
+| Tisch | 144 | 118 | 127 |
+| Glas | 153 | 123 | 123 |
+
+- Ursache: Flächen mit Lightmap bekamen von der Umgebung (RoomEnvironment) zusätzlich gleichmässiges Grundlicht. Jetzt nur noch
+  Spiegelungen. Ohne Umgebung ganz wären Metalle schwarz.
+- AgX wie Blender mit genähertem Look «Medium High Contrast» (Kontrast 1.25, Sättigung 1.2), Belichtung 1.3. ACES war zu grell.
+- Gilt für Web und HD (Web gemessen gleich nah). FPS unverändert.
+- Offen für F1: Rack und Geräte (ohne Lightmap) wirken etwas heller als vorher; KIT_ENV (User 2026-11-23) unverändert gelassen.
+
+#### Ergebnis F1 (2026-12-22): Umgebung aus dem echten Raum
+- `blender/tasks/env_v3.py`: Cycles-Panorama von der Raummitte (1024 × 512, 256 Samples, 6 min), linear als Radiance-HDR.
+  Web 512 × 256 (`assets/out/room_v3_env.hdr`, 0.4 MB; gleiches Bild wie 1024, Abweichung 0.08 %), HD 1024 (privat, 1.6 MB).
+  **Abweichung von CLAUDE.md «Was ins Git gehört»:** erster Nicht-GLB in `assets/out` (Endprodukt wie die GLBs, klein).
+- Spiel: ersetzt RoomEnvironment, sobald geladen (bis dahin bleibt der alte Ersatz). Ausrichtung mit verspiegelter Kugel geprüft.
+- Stärke 0.6 (Boden wie Blender: Grauwert 121 zu 120 über vier Ansichten), Licht aus 0.2 (Verhältnis wie vorher).
+- Geräte: Faktor 2 (User 2026-11-23) war für RoomEnvironment. Massstab des Entscheids beibehalten (Rack so hell wie damals):
+  mit der neuen Umgebung 0.85 (Rack-Seite Grauwert 47, vorher 46–55). Das Rack spiegelt jetzt den echten Raum.
+- FPS unverändert. Noch nicht: Lichtsonden je Ort (Geräte am Fenster und an der Wand bekommen dieselbe Umgebung wie in der Raummitte).
+
 ### H3 – Privates Repo (Grundstruktur erledigt 2026-12-10)
 - Stand: Repo angelegt (User), geklont nach `~/KI_Workspace/leyonet-dc-hd`, Grundstruktur gepusht (README, LICENSE-HD,
   .gitattributes für LFS, Ordner). Im öffentlichen Repo sind `assets/hd` und `blender/tasks_hd` lokale Symlinks dorthin

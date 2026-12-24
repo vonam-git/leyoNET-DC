@@ -35,6 +35,7 @@ async function build(id: string, seat: number, skip: ((i: any) => boolean) | nul
 }
 for (const t of TASKS) {
   if (!hasSol || (only && t.id !== only)) continue;
+  if (!loesungIntents(t.id, 1)) { console.log(`SKIP ${t.id}: keine Musterloesung (eigener Test: check-verbund-telefon.ts)`); continue; }
   for (const seat of only ? [1] : [1, 14, 60]) {
     const k = await build(t.id, seat);
     const t0 = performance.now();

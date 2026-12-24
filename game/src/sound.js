@@ -108,6 +108,8 @@ export class Sound {
     if (ok) { this._tone(1320, 0.09, { type: 'square', gain: 0.08 }); this._tone(1760, 0.12, { type: 'square', gain: 0.08, at: 0.1 }); }
     else this._tone(220, 0.45, { type: 'sawtooth', gain: 0.07 });
   }
+  /** Plan v16 T2: neue Nachricht im Team-Chat (zwei leise Toene) */
+  chat() { this._tone(880, 0.07, { gain: 0.05 }); this._tone(1175, 0.09, { gain: 0.05, at: 0.08 }); }
   /** Schloss/Tuer geht auf */
   door() { this._noise(0.05, { freq: 1800, q: 3, gain: 0.5 }); this._noise(0.4, { freq: 600, q: 0.6, gain: 0.15, at: 0.05, type: 'lowpass' }); }
   /** Alarm (Ueberhitzung, Rauch): hoechstens alle 1.2 s ein Doppelpiep */

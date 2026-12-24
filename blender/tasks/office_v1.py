@@ -14,12 +14,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import bpy  # noqa: E402
 
 import check_mesh  # noqa: E402
+import check_overlap  # noqa: E402
 from lib import bake, office_v1, render, textures  # noqa: E402
 
 NAME = "office_v1"
 textures.NORMAL_SIZE.update({"PaintedMetal004": 512, "Plastic012A": 512, "Metal009": 512, "Metal027": 512,
                              "PaintedPlaster017": 512, "Carpet016": 512})
-LM_RES = {"office": 2048, "office_furn": 1024}
+LM_RES = {"office": 2048, "office_furn": 2048}   # Plan v17 Q3: Kontaktschatten der Moebel (war 1024)
 
 render.reset_scene()
 bpy.context.scene.world.node_tree.nodes["Background"].inputs["Strength"].default_value = 0.0
@@ -29,6 +30,11 @@ bpy.context.view_layer.update()
 ok, poly = check_mesh.report(render.RENDER_DIR / f"{NAME}_polycount.json")
 if not ok:
     sys.exit("ABORT: polycount over limit")
+
+# Plan v17 Q2: keine Durchdringungen, kein Z-Fighting, nichts schwebt (blender/check_overlap.py)
+ok_ov, _ = check_overlap.report(render.RENDER_DIR / f"{NAME}_overlap.json")
+if not ok_ov:
+    sys.exit("ABORT: overlap (siehe render/<name>_overlap.json)")
 
 audit = {}
 for o in [o for g in r["groups"].values() for o in g] + [o for o in r["unbaked"] if o.type == "MESH"]:

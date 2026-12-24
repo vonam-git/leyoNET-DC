@@ -1,4 +1,53 @@
-# Status - Stand 2026-12-16 (HD-Geraete und Grafikstufe)
+# Status - Stand 2026-12-24 (Release 2.3.0 vorbereitet)
+
+## Offene Aufgaben (User 2026-12-16, nach dem HD-Test auf Windows; frühestens nächste Woche)
+
+- [~] HD ruckelt auf Windows (F0 2026-12-22: 42 -> 54 FPS beim Gehen auf Intel HD P530; F0b: Hänger behoben bis auf seltene GPU-Staus, siehe docs/PERFORMANCE.md; Test auf dem Notebook des Users offen): Grafik stimmt, aber beim Bewegen schwankt die Anzeige zwischen 20 und 60 FPS, dazu ab und zu Stocken.
+      Ursache offen. Zuerst messen: Grafikkarte erfragen, Vergleich mit «Hoch»; Verdacht: Umschalten der automatischen Auflösung,
+      Hochladen der Texturen/Shader beim ersten Blick, Zeichenaufrufe (HD 267, Web 146)
+- [x] Papierkorb steht in einem Möbel (Büro): Platz korrigieren, Test auf Überschneidung mit Möbeln ergänzen
+      (2026-12-23: Korb stand im Sideboard, Kugel 0 unter einem Stuhl, Kugeln lagen mm-tief im Boden/Tisch. Korb neben das Sideboard,
+      Kugel 0 vor den Stuhl, Höhe aus der echten Hülle. scripts/ueberlappung.mjs prüft Korb und Kugeln mit: 0 Treffer)
+- [x] Netzwerkschrank an der Wand (Wandschrank 12 HE, Etagenverteiler): Tür soll sich schliessen lassen
+      (2026-12-23: E auf die Glastür öffnet/schliesst, game/src/wandschrank.js; zu verdeckt sie die Ports; startet offen wie bisher;
+      kein Kern-Zustand, da kein Zutrittssystem im Verteiler. Test scripts/check-wandschrank.ts)
+- [x] Desktop-App: Möglichkeit zum Beenden (z. B. «Spiel beenden» im Menü, Rückfrage bei ungespeichertem Stand). Die Tauri-Hülle hat
+      heute keine Rechte (capabilities leer), dafür braucht es das Recht zum Schliessen des Fensters
+      (2026-12-23: Menü «Spiel beenden» nur in der App; Rückfrage mit Anzahl ungespeicherter Schritte (Zuerst speichern / Ohne
+      Speichern beenden / Zurück). Schliessen über eigenen Tauri-Befehl `beenden` (app.exit) - capabilities bleiben leer.
+      Nebenbei: nms_status fehlte in READ_ONLY von classroom.js und landete in jedem Spielstand. Rust nur typgeprüft)
+- [x] GitHub-Actions-Minuten sparen (User 2026-12-21/22). Gemessen Dezember bis 22.: ca. 940 abgerechnete Minuten in privaten Repos,
+      davon Deep-Check 735 (anderes Projekt), leyoNET-DC-hd 81, leyoNET-DC-archiv 22. leyoNET-DC selbst ist oeffentlich = kostenlos,
+      darum dort KEINE Prueflaeufe gestrichen (paths-ignore wuerde zudem den Pflicht-Check im PR blockieren).
+      Umgesetzt: desktop-hd.yml (privat) Cache fuer LFS-Dateien und cargo-about, neuer Start bricht alten ab; desktop.yml Cache cargo-about;
+      im Archiv-Repo die taeglichen Bots leyoNET-Sync (scheiterte taeglich) und Herkunft abgeschaltet (gh workflow enable stellt sie wieder her)
+
+- 2026-12-24 Auftrag «8 bis 11, GitHub aufraeumen, Release vorbereiten» (Sprachen P3 weggelassen, nur notiert):
+  BLE-Sensor kit_sensor (Web + HD-Bausatz, Sensorplatz Pult/Besprechung, ble read/list/notify, Level 48, check-ble.ts);
+  HD-Buero war schon fertig (HD-Repo 61d3fe1); HD-Umgebungsverdeckung GTAO (game/src/ssao.js, Einstellung «Umgebungsverdeckung (HD)»,
+  in VR aus, schaltet sich bei < 40 FPS fuer die Sitzung ab; doppelseitiges Ersatz-Material gegen durchscheinenden Doppelboden);
+  freie Dosen-Platzierung (Hausplan «Dose setzen», install_dose/install_dose_remove, Kanalwaende aus den festen Dosen, Bausatz
+  kit_outlet_frame Web+HD, Level 49, check-dosen.ts); show environment; Bugfix reduceState (haus/lastLoad fielen bei jedem Delta weg).
+  Werbevideo: HD-Film mit GTAO neu aufgenommen (lokal ~/KI_Workspace/leyonet-dc/werbung/v2/film, alte Fassung in alt-2026-12-23/).
+  GitHub: Bot-Branches bot/leyonet-0d98413 und bot/leyonet-312605d geloescht, PR #33 geschlossen (Kern auf develop neuer) - nur develop + main.
+  Release 2.3.0 vorbereitet (Version ueberall, CHANGELOG datiert), PR develop -> main offen. Merge, Tag v2.3.0, Release und Plesk: User.
+  Offen: Sprachen P3 (weggelassen), Windows-Installer (nicht bauen), Tests auf Geraeten des Users (HD-Ruckeln Windows, VR).
+- 2026-12-23/24 Nachtsitzung (selbstaendig, User-Auftrag «alles optimieren, Kern nachziehen, neue Funktionen»):
+  Kern 00c4ef6 -> 479580a (leyoNET 1.23/1.24), Tablet und Handy als echtes Smartphone. Neu im Spiel, je mit Level, Test (npm run check),
+  Hilfe, Hinweisen und Browser-Kontrolle (Bilder blender/render/{https,wlan,bluetooth,doh}/):
+  L42 HTTPS mit eigener CA (Server-Reiter «Zertifikate»: CA, ausstellen/installieren, widerrufen; Notebook-Reiter «Zertifikate» = Trust Store;
+  Schloss/Warnung im Browser; check-https.ts) - L43 WPA3-Enterprise mit RADIUS (Controller: Sicherheit, RADIUS-IP, Gaeste-Isolation;
+  Notebook: Benutzer + Passwort; check-wlan-enterprise.ts) - L44 Bluetooth (Reiter «Bluetooth»: koppeln mit PIN, drucken/Datei senden
+  ohne Netz, Reichweite ~7 m; eigener Funk-Anschluss ab Index 1, Anschluss 0 bleibt Kabel/WLAN; check-bluetooth.ts) - L45 DoH/DoT
+  (DNS-Reiter, Terminal nslookup/doh/dot ueber host_cmd = nur lesen; check-doh.ts). Kern-Eigenheiten: DoH ohne Zertifikat =
+  opportunistisch verschluesselt; Name im Zertifikat wird nur geprueft, wenn der Server per Name angesprochen wird.
+  Nebenbei: team.js READ_ONLY um nms_status/host_cmd ergaenzt. Bundle (2 MB, 623 kB gzip) bewusst nicht aufgeteilt (GLBs dominieren).
+  Danach: L46 Reverse Proxy (Server-Reiter, Regeln Host/Pfad, TLS-Terminierung; check-proxy.ts); LLDP-Netzkarte auf dem Wandbildschirm
+  (erkannt gruen, Luecke orange; check-nms.ts zeichnet die Wand mit Attrappe - fing einen TDZ-Fehler, den nur der Browser zeigte);
+  Funktionsschalter sec.pki (Stufe 4) und net.bluetooth (Stufe 3) blenden die neuen Reiter aus.
+  Router-Fenster (User 2026-12-24): Router/Firewall im Rack anvisieren + benutzen = Weboberflaeche (Uebersicht, VPN-Einwahl IKEv2);
+  Notebook-Reiter «VPN»; Ziel-Art vpn; L47 (Notebook am ONT-LAN2 = «unterwegs»); check-ravpn.ts. Reiter nur mit Funktion net.vpn.
+  OFFEN (Entscheid User): BLE-Sensor (neues Asset im Web- UND HD-Bausatz noetig).
 
 - 2026-12-16: H2 fertig: Grafikstufe «HD» (nur mit HD-Paket), HD-Bausatz (35 Vorlagen, 34.7 MB), feine Kabel und Stecker, Test check-hd.mjs.
   HD-Grenzen bestaetigt (User). App mit HD wird im PRIVATEN Repo gebaut (desktop-hd.yml), nie im oeffentlichen (Artefakte waeren oeffentlich).
@@ -11,7 +60,10 @@
   Lohnt sich vor allem bei Geraeten, weniger beim Raum. Ansehen: Dev-Server mit `?hd=1`.
   WERKZEUGE nach dem Umzug: Blender = `/snap/bin/blender` (offiziell, 5.3.1). Das Ubuntu-Paket `blender` 5.0.1 hat weder numpy noch
   OpenImageDenoise: Lightmaps blieben verrauscht, bake.py bricht dort jetzt ab. KTX-Software 4.4.2 neu in ~/.local/opt.
-  ACHTUNG Web-Neubau room_v3: `cable_trays` kommt mit dem neuen Blender auf 68 712 Tris (Grenze 50k) -> vor dem naechsten Bau vereinfachen.
+  ~~ACHTUNG Web-Neubau room_v3: `cable_trays` 68 712 Tris (Grenze 50k)~~ erledigt 2026-12-23: Gitterrinne aus Rundraht (8 Seiten,
+  glatt, ohne Endkappen; Fase nur an Konsolen/Stangen, room.bevel angle=50 Grad) -> 18 436 Tris (test_cable_trays.py). room_v3.glb
+  neu gebaut 2026-12-24 (191 380 Tris, 0 Ueberlappungen, 13.6 MB, SSIM web 0.862 wie vorher).
+  Polycount aller Raeume mit Blender 5.3.1 (nur Aufbau, ohne Lightmaps): room_v3 191 380, office_v1 272 875, office_ext 267 686 - alle < 300k.
   OFFEN: Entscheide v15 (HD-Grenzen, Tauri auf Windows messen, Verteilung), H2, loesungen.json auf dem Server. (PR #28 gemergt, v2.2.0 getaggt.)
 
 - 2026-12-15: Web-Umbau auf develop (User-Liste): Buerotrakt + L28-L35/SBB nur Desktop-App (`BUERO_OFFEN` in desktop.js, im Dev-Server
