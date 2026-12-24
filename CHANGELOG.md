@@ -2,7 +2,7 @@
 
 Alle Versionen von leyoNET DC. Copyright © 2026 Mark v. A., AGPL-3.0-or-later.
 
-## Unveröffentlicht
+## 2.3.0 – 2026-12-24
 
 ### Neu
 
@@ -16,7 +16,6 @@ Alle Versionen von leyoNET DC. Copyright © 2026 Mark v. A., AGPL-3.0-or-later.
 - Verschlüsseltes DNS (leyoNET 1.23): DoH und DoT am DNS-Server, Terminal-Befehle nslookup, doh und dot. Neues Level 45
 - Freie Dosen-Platzierung: Im Hausinstallationsplan setzt «Dose setzen» eine neue Doppeldose an den Brüstungskanal (rastet ein, Abstand, fortlaufende Nummern je Raum), der Elektriker setzt Rahmen und Keystones, danach wie jede Dose planen und anschliessen. Neues Level 49 «Neue Datendose am Empfang»
 - BLE-Sensor (Bluetooth Low Energy, leyoNET 1.24): Temperatursensor im Shop, Sensorplatz im Serverraum und im Besprechungsraum, verbinden ohne Pairing im Reiter «Bluetooth», `ble read/list/notify` im Terminal, Display zeigt die Temperatur. Neues Level 48
-- Behoben: Der Hausinstallationsplan im Spiel verlor seinen Zustand nach der ersten Aktion (Feld fehlte beim Zusammenführen der Änderungen)
 - HD: Umgebungsverdeckung (GTAO) – weiche Kontaktschatten unter Geräten, Kabeln und Möbeln, abschaltbar unter Einstellungen → Grafik, in VR aus
 - Konsole: `show environment` an Switch, Router und Firewall – Zuluft des Racks, Netzteile mit Stromquelle (Ausfall, fehlende Redundanz), Lüfter, Leistung
 - Router-Fenster (Weboberfläche von Router und Firewall im Rack) mit VPN-Einwahl von unterwegs (IKEv2, leyoNET 1.23); Notebook-Reiter «VPN». Neues Level 47
@@ -28,6 +27,10 @@ Alle Versionen von leyoNET DC. Copyright © 2026 Mark v. A., AGPL-3.0-or-later.
 
 - Flüssiger auf schwacher Grafik: Zielen mit dem Fadenkreuz braucht kaum noch Rechenzeit, die automatische Auflösung greift auch beim Gehen
 - Licht und Farben wie in der Vorlage aus Blender: Boden und Wände nicht mehr so grell; Metall, Racks und Geräte spiegeln den echten Serverraum
+
+### Behoben
+
+- Der Hausinstallationsplan im Spiel verlor seinen Zustand nach der ersten Aktion (Feld fehlte beim Zusammenführen der Änderungen)
 
 ## 2.2.1 – 2026-12-16
 

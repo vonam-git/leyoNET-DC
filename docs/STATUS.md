@@ -1,4 +1,4 @@
-# Status - Stand 2026-12-16 (HD-Geraete und Grafikstufe)
+# Status - Stand 2026-12-24 (Release 2.3.0 vorbereitet)
 
 ## Offene Aufgaben (User 2026-12-16, nach dem HD-Test auf Windows; frühestens nächste Woche)
 
@@ -22,6 +22,16 @@
       Umgesetzt: desktop-hd.yml (privat) Cache fuer LFS-Dateien und cargo-about, neuer Start bricht alten ab; desktop.yml Cache cargo-about;
       im Archiv-Repo die taeglichen Bots leyoNET-Sync (scheiterte taeglich) und Herkunft abgeschaltet (gh workflow enable stellt sie wieder her)
 
+- 2026-12-24 Auftrag «8 bis 11, GitHub aufraeumen, Release vorbereiten» (Sprachen P3 weggelassen, nur notiert):
+  BLE-Sensor kit_sensor (Web + HD-Bausatz, Sensorplatz Pult/Besprechung, ble read/list/notify, Level 48, check-ble.ts);
+  HD-Buero war schon fertig (HD-Repo 61d3fe1); HD-Umgebungsverdeckung GTAO (game/src/ssao.js, Einstellung «Umgebungsverdeckung (HD)»,
+  in VR aus, schaltet sich bei < 40 FPS fuer die Sitzung ab; doppelseitiges Ersatz-Material gegen durchscheinenden Doppelboden);
+  freie Dosen-Platzierung (Hausplan «Dose setzen», install_dose/install_dose_remove, Kanalwaende aus den festen Dosen, Bausatz
+  kit_outlet_frame Web+HD, Level 49, check-dosen.ts); show environment; Bugfix reduceState (haus/lastLoad fielen bei jedem Delta weg).
+  Werbevideo: HD-Film mit GTAO neu aufgenommen (lokal ~/KI_Workspace/leyonet-dc/werbung/v2/film, alte Fassung in alt-2026-12-23/).
+  GitHub: Bot-Branches bot/leyonet-0d98413 und bot/leyonet-312605d geloescht, PR #33 geschlossen (Kern auf develop neuer) - nur develop + main.
+  Release 2.3.0 vorbereitet (Version ueberall, CHANGELOG datiert), PR develop -> main offen. Merge, Tag v2.3.0, Release und Plesk: User.
+  Offen: Sprachen P3 (weggelassen), Windows-Installer (nicht bauen), Tests auf Geraeten des Users (HD-Ruckeln Windows, VR).
 - 2026-12-23/24 Nachtsitzung (selbstaendig, User-Auftrag «alles optimieren, Kern nachziehen, neue Funktionen»):
   Kern 00c4ef6 -> 479580a (leyoNET 1.23/1.24), Tablet und Handy als echtes Smartphone. Neu im Spiel, je mit Level, Test (npm run check),
   Hilfe, Hinweisen und Browser-Kontrolle (Bilder blender/render/{https,wlan,bluetooth,doh}/):

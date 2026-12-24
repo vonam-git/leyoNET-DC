@@ -3,10 +3,16 @@
 // uebernommen (User-Entscheid 2026-11-20). Angaben vom User (2026-11-24) -
 // hier werden KEINE Adressdaten erfunden. Der DC-Abschnitt beschreibt nur, was dieses Spiel wirklich speichert.
 
-export const VERSION = '2.2.1';
+export const VERSION = '2.3.0';
 
 /** Versionsliste (neueste zuerst) */
 export const CHANGES = [
+  { v: '2.3.0', date: '2026-12-24', items: ['Team: Figuren in Teamfarbe, Team-Chat mit Schnellantworten und Markierungen, Team gegen Team mit Rangliste',
+    'Neue Levels 42–49: HTTPS mit eigener CA, WLAN-Sicherheit (WPA3, RADIUS), Bluetooth, verschlüsseltes DNS, Reverse Proxy, VPN-Einwahl, BLE-Sensor, neue Datendose',
+    'Hausinstallationsplan: neue Doppeldosen frei an den Brüstungskanal setzen («Dose setzen»)',
+    'Router-Fenster mit VPN-Einwahl, Notebook-Reiter «VPN», Konsole «show environment», LLDP-Netzkarte am Wandbildschirm',
+    'HD: Umgebungsverdeckung (weiche Kontaktschatten), abschaltbar', 'Flüssiger auf schwacher Grafik, Licht und Farben wie in Blender',
+    'Behoben: Hausinstallationsplan verlor nach der ersten Aktion seinen Zustand'] },
   { v: '2.2.1', date: '2026-12-16', items: ['Linux-App: Wände, Boden und Geräte erscheinen nicht mehr schwarz, weiss oder ohne Textur', 'leyoNET-Kern aktualisiert'] },
   { v: '2.2.0', date: '2026-12-15', items: ['Anleitung zum Level (Taste F) mit Schritten (Levels 1–11), Kaufliste und Hinweisen; Taste G zeigt einen Hinweis zum nächsten offenen Ziel',
     'Verbundaufgaben: Die Lehrperson wählt «Selbst bauen», «Fertig aufgebaut» oder «Fehlersuche» mit Anzahl und Art der Fehler',
