@@ -51,7 +51,7 @@
   OpenImageDenoise: Lightmaps blieben verrauscht, bake.py bricht dort jetzt ab. KTX-Software 4.4.2 neu in ~/.local/opt.
   ~~ACHTUNG Web-Neubau room_v3: `cable_trays` 68 712 Tris (Grenze 50k)~~ erledigt 2026-12-23: Gitterrinne aus Rundraht (8 Seiten,
   glatt, ohne Endkappen; Fase nur an Konsolen/Stangen, room.bevel angle=50 Grad) -> 18 436 Tris (test_cable_trays.py). room_v3.glb
-  selbst ist noch nicht neu gebaut (wirkt beim naechsten Bau).
+  neu gebaut 2026-12-24 (191 380 Tris, 0 Ueberlappungen, 13.6 MB, SSIM web 0.862 wie vorher).
   Polycount aller Raeume mit Blender 5.3.1 (nur Aufbau, ohne Lightmaps): room_v3 191 380, office_v1 272 875, office_ext 267 686 - alle < 300k.
   OFFEN: Entscheide v15 (HD-Grenzen, Tauri auf Windows messen, Verteilung), H2, loesungen.json auf dem Server. (PR #28 gemergt, v2.2.0 getaggt.)
 
