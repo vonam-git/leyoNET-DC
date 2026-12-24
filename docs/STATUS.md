@@ -1,4 +1,4 @@
-# Status - Stand 2026-12-24 (Release 2.3.0 vorbereitet)
+# Status - Stand 2026-12-24 (Release 2.3.1)
 
 ## Offene Aufgaben (User 2026-12-16, nach dem HD-Test auf Windows; frühestens nächste Woche)
 
@@ -22,6 +22,10 @@
       Umgesetzt: desktop-hd.yml (privat) Cache fuer LFS-Dateien und cargo-about, neuer Start bricht alten ab; desktop.yml Cache cargo-about;
       im Archiv-Repo die taeglichen Bots leyoNET-Sync (scheiterte taeglich) und Herkunft abgeschaltet (gh workflow enable stellt sie wieder her)
 
+- 2026-12-24 Mittag: 2.3.0 veroeffentlicht, HD-Desktop gebaut. User: «installiert immer 2.2» -> Ursache Service Worker in der
+  App (WebView2 erreicht die eingebetteten Dateien aus dem SW nicht, lieferte den Cache des ersten Starts). Fix 2.3.1: in der
+  App kein SW, Spiel meldet alten ab, App loescht beim Start EBWebView/Default/Service Worker (Spielstaende bleiben).
+  Release 2.3.1 auf Auftrag des Users. Werbefilme neu (Geraete im Rack, Schnitt auf die Musik) + Handy-Trailer hochkant.
 - 2026-12-24 Auftrag «8 bis 11, GitHub aufraeumen, Release vorbereiten» (Sprachen P3 weggelassen, nur notiert):
   BLE-Sensor kit_sensor (Web + HD-Bausatz, Sensorplatz Pult/Besprechung, ble read/list/notify, Level 48, check-ble.ts);
   HD-Buero war schon fertig (HD-Repo 61d3fe1); HD-Umgebungsverdeckung GTAO (game/src/ssao.js, Einstellung «Umgebungsverdeckung (HD)»,
