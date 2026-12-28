@@ -9,7 +9,8 @@ Codex arbeitet als Grafiker nach Auftraegen von Claude. Einstieg fuer Codex: `AG
 ## Ablauf
 
 1. Claude schreibt den Auftrag (Ist-Zustand mit Bildern und Messwerten, Referenz, Vertrag, Abnahmewerte) und setzt Status «offen».
-2. Codex arbeitet im eigenen Worktree auf `codex/Gnn-*`, schreibt den Bericht, oeffnet einen PR nach `develop`.
+2. Codex arbeitet im eigenen Worktree auf `codex/Gnn-*` und schreibt den Bericht. Hat er kein Netz, committet er lokal und meldet
+   «fertig»; Claude holt den Branch vom lokalen Pfad, pusht ihn und oeffnet den PR.
 3. Claude prueft (Leitplanken Kap. 6, eigene Messung, Augenmass) -> «zurueck» mit konkreten Punkten oder Merge nach `develop`.
 4. Noetige Code-Aenderungen (Licht, Tonemapping, Shader) aus den Berichten setzt Claude um.
 5. `main` und Releases nur auf Auftrag des Users.
@@ -18,7 +19,7 @@ Codex arbeitet als Grafiker nach Auftraegen von Claude. Einstieg fuer Codex: `AG
 
 | Nr. | Thema | Prioritaet | Status |
 |---|---|---|---|
-| [G01](auftraege/G01-rack-tueren-korpus.md) | Rack-Tueren (Lochblech) und Rack-Korpus | 1 | offen |
+| [G01](auftraege/G01-rack-tueren-korpus.md) | Rack-Tueren (Lochblech) und Rack-Korpus | 1 | zurueck (Web-Dreiecke), [Pruefung](pruefung/2026-12-28-G01.md) |
 | [G02](auftraege/G02-serverraum-licht-boden.md) | Serverraum: Licht, Doppelboden, Waende | 2 | offen (nach G01) |
 | [G03](auftraege/G03-gebaeude-aussen.md) | Gebaeude aussen: Fassade, Attika, Sockel, Eingang | 3 | offen |
 | [G04](auftraege/G04-buero-feinschliff.md) | Bueros: Bilder, Stuehle, Tageslicht, Kontaktschatten | 4 | offen |
