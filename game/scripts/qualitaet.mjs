@@ -27,10 +27,11 @@ for (const [raum, datei] of [['room_v3', 'room_v3'], ['office_v1', 'office_v1'],
 /** Blender (x, y, z) -> Spiel (x, z, -y) */
 const g = ([x, y, z]) => [x, z, -y];
 
-/** feste Bildreihe im Demo-Level (Spiel-Koordinaten): [name, pos, ziel, fov] */
+/** feste Bildreihe im Demo-Level (Spiel-Koordinaten): [name, pos, ziel, fov]
+ *  rz_rack ab 2026-12-28 hinter Rack 1 im Gang (vorher z -1.6 = im Rack: man sah Port-Hotspots von hinten als schwarze Quadrate) */
 const REIHE = [
   ['rz_tuer', [7.2, 1.65, -0.5], [3.0, 1.0, -3.2], 70], ['rz_reihe', [4.9, 1.6, -2.6], [1.2, 0.9, -2.6], 60],
-  ['rz_rack', [1.9, 1.6, -1.6], [1.9, 1.4, -2.6], 55], ['rz_pult', [6.1, 1.6, -2.7], [6.1, 0.95, -6.0], 60],
+  ['rz_rack', [1.9, 1.6, -0.55], [1.9, 1.3, -2.6], 55], ['rz_pult', [6.1, 1.6, -2.7], [6.1, 0.95, -6.0], 60],
   ['rz_glas', [0.6, 1.7, -0.6], [6.5, 1.2, -5.8], 70], ['gang', [0.6, 1.62, 1.2], [8.0, 1.3, 1.25], 62],
   ['bueros', [2.6, 1.65, 2.7], [2.6, 1.0, 8.4], 70], ['buero_tisch', [1.3, 1.12, 2.75], [0.35, 0.86, 3.45], 46],
   ['bespr', [-0.6, 1.65, 1.0], [-3.6, 0.9, 4.6], 70], ['service', [6.9, 1.65, 2.8], [6.2, 1.0, 8.0], 70],
