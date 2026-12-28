@@ -336,7 +336,7 @@ def _linear_to_srgb(x):
     return np.where(x <= 0.0031308, 12.92 * x, 1.055 * np.power(x, 1 / 2.4) - 0.055)
 
 
-def bake_lightmap(group, objs, out_dir, res=1024, samples=128, denoise=True):
+def bake_lightmap(group, objs, out_dir, res=1024, samples=128, denoise=True, contact=None):
     """Bake irradiance of `objs` into one atlas. Returns (png_image, scale, stats)."""
     _cycles(samples)
     raw = bpy.data.images.new(f"LM_{group}_raw", res, res, alpha=True, float_buffer=True)
@@ -367,6 +367,8 @@ def bake_lightmap(group, objs, out_dir, res=1024, samples=128, denoise=True):
             raise RuntimeError(f"lightmap {group}: Entrauschen ohne Wirkung - dieses Blender hat kein OpenImageDenoise. "
                                "Offizielles Blender nehmen (blender.org oder snap).")
     px = _pixels(src)
+    if contact is not None:
+        contact(px.reshape(res, res, 4), objs)
     lum = px[:, :3] @ np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
     valid = coverage & np.isfinite(lum)
     scale = float(np.percentile(lum[valid], 99.5)) if valid.any() else 1.0
@@ -533,7 +535,7 @@ def write_room_manifest(name, objs):
     return out
 
 
-def bake_and_export(name, groups, unbaked=(), res=None, samples=128, default_res=1024):
+def bake_and_export(name, groups, unbaked=(), res=None, samples=128, default_res=1024, contact=None):
     """Full pipeline for already-textured objects (see bake_all_procedural).
     `res` maps group -> lightmap resolution. Writes a JSON manifest next to the glb."""
     build = BUILD_DIR / name
@@ -543,7 +545,8 @@ def bake_and_export(name, groups, unbaked=(), res=None, samples=128, default_res
         r = (res or {}).get(group, default_res)
         unwrap_lightmap(objs, res=r)
         check_lightmap_uv(objs)
-        img, scale, stats = bake_lightmap(group, objs, build, res=r, samples=samples)
+        img, scale, stats = bake_lightmap(group, objs, build, res=r, samples=samples,
+                                          contact=contact if group == "room" else None)
         lightmaps[group] = (stats["png"], scale)
         manifest["groups"][group] = {"objects": len(objs), **stats}
     path = export_glb(name, groups, lightmaps, unbaked)

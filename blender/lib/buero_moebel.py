@@ -66,7 +66,7 @@ def build_office_desk(name="desk_1", length=1.6, depth=0.8, height=DESK_H, wall=
 
 
 # ---------------------------------------------------------------- Buerostuhl
-def build_office_chair(name="chair_1", collection=None):
+def build_office_chair(name="chair_1", collection=None, mesh_sheet=False):
     """Buerostuhl mit Netzruecken: Fuenfstern aus poliertem Aluminium, Doppelrollen, Gasfeder, Synchronmechanik,
     Sitz gepolstert (Stoff anthrazit), Rueckenrahmen schwarz mit Netzbespannung und Lordosenstuetze, 3D-Armlehnen.
     Nutzer blickt nach +Y (Lehne bei -Y), Ursprung Boden unter Sitzmitte. Kind-Empty `<name>_sit` (leyonet_sit)."""
@@ -104,7 +104,10 @@ def build_office_chair(name="chair_1", collection=None):
     w, h, fw = 0.235, 0.60, 0.028                         # halbe Breite, Hoehe, Rahmenbreite
     for x0, x1, z0, z1 in ((-w, -w + fw, 0.0, h), (w - fw, w, 0.0, h), (-w, w, 0.0, fw), (-w, w, h - fw, h)):
         back.box(x0, x1, -0.018, 0.012, z0, z1, "plastic_black")                         # Rahmen
-    back.box(-w + fw, w - fw, -0.004, 0.002, fw, h - fw, "chair_mesh")                    # Netz
+    if mesh_sheet:
+        back.quad_front(-w + fw, w - fw, fw, h - fw, 0.001, "chair_mesh")
+    else:
+        back.box(-w + fw, w - fw, -0.004, 0.002, fw, h - fw, "chair_mesh")
     _prism(back, _rr(-0.17, 0.17, 0.10, 0.20, 0.04, 4), 0.002, 0.020, "plastic_black", axis="y")  # Lordose
     back_obj = _finish(back, collection)
     back_obj.location = (0.0, -0.285, 0.50)
