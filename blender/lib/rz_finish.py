@@ -68,7 +68,7 @@ def _wall(paths, n):
     plug = np.clip((0.014-r)*500, 0, 1)
     base = _source("Concrete030", "Color", n).mean(2)
     grain = (base - base.mean()) / max(base.std(), 0.01)
-    tone = 164 + 8*grain + 4*_noise(n, 5, 872) - 41*seam - 48*ring - 19*plug
+    tone = 146 + 8*grain + 4*_noise(n, 5, 872) - 41*seam - 48*ring - 19*plug
     color = tone[:, :, None] * np.array([0.99, 1, 1.01], np.float32) / 255
     height = 0.00024*grain - 0.0018*seam - 0.003*ring - 0.002*plug
     _write(paths, color, height, np.clip(0.83 + 0.04*grain + 0.06*plug, 0.7, 0.96), 2.4)
@@ -183,8 +183,8 @@ def aisle_light(name, x0, x1, y, ceiling):
     data.shape = "RECTANGLE"
     data.size, data.size_y = x1-x0-0.024, 0.082
     data.color = (1.0, 0.921, 0.803)
-    data.energy = (x1-x0) * 9.5
-    data.spread = 1.35
+    data.energy = (x1-x0) * 2.6
+    data.spread = 1.05
     light = bpy.data.objects.new(data.name, data)
     bpy.context.scene.collection.objects.link(light)
     light.location = ((x0+x1)/2, y, ceiling-0.053)
