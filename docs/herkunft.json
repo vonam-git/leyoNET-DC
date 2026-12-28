@@ -13,6 +13,9 @@
     { "name": "Basis-Universal-Decoder", "quelle": "https://github.com/BinomialLLC/basis_universal", "lizenz": "Apache-2.0", "zweck": "Texturen entpacken (kommt mit three.js)", "dateien": ["game/node_modules/three/examples/jsm/libs/basis/README.md"] }
   ],
   "npm_zweck": { "three": "3D-Darstellung" },
+  "prozedural": {
+    "rack_door_perf": "G01, Eigenentwicklung in blender/lib/textures.py (_rack_mask). Sechskantmaske, Grundfarbe und Kantennormale, Rauheit aus Metal027."
+  },
   "texturen": {
     "quelle": "https://ambientcg.com", "lizenz": "CC0-1.0", "lizenz_url": "https://docs.ambientcg.com/license/",
     "sets": {

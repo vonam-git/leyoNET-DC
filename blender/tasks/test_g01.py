@@ -17,10 +17,17 @@ print("Rack-Tris", n)
 assert n <= 50000
 out = render.RENDER_DIR / "G01"
 out.mkdir(parents=True, exist_ok=True)
-check_overlap.report(out / "overlap.json", [rack, *doors])
+ok, _ = check_overlap.report(out / "overlap.json", [rack, *doors])
+assert ok
+for side, d in zip(("front", "rear"), doors):
+    assert d.name == f"{rack.name}_door_{side}" and d.parent == rack
+    assert d["hinge"] == side and d["leyonet_overlay"] == "door"
+    assert all(abs((d.matrix_world @ v.co).x) <= 0.300001 for v in d.data.vertices)
 for u in (24, 26):
     devices.mount(rack, devices.build_switch_24(f"switch_{u}"), u)
 bpy.context.view_layer.update()
 render.setup_lights(list(bpy.context.scene.objects))
 render.render_view("rack", "detail", (0.21, -0.67, 1.28), (0, 0, 1.18), lens=36,
                    res=(1080, 700), samples=12, out_dir=out)
+render.render_front("rack_g01", [rack, *doors], res_long=960, samples=8, front=(0, -1, 0))
+render.render_turntable("rack_g01", [rack, *doors], frames=8, res=(480, 640), samples=6)
