@@ -57,7 +57,7 @@ die Geräte und ihre LEDs. Der Korpus hat Kantprofile, Fugen und Schrauben statt
   - Seitenwände mit Abkantung und 2 Griffmulden.
   - Dach mit Kabeleinführungen (Bürstenleisten).
   - Sockel mit Lüftungsschlitzen und 4 Nivellierfüssen.
-  - Pulverbeschichtung nach Leitplanken Kap. 2 (sRGB 25–40, Roughness 0.5 ± Noise, feine Orange-Peel-Normal).
+  - Pulverbeschichtung nach Leitplanken Kap. 2 (sRGB 28–60, Roughness 0.5 ± Noise, feine Orange-Peel-Normal).
 - **Innen sichtbar:**
   - Vertikale Kabelführung links/rechts (Leitplanken: Kabel als CatmullRom mit Durchhang, Binder alle ~30 cm).
   - HE-Nummerierung auf den 19"-Schienen.

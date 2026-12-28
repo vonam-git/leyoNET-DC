@@ -22,13 +22,13 @@ Jede Entscheidung wird an einem Referenzfoto begruendet, nicht am Gefuehl.
 
 | Material | Base Color (sRGB) | Roughness | Metallic | Hinweis |
 |---|---|---|---|---|
-| Pulverbeschichtung schwarz (Rack) | 25-40 | 0.45-0.65 | 0 | nie reines Schwarz; feine Orange-Peel-Normal |
-| Lochblech-Tuer | 25-40 | 0.5 | 0 | echte Loecher (Alpha-Maske oder Geometrie), dahinter sieht man Geraete |
+| Pulverbeschichtung schwarz (Rack, RAL 9005) | 28-60 (Bestand: rack_black 29, rack_powder 56) | 0.45-0.65 | 0 | nie reines Schwarz; feine Orange-Peel-Normal |
+| Lochblech-Tuer | wie rack_powder (56) | 0.5 | 0 | echte Loecher (Alpha-Maske oder Geometrie), dahinter sieht man Geraete |
 | Aluminium eloxiert | 160-200 | 0.3-0.45 | 1 | gebuerstet: anisotrope Normal |
 | Edelstahl gebuerstet | 170-200 | 0.25-0.4 | 1 | |
 | Kunststoff hell (Geraete, Dosen) | 200-225 | 0.4-0.6 | 0 | leichte Vergilbung an Kanten |
 | Weisse Wand (Dispersionsfarbe) | 215-235 | 0.85-0.95 | 0 | nie 255; Rollstruktur als Normal |
-| Beton / Sichtbeton | 110-160 | 0.75-0.95 | 0 | Schalungsfugen, Ankerloecher |
+| Beton / Sichtbeton | 140-185 | 0.75-0.95 | 0 | Schalungsfugen, Ankerloecher |
 | Holz (Eiche, Parkett) | 120-180 | 0.4-0.7 | 0 | Brettlaengen variieren |
 | Glas | 255, Transmission 1 | 0.02-0.05 | 0 | IOR 1.52; Kante leicht gruen (Floatglas) |
 

@@ -49,12 +49,16 @@ Sprache in Doku, Commits und Berichten: Deutsch (Schweiz, «ss» statt «ß»). 
   ln -s ../leyonet-dc-public/assets/textures assets/textures
   ln -s ../../leyonet-dc-hd/assets/hd assets/hd
   ln -s ../../leyonet-dc-hd/blender/tasks_hd blender/tasks_hd
+  printf 'assets/src/ambientcg\nassets/src/fonts\n' >> "$(git rev-parse --git-path info/exclude)"   # Links nie committen
   cd game && npm ci
   ```
   Vorher/Nachher-Bilder (`blender/render/qualitaet/`) erzeugst du im Worktree selbst mit `qualitaet.mjs` (vorher auf
   `origin/develop`, nachher auf deinem Branch). `qualitaet.mjs` vergleicht mit den Cycles-Ansichten
   `blender/render/<raum>_pbr_view_*.png`; die entstehen beim Raum-Task (`room_v3`, `office_v1`, `office_ext`) neu. Laeuft im Haupt-Checkout schon ein Dev-Server, nimm einen anderen Port
   (`DC_URL=http://localhost:5299`).
+- Lieferung immer als Commit auf deinem Branch + PR, nicht als ZIP oder Ordner neben dem Repo.
+  Texturen, die du selbst erzeugst (z. B. NumPy), gelten als prozedural: das Erzeuger-Skript gehoert mit ins Repo
+  (`blender/lib/` bzw. HD-Repo `blender/tasks_hd/`), damit der Bau reproduzierbar bleibt.
 - Der Haupt-Checkout `../leyonet-dc-public` gehoert Claude: dort nichts aendern, nichts committen.
 - Commits: `git add <nur betroffene Dateien>` und `git commit -m "<typ>: Gnn <was>"` (typ = feat, fix, perf, docs, chore).
 - Push nur den eigenen Branch: `git push origin codex/Gnn-kurzname`, danach Pull Request **nach `develop`** mit dem Bericht als Beschreibung.
