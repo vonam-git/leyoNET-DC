@@ -14,7 +14,7 @@ bpy.context.view_layer.update()
 dg = bpy.context.evaluated_depsgraph_get()
 n = sum(len(o.evaluated_get(dg).data.loop_triangles) for o in [rack, *doors])
 print("Rack-Tris", n)
-assert n <= 50000
+assert n <= 8000, "G01: Web-Budget inklusive beider Tueren"
 out = render.RENDER_DIR / "G01"
 out.mkdir(parents=True, exist_ok=True)
 ok, _ = check_overlap.report(out / "overlap.json", [rack, *doors])

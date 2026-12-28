@@ -859,6 +859,20 @@ def build_badge_reader(name="badge_reader", collection=None):
     return obj
 
 
+def _web_rack_edges(obj, bevel, min_length):
+    """G01: Web-Fasen nur an langen Profilen, keine Zusatzringe an Leitungen."""
+    if obj.get("hd"):
+        return
+    mesh = obj.data
+    weight = mesh.attributes.new("bevel_weight_edge", "FLOAT", "EDGE")
+    for edge in mesh.edges:
+        a, b = edge.vertices
+        if (mesh.vertices[a].co - mesh.vertices[b].co).length > min_length:
+            weight.data[edge.index].value = 1.0
+    bevel.limit_method = "WEIGHT"
+    bevel.segments = 1
+
+
 def build_rack_doors(rack, depth=1.200, width=0.600, height=2.000, plinth_h=0.050, collection=None):
     """Rack-Tueren (2026-12-08): vorne und hinten je ein Fluegel aus Lochblech (80 % offen) in einem Rahmen, Griff mit
     Schwenkhebel und Schliesszylinder (das Spiel schliesst ab). Ursprung jedes Fluegels = Scharnier, damit das Spiel ihn
@@ -908,6 +922,7 @@ def build_rack_doors(rack, depth=1.200, width=0.600, height=2.000, plinth_h=0.05
         d = dm.finish("rack_door", collection=collection)
         m = d.modifiers.new("Bevel", "BEVEL")                   # Realismus-Regel 1, Detailteil: 0.5 mm / 2
         m.width, m.segments, m.limit_method, m.angle_limit, m.use_clamp_overlap = 0.0015, 2, "ANGLE", 0.5236, True
+        _web_rack_edges(d, m, 0.10)
         d.location = hinge
         d.parent = rack
         d["leyonet_overlay"] = "door"
@@ -1138,7 +1153,10 @@ def build_rack_42he(name="rack_42he", width=0.600, depth=1.200, height=2.000,
         for offset in (-0.005, 0.005):
             path = [(sx * (0.22 + offset), y1 - 0.012 - 0.009 * (k % 2),
                      rz0 + (rz1 - rz0) * k / 12) for k in range(13)]
-            tube(mb.bm, catmull_rom(path, samples_per_m=16), 0.003, mb._mi("plastic_black"), sides=8)
+            line = catmull_rom(path, samples_per_m=16)
+            # HD hat acht Seiten und Zwischenpunkte. Web folgt den 13 Stuetzpunkten.
+            hd = hasattr(mb, "holes")
+            tube(mb.bm, line if hd else line[::2], 0.003, mb._mi("plastic_black"), sides=8 if hd else 6)
         for k in range(1, 6):
             z = rz0 + (rz1 - rz0) * k / 6
             mb.box(sx * 0.210, sx * 0.230, y1 - 0.017, y1, z - 0.003, z + 0.003, "rubber")
@@ -1147,6 +1165,7 @@ def build_rack_42he(name="rack_42he", width=0.600, depth=1.200, height=2.000,
     bevel = obj.modifiers.new("Bevel", "BEVEL")
     bevel.width, bevel.segments, bevel.angle_limit = 0.0005, 2, 0.5236
     bevel.material = obj.data.materials.find(RACK_SKIN)
+    _web_rack_edges(obj, bevel, 0.25)
     obj["z_u1"] = z_u1
     obj["y_front_rail"] = yfr
     obj["y_rear_rail"] = yrr
