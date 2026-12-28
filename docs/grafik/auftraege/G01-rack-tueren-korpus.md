@@ -1,6 +1,6 @@
 # G01 - Rack-Türen und Rack-Korpus wie echte Schränke
 
-Status: offen
+Status: zurueck (siehe docs/grafik/pruefung/2026-12-28-G01.md)
 Branch: `codex/G01-rack` (öffentlich) + `codex/G01-rack` (HD-Repo)
 Priorität: 1
 
