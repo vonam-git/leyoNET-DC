@@ -19,8 +19,10 @@ function verlauf() {
     const d = Math.hypot(Math.max(dx - 0.55, 0), Math.max(dy - 0.55, 0)) / 0.45;
     const a = Math.max(0, 1 - d) ** 1.6;
     const i = (y * n + x) * 4;
-    img.data[i] = img.data[i + 1] = img.data[i + 2] = 0;
-    img.data[i + 3] = Math.round(a * 255);
+    // alphaMap liest in three.js den GRUENkanal (nicht Alpha): Verlauf als Grauwert, Alpha voll
+    // (Fix 2026-12-28, Hinweis Codex G02: vorher RGB = 0 -> Schatten seit Q3 unsichtbar)
+    img.data[i] = img.data[i + 1] = img.data[i + 2] = Math.round(a * 255);
+    img.data[i + 3] = 255;
   }
   g.putImageData(img, 0, 0);
   const t = new THREE.CanvasTexture(c);

@@ -2,6 +2,18 @@
 
 Alle Versionen von leyoNET DC. Copyright © 2026 Mark v. A., AGPL-3.0-or-later.
 
+## Unveröffentlicht
+
+### Neu
+
+- Server-Racks: Lochblechtüren, durch die man Geräte und LEDs sieht; Schrank mit Seitenwänden, Griffmulden, Sockel,
+  Dach und HE-Ziffern (Web und HD). Die Türen erscheinen wie bisher nur in Levels mit Zutrittssystem.
+
+### Behoben
+
+- Kontaktschatten unter Geräten auf Boden und Tisch waren unsichtbar (Verlauf im falschen Farbkanal); jetzt stehen
+  Rechner, Monitor, Telefon und Co. sichtbar auf ihrer Fläche.
+
 ## 2.3.1 – 2026-12-24
 
 ### Behoben
