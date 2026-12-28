@@ -1,6 +1,6 @@
 # G02 - Serverraum: Licht, Doppelboden, Wände
 
-Status: offen (nach G01)
+Status: offen - freigegeben 2026-12-28 (G01 ist auf develop)
 Branch: `codex/G02-rz-licht`
 Priorität: 2
 
