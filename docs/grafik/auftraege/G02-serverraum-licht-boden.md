@@ -70,7 +70,7 @@ wie eine graue Fläche.
   - PVC-Kantenschutz grau.
   - Leichte Höhen- und Farbvariation je Platte (± 3 %).
   - Lochplatten: echte Lochung mit dunklem Hohlraum darunter (Web: Maske plus dunkle Unterlage; HD: Geometrie).
-- **Wände:** Sichtbeton-Charakter mit Schalungsfugen und Ankerlöchern (Leitplanken Kap. 2), Albedo 110–160.
+- **Wände:** Sichtbeton-Charakter mit Schalungsfugen und Ankerlöchern (Leitplanken Kap. 2), Albedo 140–185.
 - **Aussenpflaster** (`build_outside`): Kachelung mit Makro-Variation brechen; Fugen mit Sand und Moos am Rand (Normal und Roughness).
 
 ## Abnahme
