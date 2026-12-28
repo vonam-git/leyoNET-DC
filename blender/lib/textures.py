@@ -69,10 +69,12 @@ SETS = {
     "rack_black":          dict(asset="Metal027", tile=0.5, rough=0.55, noise=0.03,
                                 color=(0.012, 0.012, 0.013)),        # RAL 9005 powder coat
     "rack_powder":         dict(asset="Metal027", tile=0.5, rough=0.50, noise=0.03,
-                                color=(0.040, 0.041, 0.045)),        # Rack-Gehaeuse RAL 9005 matt (~4 % Reflexion)
+                                color=(0.040, 0.041, 0.045),
+                                wear=("Fingerprints002", "Roughness", 0.10, [(0.37, 0.24, 0.065)])),
     # Rack-Tueren (2026-12-08): Lochblech schwarz pulverbeschichtet, Loecher per Opacity-Map (man sieht die Geraete dahinter)
-    "rack_door_perf":      dict(asset="SheetMetal002", tile=0.15, size=1024, rough=0.50, metal=0.0,
+    "rack_door_perf":      dict(asset="Metal027", tile=0.147, size=1024, rough=0.50, metal=0.0,
                                 color=(0.040, 0.041, 0.045), opacity=True),
+    "rack_seal": dict(asset="Plastic012A", tile=0.1, rough=0.80, color=(0.009, 0.009, 0.010)),
     "rack_plinth":         dict(asset="Metal027", tile=0.5, rough=0.70,
                                 color=(0.008, 0.008, 0.009)),
     "steel_zinc":          dict(asset="Metal009", tile=0.3, rough=0.36, metal=1.0),
@@ -405,6 +407,40 @@ def derived_orm(name):
 _SHARED = {}   # shared ORM path -> (G mean, source mean, has AO), once per Blender session
 
 
+def _rack_mask(size):
+    """G01: 26 x 30 versetzte Reihen, 147 mm Kachel, 5 mm Schluesselweite."""
+    folder = OUT / f"g01_{size}"
+    folder.mkdir(parents=True, exist_ok=True)
+    paths = [folder / f"rack_door_perf_{kind}.png" for kind in ("color", "normal")]
+    if all(p.exists() and p.stat().st_mtime >= Path(__file__).stat().st_mtime for p in paths):
+        return paths
+    t = (np.arange(size, dtype=np.float32) + 0.5) / size
+    x, y = t[None, :] * 26, t[:, None] * 15
+    # Abstand zur naechsten Sechseckkante in beiden Teilgittern.
+    def distance(shift):
+        dx = abs((x + shift) % 1 - 0.5)
+        dy = abs((y + shift) % 1 - 0.5)
+        return np.maximum(dx, 0.5 * dx + 1.5 * dy)
+    d = np.minimum(distance(0), distance(0.5)) - 2.5 * 26 / 147
+    mask = np.clip(0.5 + d * size / 26, 0, 1)
+    h = np.clip(d / 0.055, 0, 1) * (0.022 * size / 26)
+    u, v = [(np.roll(h, 1, i) - np.roll(h, -1, i)) * 0.5 for i in (1, 0)]
+    f = 0.5 / np.sqrt(1 + u*u + v*v)
+    # Im PNG liegt die Deckung separat. Blatt und Stege behalten dieselbe Albedo.
+    color = SETS["rack_door_perf"]["color"]
+    rgba = [np.full_like(mask, 1.055 * c**(1 / 2.4) - 0.055) for c in color] + [mask]
+    normal = (0.5 + u*f, 0.5 + v*f, 0.5 + f, np.ones_like(mask))
+    for path, data in zip(paths, (rgba, normal)):
+        img = bpy.data.images.new(path.stem, size, size, alpha=path == paths[0])
+        img.colorspace_settings.name = "Non-Color"
+        img.alpha_mode = "CHANNEL_PACKED"
+        img.pixels.foreach_set(np.stack(data, axis=2).astype('f').ravel())
+        img.file_format = "PNG"
+        img.save(filepath=str(path))
+        bpy.data.images.remove(img)
+    return paths
+
+
 def get(name):
     """Principled material `name` from SETS (created once per file)."""
     mat = bpy.data.materials.get(name)
@@ -412,7 +448,13 @@ def get(name):
         return mat
     d = SETS[name]
     size = d.get("size", SIZE_DEFAULT)
-    orm_path, stats = derived_orm(name)
+    perf = _rack_mask(size) if name == "rack_door_perf" else None
+    maps = d.get("procedural")
+    if maps:
+        orm_path = maps["ORM"]
+        stats = dict(rough_factor=1.0, metal_factor=1.0, ao=False)
+    else:
+        orm_path, stats = derived_orm(name)
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
     nt = mat.node_tree
@@ -430,14 +472,18 @@ def get(name):
         nt.links.new(mp.outputs["Vector"], t.inputs["Vector"])
         return t
 
-    if d.get("image"):                    # Plan v17 W: eigenes Bild als Grundfarbe (Bilder an der Wand), Normal/ORM aus dem Set
+    if perf:
+        col = tex(perf[0], "sRGB")
+    elif maps:
+        col = tex(maps["BaseColor"], "sRGB")
+    elif d.get("image"):                    # Plan v17 W: eigenes Bild als Grundfarbe (Bilder an der Wand), Normal/ORM aus dem Set
         col = nt.nodes.new("ShaderNodeTexImage")
         col.image = _load(ROOT / d["image"], "sRGB")
         nt.links.new(mp.outputs["Vector"], col.inputs["Vector"])
     else:
         col = tex(_sized(d["asset"], "Color", size), "sRGB")
     tint = None
-    if d.get("color"):
+    if not (maps or perf) and d.get("color"):
         tint = _tint(col.image, d["color"])
         if max(tint) > 1.0:               # brighter than the set: own albedo, no factor
             col.image = _load(_recolor(_sized(d["asset"], "Color", size), name, tint), "sRGB")
@@ -466,16 +512,18 @@ def get(name):
         nt.links.new(sep.outputs[ch], mul.inputs[0])
         mul.inputs[1].default_value = f
         nt.links.new(mul.outputs[0], bsdf.inputs[sock])
-    nrm = tex(_sized(d["asset"], "NormalGL", NORMAL_SIZE.get(d["asset"], d.get("nsize", size))), "Non-Color")
+    normal = maps["NormalGL"] if maps else perf[1] if perf else _sized(
+        d["asset"], "NormalGL", NORMAL_SIZE.get(d["asset"], d.get("nsize", size)))
+    nrm = tex(normal, "Non-Color")
     nm = nt.nodes.new("ShaderNodeNormalMap")
     nm.uv_map = "UVMap"
     nt.links.new(nrm.outputs["Color"], nm.inputs["Color"])
     nt.links.new(nm.outputs["Normal"], bsdf.inputs["Normal"])
     if d.get("opacity"):
-        op = tex(_sized(d["asset"], "Opacity", size), "Non-Color")
+        op = col if perf else tex(_sized(d["asset"], "Opacity", size), "Non-Color")
         rnd = nt.nodes.new("ShaderNodeMath")
         rnd.operation = "ROUND"                       # glTF alphaMode MASK, cutoff 0.5
-        nt.links.new(op.outputs["Color"], rnd.inputs[0])
+        nt.links.new(op.outputs["Alpha" if perf else "Color"], rnd.inputs[0])
         nt.links.new(rnd.outputs[0], bsdf.inputs["Alpha"])
         mat.surface_render_method = "DITHERED"
     elif d.get("alpha") is not None:
@@ -485,6 +533,8 @@ def get(name):
                      "tile_m": d["tile"], "size": size, "orm": orm_path.name,
                      "rough_factor": round(stats["rough_factor"], 4),
                      "metal_factor": stats["metal_factor"], "orm_ao": stats["ao"]}
+    if maps:
+        mat["texset"].update({"source": "prozedural", "asset": name, "license": "Eigenentwicklung"})
     if tint:
         mat["texset"]["tint"] = [round(t, 4) for t in tint]
     if d.get("image"):
