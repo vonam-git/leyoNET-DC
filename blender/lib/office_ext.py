@@ -199,7 +199,7 @@ def build_lights():
             for y in ys:
                 lb.box(x - 0.30, x + 0.30, y - 0.30, y + 0.30, HC - 0.012, HC, "brushed_steel", skip=("+z",))
                 lb.box(x - 0.285, x + 0.285, y - 0.285, y + 0.285, HC - 0.014, HC - 0.012,
-                       "led_diffuser_warm" if "walls" in ROOMS[key] else "led_diffuser", skip=("+z",))     # Plan v17 W: Bueros 3000 K
+                       "led_diffuser_3500" if "walls" in ROOMS[key] else "led_diffuser", skip=("+z",))     # Plan v17 W: Bueros 3500 K
     ym = (CORR["y0"] + CORR["y1"]) / 2
     for xc in (9.4, 11.8, 14.2, 15.9):                                 # Gang Ost: Laengspanels wie im Gang
         lb.box(xc - 0.60, xc + 0.60, ym - 0.15, ym + 0.15, HC - 0.030, HC, "brushed_steel", skip=("+z",))
@@ -284,14 +284,14 @@ def _room_signs():
     return out
 
 
-def build_furniture():
+def build_furniture(hd=False):
     """Tische/Stuehle (B7-B12, L1), Empfangstheke (E1), Drucktisch, Regale, LWL-Durchfuehrung, Wandschrank-Platz.
     Returns (roots, slots, screens)."""
     roots, slots, screens = [], [], []
     for key, ws, x, y, face, kind in DESKS:
-        desk = buero_moebel.build_office_desk(f"desk_{ws}", length=1.6, depth=0.8, wall=-1 if face == "-x" else 1)
+        desk = buero_moebel.build_office_desk(f"desk_{ws}", length=1.6, depth=0.8, cable=True, wall=-1 if face == "-x" else 1)
         desk.location = (x, y, 0.0)
-        chair = buero_moebel.build_office_chair(f"chair_{ws}")
+        chair = buero_moebel.build_office_chair(f"chair_{ws}", mesh_sheet=True, woven=hd)
         chair.location = (x + (0.78 if face == "-x" else -0.78), y, 0.0)
         chair.rotation_euler = (0.0, 0.0, _yaw_to(face))
         roots += [desk, chair]
@@ -308,7 +308,7 @@ def build_furniture():
                         leyonet_room="E", leyonet_ws="notebook"))
     slots.append(_empty("slot_phone_E1", (15.6, -4.66, 0.73), _yaw_to("+y"), leyonet_slot="phone", leyonet_slot_index=1,
                         leyonet_room="E", leyonet_ws="slot_ws_E1"))
-    ch = buero_moebel.build_office_chair("chair_E1")
+    ch = buero_moebel.build_office_chair("chair_E1", mesh_sheet=True, woven=hd)
     ch.location, ch.rotation_euler = (15.0, -5.35, 0.0), (0.0, 0.0, _yaw_to("+y"))
     roots.append(ch)
     # Druck/Kopie: Unterschrank mit Platz fuer den Multifunktionsdrucker, Papierregal
@@ -360,11 +360,14 @@ VIEWS = {
 }
 
 
-def build_office_ext():
+def build_office_ext(hd=False):
+    from . import office_finish
+    windows = WINDOWS
+    office_finish.setup(ROOMS, windows, _wall_plane, hd)
     shell, frames, glass = build_shell()
     lights = build_lights()
     trunk, labels, outlet_slots = build_trunking()
-    roots, slots, screens = build_furniture()
+    roots, slots, screens = build_furniture(hd)
     doorframes = build_door_frames()
     signs = _room_signs()
     switches = build_switches(SWITCHES)
