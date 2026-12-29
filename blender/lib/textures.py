@@ -520,10 +520,11 @@ def get(name):
     nt.links.new(nrm.outputs["Color"], nm.inputs["Color"])
     nt.links.new(nm.outputs["Normal"], bsdf.inputs["Normal"])
     if d.get("opacity"):
-        op = col if perf else tex(_sized(d["asset"], "Opacity", size), "Non-Color")
+        packed = perf or d.get("packed_alpha")
+        op = col if packed else tex(_sized(d["asset"], "Opacity", size), "Non-Color")
         rnd = nt.nodes.new("ShaderNodeMath")
         rnd.operation = "ROUND"                       # glTF alphaMode MASK, cutoff 0.5
-        nt.links.new(op.outputs["Alpha" if perf else "Color"], rnd.inputs[0])
+        nt.links.new(op.outputs["Alpha" if packed else "Color"], rnd.inputs[0])
         nt.links.new(rnd.outputs[0], bsdf.inputs["Alpha"])
         mat.surface_render_method = "DITHERED"
     elif d.get("alpha") is not None:

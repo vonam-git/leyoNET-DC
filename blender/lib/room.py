@@ -269,7 +269,7 @@ def build_cold_aisle_containment(x0=RACK_FRONT_X, x1=AISLE_X1, y0=ROW_Y0, y1=ROW
 def build_raised_floor(w=W, d=D, cell=0.60, origin=(RACK_FRONT_X, ROW_Y0), joint=0.002,
                        thick=0.030, void=0.30,
                        perforated=((RACK_FRONT_X, AISLE_X1), (ROW_Y0, ROW_Y1)),
-                       worn=((RACK_FRONT_X, W), (0.0, ROW_Y0))):
+                       worn=((RACK_FRONT_X, W), (0.0, ROW_Y0)), rz=False, hd=False):
     """Raised floor: grid aligned to the rack front / row start, tiles cut at the
     walls. Returns (tiles_obj, perforated_obj, subfloor_obj)."""
     ox, oy = origin
@@ -287,11 +287,33 @@ def build_raised_floor(w=W, d=D, cell=0.60, origin=(RACK_FRONT_X, ROW_Y0), joint
             is_worn = inside(cx, worn[0]) and inside(cy, worn[1])
             mb = perf if is_perf else solid
             top = "floor_tile_perforated" if is_perf else ("floor_tile_hpl_worn" if is_worn else "floor_tile_hpl")
-            mb.box(a0, a1, b0, b1, -thick, 0.0, top, skip=("-z", "-x", "+x", "-y", "+y"))
-            mb.box(a0, a1, b0, b1, -thick, 0.0, "tile_edge_pvc", skip=("-z", "+z"))
+            # G02: Oberkante in den Rackreihen exakt auf Slot-Hoehe lassen.
+            rack_zone = inside(cx, perforated[0]) and inside(cy, (perforated[1][0]-1.2, perforated[1][1]+1.2))
+            z = -0.00012 * ((round(cx*10)*17 + round(cy*10)*7) % 5) if rz and not rack_zone else 0.0
+            top_only = ("-z", "-x", "+x", "-y", "+y")
+            if rz and is_perf and hd:
+                from .rz_finish import vent_plate
+                vent_plate(mb, a0, a1, b0, b1, z)
+            else:
+                mb.box(a0, a1, b0, b1, -thick, z, top, skip=top_only)
+            if rz and is_perf:
+                # Bleibt innerhalb der Verwerfungszone des Saughebers in boden.js.
+                mb.box(a0, a1, b0, b1, -thick, -0.023, "port_black", skip=top_only)
+            mb.box(a0, a1, b0, b1, -thick, z, "tile_edge_pvc", skip=("-z", "+z"))
     tiles, perf_obj = solid.finish("room"), perf.finish("room")
     for o in (tiles, perf_obj):
         uvtools.grid_project(o, origin, cell)
+        if rz:
+            # 2 x 2 Farbmuster. HD-Geometrie und Web-Maske haben dieselben Achsen.
+            uv = o.data.uv_layers.active.data
+            for face in o.data.polygons:
+                if face.normal.z < 0.5:
+                    continue
+                i, j = (int((face.center[k]-origin[k]) // cell) for k in (0, 1))
+                for li in face.loop_indices:
+                    co = o.data.vertices[o.data.loops[li].vertex_index].co
+                    u, v = (co.x-origin[0]-i*cell, co.y-origin[1]-j*cell) if o == perf_obj else uv[li].uv
+                    uv[li].uv = (u + ((i*17+j*7+i*j) % 2)*cell, v + ((i*3+j*5+i//2) % 2)*cell)
     mb = MeshBuilder("subfloor")
     mb.box(0, w, 0, d, -void - 0.02, -void, "subfloor_concrete", skip=("-z", "-x", "+x", "-y", "+y"))
     sub = mb.finish("room")
