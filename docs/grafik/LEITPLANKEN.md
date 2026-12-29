@@ -81,6 +81,8 @@ Ein Auftrag ist erst fertig, wenn alles hier gruen ist. Bericht: `docs/grafik/be
 4. **Export** nur ueber `bake.py` + `OPTIMIZE_CMD`; `glb_report.py` vorher/nachher (Groesse, Tris, Texturen).
 5. **Spiel-Messung** `game/scripts/qualitaet.mjs beide`: SSIM der betroffenen Ansichten darf nicht sinken;
    Zielwerte stehen im Auftrag. Bildreihe `reihe_*.png` vorher/nachher nebeneinander.
+   Spanne (YHIGH - YLOW) nur in Ansichten ohne Aussenblick werten: Cycles zeigt draussen Weiss, das Spiel Himmel und
+   Park; SSIM sinkt dort auch durch Spiel-Inhalte (Graffiti, Geraete), die der Bake nicht kennt (Pruefung G02).
 6. **Spiel-Ueberlappung** `game/scripts/ueberlappung.mjs`: 0 Treffer.
 7. **Tests** `cd game && npm run check` rc=0 und `node scripts/herkunft-bot.mjs --check` gruen.
 8. **Herkunft**: jede neue Quelle in `docs/herkunft.json`.

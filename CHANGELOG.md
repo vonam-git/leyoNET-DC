@@ -8,6 +8,8 @@ Alle Versionen von leyoNET DC. Copyright © 2026 Mark v. A., AGPL-3.0-or-later.
 
 - Server-Racks: Lochblechtüren, durch die man Geräte und LEDs sieht; Schrank mit Seitenwänden, Griffmulden, Sockel,
   Dach und HE-Ziffern (Web und HD). Die Türen erscheinen wie bisher nur in Levels mit Zutrittssystem.
+- Serverraum: Linienleuchten über den Gängen, Doppelboden mit Fugen und Kantenschutz, Lochplatten mit echten
+  Öffnungen, Sichtbeton mit Schalungsfugen, Bürostuhl mit Netzrücken, Aussenpflaster mit Sand und Moos (Web und HD).
 
 ### Behoben
 

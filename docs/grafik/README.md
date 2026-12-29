@@ -20,8 +20,8 @@ Codex arbeitet als Grafiker nach Auftraegen von Claude. Einstieg fuer Codex: `AG
 | Nr. | Thema | Prioritaet | Status |
 |---|---|---|---|
 | [G01](auftraege/G01-rack-tueren-korpus.md) | Rack-Tueren (Lochblech) und Rack-Korpus | 1 | abgenommen 2026-12-28 (PR #39, HD-PR #1), [Pruefung](pruefung/2026-12-28-G01.md) |
-| [G02](auftraege/G02-serverraum-licht-boden.md) | Serverraum: Licht, Doppelboden, Waende | 2 | offen - als naechstes |
-| [G03](auftraege/G03-gebaeude-aussen.md) | Gebaeude aussen: Fassade, Attika, Sockel, Eingang | 3 | offen |
+| [G02](auftraege/G02-serverraum-licht-boden.md) | Serverraum: Licht, Doppelboden, Waende | 2 | abgenommen 2026-12-29 (PR #40, HD-PR #2), [Pruefung](pruefung/2026-12-29-G02.md) |
+| [G03](auftraege/G03-gebaeude-aussen.md) | Gebaeude aussen: Fassade, Attika, Sockel, Eingang | 3 | offen - als naechstes |
 | [G04](auftraege/G04-buero-feinschliff.md) | Bueros: Bilder, Stuehle, Tageslicht, Kontaktschatten | 4 | offen |
 | [G05](auftraege/G05-vegetation.md) | Baeume, Buesche, Wiese, Ferne | 5 | offen |
 
