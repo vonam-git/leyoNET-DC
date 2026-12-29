@@ -6,10 +6,10 @@
       "png": "assets/build/room_v3/LM_room.png",
       "res": 2048,
       "samples": 64,
-      "scale": 39.983299255371094,
-      "coverage": 0.5167701244354248,
-      "mean_encoded": 0.08685735613107681,
-      "clipped_frac": 0.005835318347342619,
+      "scale": 2.2905964851379395,
+      "coverage": 0.5295686721801758,
+      "mean_encoded": 0.28987181186676025,
+      "clipped_frac": 0.005258485160086657,
       "denoised": true
     },
     "corridor": {
@@ -17,10 +17,10 @@
       "png": "assets/build/room_v3/LM_corridor.png",
       "res": 1024,
       "samples": 64,
-      "scale": 41.74683380126953,
+      "scale": 41.8194465637207,
       "coverage": 0.35184478759765625,
-      "mean_encoded": 0.11188845336437225,
-      "clipped_frac": 0.005103866253225492,
+      "mean_encoded": 0.11102569848299026,
+      "clipped_frac": 0.005120129236507145,
       "denoised": true
     },
     "desk_1": {
@@ -28,10 +28,10 @@
       "png": "assets/build/room_v3/LM_desk_1.png",
       "res": 1024,
       "samples": 64,
-      "scale": 1.401963710784912,
-      "coverage": 0.5515117645263672,
-      "mean_encoded": 0.47482770681381226,
-      "clipped_frac": 0.009213179273113357,
+      "scale": 1.2033915519714355,
+      "coverage": 0.5508518218994141,
+      "mean_encoded": 0.470864862203598,
+      "clipped_frac": 0.011478333131351603,
       "denoised": true
     },
     "props": {
@@ -39,10 +39,10 @@
       "png": "assets/build/room_v3/LM_props.png",
       "res": 1024,
       "samples": 64,
-      "scale": 3.4685330390930176,
+      "scale": 3.7181708812713623,
       "coverage": 0.2651376724243164,
-      "mean_encoded": 0.3400813341140747,
-      "clipped_frac": 0.00642047069064122,
+      "mean_encoded": 0.22027012705802917,
+      "clipped_frac": 0.006697432171413978,
       "denoised": true
     }
   },
