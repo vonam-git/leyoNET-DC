@@ -1,0 +1,181 @@
+/* leyo Familie – Design-Tokens (Einzige Quelle der Wahrheit: leyoNET website/httpdocs/css/site.css)
+   Stand: 29.12.2026. Werte 1:1 aus leyoNET übernommen; nichts erfunden.
+   Nutzung: in jedem Projekt diese Datei einbinden/kopieren und nur über var(--token) stylen.
+   Hell ist Standard; Dunkel über prefers-color-scheme ODER [data-theme='dark'].
+   Ergänzungen der Familie (Radien, --accent) sind unten als Zusatz markiert. */
+
+:root {
+  /* Flächen & Text */
+  --paper: #ffffff;
+  --canvas: #f5f7fa;
+  --grid: #cfd6df;
+  --ink: #000000;
+  --text: #18212c;
+  --muted: #55606f;
+  --graphite: #8a8f98;   /* das "leyo" im Logo */
+  --line: #d3d9e1;
+  --cable: #4a5566;
+
+  /* Konsole / CLI */
+  --console: #18212c;
+  --console-text: #e3e9f0;
+  --prompt: #8fd18f;     /* das leyo-Grün */
+
+  /* Fokus & Protokoll-Akzente */
+  --focus: #b4530a;
+  --arp: #c27c0e;
+  --arp-bg: #f5e3b3;
+  --icmp: #1d5fd6;
+  --icmp-bg: #d6e4fb;
+  --port: #16a34a;       /* Familien-Akzent (Grün) */
+
+  /* OSI-Schichtfarben (Pakete, Leiste) */
+  --osi-7: #8e44ad;
+  --osi-4: #2e86c1;
+  --osi-3: #16a085;
+  --osi-2: #d68910;
+  --osi-1: #7f8c8d;
+
+  /* Schrift */
+  --mono: 'Courier New', 'Nimbus Mono PS', 'Liberation Mono', Courier, monospace;
+  --sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --code: ui-monospace, 'Cascadia Mono', 'SF Mono', Menlo, Consolas, monospace;
+
+  /* Weitere */
+  --on-ink: #ffffff;
+  --ink-hover: #2a3442;
+  --top-bg: rgba(255, 255, 255, 0.92);
+  --band: #000000;
+  --bar: #eef1f5;
+  --row-line: #edf0f4;
+  --flash: #fff6d6;
+  --sw-bg: #dff3e8;
+  --r-bg: #fde9d7;
+  --arp-ink: #7a4d05;
+  --icmp-ink: #123f91;
+  --shadow: rgba(24, 33, 44, 0.45);
+
+  /* Layout */
+  --wrap: 1180px;
+  --gutter: clamp(16px, 4vw, 40px);
+
+  /* --- Zusatz der Familie (nicht im Original als Variablen, aber dort verwendete Werte) --- */
+  --radius-code: 4px;
+  --radius-nav: 6px;
+  --radius-btn: 8px;
+  --radius-card: 14px;
+  --radius-pill: 999px;
+  --dot-size: 24px;      /* Rasterweite der Punktfläche */
+
+  /* Familien-Akzent: Standard Grün. Pro Produkt optional überschreiben (nur für kleine
+     Marken-Tags/Badges, nie für die Grundfläche – alle Produkte sollen gleich wirken). */
+  --accent: var(--port);
+}
+
+/* Dunkel automatisch nach System, solange nicht ausdrücklich hell gewählt */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --paper: #0e131b;
+    --canvas: #141b25;
+    --grid: #2b3543;
+    --ink: #ffffff;
+    --text: #dbe3ec;
+    --muted: #9ba7b6;
+    --line: #283240;
+    --cable: #9ba7b6;
+    --console: #070b12;
+    --focus: #f59e0b;
+    --arp: #e3a63c;
+    --arp-bg: #3d2d0f;
+    --icmp: #6fa2ff;
+    --icmp-bg: #142a50;
+    --port: #22c55e;
+    --osi-7: #b57fd0;
+    --osi-4: #5dade2;
+    --osi-3: #3cc9a7;
+    --osi-2: #f0b252;
+    --osi-1: #a3adb0;
+    --on-ink: #000000;
+    --ink-hover: #d3dae3;
+    --top-bg: rgba(14, 19, 27, 0.9);
+    --band: #05080d;
+    --bar: #1a222e;
+    --row-line: #1f2833;
+    --flash: #2f2a12;
+    --sw-bg: #10301f;
+    --r-bg: #3a2311;
+    --arp-ink: #f5c76b;
+    --icmp-ink: #b3cbff;
+    --shadow: rgba(0, 0, 0, 0.7);
+  }
+}
+
+/* Dunkel fest erzwungen */
+:root[data-theme='dark'] {
+  --paper: #0e131b;
+  --canvas: #141b25;
+  --grid: #2b3543;
+  --ink: #ffffff;
+  --text: #dbe3ec;
+  --muted: #9ba7b6;
+  --line: #283240;
+  --cable: #9ba7b6;
+  --console: #070b12;
+  --focus: #f59e0b;
+  --arp: #e3a63c;
+  --arp-bg: #3d2d0f;
+  --icmp: #6fa2ff;
+  --icmp-bg: #142a50;
+  --port: #22c55e;
+  --osi-7: #b57fd0;
+  --osi-4: #5dade2;
+  --osi-3: #3cc9a7;
+  --osi-2: #f0b252;
+  --osi-1: #a3adb0;
+  --on-ink: #000000;
+  --ink-hover: #d3dae3;
+  --top-bg: rgba(14, 19, 27, 0.9);
+  --band: #05080d;
+  --bar: #1a222e;
+  --row-line: #1f2833;
+  --flash: #2f2a12;
+  --sw-bg: #10301f;
+  --r-bg: #3a2311;
+  --arp-ink: #f5c76b;
+  --icmp-ink: #b3cbff;
+  --shadow: rgba(0, 0, 0, 0.7);
+  color-scheme: dark;
+}
+
+/* Wiederkehrende Bausteine, die jedes Projekt braucht ------------------------------ */
+
+/* Grundfläche „wie im Programm“: Punktraster */
+.leyo-canvas {
+  background: var(--canvas) radial-gradient(var(--grid) 1.1px, transparent 1.2px) 0 0 / var(--dot-size) var(--dot-size);
+}
+
+/* Fokus-Ring (Barrierefreiheit) */
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+  border-radius: 3px;
+}
+
+/* Knopf: ink (gefüllt) und line (Umriss) */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5em;
+  min-height: 46px;
+  padding: 0 1.2rem;
+  border-radius: var(--radius-btn);
+  font: 600 1rem/1 var(--sans);
+  text-decoration: none;
+  border: 2px solid var(--ink);
+  transition: background-color 0.15s, color 0.15s;
+  white-space: nowrap;
+}
+.btn-ink  { background: var(--ink);   color: var(--on-ink); }
+.btn-ink:hover  { background: var(--ink-hover); border-color: var(--ink-hover); }
+.btn-line { background: var(--paper); color: var(--ink); }
+.btn-line:hover { background: var(--canvas); }

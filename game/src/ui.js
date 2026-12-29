@@ -18,6 +18,7 @@ import { ANLEITUNG, kaufliste } from './anleitung.js';
 import { rich } from './menus.js';
 import { el } from './dom.js';
 import { coveragePlan } from './coverage.js'; // Plan v14 C6b
+import { LeyoosSitzung } from './leyoos-adapter.js'; // leyoOS-Weboberflaeche im Notebook-Browser
 
 // Bedienoberflaeche (Plan v2): Notebook-Fenster (Netzwerk / Terminal / Konsole), Shop + Inventar,
 // Level-Menue, Bildschirm-Texturen der Notebooks. Alles spricht nur ueber Kern-Intents
@@ -1519,6 +1520,21 @@ export class GameUI {
   /** Browser (Plan v5 C): Seite in der leyoNET-Simulation abrufen (DNS, TCP, HTTP) und anzeigen.
    *  Die Seite laeuft ohne Skripte (iframe sandbox, gleicher Ursprung nur fuers Abfangen der Links),
    *  eine CSP blockt alles von aussen - Bilder kommen als data:-URL aus der Simulation. */
+  /** leyoOS-Oberflaeche eines Geraets im Rahmen; Anfragen beantwortet leyoos-adapter.js (eine Sitzung je Rahmen) */
+  _leyoosFrame(device, name) {
+    const frame = el('iframe', { class: 'br-leyoos', title: `leyoOS ${name}`, src: `${import.meta.env.BASE_URL}leyoos/index.html` });
+    frame.style.cssText = 'width:100%;height:100%;border:0;background:#fff';
+    const sitzung = new LeyoosSitzung(this.kern, device, { basis: import.meta.env.BASE_URL });
+    const hoeren = async (e) => {
+      if (!frame.isConnected) { window.removeEventListener('message', hoeren); return; }
+      if (e.source !== frame.contentWindow || e.origin !== location.origin || e.data?.typ !== 'leyoos') return;
+      const { status, daten } = await sitzung.anfrage(e.data);
+      frame.contentWindow?.postMessage({ typ: 'leyoos-antwort', id: e.data.id, status, daten }, location.origin);
+    };
+    window.addEventListener('message', hoeren);
+    return frame;
+  }
+
   _browserTab(nb) {
     this._browser ??= new Map();
     const mem = this._browser.get(nb) ?? { url: 'http://', back: [] };
@@ -1571,6 +1587,20 @@ export class GameUI {
       if (push && last?.url && last.url !== url) mem.back.push(last.url);
       addr.value = url;
       steps.replaceChildren(el('li', { class: 'muted' }, 'lädt …'));
+      // leyoOS (User 2026-12-29): Verwaltungsadresse eines Switches/Routers -> echte leyoOS-Oberflaeche, wenn erreichbar
+      const ly = await this.kern().send({ action: 'leyoos_ziel', from: nb, url });
+      if (ly.type === 'ack' && (ly.device || ly.host)) {
+        last = null;
+        mem.url = addr.value = `https://${ly.host}/`;
+        lock.textContent = ly.device ? '⚠️' : 'ⓘ';
+        lock.className = `br-lock ${ly.device ? 'warn' : ''}`;
+        lock.title = ly.device ? 'Selbst signiertes Zertifikat (ab Werk). In echt: Fingerabdruck mit der Gerätekonsole vergleichen.' : '';
+        steps.replaceChildren(...(ly.steps ?? []).map((t, i, a) => el('li', { class: !ly.device && i === a.length - 1 ? 'err' : '' }, t)));
+        page.closest('.ui-win')?.classList.toggle('wide', !!ly.device); // leyoOS braucht Platz (Seitenleiste + Tabellen)
+        page.replaceChildren(ly.device ? this._leyoosFrame(ly.device, ly.hostname)
+          : el('div', { class: 'br-fail' }, el('b', {}, 'Seite nicht erreichbar'), el('span', {}, (ly.steps ?? []).at(-1) ?? '')));
+        return;
+      }
       const r = await this.kern().send({ action: 'host_http', device: nb, url });
       if (r.type === 'reject') { last = { url, ok: false, status: null, steps: [r.reason] }; render(); return; }
       last = r;

@@ -16,6 +16,8 @@
 | Favicon |  | leyoNET, branding/favicon.svg (eigene Gestaltung von Mark) | Marke leyoNET, nicht Teil der AGPL |
 | App-Icons (PNG) |  | leyoNET, branding/favicon.svg (eigene Gestaltung von Mark), als PNG gerendert | Marke leyoNET, nicht Teil der AGPL |
 | Web-App-Manifest (Offline, installierbar) |  | eigener Code (Plan v10 P1) | AGPL-3.0-or-later |
+| leyoOS-Logo (Weboberfläche der Netzgeräte) |  | leyoOS (leyo-Familie, Mark), public/logo.svg, übernommen mit game/scripts/leyoos-sync.mjs | Marke leyoOS, nicht Teil der AGPL |
+| leyoOS-Weboberfläche der Netzgeräte |  | leyoOS (eigener Code der leyo-Familie, committeter Stand laut stand.json), übernommen mit game/scripts/leyoos-sync.mjs, Texte inkl. Feldtexte des leyoNET-Kerns; einbettung.js eigener Code des Spiels (User 2026-12-29: darf ins öffentliche Repo) | AGPL-3.0-or-later |
 | Lizenztexte |  | erzeugt vom Herkunfts-Bot aus den installierten Paketen | Lizenztexte der Pakete |
 | Server-Einstellungen |  | eigene Datei | AGPL-3.0-or-later |
 

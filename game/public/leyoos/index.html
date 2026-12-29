@@ -1,0 +1,691 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>leyoOS</title>
+    <link rel="icon" href="logo.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="farben.css" />
+    <link rel="stylesheet" href="tokens.css" />
+    <link rel="stylesheet" href="app.css" />
+    <script src="einbettung.js"></script>
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <svg width="0" height="0" class="visually-hidden" aria-hidden="true">
+      <symbol id="wortmarke" viewBox="38 45 356 100">
+        <g fill="#8a8f98" stroke="#8a8f98" stroke-width="5" stroke-linecap="round">
+        <path d="M 48,66 L 48,116" fill="none"/>
+        <circle cx="48" cy="66" r="5" stroke="none"/>
+        <circle cx="48" cy="116" r="5" stroke="none"/>
+        </g>
+        <g fill="#8a8f98" font-family="'Courier New', Courier, monospace" font-size="88" font-weight="400">
+        <text x="76" y="120">e</text>
+        <text x="188" y="120">o</text>
+        </g>
+        <g stroke="#8a8f98" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none">
+        <path d="M 140,85 L 158,110 L 180,85 M 158,110 L 144,136"/>
+        </g>
+        <g fill="#8a8f98">
+        <circle cx="140" cy="85" r="5"/>
+        <circle cx="180" cy="85" r="5"/>
+        <circle cx="144" cy="136" r="5"/>
+        </g>
+        <text x="244" y="120" fill="currentColor" font-family="'Courier New', Courier, monospace" font-size="112" font-weight="700">OS</text>
+      </symbol>
+    </svg>
+
+    <div id="anmeldeSeite" class="login-wrap leyo-canvas" hidden>
+      <div class="login-side" aria-hidden="true">
+        <svg viewBox="0 0 320 320" class="topo">
+          <path d="M60 80 L160 160 L270 90 M160 160 L110 260 M160 160 L250 240 M60 80 L40 190 L110 260" />
+          <circle cx="60" cy="80" r="9" /><circle cx="270" cy="90" r="9" /><circle cx="40" cy="190" r="7" />
+          <circle cx="110" cy="260" r="9" /><circle cx="250" cy="240" r="7" /><rect x="146" y="146" width="28" height="28" rx="7" />
+        </svg>
+      </div>
+      <form id="anmeldung" class="login-card">
+        <svg class="wortmarke" viewBox="0 0 356 100" role="img" aria-label="leyoOS"><use href="#wortmarke" /></svg>
+        <h1 data-t="anmeldung.titel"></h1>
+        <label class="field"><span data-t="anmeldung.name"></span><input name="name" autocomplete="username" autocapitalize="none" required maxlength="32" /></label>
+        <label class="field"><span data-t="anmeldung.passwort"></span><input name="passwort" type="password" autocomplete="current-password" required maxlength="1024" /></label>
+        <p class="msg error" role="alert" id="anmeldeFehler"></p>
+        <button class="haupt wide" data-t="anmeldung.los"></button>
+        <p class="muted small" data-t="anmeldung.hinweis"></p>
+        <button type="button" class="quiet" id="spracheVorher" data-t="app.sprache"></button>
+      </form>
+    </div>
+
+    <div id="app" class="admin-page" hidden>
+      <aside class="nav">
+        <div class="brand">
+          <svg class="wortmarke" viewBox="0 0 356 100" role="img" aria-label="leyoOS"><use href="#wortmarke" /></svg>
+          <span class="brand-sub" id="rolle"></span>
+        </div>
+        <nav id="navigation">
+          <div class="group">
+            <span class="group-label" data-t="gruppe.ueberblick"></span>
+            <button type="button" class="nav-item" id="tab-schnittstellen"><svg class="icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 3v5 M15 3v5 M6 8h12v3a6 6 0 0 1-12 0z M12 17v4" /></svg><span class="label" data-t="tab.schnittstellen"></span></button>
+            <button type="button" class="nav-item" id="tab-nachbarn"><svg class="icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6 M16 4.5a3.3 3.3 0 0 1 0 6.3 M18 14.3c1.8.8 3 2.7 3 5.2" /></svg><span class="label" data-t="tab.nachbarn"></span></button>
+            <button type="button" class="nav-item" id="tab-mitschnitt"><svg class="icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10z M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z" /></svg><span class="label" data-t="tab.mitschnitt"></span></button>
+            <button type="button" class="nav-item" id="tab-messung"><svg class="icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16z M12 13V9 M9.5 2h5 M18.5 6.5l1.5-1.5" /></svg><span class="label" data-t="tab.messung"></span></button>
+          </div>
+          <div class="group">
+            <span class="group-label" data-t="gruppe.rolle"></span>
+            <button type="button" class="nav-item" id="tab-switch"><svg class="icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5z M3 13l9 5 9-5 M3 17l9 5 9-5" /></svg><span class="label" data-t="tab.switch"></span></button>
+            <button type="button" class="nav-item" id="tab-router"><svg class="icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M3 12h18 M12 3c3 3 3 15 0 18 M12 3c-3 3-3 15 0 18" /></svg><span class="label" data-t="tab.router"></span></button>
+            <button type="button" class="nav-item" id="tab-sonde"><svg class="icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z" /></svg><span class="label" data-t="tab.sonde"></span></button>
+          </div>
+          <div class="group">
+            <span class="group-label" data-t="gruppe.verwaltung"></span>
+            <button type="button" class="nav-item" id="tab-geraet"><svg class="icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M19 12l2-1-1-3-2 .3-1.4-1.4L17 5l-3-1-1 2h-2L10 4 7 5l.4 2-1.4 1.4L4 8l-1 3 2 1v0l-2 1 1 3 2-.3 1.4 1.4L7 19l3 1 1-2h2l1 2 3-1-.4-2 1.4-1.4 2 .4 1-3z" /></svg><span class="label" data-t="tab.geraet"></span></button>
+          </div>
+        </nav>
+        <div class="foot">
+          <div class="account"><span class="avatar"><svg class="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z M9 12l2 2 4-4" /></svg></span><strong id="wer"></strong></div>
+          <button type="button" class="nav-item" id="hilfeKnopf"><svg class="icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5V14 M12 17h.01" /></svg><span class="label" data-t="app.hilfe"></span></button>
+          <button type="button" class="nav-item" id="sprache"><svg class="icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z" /></svg><span class="label" data-t="app.sprache"></span></button>
+          <button type="button" class="nav-item" id="abmelden"><svg class="icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M14 4H5v16h9 M10 12h10 M16 8l4 4-4 4" /></svg><span class="label" data-t="app.abmelden"></span></button>
+        </div>
+      </aside>
+
+      <main class="content leyo-canvas">
+        <div class="inner">
+          <div class="meldungen">
+            <div id="banner" class="live-bar" role="status" hidden><span class="led live"></span><span id="bannerText"></span></div>
+            <div id="probe" class="live-bar warn" hidden>
+              <span class="led warn"></span>
+              <strong id="probeText"></strong>
+              <button type="button" class="haupt" id="probeJa" data-t="sw.bestaetigen"></button>
+              <button type="button" id="probeNein" data-t="sw.zurueck"></button>
+            </div>
+            <p class="msg error" role="alert" id="appFehler"></p>
+          </div>
+
+          <section id="seite-schnittstellen" aria-labelledby="titel-schnittstellen" hidden>
+            <header class="page-head">
+              <div>
+                <h2 id="titel-schnittstellen" data-t="tab.schnittstellen"></h2>
+                <p class="muted" data-t="ss.hinweis"></p>
+              </div>
+              <span class="muted small sync"><span class="led ok"></span><span data-t="ss.auto"></span></span>
+            </header>
+            <div class="panel" id="patch" hidden>
+              <h3 data-t="ss.patch"></h3>
+              <ol class="ports" id="patchfeld"></ol>
+              <ul class="port-legend">
+                <li><span class="led ok"></span><span data-t="so.verbunden"></span></li>
+                <li><span class="led"></span><span data-t="so.keinKabel"></span></li>
+              </ul>
+            </div>
+            <div class="rollen">
+              <table>
+                <thead>
+                  <tr>
+                    <th data-t="ss.name"></th>
+                    <th data-t="ss.art"></th>
+                    <th data-t="ss.zustand"></th>
+                    <th data-t="ss.geschwindigkeit"></th>
+                    <th data-t="ss.mac"></th>
+                    <th class="zahl" data-t="ss.mtu"></th>
+                    <th data-t="ss.bridge"></th>
+                    <th class="zahl" data-t="ss.rx"></th>
+                    <th class="zahl" data-t="ss.tx"></th>
+                    <th class="zahl" data-t="ss.rate"></th>
+                    <th class="zahl" data-t="ss.fehler"></th>
+                  </tr>
+                </thead>
+                <tbody id="ssListe"></tbody>
+              </table>
+            </div>
+            <p id="ssFehlend"></p>
+            <div id="sfp" hidden>
+              <h3 data-t="sfp.titel"></h3>
+              <div class="rollen">
+                <table>
+                  <thead>
+                    <tr>
+                      <th data-t="ss.name"></th>
+                      <th data-t="sfp.modul"></th>
+                      <th data-t="sfp.verfahren"></th>
+                      <th data-t="sfp.reichweite"></th>
+                      <th class="zahl" data-t="sfp.temperatur"></th>
+                      <th class="zahl" data-t="sfp.spannung"></th>
+                      <th class="zahl" data-t="sfp.strom"></th>
+                      <th class="zahl" data-t="sfp.senden"></th>
+                      <th class="zahl" data-t="sfp.empfangen"></th>
+                    </tr>
+                  </thead>
+                  <tbody id="sfpListe"></tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+
+          <section id="seite-nachbarn" aria-labelledby="titel-nachbarn" hidden>
+            <header class="page-head">
+              <div>
+                <h2 id="titel-nachbarn" data-t="tab.nachbarn"></h2>
+                <p class="muted" data-t="nb.hinweis"></p>
+              </div>
+            </header>
+            <form id="nbSuche" class="panel steuerung">
+              <label><span data-t="ms.schnittstelle"></span><select name="schnittstelle" required></select></label>
+              <button class="haupt" id="nbStart" data-t="nb.suchen"></button>
+            </form>
+            <p id="nbStatus" role="status"></p>
+            <div class="rollen">
+              <table>
+                <thead>
+                  <tr>
+                    <th data-t="ms.schnittstelle"></th>
+                    <th data-t="nb.name"></th>
+                    <th data-t="nb.chassis"></th>
+                    <th data-t="nb.port"></th>
+                    <th data-t="nb.faehigkeiten"></th>
+                    <th data-t="nb.adressen"></th>
+                    <th data-t="nb.gesehen"></th>
+                    <th data-t="nb.bis"></th>
+                  </tr>
+                </thead>
+                <tbody id="nbListe"></tbody>
+              </table>
+            </div>
+          </section>
+
+          <section id="seite-mitschnitt" aria-labelledby="titel-mitschnitt" hidden>
+            <header class="page-head">
+              <div>
+                <h2 id="titel-mitschnitt" data-t="tab.mitschnitt"></h2>
+                <p class="muted" data-t="ms.datenschutz"></p>
+              </div>
+            </header>
+            <form id="steuerung" class="panel steuerung">
+              <label><span data-t="ms.schnittstelle"></span><select name="schnittstelle" required></select></label>
+              <label><span data-t="ms.filter"></span><select name="filter"></select></label>
+              <label><span data-t="ms.dauer"></span><input name="dauer" type="number" min="10" max="3600" value="300" required /></label>
+              <label><span data-t="ms.snaplen"></span><input name="snaplen" type="number" min="64" max="1518" value="128" required /></label>
+              <label id="promiskFeld"><input name="promisk" type="checkbox" /> <b data-t="ms.promisk"></b></label>
+              <button class="haupt" id="start" data-t="ms.start"></button>
+              <button type="button" id="stopp" data-t="ms.stopp"></button>
+              <button type="button" id="msDatei" data-t="ms.datei"></button>
+              <button type="button" id="verwerfen" data-t="ms.verwerfen"></button>
+            </form>
+            <p id="msChip" class="hinweis" data-t="ms.chip" hidden></p>
+            <p id="msStatus" role="status"></p>
+            <div class="rollen" id="rahmen">
+              <table>
+                <thead>
+                  <tr>
+                    <th class="zahl" data-t="liste.nr"></th>
+                    <th data-t="liste.zeit"></th>
+                    <th data-t="ms.schnittstelle"></th>
+                    <th data-t="liste.quelle"></th>
+                    <th data-t="liste.ziel"></th>
+                    <th data-t="liste.protokoll"></th>
+                    <th class="zahl" data-t="liste.laenge"></th>
+                    <th data-t="liste.info"></th>
+                  </tr>
+                </thead>
+                <tbody id="msListe"></tbody>
+              </table>
+            </div>
+            <div id="detail"></div>
+          </section>
+
+          <section id="seite-messung" aria-labelledby="titel-messung" hidden>
+            <header class="page-head">
+              <div>
+                <h2 id="titel-messung" data-t="tab.messung"></h2>
+                <p class="muted" data-t="me.einleitung"></p>
+              </div>
+            </header>
+            <form id="meForm" class="panel steuerung">
+              <label><span data-t="me.art"></span><select name="art">
+                <option value="ziel" data-t="me.artZiel"></option>
+                <option value="ports" data-t="me.artPorts"></option>
+              </select></label>
+              <label data-art="ziel"><span data-t="me.ziel"></span><input name="ziel" maxlength="39" size="24" autocomplete="off" autocapitalize="none" spellcheck="false" /></label>
+              <label data-art="ziel" id="meUeber"><span data-t="me.ueber"></span><select name="ueber">
+                <option value="verwaltung" data-t="me.verwaltung"></option>
+                <option value="router" data-t="tab.router"></option>
+              </select></label>
+              <label data-art="ports"><span data-t="so.erster"></span><select name="von"></select></label>
+              <label data-art="ports"><span data-t="so.zweiter"></span><select name="nach"></select></label>
+              <label><span data-t="me.anzahl"></span><input name="anzahl" type="number" min="1" max="600" value="20" required /></label>
+              <label><span data-t="me.abstand"></span><input name="abstand" type="number" min="10" max="1000" value="200" required /></label>
+              <label><span data-t="me.groesse"></span><input name="groesse" type="number" min="64" max="1500" value="64" required /></label>
+              <button class="haupt" id="meStart" data-t="me.start"></button>
+              <button type="button" id="meStopp" data-t="ms.stopp" disabled></button>
+            </form>
+            <p class="hinweis" id="meHinweis"></p>
+            <p id="meStatus" role="status"></p>
+            <div class="rollen" id="meErgebnis" hidden>
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col" data-t="me.richtung"></th>
+                    <th scope="col" class="zahl" data-t="me.gesendet"></th>
+                    <th scope="col" class="zahl" data-t="me.verloren"></th>
+                    <th scope="col" class="zahl" data-t="me.min"></th>
+                    <th scope="col" class="zahl" data-t="me.mittel"></th>
+                    <th scope="col" class="zahl" data-t="me.max"></th>
+                    <th scope="col" class="zahl" data-t="me.schwankung"></th>
+                  </tr>
+                </thead>
+                <tbody id="meListe"></tbody>
+              </table>
+            </div>
+          </section>
+
+          <section id="seite-switch" aria-labelledby="titel-switch" hidden>
+            <header class="page-head">
+              <div>
+                <h2 id="titel-switch" data-t="tab.switch"></h2>
+                <p class="muted" data-t="sw.hinweis"></p>
+              </div>
+            </header>
+            <p class="lage"><span class="led" id="swLed"></span><span id="swStatus" role="status"></span></p>
+            <form id="swForm" hidden>
+              <fieldset id="swFeld">
+                <div class="panel steuerung">
+                  <label><input type="checkbox" name="stp" /> <b data-t="sw.stp"></b></label>
+                  <label><span data-t="sw.prioritaet"></span><select name="prioritaet"></select></label>
+                </div>
+                <h3 data-t="sw.vlans"></h3>
+                <div class="rollen">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th class="zahl" data-t="sw.vlan"></th>
+                        <th data-t="sw.vlanName"></th>
+                        <th></th>
+                      </tr>
+                    </thead>
+                    <tbody id="swVlans"></tbody>
+                  </table>
+                </div>
+                <div class="steuerung">
+                  <label><span data-t="sw.vlanNeu"></span><input name="vlanNeu" type="number" min="2" max="4094" /></label>
+                  <button type="button" id="swVlanDazu" data-t="sw.vlanDazu"></button>
+                </div>
+                <h3 data-t="sw.anschluesse"></h3>
+                <div class="rollen">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th data-t="ms.schnittstelle"></th>
+                        <th data-t="sw.kernel"></th>
+                        <th data-t="sw.imSwitch"></th>
+                        <th data-t="sw.art"></th>
+                        <th data-t="sw.accessVlan"></th>
+                        <th data-t="sw.erlaubt"></th>
+                        <th data-t="sw.nativ"></th>
+                        <th data-t="sw.guard"></th>
+                        <th data-t="sw.aus"></th>
+                      </tr>
+                    </thead>
+                    <tbody id="swPorts"></tbody>
+                  </table>
+                </div>
+                <div class="panel steuerung leiste" id="swLeiste">
+                  <label><span data-t="sw.frist"></span><select name="frist"></select></label>
+                  <button class="haupt" data-t="sw.vorschau"></button>
+                  <button type="button" id="swVerwerfen" data-t="sw.verwerfen"></button>
+                  <button type="button" id="swAufheben" data-t="sw.aufheben"></button>
+                  <span class="pill warn" id="swOffen" data-t="sw.offen" hidden></span>
+                </div>
+              </fieldset>
+            </form>
+          </section>
+
+          <section id="seite-router" aria-labelledby="titel-router" hidden>
+            <header class="page-head">
+              <div>
+                <h2 id="titel-router" data-t="tab.router"></h2>
+                <p class="muted" data-t="ro.hinweis"></p>
+              </div>
+            </header>
+            <p class="lage"><span class="led" id="roLed"></span><span id="roStatus" role="status"></span></p>
+            <div class="tabs" role="tablist" id="roReiter" aria-labelledby="titel-router" hidden>
+              <button type="button" role="tab" id="ro-tab-zustand" aria-controls="ro-seite-zustand" data-t="sw.kernel"></button>
+              <button type="button" role="tab" id="ro-tab-anschluesse" aria-controls="ro-seite-anschluesse" data-t="sw.anschluesse"></button>
+              <button type="button" role="tab" id="ro-tab-adressen" aria-controls="ro-seite-adressen" data-t="ro.reiter.adressen"></button>
+              <button type="button" role="tab" id="ro-tab-routen" aria-controls="ro-seite-routen" data-t="ro.reiter.routen"></button>
+              <button type="button" role="tab" id="ro-tab-firewall" aria-controls="ro-seite-firewall" data-t="fw.titel"></button>
+            </div>
+            <div id="ro-seite-zustand" role="tabpanel" aria-labelledby="ro-tab-zustand" hidden>
+              <p class="muted" id="roLeer" data-t="ro.leer"></p>
+              <div id="roAn" hidden>
+                <h3 data-t="ro.tabelle"></h3>
+                <div class="rollen">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th data-t="ro.ziel"></th>
+                        <th data-t="ro.ueber"></th>
+                        <th data-t="ms.schnittstelle"></th>
+                        <th class="zahl" data-t="ro.distance"></th>
+                        <th data-t="sw.kernel"></th>
+                      </tr>
+                    </thead>
+                    <tbody id="roTabelle"></tbody>
+                  </table>
+                </div>
+                <p id="roAussen"></p>
+                <p id="roDnsStand"></p>
+                <p id="roGesperrt"></p>
+              </div>
+            </div>
+            <form id="roForm" hidden>
+              <fieldset id="roFeld">
+                <div id="ro-seite-anschluesse" role="tabpanel" aria-labelledby="ro-tab-anschluesse" hidden>
+                  <h3 data-t="sw.anschluesse"></h3>
+                  <div class="rollen">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th data-t="ms.schnittstelle"></th>
+                          <th data-t="ro.ip"></th>
+                          <th data-t="ro.mask"></th>
+                          <th data-t="ro.nat"></th>
+                          <th data-t="ro.dhcp"></th>
+                        </tr>
+                      </thead>
+                      <tbody id="roPorts"></tbody>
+                    </table>
+                  </div>
+                  <h3 data-t="ro.subinterfaces"></h3>
+                  <div class="rollen">
+                    <table hidden>
+                      <thead>
+                        <tr>
+                          <th data-t="ro.parent"></th>
+                          <th data-t="ro.vlan"></th>
+                          <th data-t="ro.ip"></th>
+                          <th data-t="ro.mask"></th>
+                          <th></th>
+                        </tr>
+                      </thead>
+                      <tbody id="ro-subinterfaces"></tbody>
+                    </table>
+                  </div>
+                  <button type="button" id="ro-subinterfaces-dazu" data-t="ro.subinterfacesDazu"></button>
+                </div>
+                <div id="ro-seite-adressen" role="tabpanel" aria-labelledby="ro-tab-adressen" hidden>
+                  <h3 data-t="ro.verteilen"></h3>
+                  <p class="hinweis" data-t="ro.verteilenHinweis"></p>
+                  <p id="roPoolLeer" data-t="ro.keinNetz"></p>
+                  <div class="rollen" id="roPoolTabelle" hidden>
+                    <table>
+                      <thead>
+                        <tr>
+                          <th data-t="ro.netz"></th>
+                          <th data-t="ro.an"></th>
+                          <th data-t="ro.start"></th>
+                          <th data-t="ro.end"></th>
+                          <th data-t="ro.leaseTime"></th>
+                          <th data-t="ro.poolDns"></th>
+                        </tr>
+                      </thead>
+                      <tbody id="roPools"></tbody>
+                    </table>
+                  </div>
+                  <h3 data-t="ro.dns"></h3>
+                  <label><input type="checkbox" id="roDnsAn" /> <span data-t="ro.dnsAn"></span></label>
+                  <div id="roDnsFelder" hidden>
+                    <p class="hinweis" data-t="ro.dnsHinweis"></p>
+                    <div class="steuerung">
+                      <label><span data-t="ro.forwarder"></span><input name="forwarder" maxlength="15" size="15" autocomplete="off" spellcheck="false" /></label>
+                      <label><span data-t="ro.forwarder2"></span><input name="forwarder2" maxlength="15" size="15" autocomplete="off" spellcheck="false" /></label>
+                    </div>
+                  </div>
+                  <div id="roVergeben" hidden>
+                    <h3 data-t="ro.vergeben"></h3>
+                    <p class="hinweis" data-t="ro.vergebenHinweis"></p>
+                    <p id="roVergebenLeer" data-t="ro.vergebenLeer"></p>
+                    <div class="rollen" id="roVergebenTabelle" hidden>
+                      <table>
+                        <thead>
+                          <tr>
+                            <th data-t="ro.ip"></th>
+                            <th data-t="ro.mac"></th>
+                            <th data-t="ro.geraet"></th>
+                            <th data-t="ro.netz"></th>
+                            <th data-t="ro.rest"></th>
+                          </tr>
+                        </thead>
+                        <tbody id="roVergebenListe"></tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+                <div id="ro-seite-routen" role="tabpanel" aria-labelledby="ro-tab-routen" hidden>
+                  <h3 data-t="ro.routes"></h3>
+                  <div class="rollen">
+                    <table hidden>
+                      <thead>
+                        <tr>
+                          <th data-t="ro.network"></th>
+                          <th data-t="ro.mask"></th>
+                          <th data-t="ro.gateway"></th>
+                          <th data-t="ro.distance"></th>
+                          <th></th>
+                        </tr>
+                      </thead>
+                      <tbody id="ro-routes"></tbody>
+                    </table>
+                  </div>
+                  <button type="button" id="ro-routes-dazu" data-t="ro.routesDazu"></button>
+                  <h3 data-t="ro.portForwards"></h3>
+                  <div class="rollen">
+                    <table hidden>
+                      <thead>
+                        <tr>
+                          <th data-t="ro.protocol"></th>
+                          <th data-t="ro.port"></th>
+                          <th data-t="ro.to"></th>
+                          <th data-t="ro.toPort"></th>
+                          <th></th>
+                        </tr>
+                      </thead>
+                      <tbody id="ro-portForwards"></tbody>
+                    </table>
+                  </div>
+                  <button type="button" id="ro-portForwards-dazu" data-t="ro.portForwardsDazu"></button>
+                </div>
+                <div id="ro-seite-firewall" role="tabpanel" aria-labelledby="ro-tab-firewall" hidden>
+                  <h3 data-t="fw.titel"></h3>
+                  <label><input type="checkbox" id="fwAn" /> <span data-t="fw.an"></span></label>
+                  <div id="fwFelder" hidden>
+                    <p class="hinweis" data-t="fw.hinweis"></p>
+                    <datalist id="fwNetze"></datalist>
+                    <div class="rollen">
+                      <table id="fwTabelle" hidden>
+                        <thead>
+                          <tr>
+                            <th class="zahl" data-t="fw.nr"></th>
+                            <th data-t="fw.action"></th>
+                            <th data-t="fw.protocol"></th>
+                            <th data-t="fw.src"></th>
+                            <th data-t="fw.dst"></th>
+                            <th data-t="fw.port"></th>
+                            <th data-t="fw.iface"></th>
+                            <th></th>
+                          </tr>
+                        </thead>
+                        <tbody id="fwRegeln"></tbody>
+                      </table>
+                    </div>
+                    <button type="button" id="fwDazu" data-t="fw.dazu"></button>
+                    <div id="fwTore" hidden>
+                      <p id="fwToreText"></p>
+                      <button type="button" id="fwToreDazu" data-t="fw.toreDazu"></button>
+                    </div>
+                    <div class="steuerung">
+                      <label><span data-t="fw.standard"></span><select id="fwStandard">
+                          <option value="deny" data-t="fw.deny"></option>
+                      <option value="allow" data-t="fw.allow"></option></select></label>
+                    </div>
+                  </div>
+                  <div id="fwStand" hidden>
+                    <h3 data-t="fw.titel"></h3>
+                    <p class="hinweis" data-t="fw.trefferHinweis"></p>
+                    <div class="rollen">
+                      <table>
+                        <thead>
+                          <tr>
+                            <th class="zahl" data-t="fw.nr"></th>
+                            <th data-t="fw.regeln"></th>
+                            <th class="zahl" data-t="fw.treffer"></th>
+                          </tr>
+                        </thead>
+                        <tbody id="fwTreffer"></tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+                <div class="panel steuerung leiste" id="roLeiste">
+                  <label><span data-t="sw.frist"></span><select name="frist"></select></label>
+                  <button class="haupt" data-t="sw.vorschau"></button>
+                  <button type="button" id="roVerwerfen" data-t="sw.verwerfen"></button>
+                  <button type="button" id="roAufheben" data-t="ro.aufheben"></button>
+                  <span class="pill warn" id="roOffen" data-t="sw.offen" hidden></span>
+                </div>
+              </fieldset>
+            </form>
+          </section>
+
+          <section id="seite-sonde" aria-labelledby="titel-sonde" hidden>
+            <header class="page-head">
+              <div>
+                <h2 id="titel-sonde" data-t="tab.sonde"></h2>
+                <p class="muted" data-t="so.hinweis"></p>
+              </div>
+            </header>
+            <p class="lage"><span class="led" id="soLed"></span><span id="soStatus" role="status"></span></p>
+            <form id="soForm" class="panel steuerung" hidden>
+              <label><span data-t="so.erster"></span><select name="a"></select></label>
+              <label><span data-t="so.zweiter"></span><select name="b"></select></label>
+              <button class="haupt" id="soEin" data-t="so.ein"></button>
+            </form>
+            <div id="soAn" hidden>
+              <div class="rollen">
+                <table>
+                  <thead>
+                    <tr>
+                      <th data-t="so.richtung"></th>
+                      <th data-t="so.eingang"></th>
+                      <th class="zahl" data-t="so.rahmen"></th>
+                      <th class="zahl" data-t="so.menge"></th>
+                      <th class="zahl" data-t="so.verloren"></th>
+                    </tr>
+                  </thead>
+                  <tbody id="soListe"></tbody>
+                </table>
+              </div>
+              <p id="soWarnung"></p>
+              <button type="button" class="haupt" id="soMitschnitt" data-t="so.mitschnitt"></button>
+              <button type="button" id="soAus" data-t="so.aus"></button>
+            </div>
+          </section>
+
+          <section id="seite-geraet" aria-labelledby="titel-geraet" hidden>
+            <header class="page-head">
+              <div>
+                <h2 id="titel-geraet" data-t="tab.geraet"></h2>
+                <p class="muted" data-t="geraet.hinweis"></p>
+              </div>
+            </header>
+            <div class="panel">
+              <h3 data-t="zeit.titel"></h3>
+              <p id="zeitUhr"></p>
+              <p id="zeitStatus" role="status"></p>
+              <form id="zeitForm" hidden>
+                <p class="hinweis" data-t="zeit.hinweis"></p>
+                <div class="steuerung">
+                  <label><span data-t="zeit.server"></span><input name="server" maxlength="39" size="24" autocomplete="off" autocapitalize="none" spellcheck="false" /></label>
+                  <label><span data-t="zeit.server2"></span><input name="server2" maxlength="39" size="24" autocomplete="off" autocapitalize="none" spellcheck="false" /></label>
+                  <button class="haupt" data-t="zeit.uebernehmen"></button>
+                </div>
+              </form>
+            </div>
+            <div class="panel">
+              <h3 data-t="aus.titel"></h3>
+              <p class="hinweis" data-t="aus.hinweis"></p>
+              <p id="ausStand"></p>
+              <ul id="ausFehlt"></ul>
+              <div class="steuerung">
+                <button type="button" id="ausDatei" data-t="aus.hinaus" disabled></button>
+                <button type="button" id="ausOeffnen" data-t="aus.herein" disabled></button>
+                <input type="file" id="ausWahl" accept=".json,application/json" hidden />
+              </div>
+              <p class="msg error" role="alert" id="ausFehler"></p>
+              <div id="ausErgebnis" hidden>
+                <label><span data-t="aus.geraet"></span><select id="ausGeraet"></select></label>
+                <div id="ausTeile">
+                  <p><strong data-t="aus.zuordnung"></strong></p>
+                  <div class="rollen">
+                    <table>
+                      <thead><tr><th data-t="aus.dort"></th><th data-t="aus.hier"></th></tr></thead>
+                      <tbody id="ausPorts"></tbody>
+                    </table>
+                  </div>
+                  <div id="ausAchtung">
+                    <p data-t="aus.achtung"></p>
+                    <ul id="ausHinweise"></ul>
+                  </div>
+                  <label id="ausSchutz"><input type="checkbox" id="ausVerstanden" /> <span data-t="aus.verstanden"></span></label>
+                  <p class="hinweis" data-t="aus.danach"></p>
+                  <button type="button" class="haupt" id="ausUebernehmen" data-t="aus.uebernehmen"></button>
+                </div>
+              </div>
+            </div>
+            <div class="panel">
+              <h3 data-t="werk.titel"></h3>
+              <p class="hinweis" data-t="werk.hinweis"></p>
+              <button type="button" id="werk" data-t="werk.knopf"></button>
+            </div>
+          </section>
+
+          <footer id="fuss" class="muted small">
+            <span id="version"></span> · <a href="/quellcode.tar.gz" download data-t="app.quellcode"></a>
+          </footer>
+        </div>
+      </main>
+    </div>
+
+    <dialog id="vorschau" aria-labelledby="vorschauTitel">
+      <h2 id="vorschauTitel" data-t="sw.vorschauTitel"></h2>
+      <ul id="vorschauListe"></ul>
+      <p id="vorschauText"></p>
+      <button type="button" class="haupt" id="vorschauJa" data-t="sw.probe"></button>
+      <button type="button" id="vorschauNein" data-t="sw.abbrechen"></button>
+    </dialog>
+
+    <dialog id="soFrage" aria-labelledby="soFrageTitel">
+      <h2 id="soFrageTitel"></h2>
+      <p id="soFrageText"></p>
+      <p><strong id="soFrageWarnung"></strong></p>
+      <button type="button" class="haupt" id="soFrageJa" data-t="so.ja"></button>
+      <button type="button" id="soFrageNein" data-t="sw.abbrechen"></button>
+    </dialog>
+
+    <dialog id="werkFrage" aria-labelledby="werkTitel">
+      <form id="werkForm">
+        <h2 id="werkTitel" data-t="werk.frage"></h2>
+        <p data-t="werk.was"></p>
+        <p><strong data-t="werk.warnung"></strong></p>
+        <label><span data-t="werk.passwort"></span><input name="passwort" type="password" autocomplete="current-password" maxlength="1024" required /></label>
+        <p class="msg error" role="alert" id="werkFehler"></p>
+        <button class="haupt" id="werkJa" data-t="werk.ja"></button>
+        <button type="button" id="werkNein" data-t="sw.abbrechen"></button>
+      </form>
+    </dialog>
+
+    <dialog id="hilfe" aria-labelledby="hilfeTitel">
+      <h2 id="hilfeTitel" data-t="hilfe.titel"></h2>
+      <p id="hilfeText"></p>
+      <form method="dialog"><button data-t="hilfe.schliessen"></button></form>
+    </dialog>
+  </body>
+</html>
