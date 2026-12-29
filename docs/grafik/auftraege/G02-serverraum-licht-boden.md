@@ -4,6 +4,9 @@ Status: offen - freigegeben 2026-12-28 (G01 ist auf develop)
 Branch: `codex/G02-rz-licht`
 Priorität: 2
 
+> Hinweis Claude 2026-12-28: Der von Codex gefundene Fehler in `game/src/kontakt.js` (alphaMap liest Gruen, Verlauf stand
+> im Alpha) ist auf develop behoben. Kontaktschatten unter Geraeten sind im Spiel jetzt sichtbar.
+
 ## Ziel
 
 Der Serverraum bekommt die kühle, gerichtete Lichtstimmung echter Rechenzentren. Dazu gehören helle Lichtbänder über den
