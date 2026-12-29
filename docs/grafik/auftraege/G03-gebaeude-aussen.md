@@ -1,6 +1,6 @@
 # G03 - Gebäude von aussen: echte Architektur statt Kisten
 
-Status: offen - freigegeben 2026-12-29 (G02 ist auf develop)
+Status: abgenommen 2026-12-29 (PR #41, HD-PR #3)
 Branch: `codex/G03-fassade`
 Priorität: 3
 

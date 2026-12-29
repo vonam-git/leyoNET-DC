@@ -10,6 +10,9 @@ Alle Versionen von leyoNET DC. Copyright © 2026 Mark v. A., AGPL-3.0-or-later.
   Dach und HE-Ziffern (Web und HD). Die Türen erscheinen wie bisher nur in Levels mit Zutrittssystem.
 - Serverraum: Linienleuchten über den Gängen, Doppelboden mit Fugen und Kantenschutz, Lochplatten mit echten
   Öffnungen, Sichtbeton mit Schalungsfugen, Bürostuhl mit Netzrücken, Aussenpflaster mit Sand und Moos (Web und HD).
+- Gebäude aussen: ein Haus aus einem Guss mit Faserzementfassade, Flachdach mit Attika, Sockel, tiefen
+  Fensterlaibungen, Eingang mit Vordach und Hausnummer, Platz aus Betonplatten (Web und HD). Schattenseiten der
+  Fassade bekommen Licht vom Platz zurück statt nur blaues Himmelslicht.
 
 ### Behoben
 
