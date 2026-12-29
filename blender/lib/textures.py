@@ -108,6 +108,7 @@ SETS = {
     "window_alu":          dict(asset="Metal009", tile=0.5, rough=0.32, metal=1.0, noise=0.02,
                                 color=(0.55, 0.56, 0.58)),           # Pfosten-Riegel-Fassade, eloxiert
     "glass_front":         dict(asset="Smear004", tile=1.5, size=512, rough=None, alpha=0.10),
+    "facade":              dict(asset="Concrete030", tile=2.4, rough=0.79),
     "outside_paving":      dict(asset="PavingStones070", tile=2.5, size=1024, nsize=512, rough=0.80, noise=0.03),
     # Plan v11 R2b: Aussenwelt - Wiese und Buchstaben-Statue «vonam.ch»
     "meadow_grass":        dict(asset="Grass001", tile=2.0, size=1024, nsize=512, rough=0.92, noise=0.04),

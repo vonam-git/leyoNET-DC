@@ -16,7 +16,8 @@
   "prozedural": {
     "chair_mesh": "G02, selbst erzeugtes Stuhlgewebe mit Alpha-Maske in blender/lib/rz_finish.py.",
     "wall_concrete": "G02, Concrete030 mit eigener Schalung und Ankerstellen in blender/lib/rz_finish.py.",
-    "outside_paving": "G02, PavingStones070 mit Sand und Moos in blender/lib/rz_finish.py.",
+    "outside_paving": "G03, eigene Betonplatten im Halbverband in blender/lib/fassade.py. G02-Muster mit PavingStones070 in blender/lib/rz_finish.py.",
+    "facade": "G03, selbst erzeugter Atlas für Faserzement, Blech, Sockel, Kies und Gras in blender/lib/fassade.py.",
     "floor_tile_hpl": "G02, eigenes Plattenraster mit Kantenschutz in blender/lib/rz_finish.py.",
     "floor_tile_hpl_worn": "G02, eigenes Plattenraster mit SurfaceImperfections015 in blender/lib/rz_finish.py.",
     "floor_tile_perforated": "G02, eigenes Lochraster mit 50 mm Teilung in blender/lib/rz_finish.py.",
