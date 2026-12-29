@@ -127,13 +127,15 @@ def _paving(paths, n):
     _write(paths, color, relief, np.clip(rough*0.75 + 0.16 + sand*0.17 + moss*0.12, 0.45, 0.98), 5.88)
 
 
-def install(hd=False):
+def install(hd=False, paving=True):
     base_size = 2048 if hd else 1024
     root = textures.OUT / f"rz_{base_size}"
     root.mkdir(exist_ok=True, parents=True)
     for name, size in (("chair_mesh", 0.08), ("wall_concrete", 2.4), ("outside_paving", 5.88),
                        ("floor_tile_hpl", 1.2), ("floor_tile_hpl_worn", 1.2),
                        ("floor_tile_perforated", 1.2)):
+        if name == "outside_paving" and not paving:
+            continue
         n = 512 if name == "chair_mesh" else base_size
         paths = {key: root / f"{name}_{suffix}.png"
                  for key, suffix in (("BaseColor", "color"), ("NormalGL", "normal"), ("ORM", "orm"))}

@@ -119,7 +119,7 @@ def build_glass_front():
     return fr.finish("room"), gl.finish("room_glass")
 
 
-def build_outside():
+def build_outside(hd=False):
     """Terrasse (Pflaster) + heller Himmel. Returns (paving_obj, sky_obj)."""
     mb = MeshBuilder("outside_paving")
     # Plan v11 R2b: Terrasse 6 m tief, seitlich ums Gebaeude bis zur Wiese (keine Kante ins Leere)
@@ -132,10 +132,8 @@ def build_outside():
     sk6 = ("-z", "-x", "+x", "-y", "+y")
     mb.box(W + 0.40, EAST_WING_X_STEP, EAST_WING_Y1_VD, D + 0.12, -0.05, 0.0, "outside_paving", skip=sk6)   # hinter Verteiler/Druck
     mb.box(EAST_WING_X_STEP, W + 6.0, EAST_WING_Y1, D + 0.12, -0.05, 0.0, "outside_paving", skip=sk6)       # hinter Leitung
-    paving = mb.finish("room")
-    uvtools.box_project(paving, 1.0)
-    for loop in paving.data.uv_layers.active.data:
-        loop.uv.y -= D + 0.12
+    from . import fassade
+    paving = fassade.build(mb, hd)
     sk = MeshBuilder("outside_sky")
     sk.box(-40.0, W + 40.0, D + 14.0, D + 14.2, -1.0, 24.0, "sky_bright", skip=("+y", "-x", "+x", "-z", "+z"))
     sky = sk.finish("room_sky")
@@ -524,7 +522,7 @@ def _corr_door_manifest(name, label, wall, pos):
 def build_room_v3(hd=False):
     """Kompletter leerer Raum. Returns dict mit groups (Bake), unbaked, slots, parts."""
     from . import rz_finish
-    rz_finish.install(hd)
+    rz_finish.install(hd, paving=False)
     shell = build_shell()
     tiles, perf, sub = room.build_raised_floor(
         w=W, d=D, origin=(RACK_X0, ROW_A_FRONT), thick=FLOOR_THICK, void=FLOOR_VOID,
@@ -536,7 +534,7 @@ def build_room_v3(hd=False):
     leds = [rz_finish.aisle_light(f"led_band_{2*i+k+1}", a, b, y, H)
             for i, y in enumerate(LED_Y) for k, (a, b) in enumerate(((0.38, 4.05), (4.56, 7.62)))]
     frame, glass = build_glass_front()
-    paving, sky = build_outside()
+    paving, sky = build_outside(hd)
     marks, grommets = build_markings()
     trays = build_cable_trays()
     # Plan v11: Strom kommt aus dem Doppelboden (Unterverteilung + Stromrinnen), keine Abgangskaesten an der Decke mehr
@@ -579,7 +577,10 @@ def build_room_v3(hd=False):
     parts = [*shell.values(), tiles, perf, sub, door, door_frame, corr_shell, corr_lights, *corr_doors, *leds, frame, marks, grommets, door_glass, glass, paving,
              exit_sign]
     for o in parts:
-        if hd and o == perf:
+        if o == paving:
+            # Keine Zusatzsegmente an Kies und Rundrohren.
+            room.bevel(o, width=0.001, segments=2, angle=1.45)
+        elif hd and o == perf:
             # Die schraege Lochkante bildet selbst die Fase. Nur den Aussenrand abrunden.
             room.bevel(o, width=0.0015, angle=1.4)
         else:
