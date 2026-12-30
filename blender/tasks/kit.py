@@ -119,6 +119,9 @@ meta["kit_containment"] = {"length": float(containment["length"]), "width": floa
                            "height": float(containment["height"])}
 
 objs = [o for o in bpy.context.scene.objects if o.type == "MESH"]
+for obj in objs:
+    if obj.get("leyonet_overlay") == "port":
+        obj.hide_render = True  # Unsichtbare Klickflaechen im Spiel
 render.setup_lights(objs)
 render.render_front(NAME, objs, res_long=1600, samples=32, front=(0, -1, 0))
 render.render_turntable(NAME, objs, frames=8, res=(960, 720), samples=12, elevation=0.4)

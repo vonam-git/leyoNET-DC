@@ -248,6 +248,25 @@ def _low_ears(lb, he, inner_x, mat="device_dark", y0=-0.0025):
         lb.box(s * inner_x, s * PANEL_W / 2, y0, 0.0, z0, z1, mat)
 
 
+def _front_device(type_key, mb, lb, kind, he, depth, collection=None, **kwargs):
+    """Rueckseite und Overlays aus dem urspruenglichen Bau, gelochte Front aus dem gemeinsamen Atlas."""
+    from .details import Faceplate
+    obj = retrofit.finish_device(type_key,mb,lb,kind,he,depth,collection,**kwargs)
+    key = type_key.split("_")[0]
+    panel = Faceplate(key,bool(obj.get("hd")))
+    # Das Gehaeuse erhaelt die Fase im Profil. Die alte Front inklusive ihrer Details entfernen.
+    obj.modifiers.clear()
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    bmesh.ops.delete(bm,geom=[v for v in bm.verts if v.co.y < depth-0.016 or key in ("patchpanel","lwl")],context="VERTS")
+    bm.to_mesh(obj.data)
+    bm.free()
+    panel.controls(mb.ports)
+    panel.enclosure(he,depth)
+    panel.finish(obj)
+    return obj
+
+
 def build_server_1u(name="server_1u", depth=0.70, seed=0, collection=None):
     """Generic 1U server: 8x 2.5" bays (4x2), control panel, vents, rear PSUs/NICs.
     LEDs: _led_pwr, _led_health, _led_fault, _led_bay01..08, _led_psu1/2, _led_p01 (NIC1, Link), _led_nic2..4.
@@ -328,7 +347,7 @@ def build_server_1u(name="server_1u", depth=0.70, seed=0, collection=None):
     lb.box(-bw, bw, 0.0, depth, z0, z1, "device_silver", skip=("-y",))
     lb.box(-bw, bw, yb, 0.0, z0, z1, "device_dark", skip=("+y",))
     _low_ears(lb, 1, bw)
-    return retrofit.finish_device(f"server_1u_d{round(depth * 1000)}", mb, lb, "device", 1, depth,
+    return _front_device(f"server_1u_d{round(depth * 1000)}", mb, lb, "device", 1, depth,
                                   collection, rear_y=depth)
 
 
@@ -405,7 +424,7 @@ def build_switch_24(name="switch_24", depth=0.30, seed=0, collection=None, core=
     lb.box(-bw, bw, yf, depth, z0, z1, "device_dark")
     _low_ears(lb, 1, bw)
     kind = "coreswitch" if core else "poeswitch" if poe else "switch"
-    return retrofit.finish_device(f"{kind}_24_d{round(depth * 1000)}", mb, lb, "device", 1, depth,
+    return _front_device(f"{kind}_24_d{round(depth * 1000)}", mb, lb, "device", 1, depth,
                                   collection, rear_y=depth)
 
 
@@ -440,7 +459,7 @@ def _appliance_1u(name, type_key, labels, accent, depth=0.30, collection=None):
     lb = MeshBuilder(name)
     lb.box(-bw, bw, yf, depth, z0, z1, "device_dark")
     _low_ears(lb, 1, bw)
-    return retrofit.finish_device(type_key, mb, lb, "device", 1, depth, collection, rear_y=depth)
+    return _front_device(type_key, mb, lb, "device", 1, depth, collection, rear_y=depth)
 
 
 def build_kvm_1u(name="kvm_1u", depth=0.60, collection=None):
@@ -465,7 +484,7 @@ def build_kvm_1u(name="kvm_1u", depth=0.60, collection=None):
     lb = MeshBuilder(name)
     lb.box(-bw, bw, yf, depth, z0, z1, "device_dark")
     _low_ears(lb, 1, bw)
-    return retrofit.finish_device("kvm_1u", mb, lb, "device", 1, depth, collection, rear_y=depth)
+    return _front_device("kvm_1u", mb, lb, "device", 1, depth, collection, rear_y=depth)
 
 
 def build_router_1u(name="router_1u", collection=None):
@@ -517,7 +536,7 @@ def build_isp_ont_1u(name="isp_ont_1u", depth=0.22, collection=None):
     lb = MeshBuilder(name)
     lb.box(-bw, bw, yf, depth, z0, z1, "device_silver")
     _low_ears(lb, 1, bw)
-    return retrofit.finish_device("isp_ont_1u", mb, lb, "device", 1, depth, collection, rear_y=depth)
+    return _front_device("isp_ont_1u", mb, lb, "device", 1, depth, collection, rear_y=depth)
 
 
 def build_patchpanel_24(name="patchpanel_24", collection=None):
@@ -566,7 +585,7 @@ def build_patchpanel_24(name="patchpanel_24", collection=None):
     for s in (-1, 1):
         lb.box(s * span / 2, s * (span / 2 + 0.004), 0.0, depth, 0.0040, 0.0350, "rack_black",
                skip=("-y",))
-    return retrofit.finish_device("patchpanel_24", mb, lb, "device", 1, depth, collection, rear_y=None)
+    return _front_device("patchpanel_24", mb, lb, "device", 1, depth, collection, rear_y=None)
 
 
 def build_lwl_panel_12(name="lwl_panel_12", collection=None):
@@ -599,7 +618,7 @@ def build_lwl_panel_12(name="lwl_panel_12", collection=None):
     lb = MeshBuilder(name)
     lb.box(-PANEL_W / 2, PANEL_W / 2, yf, 0.0, z0, z1, "rack_black")
     lb.box(-span / 2 - 0.010, span / 2 + 0.010, 0.0, depth, 0.0030, 0.0415, "rack_black", skip=("-y",))
-    return retrofit.finish_device("lwl_panel_12", mb, lb, "device", 1, depth, collection, rear_y=None)
+    return _front_device("lwl_panel_12", mb, lb, "device", 1, depth, collection, rear_y=None)
 
 
 def build_pdu(name="pdu", style="1u", outlets=None, amps="3.2", collection=None):
@@ -638,7 +657,7 @@ def build_pdu(name="pdu", style="1u", outlets=None, amps="3.2", collection=None)
         lb = MeshBuilder(name)
         lb.box(-bw, bw, yf, depth, z0, z1, "device_dark")
         _low_ears(lb, 1, bw)
-        return retrofit.finish_device(f"pdu_1u_o{n}", mb, lb, "device", 1, depth, collection,
+        return _front_device(f"pdu_1u_o{n}", mb, lb, "device", 1, depth, collection,
                                       rear_y=depth, tex_long=retrofit.TEX_LONG_PLAIN)
 
     if style == "0u":
@@ -727,7 +746,7 @@ def build_ups_2u(name="ups_2u", depth=0.50, collection=None):
     lb.box(-bw, bw, yf, depth, z0, z1, "device_dark")
     lb.box(-0.1950, 0.1950, yf - 0.0060, yf, z0 + 0.0040, z1 - 0.0040, "plastic_black", skip=("+y",))
     _low_ears(lb, 2, bw)
-    return retrofit.finish_device("ups_2u", mb, lb, "device", 2, depth, collection, rear_y=depth)
+    return _front_device("ups_2u", mb, lb, "device", 2, depth, collection, rear_y=depth)
 
 
 def build_inrow_cooler(name="inrow_cooler", width=0.600, depth=1.200, height=2.000, collection=None):

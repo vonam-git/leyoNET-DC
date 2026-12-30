@@ -261,3 +261,274 @@ def desk_bins(desks, prefix):
         b.location = (x + (0.10 if face == "-x" else -0.10), y + 0.50, 0.0)
         out.append(b)
     return out
+
+
+# G06. Alle Masse im Frontbau in Millimetern, y waechst ins Gehaeuse.
+class Faceplate:
+    def __init__(self, key, hd):
+        from . import geraete_atlas as art
+        self.art, self.key, self.hd = art, key, hd
+        self.bm = bmesh.new()
+        self.uv = self.bm.loops.layers.uv.new("UVMap")
+        self.holes = []
+
+    def face(self, coords, surface):
+        vs = [self.bm.verts.new((x/1000,y/1000,z/1000)) for x,y,z in coords]
+        f = self.bm.faces.new(vs)
+        for loop,(x,y,z) in zip(f.loops,coords):
+            if surface == "print":
+                u,v = 250+x,self.art.bottom(self.key)-z
+            elif isinstance(surface, tuple):
+                a,b,c,d,x0,z0,w,h = surface
+                u,v = a+c*(x-x0)/w,b-d*(z-z0)/h
+            else:
+                u,v = self.art.tile(surface)
+                u += (x+y)*0.027
+                v -= (z+y)*0.027
+            loop[self.uv].uv = (u*self.art.S/self.art.SIZE,1-v*self.art.S/self.art.SIZE)
+
+    def plate(self,x,z,w,h,y,surface):
+        self.face([(x+i*w/2,y,z+j*h/2) for i,j in ((-1,-1),(1,-1),(1,1),(-1,1))],surface)
+
+    def bridge(self,a,b,c):
+        for i in range(len(a)):
+            self.face([a[i-1],b[i-1],b[i],a[i]],c)
+
+    def part(self,x,z,w,h,y,end,c,r=0.22,side=None,n=4):
+        # Gefaste Vorderkante, kleine Bauteile mit entsprechend kleinerem Radius.
+        def ring(t,delta):
+            if n==4:
+                return [(x+i*(w/2-delta),t,z+j*(h/2-delta)) for i,j in ((-1,-1),(1,-1),(1,1),(-1,1))]
+            return [(x+math.cos(i*math.tau/n)*(w/2-delta),t,z+math.sin(i*math.tau/n)*(h/2-delta)) for i in range(n)]
+        r = 0 if not self.hd and min(w,h)<2 else min(r,w*0.22,h*0.22,(end-y)*0.48)
+        a = ring(y,r)
+        self.face(a,c)
+        if r:
+            b = ring(y+r,0)
+            self.bridge(a,b,side or c)
+            a = b
+        self.bridge(a,ring(end,0),side or c)
+
+    def socket(self,x,z,w,h,y,c,notch=0,contacts=False):
+        # Umlaufender Schirm, Ausschnitt und versenkte Kontaktbank.
+        p = [(-w/2,-h/2),(w/2,-h/2),(w/2,h/2)]
+        if notch:
+            p += [(2.1,h/2),(2.1,h/2+2.1),(-2.1,h/2+2.1),(-2.1,h/2)]
+        p += [(-w/2,h/2)]
+        if notch<0:
+            p = [(i,-j) for i,j in reversed(p)]
+        a = [(x+i,y,z+j) for i,j in p]
+        b = [(i,y+4.8,j) for i,_,j in a]
+        self.bridge(b,a,"black")
+        self.face(b,"shade")
+        if contacts:
+            s = notch or 1
+            if self.hd:
+                for i in range(8):
+                    t=x+(i-3.5)*1.02
+                    self.part(t,z-s*2.55,0.49,2.85,y+2.25,y+4.8,"gold",0.09)
+                    self.face([(t-0.24,y+2.25,z-s*1.15),(t+0.24,y+2.25,z-s*1.15),
+                               (t+0.24,y+4.8,z-s*0.35),(t-0.24,y+4.8,z-s*0.35)],"gold")
+            else:
+                cz = z-s*2.3
+                self.plate(x,cz,10.6,3.3,y+2.7,(560,251,41,26,x,cz,10.6,3.3))
+        for s in (-1,1):
+            if s == notch:
+                self.part(x,z+s*(h/2+2.57),4.5,0.96,y,y+1,c,0.1)
+            else:
+                self.part(x,z+s*(h/2+0.5),w+2,1,y,y+1,c,0.12)
+        for sign in (-1,1):
+            self.part(x+sign*(w/2+0.5),z,1,h,y,y+1,c,0.1)
+
+    def jack(self,x,z,y,s,patch=False,console=False):
+        c = "blue" if console else "zinc"
+        self.holes.append((x-6.65,x+6.65,z-4.98-(s<0)*2.1,z+4.98+(s>0)*2.1))
+        self.socket(x,z,11.6,8.2,y,c,s,True)
+        for side in (-1,1):
+            self.part(x+side*4.45,z+s*5.7,4.5,3.2,y+0.04,y+0.9,c,0.13)
+            if not patch and not console:
+                self.plate(x+side*4.6,z+s*5.65,2.2,1.45,y-0.045,"amber" if side==1 else "green")
+            self.plate(x+side*3.9,z-s*4.58,1.4,0.44,y-0.04,"brushed")
+        if patch:
+            self.part(x,z+8.4,13.8,1.5,y-0.12,y+1.6,"edge")
+            self.part(x,z+9.35,12,0.55,y-0.11,y+1.2,"brushed")
+
+    def cage(self,x,z,y,plug):
+        self.holes.append((x-7,x+7,z-4.6,z+4.6))
+        self.socket(x,z,12.4,7.5,y,"zinc")
+        for s in (-1,1):
+            for i in range(3):
+                self.part(x+s*5.83,z-2.4+2.4*i,0.66,1,y+0.45,y+3,"brushed",0.12)
+        if plug:
+            self.part(x,z,11.1,7.1,y+0.08,y+4.6,"black")
+            self.part(x,z,7.6,2.9,y-0.15,y+0.08,"edge",0.08)
+        else:
+            self.part(x,z-2.9,10,0.45,y+2,y+4.8,"gold")
+
+    def bay(self,x,z,i):
+        self.holes.append((x-36.8,x+36.8,z-9,z+9))
+        self.part(x,z,74,18.2,-23.2,-18,"black",0.45)
+        self.part(x,z,72.4,16.8,-24.1,-23.2,"edge",0.36)
+        self.part(x,z,70.6,15.2,-24.6,-24.1,"shade")
+        self.plate(x-4,z,48,13,-24.8,(640,316,155,39,x-4,z,48,13))
+        for s in (-1,1):
+            self.part(x-3+s*26,z,3.8,12.8,-26.25,-24.6,"brushed",0.42)
+        self.part(x-3,z-4.2,49,3.9,-26.5,-25.1,"zinc",0.48,"brushed")
+        self.part(x-32,z,5.3,11.9,-26,-24.6,"black")
+        self.part(x-32,z+2,3.7,4.6,-26.35,-26,"orange")
+        self.part(x+29.7,z,10.3,13.8,-26.35,-24.6,"case")
+        self.plate(x+29.7,z-0.5,3.5,1.4,-26.45,"amber")
+        self.plate(x+29.7,z-4.3,6.2,3.6,-26.44,(550+i*22,390,13,7,x+29.7,z-4.3,6.2,3.6))
+        for s in (-1,1):
+            self.part(x-3+s*26,z+2.5,2.6,2.6,-26.5,-26.25,"black",0.1,n=10)
+
+    def sheet(self,w,h,y):
+        # Blechstreifen zwischen den realen Ausschnitten, ohne verdeckende Frontquads.
+        levels = sorted({0.9,h-0.9,*(v for hole in self.holes for v in hole[2:])})
+        for a,b in zip(levels,levels[1:]):
+            if b-a<0.001:
+                continue
+            start = -w
+            cuts = sorted((l,r) for l,r,lo,hi in self.holes if lo<(a+b)/2<hi)
+            for l,r in cuts+[(w,w)]:
+                if l-start>0.001:
+                    self.plate((start+l)/2,(a+b)/2,l-start,b-a,y,"print")
+                start = max(start,r)
+        self.plate(0,h/2,2*w,h-0.8,y+8,"shade")
+
+    def finish(self,obj):
+        from . import retrofit
+        import bpy
+        key = "G06"
+        mat = bpy.data.materials.get(key+"_panel")
+        if not mat:
+            paths = {t:self.art.DEST/("front_"+t+".png") for t in ("color","normal","orm")}
+            # Blender enthaelt kein Pillow. Der System-Interpreter erzeugt die Karten lokal.
+            import subprocess
+            from pathlib import Path
+            script = Path(self.art.__file__)
+            if any(not p.exists() or p.stat().st_mtime < script.stat().st_mtime for p in paths.values()):
+                subprocess.run(["python3",str(script)],check=True)
+            mat = retrofit.panel_material(key,paths,(4096,4096))
+            mat["texset"] = {"source":"procedural G06","maps":"color+normal+orm"}
+            nt = mat.node_tree
+            bs = nt.nodes["Principled BSDF"]
+            tex = bs.inputs["Base Color"].links[0].from_node
+            alpha = nt.nodes.new("ShaderNodeMath")
+            alpha.operation = "ROUND"
+            nt.links.new(tex.outputs["Alpha"],alpha.inputs[0])
+            nt.links.new(alpha.outputs[0],bs.inputs["Alpha"])
+            mat.surface_render_method = "DITHERED"
+            group = bpy.data.node_groups.new("glTF Material Output","ShaderNodeTree")
+            group.interface.new_socket(name="Occlusion",in_out="INPUT",socket_type="NodeSocketFloat")
+            node = nt.nodes.new("ShaderNodeGroup")
+            node.node_tree = group
+            sep = bs.inputs["Roughness"].links[0].from_node
+            nt.links.new(sep.outputs["Red"],node.inputs["Occlusion"])
+        slot = len(obj.data.materials)
+        obj.data.materials.append(mat)
+        for f in self.bm.faces:
+            f.material_index = slot
+        self.bm.from_mesh(obj.data)
+        self.bm.to_mesh(obj.data)
+        self.bm.free()
+        obj.data.update()
+
+    def enclosure(self,he,depth):
+        from .devices import PANEL_W, HOLE_PITCH_X, HOLE_OFFSETS, U, panel_z
+        lo,hi = (1000*v for v in panel_z(he))
+        h = U*1000*he
+        panel = self.key in ("lwl","patchpanel")
+        w = 217.5 if self.key=="server" else 219.5
+        y = {"server":-22,"ups":-8.5,"lwl":-2,"patchpanel":-2}.get(self.key,-2.5)
+        self.sheet(w-0.5,h,y)
+        def ring(delta,t):
+            return [(i*(w-delta),t,h/2+j*((hi-lo)/2-delta)) for i,j in ((-1,-1),(1,-1),(1,1),(-1,1))]
+        a,b,c = ring(0.5,y),ring(0.14645,y+0.14645),ring(0,y+0.5)
+        self.bridge(a,b,"edge")
+        self.bridge(b,c,"case")
+        self.bridge(c,ring(0,0 if panel else depth*1000),"case")
+        for s in (-1,1):
+            self.part(s*(PANEL_W*500+w)/2,h/2,PANEL_W*500-w,hi-lo,-2.5,0,"case",0.5)
+            for i in range(he):
+                for dz in HOLE_OFFSETS[::2]:
+                    x,z = s*HOLE_PITCH_X*500,(i*U+dz)*1000
+                    self.part(x,z,10,10,-3.1,-2.5,"black",0.24,n=12)
+                    self.part(x,z,8,8,-4.3,-3.1,"brushed",0.45,n=16 if self.hd else 10)
+                    self.plate(x,z,4.8,1,-4.35,"shade")
+                    for sign in (-1,1):
+                        self.plate(x,z+sign*1.4,1,1.8,-4.35,"shade")
+        if panel:
+            span = 210 if self.key=="patchpanel" else 163
+            length = depth*1000
+            # Reflektierende Kanten der Beschriftungsschiene, die Glanzzone liegt im ORM.
+            for z in (29,41):
+                self.part(0,z,2*span,0.8,-2.65,-2,"brushed",0.16)
+            for x in (-span,span):
+                self.part(x,35,1.2,12,-2.65,-2,"edge",0.14)
+            self.part(0,20,2*span,34,0,35,"black")
+            self.face([(i*span,35,20+j*17) for i,j in ((-1,1),(1,1),(1,-1),(-1,-1))],"black")
+            for s in (-1,1):
+                self.part(s*(span+2),19,4,31,0,length,"edge")
+            self.part(0,9,2*span,6,length-10,length,"edge")
+            if self.key=="lwl":
+                self.part(0,24,2*span,22,35,length-12,"case")
+
+    def controls(self,ports):
+        key = self.key
+        for pid,kind,x0,x1,z0,z1,y,side,_ in ports:
+            if side>0:
+                continue
+            x,z,y = (x0+x1)*500,(z0+z1)*500,y*1000
+            if kind in ("rj45","keystone","console"):
+                s = -1 if key in self.art.SW and pid.isdigit() and int(pid)%2==0 else 1
+                self.jack(x,z,y,s,kind=="keystone",kind=="console")
+            elif kind=="sfp":
+                self.cage(x,z,y,int(pid)>26)
+            elif kind=="lc":
+                self.holes.append((x-6.5,x+6.5,z-5,z+5))
+                for dx in (-3.25,3.25):
+                    self.socket(x+dx,z,4.4,8,y,"aqua")
+                    self.part(x+dx,z+6,5.9,1.8,y+0.2,-2,"blue")
+            elif kind=="power":
+                self.holes.append((x-7.7,x+7.7,z-9,z+9))
+                self.socket(x,z,15.2,18,y,"edge")
+                for dx in (-4,4):
+                    self.part(x+dx,z,3.6,19,y+0.14,y+0.7,"black")
+                    self.plate(x+dx,z,1.3,5,y+0.08,"shade")
+                self.part(x,z+3,4,11,y+0.28,y+1,"black")
+        if key in self.art.SW:
+            self.part(117,18,7.4,7.4,-2.7,-2.5,"shade",n=18)
+            self.part(117,18,5.3,5.3,-2.84,-2.7,"brushed",n=18)
+        elif key=="server":
+            for i in range(8):
+                self.bay(-123+76*(i//2),12.1+20.2*(i%2),i)
+            self.part(-201.5,22.2,11.5,11.5,-26,-22,"zinc",0.48,n=28)
+            self.part(-201.5,22.2,9.5,9.5,-26.15,-26,"black",n=24)
+            self.part(-190.5,22.2,6,6,-26,-22,"brushed",n=18)
+            self.part(-171.5,16,8,16,-25,-22,"zinc")
+            self.plate(-171.5,16,6.5,14,-25.1,"black")
+            self.plate(-170,16,1.5,12,-25.2,"blue")
+            self.part(156,24,21,10,-25.1,-22,"brushed")
+            self.part(156,24,18.5,8,-25.4,-25.1,"blue")
+            for i in range(15):
+                self.plate(149+3.2*(i%5)+0.8*(i//5%2),21.7+2.25*(i//5),1.25,1.25,-25.5,"shade")
+            self.part(156,13,21,4.5,-26.4,-22,"aqua")
+        elif key=="isp":
+            self.part(-195,22,15,24,-6.5,-2.5,"green")
+            self.part(-195,22,9,16,-12.5,-6.5,"black")
+            self.part(-195,22,6,6,-12.7,-12.5,"green",n=16)
+        elif key=="kvm":
+            for s in (-1,1):
+                self.part(205*s,22,8,32,-9.5,-2.5,"brushed",0.5)
+            self.part(0,13,118,12,-2.74,-2.5,"shade")
+            self.part(0,17,114,3,-3.8,-2.74,"edge")
+        elif key=="pdu":
+            self.part(-198,22,20,25,-4,-2.5,"edge")
+            self.part(-159,22,44,22,-2.85,-2.5,"black")
+            self.plate(-159,22,41,19,-2.9,"lens")
+        elif key=="ups":
+            self.part(-20,56,104,32,-8.8,-8.5,"edge")
+            self.plate(-20,56,100,28,-8.9,"lens")
+            for i in range(3):
+                self.part(54+15*i,48,8,8,-10,-8.5,"brushed",0.4,n=20)
