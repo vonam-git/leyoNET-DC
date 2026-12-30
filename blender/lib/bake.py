@@ -694,3 +694,18 @@ def preview_from_glb(path):
         n_lm += 1
     print(f"[bake] preview: {n_lm} lightmapped materials rewired")
     return n_lm
+
+
+def export_teile(name, roots):
+    """Unbeleuchtete Vorlagen ohne Rack-Slots und ohne zusaetzliche Kit-Metadaten."""
+    objs = [obj for root in roots for obj in _descendants_all(root)]
+    apply_modifiers(objs)
+    path = export_glb(name, {}, {}, unbaked=objs)
+    # Die leeren Eltern tragen das lokale Steckersystem und muessen als Nodes erhalten bleiben.
+    optimize = OPTIMIZE_CMD.replace("--join false", "--join false --flatten false")
+    manifest = {"name": name, "raw_glb": str(path.relative_to(ROOT)), "lightmaps": "none",
+                "optimize": optimize.format(src=path.relative_to(ROOT),
+                                                tmp=(OUT_DIR / f"{name}.opt.glb").relative_to(ROOT),
+                                                dst=(OUT_DIR / f"{name}.glb").relative_to(ROOT))}
+    (OUT_DIR / f"{name}.bake.json").write_text(json.dumps(manifest, indent=2))
+    return path
