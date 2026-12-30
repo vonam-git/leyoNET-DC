@@ -1,6 +1,6 @@
 # G06 - Netzgeräte im Rack
 
-Status: offen - freigegeben 2026-12-30 (G05 ist auf develop)
+Status: zurueck 2026-12-30 - Nacharbeit nach [Pruefung](../pruefung/2026-12-30-G06.md) (3 Punkte)
 Branch: `codex/G06-geraete` (öffentlich) / `codex/G06-geraete` (HD-Repo)
 Priorität: 6
 
