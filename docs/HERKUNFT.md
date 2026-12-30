@@ -63,6 +63,10 @@
 | Referenzfoto RJ45-Stecker klar, Raysonho | https://commons.wikimedia.org/wiki/File:EthernetCableBlue2.jpg | CC0 |
 | Referenzfoto RJ45-Stecker mit Knickschutz, Yuri Samoilov | https://commons.wikimedia.org/wiki/File:Network_connector_(14017157970).jpg | CC BY 2.0 |
 | Referenzfoto Kabelbündel im Rack, Jemimus | https://commons.wikimedia.org/wiki/File:Server_cable_management_-_IMG_3545.jpg | CC BY 2.0 |
+| Referenzfoto IP-Tischtelefon Polycom SoundPoint IP 335, TaurusEmerald | https://commons.wikimedia.org/wiki/File:Polycom_SoundPoint_IP_335_Desk_Phone.jpg | CC BY-SA 4.0 |
+| Referenzfoto Konferenztelefon Polycom SoundStation2, Tony Webster | https://commons.wikimedia.org/wiki/File:Polycom_Conference_Room_Telephone_(53839158666).jpg | CC BY 2.0 |
+| Referenzfoto A4-Farblaser-Multifunktionsdrucker OKI MC562, OkiUkraine | https://commons.wikimedia.org/wiki/File:MC562dn_PR.jpg | CC BY-SA 3.0 |
+| Referenzfoto WLAN-Access-Point an der Decke, Rodrigo César | https://commons.wikimedia.org/wiki/File:Access-point-wireless.jpg | Public Domain |
 | Referenzfoto Besprechungsraum, Breather (Unsplash) | https://commons.wikimedia.org/wiki/File:Chairs_in_a_meeting_room_(Unsplash).jpg | CC0 |
 | Referenzfoto weisse Bürowand, Breather (Unsplash) | https://commons.wikimedia.org/wiki/File:Minimalist_office_decor_at_1540_7th_St_(Unsplash).jpg | CC0 |
 | Referenzfoto Grossraumbüro, Crew (Unsplash) | https://commons.wikimedia.org/wiki/File:Working_in_open_office_space_(Unsplash).jpg | CC0 |

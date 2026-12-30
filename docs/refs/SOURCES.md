@@ -61,3 +61,14 @@ Nur Referenzen, nicht im Spiel. Auf 1600 px verkleinert.
 | `ref_rj45_klar.jpg` | RJ45-Stecker klar: Goldkontakte, Adern sichtbar, Rastnase, Mantel matt | Raysonho @ Open Grid Scheduler | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) | [Commons](https://commons.wikimedia.org/wiki/File:EthernetCableBlue2.jpg) |
 | `ref_rj45_knickschutz.jpg` | RJ45 mit Knickschutz-Tülle und Rastnasenschutz | Yuri Samoilov | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) | [Commons](https://commons.wikimedia.org/wiki/File:Network_connector_(14017157970).jpg) |
 | `ref_rack_kabelbuendel.jpg` | Kabelbündel im Rack mit Klettbindern, Rackschienen, Dachlüfter | Jemimus | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) | [Commons](https://commons.wikimedia.org/wiki/File:Server_cable_management_-_IMG_3545.jpg) |
+
+## G08 – Endgeräte am Arbeitsplatz
+
+Nur Referenzen, nicht im Spiel. Auf 1600 px verkleinert.
+
+| Datei | Motiv | Urheber | Lizenz | Quelle |
+|---|---|---|---|---|
+| `ref_ipphone_desk.jpg` | IP-Tischtelefon: Hörer mit Spiralkabel, schräges Display, Tasten mit Beschriftung, Lautsprechergitter | TaurusEmerald | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) | [Commons](https://commons.wikimedia.org/wiki/File:Polycom_SoundPoint_IP_335_Desk_Phone.jpg) |
+| `ref_konferenztelefon.jpg` | Konferenztelefon (Spinne): geschwungene Arme, Lautsprechergitter, Tastenfeld mit Display | Tony Webster | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) | [Commons](https://commons.wikimedia.org/wiki/File:Polycom_Conference_Room_Telephone_(53839158666).jpg) |
+| `ref_drucker_mfp.jpg` | A4-Farblaser-Multifunktionsgerät: Scanner mit Einzug, Bedienfeld, Kassette, Ausgabefach | OkiUkraine | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) | [Commons](https://commons.wikimedia.org/wiki/File:MC562dn_PR.jpg) |
+| `ref_ap_decke.jpg` | WLAN-Access-Point an der Decke: weisses Kunststoffgehäuse, Status-LEDs, Patchkabel | Rodrigo César | gemeinfrei | [Commons](https://commons.wikimedia.org/wiki/File:Access-point-wireless.jpg) |
