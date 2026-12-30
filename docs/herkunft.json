@@ -14,7 +14,7 @@
   ],
   "npm_zweck": { "three": "3D-Darstellung" },
   "prozedural": {
-    "G06_panel": "Eigener Frontatlas für Netzgeräte mit Farbe, Alpha, ORM und Normalen aus blender/lib/geraete_atlas.py. Beschriftung mit Courier Prime Bold (SIL OFL 1.1), nur als gerasterte Schrift ausgeliefert.",
+    "front": "G06_panel, eigener Frontatlas für Netzgeräte mit Farbe, Alpha, ORM und Normalen aus blender/lib/geraete_atlas.py. Beschriftung mit Courier Prime Bold (SIL OFL 1.1), nur als gerasterte Schrift ausgeliefert.",
     "verge_grass": "G05, eigenes Farbband mit drei Grüntönen und trockenen Halmen in blender/lib/landschaft.py.",
     "forest_leaf": "G05, eigene Kronentextur für den Waldrand in blender/lib/landschaft.py.",
     "chair_mesh": "G02 und G04, eigene Gewebemaske in blender/lib/rz_finish.py. G04 HD verwendet modellierte Faeden mit Fabric030.",

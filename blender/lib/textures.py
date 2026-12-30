@@ -32,6 +32,11 @@ ROOT = Path(__file__).resolve().parents[2]
 ACG = ROOT / "assets" / "textures"          # filled by blender/fetch_ambientcg.py
 OUT = ROOT / "assets" / "build" / "textures"
 
+# Eigene Geraeteatlanten mit direkter UV-Zuordnung. Der Schluessel ist der GLB-Bildpraefix.
+PANEL_ATLASES = {
+    "front": dict(material="G06", maps=("color", "normal", "orm"), size=(4096, 4096)),
+}
+
 # name -> definition
 #   asset: ambientCG id; tile: metres per texture repeat; rough: target mean (None = keep)
 #   metal: metallic factor; noise: amplitude of low-freq roughness noise

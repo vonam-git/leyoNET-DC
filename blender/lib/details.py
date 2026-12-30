@@ -397,19 +397,21 @@ class Faceplate:
         self.plate(0,h/2,2*w,h-0.8,y+8,"shade")
 
     def finish(self,obj):
-        from . import retrofit
+        from . import retrofit, textures
         import bpy
-        key = "G06"
+        prefix = "front"
+        spec = textures.PANEL_ATLASES[prefix]
+        key = spec["material"]
         mat = bpy.data.materials.get(key+"_panel")
         if not mat:
-            paths = {t:self.art.DEST/("front_"+t+".png") for t in ("color","normal","orm")}
+            paths = {t: self.art.DEST / f"{prefix}_{t}.png" for t in spec["maps"]}
             # Blender enthaelt kein Pillow. Der System-Interpreter erzeugt die Karten lokal.
             import subprocess
             from pathlib import Path
             script = Path(self.art.__file__)
             if any(not p.exists() or p.stat().st_mtime < script.stat().st_mtime for p in paths.values()):
                 subprocess.run(["python3",str(script)],check=True)
-            mat = retrofit.panel_material(key,paths,(4096,4096))
+            mat = retrofit.panel_material(key, paths, spec["size"])
             mat["texset"] = {"source":"procedural G06","maps":"color+normal+orm"}
             nt = mat.node_tree
             bs = nt.nodes["Principled BSDF"]
