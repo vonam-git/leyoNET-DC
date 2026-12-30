@@ -67,3 +67,27 @@ Ein gemeinsames Material enthält den Siebdruck direkt im Farbatlas. So entstehe
 - Der erste HD-Neubau wurde während des Exports unterbrochen. Der abschliessende Export mit `--quick` verwendet die vollständig geschriebenen Texturkarten. Für die Bildbeurteilung die danach direkt aus dem finalen Roh-GLB erzeugten Geräteansichten verwenden. Die HD-Front und alle acht Drehbilder wurden nach der PNG-Lesewarnung separat mit den vollständigen Karten neu gerendert.
 
 Web-Export 03b2721, HD-Export 1649704. Git LFS fsck für HD bestanden. Übergabe über beide lokalen Branches an Claude zum Push und zur PR-Eröffnung gemäss Grafik-README.
+
+## Nacharbeit
+
+30.12.2026 · Grundlage [Prüfung G06](../pruefung/2026-12-30-G06.md) · `develop` mit fd1773f in den bestehenden Branch übernommen.
+
+1. **Web-Bildzeit.** Die Front verwendet jetzt `G06_panel` mit OPAQUE. Nur die ausgeschnittenen Lüftungsfelder und Laufwerkswaben nutzen `G06_vent` mit MASK. Beide Materialien teilen die Atlasbilder. In beiden Kits liegen genau 42 Dreiecke auf dem Maskenmaterial, verteilt auf neun Vorlagen. Die Waben haben 0.75 mm Abstand zur dunklen Schachtrückwand. Auf den übrigen Frontflächen entfällt der Alpha-Test. Die zusätzlichen Schnittkanten erhöhen die Web-Summe in Blender von 104’558 auf 104’964 Dreiecke. Die sichtbaren Fasen bleiben erhalten.
+2. **HD-Etiketten.** Beim Fronttausch wurden zuvor auch die Inventaraufkleber gelöscht. Die markierten Eckpunkte und ihre QR-Texturkoordinaten bleiben nun erhalten. Alle sieben Inventaretiketten auf Switch, Core-Switch, PoE-Switch, Router, Firewall, WLC und ONT sowie alle acht rückseitigen Typenschilder einschliesslich KVM haben 0.75 mm Abstand zum jeweiligen Blech. Bei den Switches sitzt die Mitte des Aufklebers 1 mm weiter rechts im freien Streifen zwischen SFP und Management. Sichtprüfung aus ca. 40 cm ohne verdeckte Nummern, Anschlüsse oder Lüftung.
+3. **Modellname.** Der Server trägt in Web und HD den Fantasienamen «SV 210».
+
+| Geänderte Vorlage | Web-Dreiecke | HD-Dreiecke |
+|---|---:|---:|
+| Switch, Core-Switch, PoE-Switch je | 4’534 | 12’234 |
+| Server | 3’168 | 4’952 |
+| Router, Firewall, WLC je | 1’118 | 2’272 |
+| ONT | 882 | 1’466 |
+| USV | 1’340 | 2’518 |
+
+Die unveränderten Werte der übrigen Geräte stehen oben. Lokale Bilder und Prüfprotokolle liegen unter `blender/render/G06/nacharbeit/{out,hd}/`. Besonders aussagekräftig sind `hd_reihe.png`, `hd_inventar.png`, `hd_router.png` und `hd_server.png`.
+
+**Prüfung.** Die beiden Rohdateien enthalten gegenüber der ersten G06-Fassung dieselben 485 Mesh-Nodes und identische Positionsdaten der 437 Overlays. Die Kit-Metadaten blieben unverändert. Blender meldet für die 13 Gehäuse in beiden Stufen null Durchdringungen und null Z-Fighting. Wie zuvor ist der Schwebetest ohne Rack ausgenommen.
+
+Im komprimierten GLB wurden die Alpha-Modi, das gemeinsam genutzte Farbbild, die Zahl der MASK-Dreiecke und die Abstände aller 15 HD-Etiketten nochmals geprüft. Web hat 15.18 MB und 103’352 Dreiecke, HD 49.30 MB und 175’672 Dreiecke. HD-Texturspeicher rund 169 MB. `check-hd.mjs`, Herkunftsprüfung und Git LFS fsck bestanden. Web-Export ab2eafe, HD-Export 010775b.
+
+**Offen für Claude.** Die Web-Gangreihe Rack 5–8 in DEMOB bitte mit demselben Aufbau erneut messen. Ziel ≤ 52.4 ms. Die 50.6 ms aus der vorigen Gegenprobe mit vollständig abgeschaltetem Alpha-Test sind kein Messwert der Nacharbeit. Bitte auch die Draw Calls und die Totale vergleichen. Chromium konnte für `ueberlappung.mjs` wegen der Socket-Rechte nicht starten. `npm run check` mit lokalem tsx-Loader erreichte 1473 OK-Zeilen und endete im Teamtest mit `listen EPERM 127.0.0.1`. Beide Prüfungen ausserhalb der Sandbox wiederholen.
