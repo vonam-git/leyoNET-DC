@@ -24,6 +24,9 @@ Codex arbeitet als Grafiker nach Auftraegen von Claude. Einstieg fuer Codex: `AG
 | [G03](auftraege/G03-gebaeude-aussen.md) | Gebaeude aussen: Fassade, Attika, Sockel, Eingang | 3 | abgenommen 2026-12-29 (PR #41, HD-PR #3), [Pruefung](pruefung/2026-12-29-G03.md) |
 | [G04](auftraege/G04-buero-feinschliff.md) | Bueros: Bilder, Stuehle, Tageslicht, Kontaktschatten | 4 | abgenommen 2026-12-30 (PR #42, HD-PR #4), [Pruefung](pruefung/2026-12-30-G04.md) |
 | [G05](auftraege/G05-vegetation.md) | Baeume, Buesche, Wiese, Ferne | 5 | offen - als naechstes |
+| G06 | Netzgeraete im Rack: Switch, Router, Firewall, Server, Patchpanel (Frontplatten, Port-Kaefige, SFP, LED-Linsen, Siebdruck; Nahansicht 30-50 cm) | 6 | geplant (User 2026-12-30), Auftrag schreibt Claude nach G05 |
+| G07 | Kabel und Stecker: RJ45 mit Knickschutz, LWL, Kabelfuehrung im Rack, Patchkabel | 7 | geplant |
+| G08 | Endgeraete am Arbeitsplatz: Notebook, PC, Monitor, Telefon, Access Point, Drucker | 8 | geplant |
 
 Ausgangsmessung: `blender/render/qualitaet/bericht.md` vom 2026-12-24 (Web SSIM-Mittel 0.862, schwaechste Ansichten
 im Serverraum: view_desk 0.600, view_glass 0.719, view_bench 0.738, view_door 0.741).
