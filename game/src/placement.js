@@ -295,9 +295,12 @@ export class Placement {
         if (box.isEmpty()) continue;
         // Patchpanel: oben laeuft der Nummernstreifen ueber die ganze Breite -> kleineres Etikett unten links
         const pp = /patchpanel/.test(p.node);
+        // G06-Fronten: Router/Firewall/WLC haben links oben CONSOLE, PWR/SYS -> Etikett aufs Logo-Feld daneben (Modellname bleibt darunter
+        // frei). Switch und Server: das Logo-Feld liegt schon links oben. Zwischen Ports und Lueftung klebt in HD das Inventaretikett.
+        const appliance = /^kit_(firewall|router|wlc)/.test(p.vorlage ?? '');
         const h = pp ? 0.0075 : Math.min(0.012, (box.max.y - box.min.y) * 0.3), w = pp ? 0.036 : 0.05;
-        const y = pp ? box.min.y + 0.0025 + h / 2 : box.max.y - 0.004 - h / 2;
-        const local = new THREE.Matrix4().makeTranslation(box.min.x + 0.03 + w / 2, y, box.max.z + 0.0007);
+        const y = pp ? box.min.y + 0.0025 + h / 2 : appliance ? box.max.y - 0.014 : box.max.y - 0.004 - h / 2;
+        const local = new THREE.Matrix4().makeTranslation(box.min.x + (appliance ? 0.082 : 0.03) + w / 2, y, box.max.z + 0.0007);
         spots.set(p.node, { matrix: rack.matrixWorld.clone().multiply(local), w, h });
       } else if (p.slot && /notebook/.test(p.node)) {
         const nb = this.root.getObjectByName(p.node);
