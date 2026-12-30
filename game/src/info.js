@@ -3,10 +3,16 @@
 // uebernommen (User-Entscheid 2026-11-20). Angaben vom User (2026-11-24) -
 // hier werden KEINE Adressdaten erfunden. Der DC-Abschnitt beschreibt nur, was dieses Spiel wirklich speichert.
 
-export const VERSION = '2.3.1';
+export const VERSION = '2.4.0';
 
 /** Versionsliste (neueste zuerst) */
 export const CHANGES = [
+  { v: '2.4.0', date: '2026-12-30', items: ['leyoOS auf den Netzgeräten: Im Notebook-Browser die Adresse eines Core-Switches, Routers oder einer Firewall eingeben, anmelden mit dem Benutzer aus der Gerätekonsole',
+    'Server-Racks mit Lochblechtüren und detailliertem Schrank',
+    'Serverraum: neues Licht, Doppelboden mit Lochplatten, Sichtbeton, Bürostuhl mit Netzrücken',
+    'Gebäude aussen aus einem Guss: Faserzementfassade, Flachdach, Eingang mit Vordach, Platz aus Betonplatten',
+    'Büros: Bilder nicht mehr schwarz, Netzlehnen, neutraleres Licht, Kontaktschatten unter Möbeln',
+    'Kontaktschatten unter Geräten auf Boden und Tisch wieder sichtbar'] },
   { v: '2.3.1', date: '2026-12-24', items: ['Desktop-App: Nach einem Update zeigt sie die neue Version (vorher blieb sie auf dem Stand des ersten Starts stehen)'] },
   { v: '2.3.0', date: '2026-12-24', items: ['Team: Figuren in Teamfarbe, Team-Chat mit Schnellantworten und Markierungen, Team gegen Team mit Rangliste',
     'Neue Levels 42–49: HTTPS mit eigener CA, WLAN-Sicherheit (WPA3, RADIUS), Bluetooth, verschlüsseltes DNS, Reverse Proxy, VPN-Einwahl, BLE-Sensor, neue Datendose',

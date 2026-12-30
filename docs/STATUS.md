@@ -1,4 +1,4 @@
-# Status - Stand 2026-12-24 (Release 2.3.1)
+# Status - Stand 2026-12-30 (Release 2.4.0)
 
 ## Offene Aufgaben (User 2026-12-16, nach dem HD-Test auf Windows; frühestens nächste Woche)
 
