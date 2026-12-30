@@ -12,6 +12,11 @@ Alle Versionen von leyoNET DC. Copyright © 2026 Mark v. A., AGPL-3.0-or-later.
   Server mit Laufwerkseinschüben und Entriegelung, Lochblech, Rackschrauben und Beschriftung. Router, Firewall und
   WLAN-Controller tragen farbige Kennlinien. Aus der Nähe beim Stecken sind die Geräte jetzt klar lesbar.
 
+### Behoben
+
+- Geräte-Etiketten an Router, Firewall und WLAN-Controller kleben jetzt auf dem Logo-Feld und verdecken nicht mehr
+  die Aufschrift «CONSOLE» und die Status-LEDs.
+
 ## 2.4.0 – 2026-12-30
 
 ### Neu
