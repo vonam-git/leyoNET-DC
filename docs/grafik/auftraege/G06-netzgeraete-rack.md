@@ -54,8 +54,11 @@ Die Ports (Klickflächen) und LEDs sind eigene Quads. Das Spiel bündelt sie in 
   - die hellen Port-Felder heben sich vom dunklen Gehäuse ab;
   - LED-Leisten;
   - die Rackschrauben.
-- Gerätefotos (Commons): Claude reicht 2–3 Nahaufnahmen nach (Switch-Front, Server-Front, SFP). Bis dahin gelten die
-  Merkmale unter «Vorgaben»; sie beschreiben typische Enterprise-Geräte ohne Markenzeichen.
+- `docs/refs/ref_switch_rack_leds.jpg`: Siebdruck (Portnummern unter den LEDs, Blockklammer «PoE Ports»), LED-Reihen
+  mit runden Linsen, leicht glänzendes Blech mit Spiegelung, Rackschiene mit Käfigmuttern und HE-Ziffern.
+- `docs/refs/ref_lab_network_shelf.jpg`: RJ45-Reihen in Blöcken mit Portnummern, Module mit Metallkäfig und Federlaschen,
+  Lüftungslochung (Rundloch), Inventar- und Asset-Etiketten, unterschiedliche Gehäusefarben.
+- Marken auf den Fotos nicht übernehmen (Fantasiename «leyoNET»).
 
 ## Umfang
 
