@@ -42,3 +42,12 @@ Beide Fotos sind [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). 
 |---|---|---|
 | Trockenwiese Les Baillets, Allondon-Tal, Kanton Genf | Albinfo | [Commons](https://commons.wikimedia.org/wiki/File:PPS_Les_Baillets.jpg) · [1280 px](https://commons.wikimedia.org/wiki/Special:FilePath/PPS_Les_Baillets.jpg?width=1280) |
 | Magerwiese mit Waldmantel und Baumgruppe, Hochwiesen-Pfullinger Berg | Friedi13 | [Commons](https://commons.wikimedia.org/wiki/File:NSG_Hochwiesen-Pfullinger_Berg_Waldmantel_Magerwiese_Baumgruppe.JPG) · [1280 px](https://commons.wikimedia.org/wiki/Special:FilePath/NSG_Hochwiesen-Pfullinger_Berg_Waldmantel_Magerwiese_Baumgruppe.JPG?width=1280) |
+
+## G06 – Netzgeräte im Rack
+
+Nur Referenzen, nicht im Spiel. Auf 1600 bzw. 1200 px verkleinert.
+
+| Datei | Motiv | Urheber | Lizenz | Quelle |
+|---|---|---|---|---|
+| `ref_switch_rack_leds.jpg` | Switches im Rack: Siebdruck, LEDs, Rackschiene mit Käfigmuttern | Shixart1985 | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) | [Commons](https://commons.wikimedia.org/wiki/File:Network_switches_arranged_in_a_server_rack_with_visible_LED_lights_indicating_connection_status_and_power_levels.jpg) |
+| `ref_lab_network_shelf.jpg` | Netzwerk-Laborregal: RJ45-Reihen, GBIC, Lochung, Inventaretiketten | Adam Bartlett | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) | [Commons](https://commons.wikimedia.org/wiki/File:The_Lab_network_stuff.jpg) |

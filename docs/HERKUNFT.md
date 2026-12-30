@@ -58,6 +58,8 @@
 | Referenzfoto Rack-Reihe, Robert.Harker | https://commons.wikimedia.org/wiki/File:Network_Aisle_Front.jpg | CC BY-SA 3.0 |
 | Referenzfoto PDC-Serverraum, Esquilo | https://commons.wikimedia.org/wiki/File:PDC_server_room.jpg | CC BY-SA 3.0 |
 | Referenzfoto Büro-Serverraum, Mike Beltzner | https://commons.wikimedia.org/wiki/File:312_Adelaide_Street_-_6th_floor_server_room_(5278379952).jpg | CC BY-SA 2.0 |
+| Referenzfoto Switches im Rack, Shixart1985 | https://commons.wikimedia.org/wiki/File:Network_switches_arranged_in_a_server_rack_with_visible_LED_lights_indicating_connection_status_and_power_levels.jpg | CC BY 2.0 |
+| Referenzfoto Netzwerk-Laborregal, Adam Bartlett | https://commons.wikimedia.org/wiki/File:The_Lab_network_stuff.jpg | CC BY 2.0 |
 | Referenzfoto Besprechungsraum, Breather (Unsplash) | https://commons.wikimedia.org/wiki/File:Chairs_in_a_meeting_room_(Unsplash).jpg | CC0 |
 | Referenzfoto weisse Bürowand, Breather (Unsplash) | https://commons.wikimedia.org/wiki/File:Minimalist_office_decor_at_1540_7th_St_(Unsplash).jpg | CC0 |
 | Referenzfoto Grossraumbüro, Crew (Unsplash) | https://commons.wikimedia.org/wiki/File:Working_in_open_office_space_(Unsplash).jpg | CC0 |
