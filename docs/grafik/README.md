@@ -25,7 +25,7 @@ Codex arbeitet als Grafiker nach Auftraegen von Claude. Einstieg fuer Codex: `AG
 | [G04](auftraege/G04-buero-feinschliff.md) | Bueros: Bilder, Stuehle, Tageslicht, Kontaktschatten | 4 | abgenommen 2026-12-30 (PR #42, HD-PR #4), [Pruefung](pruefung/2026-12-30-G04.md) |
 | [G05](auftraege/G05-vegetation.md) | Baeume, Buesche, Wiese, Ferne | 5 | abgenommen 2026-12-30 (PR #44, HD-PR #5), [Pruefung](pruefung/2026-12-30-G05.md) |
 | [G06](auftraege/G06-netzgeraete-rack.md) | Netzgeraete im Rack: Switch, Router, Firewall, Server, Patchpanel (Ports, SFP, Lochung, Siebdruck; Nahansicht 30-50 cm) | 6 | abgenommen 2026-12-30 nach Nacharbeit (PR #45, HD-PR #6), [Pruefung](pruefung/2026-12-30-G06.md) |
-| [G07](auftraege/G07-kabel-stecker.md) | Kabel und Stecker: RJ45 klar mit Tuelle, LC, C13/C14, SFP-Modul, Klettbinder, Mantel- und Buendel-Material (kabel.glb, Einbau Claude) | 7 | offen - als naechstes |
+| [G07](auftraege/G07-kabel-stecker.md) | Kabel und Stecker: RJ45 klar mit Tuelle, LC, C13/C14, SFP-Modul, Klettbinder, Mantel- und Buendel-Material (kabel.glb, Einbau Claude) | 7 | abgenommen 2026-12-30, Einbau Claude, [Pruefung](pruefung/2026-12-30-G07.md) |
 | G08 | Endgeraete am Arbeitsplatz: Notebook, PC, Monitor, Telefon, Access Point, Drucker | 8 | geplant |
 
 Ausgangsmessung: `blender/render/qualitaet/bericht.md` vom 2026-12-24 (Web SSIM-Mittel 0.862, schwaechste Ansichten

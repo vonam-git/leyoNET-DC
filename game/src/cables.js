@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { describePort } from './interact.js';
 import { Rope, CableField } from './rope.js';
 import { RACK_TAUT, polyLength, rackNeed, rackPath } from './rackweg.js';
+import { musterUv, instanzen, freigeben, verteilen } from './kabelteile.js';
 
 // Kabelziehen (KONZEPT Kap. 4): E auf Port A -> Vorschau folgt der Hand -> E auf Port B.
 // "Gequantelt": Laenge rastet auf Standard-Patchkabel ein, der Durchhang wird so bestimmt,
@@ -54,6 +55,10 @@ export function finePlug(p) {
   return mergeGeometries(parts);
 }
 /** Lage des feinen Steckers: aufrecht (die Spalten der Port-Matrix sind nach Groesse sortiert, nicht nach oben); Strom dreht mit der Dose */
+/** HD-Detailstufe der Stecker: naeher als das fein (Steckabstand 40 cm, Nahsicht am Rack) */
+export const LOD_M = 1.0;
+
+/** Lage des feinen Steckers (alt) */
 export function plugMatrix(p) {
   const z = p.normal.clone().normalize();
   let y = Math.abs(z.y) > 0.9 ? new THREE.Vector3(0, 0, -1) : new THREE.Vector3(0, 1, 0);
@@ -493,6 +498,8 @@ export class CableManager {
     this.awaiting = null; // K11: gesendeter link-Intent, Vorschau bleibt bis ack/reject
     this.sfp = {}; // eingesetzte SFP-Module (Kern-Zustand)
     this.sfpMesh = null;
+    this.teile = null; // G07: Vorlagen aus kabel.glb (kabelteile.js), sonst die alten Quader
+    this.teilGruppe = null;
     this.batch = batch;
     this.getHand = getHand;
     this.hulls = hulls;
@@ -520,8 +527,8 @@ export class CableManager {
     const normal = new THREE.Vector3().setFromMatrixColumn(this._m, 2).normalize();
     const name = ports.userData.names[index];
     const info = describePort(name, ports.userData.extras[index]);
-    return { index, name, pos, normal, info, cls: CLASS[ports.userData.extras[index].leyonet_port_kind] ?? 'copper',
-      basis: this._m.clone() };
+    const kind = ports.userData.extras[index].leyonet_port_kind;
+    return { index, name, pos, normal, info, kind, cls: CLASS[kind] ?? 'copper', basis: this._m.clone() };
   }
 
   /** Was passiert bei E auf `hover`? -> { action, text } (fuer den Prompt) */
@@ -627,7 +634,19 @@ export class CableManager {
       this.sfpMesh.dispose();
       this.sfpMesh = null;
     }
+    freigeben(this.sfpTeile);
+    this.sfpTeile = null;
     if (!list.length) return;
+    if (this.teile) { // G07: Modul mit Zugbuegel in Modulfarbe, Ursprung an der Kaefigkante
+      const liste = list.map(({ i, mod }) => {
+        const p = this.port(i), m = plugMatrix(p);
+        const item = this.catalog.find((c) => c.typ === 'sfp' && c.modul === mod);
+        return { matrix: m.setPosition(p.pos), color: new THREE.Color(item?.farbe ?? '#9aa3ad') };
+      });
+      this.sfpTeile = instanzen(this.teile, 'sfp_modul', liste, 'sfp_modules');
+      this.preview.parent.add(this.sfpTeile);
+      return;
+    }
     const geo = new THREE.BoxGeometry(1, 1, 1);
     const mesh = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4, metalness: 0.6 }), list.length);
     const m = new THREE.Matrix4();
@@ -762,6 +781,45 @@ export class CableManager {
 
   /** Grafikstufe HD: runde Kabel, Stecker mit Rastnase und Knickschutz (nur Aussehen) */
   setFine(on) { this.fine = on; }
+
+  /** G07: Stecker, Tuellen, Binder, SFP-Module und Mantel aus kabel.glb. Danach alles neu bauen. */
+  setTeile(teile, grob = null) {
+    if (!teile) return;
+    this.teile = teile;
+    this.grob = grob; // HD: Web-Teile fuer ferne Stecker (Detailstufe), sonst null
+    // Karten ins vorhandene Material uebernehmen statt es zu ersetzen: three.js sortiert Deckendes auch nach Material-ID. Ein neues
+    // (spaetes) Material zeichnet die Kabel nach den Geraeten dahinter -> ~10 % Bildzeit vor dem Rack (G07-Messung).
+    const m = teile.mantel;
+    for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap']) this.material[k] = m[k] ?? null;
+    if (m.normalMap) this.material.normalScale.copy(m.normalScale);
+    this.material.color.copy(m.color);
+    this.material.roughness = m.roughness;
+    this.material.metalness = m.metalness;
+    this.material.vertexColors = true;
+    this.material.needsUpdate = true;
+    this._geo = null;
+    if (this.manifest) this._rebuildSfp();
+    this._rebuild();
+  }
+
+  /** G07: Steckertyp nach Port-Art. Strom: C13 am Geraet, C14 an der PDU. */
+  _steckerTyp(p) {
+    if (p.kind === 'lc' || p.cls === 'sfp') return 'stecker_lc';
+    if (p.cls === 'power') return /pdu/.test(p.name) ? 'stecker_c14' : 'stecker_c13';
+    return 'stecker_rj45';
+  }
+
+  /** G07: Lage eines Steckers aus kabel.glb. Ursprung = Steckflaeche, +Z zum Kabel; Einstecktiefe laut Bericht G07. */
+  _steckerMatrix(p, typ) {
+    const m = plugMatrix(p);
+    const x = new THREE.Vector3().setFromMatrixColumn(m, 0), y = new THREE.Vector3().setFromMatrixColumn(m, 1);
+    const z = new THREE.Vector3().setFromMatrixColumn(m, 2);
+    const n = /switch\w*_port_(\d+)$/.exec(p.name ?? '')?.[1]; // Rastnase: untere Switch-Reihe unten (wie finePlug)
+    if (typ === 'stecker_rj45' && n && n <= 24 && n % 2 === 0) { x.negate(); y.negate(); }
+    // RJ45/Konsole und Strom 10 mm in der Buchse; LC im SFP-Modul vor dem Kaefig (Spitze 9.95 mm vor der Kaefigkante), am LWL-Panel 3 mm
+    const tiefe = typ === 'stecker_lc' ? (p.cls === 'sfp' ? -0.00995 : 0.003) : 0.010;
+    return new THREE.Matrix4().makeBasis(x, y, z).setPosition(p.pos.clone().addScaledVector(z, -tiefe));
+  }
 
   _plug(p) {
     if (this.fine) return finePlug(p).applyMatrix4(plugMatrix(p));
@@ -980,15 +1038,49 @@ export class CableManager {
       if (g?.key !== key) {
         const a = this.port(this.batch.ports.userData.names.indexOf(c.a));
         const b = this.port(this.batch.ports.userData.names.indexOf(c.b));
-        const own = [this._colored(this._tube(c.curve), c.color), this._colored(this._plug(a), 0xd8dde3), this._colored(this._plug(b), 0xd8dde3),
-          ...this._ties(c.curve).map((t) => this._colored(t, 0x161616))]; // Klett-Kabelbinder
-        g = { key, geo: mergeGeometries(own.map((x) => x.toNonIndexed()), false) };
+        if (this.teile) { // G07: nur der Mantel im Sammelmesh; Stecker und Binder als Instanzen (unten)
+          const farbe = new THREE.Color(c.color), steck = [a, b].map((p) => { const typ = this._steckerTyp(p); return { typ, matrix: this._steckerMatrix(p, typ), color: farbe }; });
+          const binder = tiePositions(c.curve).map(({ point, tangent }) => ({ matrix: new THREE.Matrix4().compose(point,
+            new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), tangent), new THREE.Vector3(1, 1, 1)) }));
+          g = { key, geo: this._colored(musterUv(this._tube(c.curve), c.curve.getLength()), c.color).toNonIndexed(), steck, binder };
+        } else {
+          const own = [this._colored(this._tube(c.curve), c.color), this._colored(this._plug(a), 0xd8dde3), this._colored(this._plug(b), 0xd8dde3),
+            ...this._ties(c.curve).map((t) => this._colored(t, 0x161616))]; // Klett-Kabelbinder
+          g = { key, geo: mergeGeometries(own.map((x) => x.toNonIndexed()), false) };
+        }
         this._geo.set(c.curve, g);
       }
-      parts.push(g.geo);
+      parts.push(g);
     }
     this.mesh.geometry.dispose();
-    this.mesh.geometry = parts.length ? mergeGeometries(parts, false) : new THREE.BufferGeometry();
+    this.mesh.geometry = parts.length ? mergeGeometries(parts.map((g) => g.geo), false) : new THREE.BufferGeometry();
+    freigeben(this.teilGruppe);
+    this.teilGruppe = null;
+    if (!this.teile) return;
+    const typen = {};
+    for (const g of parts) for (const s of g.steck ?? []) (typen[s.typ] ??= []).push(s);
+    const grp = new THREE.Group();
+    grp.name = 'kabel_teile';
+    this._lod = [];
+    for (const [typ, liste] of Object.entries(typen)) {
+      const fein = instanzen(this.teile, typ, liste);
+      grp.add(fein);
+      if (!this.grob) continue;
+      const grob = instanzen(this.grob, typ, liste, `${typ}_grob`);
+      grp.add(grob);
+      this._lod.push({ fein, grob, liste });
+    }
+    this._lodAt = null; // naechstes lod() verteilt neu
+    grp.add(instanzen(this.teile, 'kabelbinder_kabel', parts.flatMap((g) => g.binder ?? [])));
+    this.mesh.parent?.add(grp);
+    this.teilGruppe = grp;
+  }
+
+  /** pro Frame (HD): Stecker ueber LOD_M zur Kamera mit der groben Web-Geometrie; nur nach 0.3 m Kamerabewegung neu verteilen */
+  lod(cam) {
+    if (!this._lod?.length || (this._lodAt && this._lodAt.distanceToSquared(cam) < 0.09)) return;
+    (this._lodAt ??= new THREE.Vector3()).copy(cam);
+    for (const e of this._lod) verteilen(e.fein, e.grob, e.liste, cam, LOD_M);
   }
 
   /** pro Frame: Vorschau von Port A zur Hand. */

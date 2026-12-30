@@ -1,0 +1,6 @@
+{
+  "name": "kabel",
+  "raw_glb": "assets/out/kabel.raw.glb",
+  "lightmaps": "none",
+  "optimize": "npx gltf-transform optimize assets/out/kabel.raw.glb assets/out/kabel.opt.glb --compress false --texture-compress false --join false --flatten false --palette false --instance false --simplify false && node game/scripts/lightmap-rgb.mjs assets/out/kabel.opt.glb && nice -n 19 npx gltf-transform uastc assets/out/kabel.opt.glb assets/out/kabel.opt.glb --slots normalTexture --level 2 --zstd 18 --jobs 2 && nice -n 19 npx gltf-transform uastc assets/out/kabel.opt.glb assets/out/kabel.opt.glb --pattern 'LM_*' --level 2 --rdo --rdo-lambda 2 --zstd 18 --jobs 2 && nice -n 19 npx gltf-transform etc1s assets/out/kabel.opt.glb assets/out/kabel.opt.glb --slots '!normalTexture' --jobs 2 && node game/scripts/lightmap-rgb.mjs assets/out/kabel.opt.glb --entfernen && npx gltf-transform draco assets/out/kabel.opt.glb assets/out/kabel.glb && rm assets/out/kabel.opt.glb"
+}

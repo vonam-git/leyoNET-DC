@@ -1,6 +1,6 @@
 # G07 - Kabel und Stecker
 
-Status: offen - freigegeben 2026-12-30 (G06 ist auf develop)
+Status: abgenommen 2026-12-30, eingebaut von Claude ([Pruefung](../pruefung/2026-12-30-G07.md))
 Branch: `codex/G07-kabel` (öffentlich) / `codex/G07-kabel` (HD-Repo)
 Priorität: 7
 

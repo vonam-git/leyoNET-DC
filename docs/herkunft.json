@@ -14,6 +14,9 @@
   ],
   "npm_zweck": { "three": "3D-Darstellung" },
   "prozedural": {
+    "kabel_teile": "G07, selbst erzeugter PBR-Atlas aus blender/lib/kabel.py mit Courier Prime Bold (SIL OFL 1.1) für die Prägung und das Etikett.",
+    "kabel_mantel": "G07, eigenes PVC-Material mit Aufdruck in Courier Prime Bold (SIL OFL 1.1) aus blender/lib/kabel.py.",
+    "buendel_mantel": "G07, prozedurale Einzelbahnen, Normalen und AO aus blender/lib/kabel.py.",
     "front": "G06_panel, eigener Frontatlas für Netzgeräte mit Farbe, Alpha, ORM und Normalen aus blender/lib/geraete_atlas.py. Beschriftung mit Courier Prime Bold (SIL OFL 1.1), nur als gerasterte Schrift ausgeliefert.",
     "verge_grass": "G05, eigenes Farbband mit drei Grüntönen und trockenen Halmen in blender/lib/landschaft.py.",
     "forest_leaf": "G05, eigene Kronentextur für den Waldrand in blender/lib/landschaft.py.",
@@ -39,7 +42,7 @@
     }
   },
   "dateien": [
-    { "muster": "^assets/out/((room_v3|office_v1|office_ext|kit|aussen_natur|figur)\\.(glb|bake\\.json|manifest\\.json|kit\\.json|ports\\.json)|room_v3_env\\.hdr)$", "titel": "3D-Raum, Gerätebausatz, Landschaft, Team-Figur und Raum-Panorama (Spiegelungen)", "herkunft": "eigene Modelle, mit Blender-Skripten (blender/) erzeugt; Schriftzug der Statue aus der Schrift Courier Prime (SIL Open Font License 1.1, github.com/quoteunquoteapps/CourierPrime) in Geometrie umgewandelt, die Schriftdatei wird nicht ausgeliefert; Bilder an den Bürowänden (office_v1, office_ext): Cover des Mixtapes «Nr. 1» von Mark v. A. (vonam.ch/musik.html), eigene Grafiken des Urhebers, für das Spiel freigegeben (Quellen: blender/data/vonam_covers/)", "lizenz": "AGPL-3.0-or-later; Bilder in den Büros © 2026 Mark v. A., nicht Teil der AGPL", "ausgeliefert": true },
+    { "muster": "^assets/out/((room_v3|office_v1|office_ext|kit|kabel|aussen_natur|figur)\\.(glb|bake\\.json|manifest\\.json|kit\\.json|ports\\.json)|room_v3_env\\.hdr)$", "titel": "3D-Raum, Gerätebausatz, Landschaft, Team-Figur und Raum-Panorama (Spiegelungen)", "herkunft": "eigene Modelle, mit Blender-Skripten (blender/) erzeugt; Schriftzug der Statue aus der Schrift Courier Prime (SIL Open Font License 1.1, github.com/quoteunquoteapps/CourierPrime) in Geometrie umgewandelt, die Schriftdatei wird nicht ausgeliefert; Bilder an den Bürowänden (office_v1, office_ext): Cover des Mixtapes «Nr. 1» von Mark v. A. (vonam.ch/musik.html), eigene Grafiken des Urhebers, für das Spiel freigegeben (Quellen: blender/data/vonam_covers/)", "lizenz": "AGPL-3.0-or-later; Bilder in den Büros © 2026 Mark v. A., nicht Teil der AGPL", "ausgeliefert": true },
     { "muster": "^assets/out/himmel\\.jpg$", "titel": "Himmel (Panorama)", "herkunft": "Poly Haven, «Kloofendal 48d Partly Cloudy (Pure Sky)» von Greg Zaal und Jarod Guest (polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky), Tonemapped-JPG, obere Hälfte auf 4096 Punkte verkleinert", "lizenz": "CC0-1.0", "ausgeliefert": true },
     { "muster": "^game/public/favicon\\.svg$", "titel": "Favicon", "herkunft": "leyoNET, branding/favicon.svg (eigene Gestaltung von Mark)", "lizenz": "Marke leyoNET, nicht Teil der AGPL", "ausgeliefert": true },
     { "muster": "^game/public/(apple-touch-icon|icon-(192|512))\\.png$", "titel": "App-Icons (PNG)", "herkunft": "leyoNET, branding/favicon.svg (eigene Gestaltung von Mark), als PNG gerendert", "lizenz": "Marke leyoNET, nicht Teil der AGPL", "ausgeliefert": true },
