@@ -14,6 +14,7 @@ import kitUrl from '../../assets/out/kit.glb?url';
 import envUrl from '../../assets/out/room_v3_env.hdr?url';
 import himmelUrl from '../../assets/out/himmel.jpg?url'; // Plan v17 A: HDRI-Himmel (Poly Haven, CC0)
 import naturUrl from '../../assets/out/aussen_natur.glb?url'; // Plan v17 A: Baeume, Buesche, Weg
+import kabelUrl from '../../assets/out/kabel.glb?url'; // G07: Stecker, Binder, Mantel-Materialien
 import figurUrl from '../../assets/out/figur.glb?url'; // Plan v16 T1: Gliederpuppe der Mitspieler (erst im Team geladen)
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 import officeUrl from '../../assets/out/office_v1.glb?url';
@@ -26,6 +27,7 @@ import { addGraffiti } from './graffiti.js';
 import { setOwnEnv, setOwnEnvMap } from './unify.js';
 import { PortInteraction } from './interact.js';
 import { CableManager, deviceHulls, rackWalls, roomObstacles } from './cables.js';
+import { kabelteile } from './kabelteile.js';
 import { HARDWARE, KIT_ENV, kitEnvLevel, Placement } from './placement.js';
 import { addPortLabels, cableFlags, deviceLabels, disposeDeviceLabels } from './labels.js';
 import * as leyonet from '@leyonet/core'; // Simulationskern (vendor/leyonet, AGPL-3.0-or-later)
@@ -868,6 +870,7 @@ async function buildKit() {
   const { doorBox } = room;
   room.kitScene = kitGltf.scene; // nur fuer warmShaders
   room.placement = new Placement({ scene, kitScene: kitGltf.scene, kit: kitJson, slots: SITE.slots, trays: roomManifest.trays ?? null, underfloor: roomManifest.underfloor ?? null });
+  if (room.kabelTeile) room.placement.setTeile(room.kabelTeile); // G07: kabel.glb kam vor dem Bausatz
   room.zutritt = new ZutrittView({ scene, placement: room.placement, doorBox, bounds: room.bounds });
   room.wandschrank = new Wandschrank();
   // Plan v5 H: physische Vorfaelle im Raum (Stick, Loescher, Brand)
@@ -990,6 +993,14 @@ async function loadRoom() {
   room.cables = new CableManager({ scene, batch: room.static, getHand, hulls: [], supports: room.supports,
     physics, fixed: room.cableFixed });
   room.cables.setFine(hdNow); // Plan v15: runde Kabel, echte Stecker
+  // G07: Teile nachladen (1 MB Web); bis dahin und ohne Datei die alten Stecker
+  assetUrl('kabel', kabelUrl, hdNow && !!HD_BYTES.kabel).then((u) => loader.loadAsync(u.url)).then((g) => {
+    const teile = kabelteile(g.scene);
+    if (!teile) throw new Error('Vorlagen fehlen');
+    room.kabelTeile = teile;
+    room.cables.setTeile(teile);
+    room.placement?.setTeile(teile); // sonst setzt sie buildKit
+  }).catch((e) => console.warn('[kabel] Teile fehlen', e));
   ui = new GameUI({
     kern: () => room.kern, state: () => room.kernState, level: () => currentLevel, levels: LEVELS, flash: (t, ms, k) => flash(t, ms, k),
     // jedes Fenster gibt die Maus frei (Pointer-Lock leitet sonst Klicks an die 3D-Flaeche) und stoppt Bewegung

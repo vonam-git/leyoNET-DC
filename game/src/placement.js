@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { isFrame } from './kern.js';
 import { ownEnv, registerTextures, setOwnEnv } from './unify.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { musterUv, instanzen, freigeben } from './kabelteile.js';
 
 // Plan v3: Bauen statt Vorfinden. Der Kern entscheidet ueber Einbau/Ausbau (Intents install /
 // uninstall, docs/archiv/PLAN_V3.md) und schickt `placed` im Zustand. Hier:
@@ -566,32 +567,60 @@ export class Placement {
    * trunks: Kern-Zustand, nodeOf(id) -> GLB-Node (Manifest).
    */
   drawTrunks(trunks, nodeOf) {
-    if (this.trunkMesh) {
-      this.scene.remove(this.trunkMesh);
-      this.trunkMesh.geometry.dispose();
-      this.trunkMesh = null;
+    this._trunkArgs = [trunks, nodeOf]; // setTeile zeichnet neu
+    for (const m of [this.trunkMesh, this.buendelMesh]) {
+      if (!m) continue;
+      this.scene.remove(m);
+      m.geometry.dispose();
     }
+    this.trunkMesh = this.buendelMesh = null;
+    freigeben(this.binderTeile);
+    this.binderTeile = null;
     if (!this.trays) return;
     const geoms = this.feedGeometries();
+    const buendel = [], binder = [];
     const blue = new THREE.Color(0x1f4fa8);
+    const teile = this.teile; // G07: Buendel-Mantel mit Einzelbahnen und Klettbinder aus kabel.glb
     (trunks ?? []).forEach((t, lane) => {
       const path = this.trunkPath(t, nodeOf, lane);
       if (!path) return;
       const curve = new THREE.CatmullRomCurve3(path, false, 'centripetal');
       const len = curve.getLength();
       const r = t.desk ? 0.009 : 0.014; // 8 statt 24 Leitungen
-      geoms.push(tinted(new THREE.TubeGeometry(curve, Math.ceil(len * 22), r, 8, false), blue));
+      const tube = tinted(new THREE.TubeGeometry(curve, Math.ceil(len * 22), r, 8, false), blue);
+      (teile ? buendel : geoms).push(teile ? musterUv(tube, len) : tube);
       for (let sx = 0.3; sx < len - 0.15; sx += 0.3) { // Kabelbinder (Klett)
+        const at = curve.getPointAt(sx / len), tan = curve.getTangentAt(sx / len);
+        if (teile) { // Vorlage: Innenradius 10 mm, Achse +Y -> quer auf r skalieren
+          const k = r / 0.010;
+          binder.push({ matrix: new THREE.Matrix4().compose(at, new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), tan), new THREE.Vector3(k, 1, k)) });
+          continue;
+        }
         const ring = new THREE.TorusGeometry(r + 0.0025, 0.003, 4, 10);
-        const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), curve.getTangentAt(sx / len));
-        ring.applyMatrix4(new THREE.Matrix4().compose(curve.getPointAt(sx / len), q, new THREE.Vector3(1, 1, 1)));
+        ring.applyMatrix4(new THREE.Matrix4().compose(at, new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), tan), new THREE.Vector3(1, 1, 1)));
         geoms.push(tinted(ring, blue));
       }
     });
-    if (!geoms.length) return;
-    this.trunkMesh = new THREE.Mesh(mergeTubes(geoms), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 }));
-    this.trunkMesh.name = 'trunks';
-    this.scene.add(this.trunkMesh);
+    if (geoms.length) {
+      this.trunkMesh = new THREE.Mesh(mergeTubes(geoms), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 }));
+      this.trunkMesh.name = 'trunks';
+      this.scene.add(this.trunkMesh);
+    }
+    if (buendel.length) {
+      this.buendelMesh = new THREE.Mesh(mergeTubes(buendel), teile.buendel);
+      this.buendelMesh.name = 'trunks_buendel';
+      this.scene.add(this.buendelMesh);
+    }
+    if (binder.length) {
+      this.binderTeile = instanzen(teile, 'kabelbinder_buendel', binder, 'trunks_binder');
+      this.scene.add(this.binderTeile);
+    }
+  }
+
+  /** G07: Teile aus kabel.glb (kabelteile.js) fuer die Buendel; zeichnet die Trunks neu */
+  setTeile(teile) {
+    this.teile = teile;
+    if (this._trunkArgs) this.drawTrunks(...this._trunkArgs);
   }
 
   /**

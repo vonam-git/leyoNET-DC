@@ -52,5 +52,16 @@ for (const [name, side] of [['room_v3', 'manifest'], ['kit', 'kit'], ['office_v1
   const vram = texVram(hd(`${name}.glb`));
   check(`${name}: Grafikspeicher Texturen unter 512 MB`, vram < 512e6, `~${(vram / 1e6).toFixed(0)} MB`);
 }
+// G07: Kabelteile (kein Manifest) - gleiche Vorlagen und Ursprung, HD-Grenzen laut Auftrag
+if (existsSync(hd('kabel.glb'))) {
+  const w = boxes(glb(out('kabel.glb'))), h = boxes(glb(hd('kabel.glb')));
+  const diff = [...w.keys()].filter((n) => !h.has(n)).concat([...h.keys()].filter((n) => !w.has(n)));
+  check('kabel: gleiche Nodes', !diff.length, `${w.size} ${diff.join(', ')}`);
+  const far = [...w].filter(([n, b]) => b && h.get(n) && Math.max(b.min.distanceTo(h.get(n).min), b.max.distanceTo(h.get(n).max)) > (/binder/.test(n) ? 1.5e-3 : 1e-3)).map(([n]) => n);
+  check('kabel: Teile gleich gross (1 mm, Binder 1.5 mm: Web-Ring mit weniger Segmenten weiter)', !far.length, far.join(', '));
+  check('kabel: unter 30 MB', statSync(hd('kabel.glb')).size < 30e6, `${(statSync(hd('kabel.glb')).size / 1e6).toFixed(1)} MB`);
+  const vram = texVram(hd('kabel.glb'));
+  check('kabel: Grafikspeicher Texturen unter 64 MB', vram < 64e6, `~${(vram / 1e6).toFixed(0)} MB`);
+} else console.log('SKIP: assets/hd/kabel.glb fehlt (privater HD-Satz)');
 console.log(bad ? `${bad} Fehler` : 'ALLES OK');
 process.exit(bad ? 1 : 0);
