@@ -203,13 +203,13 @@ def render_turntable(name, objs, frames=24, res=(720, 960), samples=24, lens=50,
     return out_dir
 
 
-def render_view(name, suffix, loc, target, lens=16, res=(1280, 720), samples=64, frame=1, out_dir=None):
+def render_view(name, suffix, loc, target, lens=16, res=(1280, 720), samples=64, frame=1, out_dir=None, clip_end=100):
     """Perspective still from `loc` looking at `target`."""
     scene = bpy.context.scene
     cam = _camera(f"{name}_{suffix}_cam")
     cam.data.lens = lens
     cam.data.clip_start = 0.02
-    cam.data.clip_end = 100
+    cam.data.clip_end = clip_end
     cam.location = loc
     cam.rotation_euler = (Vector(target) - Vector(loc)).to_track_quat("-Z", "Y").to_euler()
     scene.render.resolution_x, scene.render.resolution_y = res

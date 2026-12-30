@@ -14,6 +14,8 @@
   ],
   "npm_zweck": { "three": "3D-Darstellung" },
   "prozedural": {
+    "verge_grass": "G05, eigenes Farbband mit drei Grüntönen und trockenen Halmen in blender/lib/landschaft.py.",
+    "forest_leaf": "G05, eigene Kronentextur für den Waldrand in blender/lib/landschaft.py.",
     "chair_mesh": "G02 und G04, eigene Gewebemaske in blender/lib/rz_finish.py. G04 HD verwendet modellierte Faeden mit Fabric030.",
     "wall_concrete": "G02, Concrete030 mit eigener Schalung und Ankerstellen in blender/lib/rz_finish.py.",
     "outside_paving": "G03, eigene Betonplatten im Halbverband in blender/lib/fassade.py. G02-Muster mit PavingStones070 in blender/lib/rz_finish.py.",
