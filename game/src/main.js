@@ -994,11 +994,13 @@ async function loadRoom() {
     physics, fixed: room.cableFixed });
   room.cables.setFine(hdNow); // Plan v15: runde Kabel, echte Stecker
   // G07: Teile nachladen (1 MB Web); bis dahin und ohne Datei die alten Stecker
-  assetUrl('kabel', kabelUrl, hdNow && !!HD_BYTES.kabel).then((u) => loader.loadAsync(u.url)).then((g) => {
-    const teile = kabelteile(g.scene);
+  assetUrl('kabel', kabelUrl, hdNow && !!HD_BYTES.kabel).then(async (u) => {
+    const teile = kabelteile((await loader.loadAsync(u.url)).scene);
     if (!teile) throw new Error('Vorlagen fehlen');
+    // HD: ferne Stecker mit den Web-Teilen (Detailstufe, 1.1 MB); 228 HD-RJ45 kosteten in der Gangreihe ~3 % Bildzeit
+    const grob = u.hd ? kabelteile((await loader.loadAsync(kabelUrl)).scene) : null;
     room.kabelTeile = teile;
-    room.cables.setTeile(teile);
+    room.cables.setTeile(teile, grob);
     room.placement?.setTeile(teile); // sonst setzt sie buildKit
   }).catch((e) => console.warn('[kabel] Teile fehlen', e));
   ui = new GameUI({
@@ -2206,6 +2208,7 @@ function updatePrompt() {
   }
   const h = it?.update();
   room?.cables?.update(h);
+  room?.cables?.lod(camera.position);
   const pend = room?.cables?.pending;
   const a = pend ? room.cables.port(pend.index) : null;
   const head = a ? `Kabel von ${niceDevice(a.info.device)} ${a.info.id} → ` : '';

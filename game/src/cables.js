@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { describePort } from './interact.js';
 import { Rope, CableField } from './rope.js';
 import { RACK_TAUT, polyLength, rackNeed, rackPath } from './rackweg.js';
-import { musterUv, instanzen, freigeben } from './kabelteile.js';
+import { musterUv, instanzen, freigeben, verteilen } from './kabelteile.js';
 
 // Kabelziehen (KONZEPT Kap. 4): E auf Port A -> Vorschau folgt der Hand -> E auf Port B.
 // "Gequantelt": Laenge rastet auf Standard-Patchkabel ein, der Durchhang wird so bestimmt,
@@ -55,6 +55,10 @@ export function finePlug(p) {
   return mergeGeometries(parts);
 }
 /** Lage des feinen Steckers: aufrecht (die Spalten der Port-Matrix sind nach Groesse sortiert, nicht nach oben); Strom dreht mit der Dose */
+/** HD-Detailstufe der Stecker: naeher als das fein (Steckabstand, Rack-Totale bis ~1.5 m) */
+export const LOD_M = 1.6;
+
+/** Lage des feinen Steckers (alt) */
 export function plugMatrix(p) {
   const z = p.normal.clone().normalize();
   let y = Math.abs(z.y) > 0.9 ? new THREE.Vector3(0, 0, -1) : new THREE.Vector3(0, 1, 0);
@@ -779,9 +783,10 @@ export class CableManager {
   setFine(on) { this.fine = on; }
 
   /** G07: Stecker, Tuellen, Binder, SFP-Module und Mantel aus kabel.glb. Danach alles neu bauen. */
-  setTeile(teile) {
+  setTeile(teile, grob = null) {
     if (!teile) return;
     this.teile = teile;
+    this.grob = grob; // HD: Web-Teile fuer ferne Stecker (Detailstufe), sonst null
     // Karten ins vorhandene Material uebernehmen statt es zu ersetzen: three.js sortiert Deckendes auch nach Material-ID. Ein neues
     // (spaetes) Material zeichnet die Kabel nach den Geraeten dahinter -> ~10 % Bildzeit vor dem Rack (G07-Messung).
     const m = teile.mantel;
@@ -1056,10 +1061,26 @@ export class CableManager {
     for (const g of parts) for (const s of g.steck ?? []) (typen[s.typ] ??= []).push(s);
     const grp = new THREE.Group();
     grp.name = 'kabel_teile';
-    for (const [typ, liste] of Object.entries(typen)) grp.add(instanzen(this.teile, typ, liste));
+    this._lod = [];
+    for (const [typ, liste] of Object.entries(typen)) {
+      const fein = instanzen(this.teile, typ, liste);
+      grp.add(fein);
+      if (!this.grob) continue;
+      const grob = instanzen(this.grob, typ, liste, `${typ}_grob`);
+      grp.add(grob);
+      this._lod.push({ fein, grob, liste });
+    }
+    this._lodAt = null; // naechstes lod() verteilt neu
     grp.add(instanzen(this.teile, 'kabelbinder_kabel', parts.flatMap((g) => g.binder ?? [])));
     this.mesh.parent?.add(grp);
     this.teilGruppe = grp;
+  }
+
+  /** pro Frame (HD): Stecker ueber LOD_M zur Kamera mit der groben Web-Geometrie; nur nach 0.3 m Kamerabewegung neu verteilen */
+  lod(cam) {
+    if (!this._lod?.length || (this._lodAt && this._lodAt.distanceToSquared(cam) < 0.09)) return;
+    (this._lodAt ??= new THREE.Vector3()).copy(cam);
+    for (const e of this._lod) verteilen(e.fein, e.grob, e.liste, cam, LOD_M);
   }
 
   /** pro Frame: Vorschau von Port A zur Hand. */

@@ -79,3 +79,25 @@ export function freigeben(g) {
   g.removeFromParent();
   g.traverse((o) => { if (o.isInstancedMesh) o.dispose(); });
 }
+
+/**
+ * Detailstufe (HD): dieselbe Liste in zwei Gruppen (fein/grob). Nahe Instanzen (< grenze m zur Kamera) in die feine, der Rest in die
+ * grobe Gruppe; count je InstancedMesh, damit ferne feine Stecker gar nicht erst durch den Vertex-Shader laufen (G07: HD-Gangreihe).
+ */
+export function verteilen(fein, grob, liste, cam, grenze) {
+  const nah = [], fern = [];
+  for (const x of liste) (x.matrix.elements[12] - cam.x) ** 2 + (x.matrix.elements[13] - cam.y) ** 2 + (x.matrix.elements[14] - cam.z) ** 2 < grenze * grenze ? nah.push(x) : fern.push(x);
+  for (const [g, l] of [[fein, nah], [grob, fern]]) {
+    for (const mesh of g.children) {
+      l.forEach((x, i) => {
+        mesh.setMatrixAt(i, x.matrix);
+        if (mesh.instanceColor) mesh.setColorAt(i, x.color ?? new THREE.Color(0xffffff));
+      });
+      mesh.count = l.length;
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      mesh.computeBoundingSphere();
+    }
+  }
+  return nah.length;
+}
