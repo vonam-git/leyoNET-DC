@@ -61,6 +61,18 @@
    "lizenz": "AGPL-3.0-or-later"
   },
   {
+   "was": "leyoOS-Logo (Weboberfläche der Netzgeräte)",
+   "zweck": "",
+   "quelle": "leyoOS (leyo-Familie, Mark), public/logo.svg, übernommen mit game/scripts/leyoos-sync.mjs",
+   "lizenz": "Marke leyoOS, nicht Teil der AGPL"
+  },
+  {
+   "was": "leyoOS-Weboberfläche der Netzgeräte",
+   "zweck": "",
+   "quelle": "leyoOS (eigener Code der leyo-Familie, committeter Stand laut stand.json), übernommen mit game/scripts/leyoos-sync.mjs, Texte inkl. Feldtexte des leyoNET-Kerns; einbettung.js eigener Code des Spiels (User 2026-12-29: darf ins öffentliche Repo)",
+   "lizenz": "AGPL-3.0-or-later"
+  },
+  {
    "was": "Lizenztexte",
    "zweck": "",
    "quelle": "erzeugt vom Herkunfts-Bot aus den installierten Paketen",

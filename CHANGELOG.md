@@ -2,6 +2,28 @@
 
 Alle Versionen von leyoNET DC. Copyright © 2026 Mark v. A., AGPL-3.0-or-later.
 
+## 2.4.0 – 2026-12-30
+
+### Neu
+
+- Server-Racks: Lochblechtüren, durch die man Geräte und LEDs sieht; Schrank mit Seitenwänden, Griffmulden, Sockel,
+  Dach und HE-Ziffern (Web und HD). Die Türen erscheinen wie bisher nur in Levels mit Zutrittssystem.
+- Serverraum: Linienleuchten über den Gängen, Doppelboden mit Fugen und Kantenschutz, Lochplatten mit echten
+  Öffnungen, Sichtbeton mit Schalungsfugen, Bürostuhl mit Netzrücken, Aussenpflaster mit Sand und Moos (Web und HD).
+- Gebäude aussen: ein Haus aus einem Guss mit Faserzementfassade, Flachdach mit Attika, Sockel, tiefen
+  Fensterlaibungen, Eingang mit Vordach und Hausnummer, Platz aus Betonplatten (Web und HD). Schattenseiten der
+  Fassade bekommen Licht vom Platz zurück statt nur blaues Himmelslicht.
+- Büros: Die Bilder an den Wänden sind nicht mehr schwarz, die Bürostühle haben Netzlehnen, Tageslicht und Deckenlicht
+  wirken neutraler. Dazu Kontaktschatten unter Möbeln, Kabelschlaufen, Tasse, Zettel und ein Mantel.
+- leyoOS auf den Netzgeräten: Im Browser des Notebooks öffnet die Adresse eines Core-Switches, Routers oder einer
+  Firewall die echte Weboberfläche von leyoOS (VLANs, Trunks, Routen, NAT, DHCP, Firewall), mit Änderungen auf Probe.
+  Anmelden mit dem Benutzer, den man an der Gerätekonsole anlegt (`username … password …`).
+
+### Behoben
+
+- Kontaktschatten unter Geräten auf Boden und Tisch waren unsichtbar (Verlauf im falschen Farbkanal); jetzt stehen
+  Rechner, Monitor, Telefon und Co. sichtbar auf ihrer Fläche.
+
 ## 2.3.1 – 2026-12-24
 
 ### Behoben

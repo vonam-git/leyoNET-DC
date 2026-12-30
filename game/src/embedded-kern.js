@@ -24,6 +24,7 @@ import { UEBERGABE, partnerGoal, verbundTopology } from './verbund.js';
 import { nextHint, puzzleFixed, rollPuzzle } from './fehlersuche.js';
 import { DOSE_ABSTAND, PREISE, apTarget, doseAnKanal, doseBuchsen, isAp, isSteig, kanaele, messung, neueDosenIds, offerte, panelPos, rollFault, routeLength, steigZiel } from './hausplan.js';
 import { WLAN, signalAt } from './wlan.js';
+import { leyoosAktion } from './leyoos-kern.js';
 
 const SIM_BOOT_MS = 10_000; // wie leyoNET tasks.ts: Netz hochfahren (STP, DHCP, OSPF/BGP), dann die Aktion
 const SIM_ACTION_MS = 15_000;
@@ -2514,6 +2515,8 @@ export class EmbeddedKern extends LocalKern {
 
   _handle(intent, seq) {
     const reject = (code, reason) => ({ type: 'reject', seq, code, reason });
+    const leyoos = leyoosAktion(this, intent, seq); // leyoOS-Weboberflaeche (leyoos-kern.js)
+    if (leyoos) return leyoos;
     if (intent.action === 'trip') {
       // Plan v7: das Spiel meldet die Kabel, die im Gang auf dem Boden liegen (Geometrie kennt nur das Spiel).
       // Jede Meldung ersetzt die vorige; neu gemeldete Kabel kosten je TRIP_FINE (einmal je gestecktem Kabel).

@@ -15,7 +15,7 @@ import bpy  # noqa: E402
 
 import check_mesh  # noqa: E402
 import check_overlap  # noqa: E402
-from lib import bake, render, room_v3, textures  # noqa: E402
+from lib import bake, render, room_v3, textures, rz_finish  # noqa: E402
 
 NAME = "room_v3"
 # Ladegroesse (2026-12-02, GLB 12.7 MB, ~60 % Normal-Maps): Normals 512 fuer kleine Teile und die Decke
@@ -46,10 +46,19 @@ print("FLAT materials:", sorted(k for k, v in audit.items() if v == "FLAT"))
 
 sc = bpy.context.scene
 sc.cycles.max_bounces = 6
+sc.cycles.adaptive_threshold = 0.045
+sc.cycles.adaptive_min_samples = 4
 for view, (loc, tgt, lens) in room_v3.VIEWS.items():
     render.render_view(NAME, f"pbr_{view}", loc, tgt, lens=lens, res=(1600, 900), samples=48)
 
-path, manifest = bake.bake_and_export(NAME, r["groups"], unbaked=r["unbaked"], res=LM_RES, samples=64)
+sc.cycles.adaptive_threshold = 0.0
+sc.cycles.adaptive_min_samples = 0
+
+def floor_contact(rgb, objs):
+    rz_finish.contact_lightmap(rgb, objs, room_v3.DESK, room_v3.W, room_v3.D)
+
+
+path, manifest = bake.bake_and_export(NAME, r["groups"], unbaked=r["unbaked"], res=LM_RES, contact=floor_contact, samples=64)
 
 # Slots ins Raum-Manifest (Spiel: Einbau-Plaetze); Koordinaten glTF (x, z, -y), yaw um +Y
 mf = Path(manifest["room_manifest"])

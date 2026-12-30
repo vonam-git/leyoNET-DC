@@ -13,6 +13,16 @@
     { "name": "Basis-Universal-Decoder", "quelle": "https://github.com/BinomialLLC/basis_universal", "lizenz": "Apache-2.0", "zweck": "Texturen entpacken (kommt mit three.js)", "dateien": ["game/node_modules/three/examples/jsm/libs/basis/README.md"] }
   ],
   "npm_zweck": { "three": "3D-Darstellung" },
+  "prozedural": {
+    "chair_mesh": "G02 und G04, eigene Gewebemaske in blender/lib/rz_finish.py. G04 HD verwendet modellierte Faeden mit Fabric030.",
+    "wall_concrete": "G02, Concrete030 mit eigener Schalung und Ankerstellen in blender/lib/rz_finish.py.",
+    "outside_paving": "G03, eigene Betonplatten im Halbverband in blender/lib/fassade.py. G02-Muster mit PavingStones070 in blender/lib/rz_finish.py.",
+    "facade": "G03, selbst erzeugter Atlas für Faserzement, Blech, Sockel, Kies und Gras in blender/lib/fassade.py.",
+    "floor_tile_hpl": "G02, eigenes Plattenraster mit Kantenschutz in blender/lib/rz_finish.py.",
+    "floor_tile_hpl_worn": "G02, eigenes Plattenraster mit SurfaceImperfections015 in blender/lib/rz_finish.py.",
+    "floor_tile_perforated": "G02, eigenes Lochraster mit 50 mm Teilung in blender/lib/rz_finish.py.",
+    "rack_door_perf": "G01, Eigenentwicklung in blender/lib/textures.py (_rack_mask). Sechskantmaske, Grundfarbe und Kantennormale, Rauheit aus Metal027."
+  },
   "texturen": {
     "quelle": "https://ambientcg.com", "lizenz": "CC0-1.0", "lizenz_url": "https://docs.ambientcg.com/license/",
     "sets": {
@@ -31,6 +41,8 @@
     { "muster": "^game/public/favicon\\.svg$", "titel": "Favicon", "herkunft": "leyoNET, branding/favicon.svg (eigene Gestaltung von Mark)", "lizenz": "Marke leyoNET, nicht Teil der AGPL", "ausgeliefert": true },
     { "muster": "^game/public/(apple-touch-icon|icon-(192|512))\\.png$", "titel": "App-Icons (PNG)", "herkunft": "leyoNET, branding/favicon.svg (eigene Gestaltung von Mark), als PNG gerendert", "lizenz": "Marke leyoNET, nicht Teil der AGPL", "ausgeliefert": true },
     { "muster": "^game/public/manifest\\.webmanifest$", "titel": "Web-App-Manifest (Offline, installierbar)", "herkunft": "eigener Code (Plan v10 P1)", "lizenz": "AGPL-3.0-or-later", "ausgeliefert": true },
+    { "muster": "^game/public/leyoos/logo\\.svg$", "titel": "leyoOS-Logo (Weboberfläche der Netzgeräte)", "herkunft": "leyoOS (leyo-Familie, Mark), public/logo.svg, übernommen mit game/scripts/leyoos-sync.mjs", "lizenz": "Marke leyoOS, nicht Teil der AGPL", "ausgeliefert": true },
+    { "muster": "^game/public/leyoos/(index\\.html|app\\.js|app\\.css|farben\\.css|tokens\\.css|texte-(de|en)\\.json|stand\\.json|einbettung\\.js)$", "titel": "leyoOS-Weboberfläche der Netzgeräte", "herkunft": "leyoOS (eigener Code der leyo-Familie, committeter Stand laut stand.json), übernommen mit game/scripts/leyoos-sync.mjs, Texte inkl. Feldtexte des leyoNET-Kerns; einbettung.js eigener Code des Spiels (User 2026-12-29: darf ins öffentliche Repo)", "lizenz": "AGPL-3.0-or-later", "ausgeliefert": true },
     { "muster": "^game/public/lizenzen\\.txt$", "titel": "Lizenztexte", "herkunft": "erzeugt vom Herkunfts-Bot aus den installierten Paketen", "lizenz": "Lizenztexte der Pakete", "ausgeliefert": true },
     { "muster": "^game/public/\\.htaccess$", "titel": "Server-Einstellungen", "herkunft": "eigene Datei", "lizenz": "AGPL-3.0-or-later", "ausgeliefert": true },
     { "muster": "^docs/refs/ref_network_aisle_front\\.jpg$", "titel": "Referenzfoto Rack-Reihe, Robert.Harker", "herkunft": "https://commons.wikimedia.org/wiki/File:Network_Aisle_Front.jpg", "lizenz": "CC BY-SA 3.0", "ausgeliefert": false },

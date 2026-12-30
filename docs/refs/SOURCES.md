@@ -20,6 +20,16 @@ CC0 (Unsplash uploads on Wikimedia Commons, 1280 px thumbnails). No attribution 
 | ref_office_white_wall.jpg | White wall with natural light gradient, black steel and oak, fabric chair | Breather | CC0 | https://commons.wikimedia.org/wiki/File:Minimalist_office_decor_at_1540_7th_St_(Unsplash).jpg |
 | ref_office_open_space.jpg | Open office: warm light, depth, plants in the foreground, glass partitions | Crew | CC0 | https://commons.wikimedia.org/wiki/File:Working_in_open_office_space_(Unsplash).jpg |
 
+## G03 – Architektur, externe Bildquellen
+
+Nur zur Ansicht. Wegen fehlender DNS-Auflösung im Build-Arbeitsbereich liegen die Bilder als externe Links vor.
+Die Links «1280 px» führen zum Bilddienst von Wikimedia Commons. Keine Verwendung als Textur.
+
+| Motiv | Urheber | Lizenz | Quelle |
+|---|---|---|---|
+| Bürogebäude Paninfo, Brüttisellen, Architektur Theo Hotz | Port(u*o)s | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) | [Commons](https://commons.wikimedia.org/wiki/File:Bürogebäude_Paninfo_Brüttisellen_Hotz_01.JPG) · [1280 px](https://commons.wikimedia.org/wiki/Special:FilePath/Bürogebäude_Paninfo_Brüttisellen_Hotz_01.JPG?width=1280) |
+| Eingangsgebäude des Schoeller Werks | Julian Huke, Schoeller Werk GmbH & Co. KG | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) | [Commons](https://commons.wikimedia.org/wiki/File:Eingangsgebäude_vom_Schoeller_Werk.jpg) · [1280 px](https://commons.wikimedia.org/wiki/Special:FilePath/Eingangsgebäude_vom_Schoeller_Werk.jpg?width=1280) |
+
 # Texture sources (ambientCG, CC0)
 
 Downloaded to assets/src/ambientcg/<AssetID>/ (2K-JPG). See assets/src/ambientcg/SOURCES.md.

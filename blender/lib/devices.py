@@ -215,7 +215,7 @@ _SEG = {  # 7-segment map: a b c d e f g
 }
 
 
-def _seven_seg(mb, text, x0, z0, y_face, h=0.010):
+def _seven_seg(mb, text, x0, z0, y_face, h=0.010, ink=None):
     """Emissive 7-segment readout; '.' adds a decimal point to the previous digit."""
     w, t = h * 0.55, h * 0.12
     x = x0
@@ -234,7 +234,10 @@ def _seven_seg(mb, text, x0, z0, y_face, h=0.010):
         }
         for s in _SEG[ch]:
             a, b, c, d = segs[s]
-            mb.disp(a, b, c, d, y_face)
+            if ink:
+                mb.quad_front(a, b, c, d, y_face, ink)
+            else:
+                mb.disp(a, b, c, d, y_face)
         x += w + t * 2.5
 
 
@@ -856,6 +859,20 @@ def build_badge_reader(name="badge_reader", collection=None):
     return obj
 
 
+def _web_rack_edges(obj, bevel, min_length):
+    """G01: Web-Fasen nur an langen Profilen, keine Zusatzringe an Leitungen."""
+    if obj.get("hd"):
+        return
+    mesh = obj.data
+    weight = mesh.attributes.new("bevel_weight_edge", "FLOAT", "EDGE")
+    for edge in mesh.edges:
+        a, b = edge.vertices
+        if (mesh.vertices[a].co - mesh.vertices[b].co).length > min_length:
+            weight.data[edge.index].value = 1.0
+    bevel.limit_method = "WEIGHT"
+    bevel.segments = 1
+
+
 def build_rack_doors(rack, depth=1.200, width=0.600, height=2.000, plinth_h=0.050, collection=None):
     """Rack-Tueren (2026-12-08): vorne und hinten je ein Fluegel aus Lochblech (80 % offen) in einem Rahmen, Griff mit
     Schwenkhebel und Schliesszylinder (das Spiel schliesst ab). Ursprung jedes Fluegels = Scharnier, damit das Spiel ihn
@@ -872,28 +889,40 @@ def build_rack_doors(rack, depth=1.200, width=0.600, height=2.000, plinth_h=0.05
         y0, y1 = (-t, 0.0) if side == "front" else (0.0, t)
         yo = y0 if side == "front" else y1                      # Aussenseite
         # Rahmen (vier Profile) und Lochblech-Feld
-        dm.box(x0, x1, y0, y1, z0, z0 + fw, "rack_powder")
-        dm.box(x0, x1, y0, y1, z1 - fw, z1, "rack_powder")
+        dm.box(x0 + fw, x1 - fw, y0, y1, z0, z0 + fw, "rack_powder")
+        dm.box(x0 + fw, x1 - fw, y0, y1, z1 - fw, z1, "rack_powder")
         dm.box(x0, x0 + fw, y0, y1, z0, z1, "rack_powder")
         dm.box(x1 - fw, x1, y0, y1, z0, z1, "rack_powder")
         ym = (y0 + y1) / 2
-        dm.box(x0 + fw, x1 - fw, ym - 0.0008, ym + 0.0008, z0 + fw, z1 - fw, "rack_door_perf")
+        # Ein beidseitiges Blatt: zwei versetzte Masken verdecken sich bei schraegem Blick.
+        l, r, b, h = x0 + fw, x1 - fw, z0 + fw, z1 - fw
+        dm.quad_front(l, r, b, h, ym, "rack_door_perf")
+        for x in (l, r - 0.005):
+            dm.box(x, x + 0.005, ym - 0.004, ym + 0.004, b, h, "rack_seal")
+        for z in (b, h - 0.005):
+            dm.box(l + 0.005, r - 0.005, ym - 0.004, ym + 0.004, z, z + 0.005, "rack_seal")
+        # Typenschild mit eingepraegter HE-Zahl am unteren Querprofil.
+        px = sgn * 0.093
+        dm.box(px - 0.027, px + 0.027, yo, yo - sgn * 0.002, z0 + 0.006, z0 + 0.024, "steel_zinc")
+        _seven_seg(dm, "42", px - 0.006, z0 + 0.011, yo - sgn * 0.0027, h=0.008, ink="rack_seal")
         # Scharniere (3) am Drehpunkt
-        hx0, hx1 = (0.0, 0.012) if sgn > 0 else (-0.012, 0.0)   # innerhalb der Rack-Breite (Plan v17 Q2: ragte 6 mm ins Nachbar-Rack)
+        hx0, hx1 = (0.002, 0.014) if sgn > 0 else (-0.014, -0.002)   # innerhalb der Rack-Breite (Plan v17 Q2: ragte 6 mm ins Nachbar-Rack)
         for zh in (0.25, 1.0, 1.75):
-            dm.box(hx0, hx1, y0 - 0.004, y1 + 0.004, zh - 0.04, zh + 0.04, "steel_zinc")
+            dm.box(hx0, hx1, yo, yo - sgn * 0.004, zh - 0.04, zh + 0.04, "steel_zinc")
+            dm.box(hx0, hx1, 0, sgn * 0.004, zh - 0.04, zh + 0.04, "steel_zinc")
         # Schwenkhebelgriff mit Schloss auf der Oeffnungsseite
-        xg = sgn * (width - 0.060)
+        xg = sgn * (width - 0.019)
         go = -1 if side == "front" else 1                       # nach aussen
         gy0, gy1 = sorted((yo, yo + go * 0.012))
-        dm.box(xg - 0.020, xg + 0.020, gy0, gy1, 0.95, 1.25, "plastic_black")          # Muldenplatte
+        dm.box(xg - 0.013, xg + 0.013, gy0, gy1, 0.95, 1.25, "rack_seal")          # Muldenplatte
         hy0, hy1 = sorted((yo + go * 0.012, yo + go * 0.026))
         dm.box(xg - 0.009, xg + 0.009, hy0, hy1, 1.00, 1.20, "steel_zinc")             # Hebel
         cy0, cy1 = sorted((yo + go * 0.012, yo + go * 0.016))
         dm.box(xg - 0.007, xg + 0.007, cy0, cy1, 1.215, 1.235, "steel_zinc")           # Schliesszylinder
         d = dm.finish("rack_door", collection=collection)
         m = d.modifiers.new("Bevel", "BEVEL")                   # Realismus-Regel 1, Detailteil: 0.5 mm / 2
-        m.width, m.segments, m.limit_method, m.angle_limit, m.use_clamp_overlap = 0.0005, 2, "ANGLE", 0.5236, True
+        m.width, m.segments, m.limit_method, m.angle_limit, m.use_clamp_overlap = 0.0015, 2, "ANGLE", 0.5236, True
+        _web_rack_edges(d, m, 0.10)
         d.location = hinge
         d.parent = rack
         d["leyonet_overlay"] = "door"
@@ -1017,12 +1046,28 @@ def build_rack_42he(name="rack_42he", width=0.600, depth=1.200, height=2.000,
     yfr = rail_setback
     yrr = rail_setback + rail_depth
 
-    # plinth
-    mb.box(-hw + 0.010, hw - 0.010, 0.010, depth - 0.010, 0.0, plinth_h, "rack_plinth")
+    # G01 nach docs/grafik/auftraege/G01: 600 x 1200 x 2000 mm, 42 HE.
+    # Vier Stellfuesse und ein zurueckgesetztes Schattenblech hinter den Schlitzen.
+    for sx in (-1, 1):
+        for y in (0.065, depth - 0.065):
+            x = sx * (hw - 0.054)
+            mb.box(x - 0.021, x + 0.021, y - 0.021, y + 0.021, 0, 0.008, "rubber")
+            mb.box(x - 0.012, x + 0.012, y - 0.012, y + 0.012, 0.008, 0.015, "steel_zinc")
+    mb.box(-hw + 0.010, hw - 0.010, 0.018, depth - 0.018, 0.015, plinth_h, "rack_plinth")
+    for y in (0.012, depth - 0.018):
+        for lo, hi in ((0.015, 0.023), (0.042, plinth_h)):
+            mb.box(-0.29, 0.29, y, y + 0.006, lo, hi, RACK_SKIN)
+        for k in range(-10, 11):
+            x = k * 0.028
+            mb.box(x - 0.010, x + 0.010, y, y + 0.006, 0.023, 0.042, RACK_SKIN)
     # corner posts
     for sx in (-1, 1):
         for (y0, y1) in ((0.0, post), (depth - post, depth)):
             mb.box(sx * hw, sx * (hw - post), y0, y1, plinth_h, z_top, RACK_SKIN)
+    # Befestigungen der oberen und unteren Fronttraverse
+    for sx in (-1, 1):
+        for z in (0.0675, z_top - 0.020):
+            mb.cyl_y(sx * 0.248, z, 0.004, -0.002, 0.002, "steel_zinc", seg=8)
     # bottom / top frames
     for (fz0, fz1) in ((plinth_h, plinth_h + bot_h), (z_top - top_h, z_top)):
         for (y0, y1) in ((0.0, post), (depth - post, depth)):
@@ -1031,13 +1076,14 @@ def build_rack_42he(name="rack_42he", width=0.600, depth=1.200, height=2.000,
             mb.box(sx * hw, sx * (hw - post), post, depth - post, fz0, fz1, RACK_SKIN,
                    skip=("-y", "+y"))
     # top cover + side panels
-    mb.box(-hw, hw, 0.0, depth, z_top, z_top + 0.0015, RACK_SKIN)
-    # Plan v11 R1 (2026-12-08): Dachschlitz ueber der senkrechten Kabelfuehrung (Daten nach oben in die Gitterrinne),
-    # Buerstenleiste im Rahmen; Bodenblech mit Buerstendurchfuehrung unter den PDUs (Strom von unten aus dem Doppelboden)
+    # Dach mit echtem Ausschnitt und geteilten Buersten.
     sy0, sy1 = yrr + CM_Y0 - 0.005, yrr + CM_Y1 + 0.005
-    mb.box(-0.240, 0.240, sy0, sy1, z_top + 0.0015, z_top + 0.0060, "plastic_black")
-    mb.box(-0.225, 0.225, sy0 + 0.012, sy1 - 0.012, z_top + 0.0060, z_top + 0.0068, "rubber")
-    mb.box(-0.0015, 0.0015, sy0 + 0.012, sy1 - 0.012, z_top + 0.0060, z_top + 0.0072, "plastic_black")   # Buerstenstoss
+    for a, b in ((post, sy0), (sy1, depth - post)):
+        mb.box(-hw + post, hw - post, a, b, z_top - 0.003, z_top, RACK_SKIN)
+    for sx in (-1, 1):
+        mb.box(sx * 0.240, sx * (hw - post), sy0, sy1, z_top - 0.003, z_top, RACK_SKIN)
+        mb.box(sx * 0.225, sx * 0.240, sy0, sy1, z_top - 0.007, z_top, "plastic_black")
+        mb.box(sx * 0.001, sx * 0.225, sy0, sy1, z_top - 0.006, z_top - 0.002, "rubber")
     zb = plinth_h + bot_h
     by0, by1 = depth - 0.135, depth - 0.050
     mb.box(-hw + post, hw - post, post, by0, zb - 0.0015, zb, RACK_SKIN, skip=("-z",))
@@ -1045,7 +1091,22 @@ def build_rack_42he(name="rack_42he", width=0.600, depth=1.200, height=2.000,
     mb.box(-0.240, 0.240, by0, by1, zb - 0.0015, zb + 0.0040, "plastic_black", skip=("-z",))
     mb.box(-0.225, 0.225, by0 + 0.010, by1 - 0.010, zb + 0.0040, zb + 0.0048, "rubber")
     for sx in (-1, 1):
-        mb.box(sx * hw, sx * (hw + 0.0015), 0.0, depth, plinth_h, z_top, RACK_SKIN)
+        # Abgekantete Seitenkassette, zwei eingelassene Griffschalen.
+        a, b = post + 0.002, depth - post - 0.002
+        low, high = zb + 0.002, z_top - top_h - 0.002
+        for edge in (a, b - 0.005):
+            mb.box(sx * 0.288, sx * 0.298, edge, edge + 0.005, low, high, RACK_SKIN)
+        for lo, hi in ((low, 1.47), (1.51, high)):
+            mb.box(sx * 0.295, sx * 0.298, a + 0.005, b - 0.005, lo, hi, RACK_SKIN)
+        for lo, hi in ((a + 0.005, 0.24), (0.36, depth - 0.36), (depth - 0.24, b - 0.005)):
+            mb.box(sx * 0.295, sx * 0.298, lo, hi, 1.47, 1.51, RACK_SKIN)
+        for y in (0.30, depth - 0.30):
+            mb.box(sx * 0.277, sx * 0.282, y - 0.060, y + 0.060, 1.47, 1.51, "rubber")
+            for z in (1.47, 1.506):
+                mb.box(sx * 0.282, sx * 0.295, y - 0.060, y + 0.060, z, z + 0.004, RACK_SKIN)
+            for edge in (y - 0.060, y + 0.056):
+                mb.box(sx * 0.282, sx * 0.295, edge, edge + 0.004, 1.474, 1.506, RACK_SKIN)
+            mb.box(sx * 0.295, sx * 0.298, y - 0.060, y + 0.060, 1.497, 1.51, RACK_SKIN)
     # rail carriers (side members holding the rails), bottom and top
     for (cz0, cz1) in ((plinth_h + bot_h, plinth_h + bot_h + 0.020), (z_top - top_h - 0.020, z_top - top_h)):
         for sx in (-1, 1):
@@ -1063,13 +1124,16 @@ def build_rack_42he(name="rack_42he", width=0.600, depth=1.200, height=2.000,
                 for off in HOLE_OFFSETS:
                     hz = z_u1 + u * U + off
                     mb.quad_front(hx - HOLE_SIZE / 2, hx + HOLE_SIZE / 2,
-                                  hz - HOLE_SIZE / 2, hz + HOLE_SIZE / 2, y - 0.0001, "hole_black")
+                                  hz - HOLE_SIZE / 2, hz + HOLE_SIZE / 2, y - (0.0001 if hasattr(mb, "holes") else 0.00065), "hole_black")
             # U boundary marks on the front rails (small ticks next to the holes)
             if y == yfr:
+                for u in range(hu):
+                    _seven_seg(mb, str(u + 1), sx * 0.243 - 0.0035, z_u1 + u * U + 0.020,
+                               y - 0.00065, h=0.0045, ink="label_white")
                 for u in range(hu + 1):
                     tz = z_u1 + u * U
                     mb.quad_front(sx * 0.2440, sx * 0.2470, tz - 0.0003, tz + 0.0003,
-                                  y - 0.0001, "label_white")
+                                  y - 0.00065, "label_white")
 
     # senkrechte Kabelfuehrung links und rechts hinter der hinteren Schiene (Kabelkanal fuer Daten): Seitenwand aussen,
     # Rueckwand, vorne Kabelfinger alle 2 HE (Kabel laufen zwischen den Fingern ein und von innen her)
@@ -1084,7 +1148,24 @@ def build_rack_42he(name="rack_42he", width=0.600, depth=1.200, height=2.000,
             mb.box(sx * CM_X0, sx * CM_X1, y0, y0 + 0.003, fz, fz + 0.012, RACK_SKIN)          # Finger vorne
             mb.box(sx * CM_X0, sx * (CM_X0 + 0.003), y0, y0 + 0.030, fz, fz + 0.012, RACK_SKIN)  # Lasche innen
 
+        # Reserveleitungen hinten im Kanal, mit Durchhang zwischen den Bindern.
+        from .props import catmull_rom, tube
+        for offset in (-0.005, 0.005):
+            path = [(sx * (0.22 + offset), y1 - 0.012 - 0.009 * (k % 2),
+                     rz0 + (rz1 - rz0) * k / 12) for k in range(13)]
+            line = catmull_rom(path, samples_per_m=16)
+            # HD hat acht Seiten und Zwischenpunkte. Web folgt den 13 Stuetzpunkten.
+            hd = hasattr(mb, "holes")
+            tube(mb.bm, line if hd else line[::2], 0.003, mb._mi("plastic_black"), sides=8 if hd else 6)
+        for k in range(1, 6):
+            z = rz0 + (rz1 - rz0) * k / 6
+            mb.box(sx * 0.210, sx * 0.230, y1 - 0.017, y1, z - 0.003, z + 0.003, "rubber")
+
     obj = mb.finish("rack", he=hu, depth=depth, collection=collection)
+    bevel = obj.modifiers.new("Bevel", "BEVEL")
+    bevel.width, bevel.segments, bevel.angle_limit = 0.0005, 2, 0.5236
+    bevel.material = obj.data.materials.find(RACK_SKIN)
+    _web_rack_edges(obj, bevel, 0.25)
     obj["z_u1"] = z_u1
     obj["y_front_rail"] = yfr
     obj["y_rear_rail"] = yrr

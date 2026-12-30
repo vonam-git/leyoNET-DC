@@ -65,7 +65,7 @@ BENCH = (7.12, 4.45)                # 19-Zoll-Tischgestell rechts auf dem Pult (
 DESK_OUTLET = (5.20, 5.12)          # Tischdose, Steckdosenleiste (Mitte x, Vorderseite y) an der Hinterkante
 DESK_STRIP = (6.22, 5.12)
 POLE = (4.90, 5.24)                 # Energiesaeule: Tischdose -> Gitterrinne
-LED_X = (0.9, 2.2, 3.4, 4.8, 6.4, 7.5)
+LED_Y = (0.52, 2.70, 4.96)   # Warmgaenge und Mitte des Kaltgangs
 MULLION = 1.0                       # Pfostenraster der Glasfront
 TRANSOM_Z = 2.40
 
@@ -119,7 +119,7 @@ def build_glass_front():
     return fr.finish("room"), gl.finish("room_glass")
 
 
-def build_outside():
+def build_outside(hd=False):
     """Terrasse (Pflaster) + heller Himmel. Returns (paving_obj, sky_obj)."""
     mb = MeshBuilder("outside_paving")
     # Plan v11 R2b: Terrasse 6 m tief, seitlich ums Gebaeude bis zur Wiese (keine Kante ins Leere)
@@ -132,11 +132,13 @@ def build_outside():
     sk6 = ("-z", "-x", "+x", "-y", "+y")
     mb.box(W + 0.40, EAST_WING_X_STEP, EAST_WING_Y1_VD, D + 0.12, -0.05, 0.0, "outside_paving", skip=sk6)   # hinter Verteiler/Druck
     mb.box(EAST_WING_X_STEP, W + 6.0, EAST_WING_Y1, D + 0.12, -0.05, 0.0, "outside_paving", skip=sk6)       # hinter Leitung
-    paving = mb.finish("room")
-    uvtools.box_project(paving, 1.0)
+    from . import fassade
+    paving = fassade.build(mb, hd)
     sk = MeshBuilder("outside_sky")
     sk.box(-40.0, W + 40.0, D + 14.0, D + 14.2, -1.0, 24.0, "sky_bright", skip=("+y", "-x", "+x", "-z", "+z"))
     sky = sk.finish("room_sky")
+    # Geringerer indirekter Anteil durch die Glasfront, keine zusaetzliche Weltbeleuchtung.
+    sky.data.materials[0].node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 3.1
     return paving, sky
 
 
@@ -346,6 +348,13 @@ def build_loose_tile():
     mb.box(-h, h, -h, h, 0.0, FLOOR_THICK - 0.001, "tile_edge_pvc", skip=("+z",))
     obj = mb.finish("room")
     uvtools.box_project(obj, 1.0)
+    # Ein zusammenhaengendes Feld des HPL-Atlas.
+    for face in obj.data.polygons:
+        if face.normal.z > 0.9:
+            for index in face.loop_indices:
+                uv = obj.data.uv_layers.active.data[index].uv
+                uv.x += 0.30
+                uv.y += 0.30
     obj.location = (1.0, 1.0, -FLOOR_VOID - 0.20)
     return obj
 
@@ -510,18 +519,22 @@ def _corr_door_manifest(name, label, wall, pos):
             "box": [round(min(a.x, b.x), 4), round(max(a.x, b.x), 4), round(min(-a.y, -b.y), 4), round(max(-a.y, -b.y), 4)]}
 
 
-def build_room_v3():
+def build_room_v3(hd=False):
     """Kompletter leerer Raum. Returns dict mit groups (Bake), unbaked, slots, parts."""
+    from . import rz_finish
+    rz_finish.install(hd, paving=False)
     shell = build_shell()
     tiles, perf, sub = room.build_raised_floor(
         w=W, d=D, origin=(RACK_X0, ROW_A_FRONT), thick=FLOOR_THICK, void=FLOOR_VOID,
         perforated=((RACK_X0, RACK_X0 + N_PER_ROW * RACK_W), (ROW_A_FRONT, ROW_B_FRONT)),
-        worn=((5.4, W), (0.0, 4.0)))
+        worn=((5.4, W), (0.0, 4.0)), rz=True, hd=hd)
     door_frame, door, door_glass = room.build_door(x0=DOOR[0], x1=DOOR[1], height=DOOR[2], split=True)
     corr_shell, corr_lights, corr_doors, corr_signs, corr_glass = build_corridor()
-    leds = [room.build_led_band(f"led_band_{i + 1}", x, y0=0.5, y1=D - 0.5, z_ceiling=H) for i, x in enumerate(LED_X)]
+    # Freiraum an den Aufhaengungen der Gittertrassen. Die sechs Namen bleiben gleich.
+    leds = [rz_finish.aisle_light(f"led_band_{2*i+k+1}", a, b, y, H)
+            for i, y in enumerate(LED_Y) for k, (a, b) in enumerate(((0.38, 4.05), (4.56, 7.62)))]
     frame, glass = build_glass_front()
-    paving, sky = build_outside()
+    paving, sky = build_outside(hd)
     marks, grommets = build_markings()
     trays = build_cable_trays()
     # Plan v11: Strom kommt aus dem Doppelboden (Unterverteilung + Stromrinnen), keine Abgangskaesten an der Decke mehr
@@ -551,7 +564,7 @@ def build_room_v3():
     desk = buero_moebel.build_office_desk("desk_1", length=DESK["length"], depth=DESK["depth"], wall=1)   # Plan v17 M
     desk.location = (DESK["x"], DESK["y"], 0.0)
     desk.rotation_euler = (0.0, 0.0, math.pi / 2)      # Laenge entlang x
-    chair = buero_moebel.build_office_chair("chair_1")
+    chair = buero_moebel.build_office_chair("chair_1", mesh_sheet=True)
     chair.location = (CHAIR[0], CHAIR[1], 0.0)          # Blick +y zum Tisch / zur Glasfront
     bpy.context.view_layer.update()
 
@@ -564,7 +577,14 @@ def build_room_v3():
     parts = [*shell.values(), tiles, perf, sub, door, door_frame, corr_shell, corr_lights, *corr_doors, *leds, frame, marks, grommets, door_glass, glass, paving,
              exit_sign]
     for o in parts:
-        room.bevel(o)
+        if o == paving:
+            # Keine Zusatzsegmente an Kies und Rundrohren.
+            room.bevel(o, width=0.001, segments=2, angle=1.45)
+        elif hd and o == perf:
+            # Die schraege Lochkante bildet selbst die Fase. Nur den Aussenrand abrunden.
+            room.bevel(o, width=0.0015, angle=1.4)
+        else:
+            room.bevel(o)
     for o in (display, switch, switch_gang, hydrant, pole, under, under_trays, uv_box, holder, lifter, garden_switch, *[x for x in corr_signs if x.name.endswith("_plate")]):       # Detailteile: 0.5 mm / 2 Segmente
         room.bevel(o, width=0.0005, segments=2)
     room.bevel(trays, width=0.0005, segments=2, angle=TRAY_BEVEL_ANGLE)    # Rundraht ohne Fase, Konsolen/Stangen mit

@@ -1,0 +1,988 @@
+/*
+ * Aussehen nach dem Styleguide der leyo-Familie (leyo-design). Farben, Schriften und Radien kommen aus
+ * tokens.css, die Farben der Protokolle aus farben.css; beide sind unveränderte Kopien. Der Aufbau
+ * mit Seitenleiste, Patchfeld und Leuchtdioden folgt der Admin-Konsole von leyoNET.
+ */
+:root {
+  color-scheme: light dark;
+  --bg: var(--canvas);
+  --surface: var(--paper);
+  --surface-2: var(--bar);
+  --border: var(--line);
+  --hover: color-mix(in srgb, var(--ink) 4%, transparent);
+  --selected-soft: color-mix(in srgb, var(--port) 12%, var(--paper));
+  /* Zustände: grün = verbunden oder aktiv, blau = Aktivität, bernstein = Achtung, grau = ruhend.
+     Als Schrift abgedunkelt, damit der Kontrast reicht (WCAG AA). */
+  --a-ok: color-mix(in srgb, var(--port) 72%, var(--ink));
+  --a-ok-soft: color-mix(in srgb, var(--port) 12%, var(--paper));
+  --a-live: color-mix(in srgb, var(--osi-4) 78%, var(--ink));
+  --a-live-soft: color-mix(in srgb, var(--osi-4) 12%, var(--paper));
+  --a-warn: var(--focus);
+  --a-warn-soft: color-mix(in srgb, var(--osi-2) 16%, var(--paper));
+  /* Rot für Fehler und «sperren» fehlt im Styleguide; Wert aus der Admin-Konsole von leyoNET. */
+  --a-alert: #c62828;
+  --a-alert-soft: color-mix(in srgb, var(--a-alert) 10%, var(--paper));
+  --a-idle: var(--graphite);
+  --a-line: var(--row-line);
+  --a-radius: var(--radius-card);
+  --a-radius-s: var(--radius-btn);
+  --a-gap: 16px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --a-alert: #f87171;
+  }
+}
+:root[data-theme='dark'] {
+  --a-alert: #f87171;
+}
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+body {
+  margin: 0;
+  font-family: var(--sans);
+  font-size: 16px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  background: var(--bg);
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* --- Schrift --- */
+h1,
+h2,
+h3 {
+  font-family: var(--mono);
+  font-weight: 700;
+  color: var(--ink);
+}
+h2 {
+  margin: 0;
+  font-size: clamp(1.9rem, 3.6vw, 2.3rem);
+  letter-spacing: -0.045em;
+  line-height: 1.15;
+}
+h3 {
+  margin: 0 0 8px;
+  font-size: 1.3rem;
+  letter-spacing: -0.03em;
+}
+p {
+  margin: 0 0 10px;
+}
+p:empty {
+  display: none;
+}
+a {
+  color: var(--ink);
+}
+.muted,
+.leise {
+  color: var(--muted);
+}
+.small {
+  font-size: 0.82rem;
+}
+.fest {
+  font-family: var(--code);
+  font-size: 0.88em;
+}
+.zahl {
+  text-align: right;
+}
+.hinweis {
+  max-width: 68ch;
+  color: var(--muted);
+}
+
+/* --- Schaltflächen und Eingaben --- */
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 0 14px;
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--ink);
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  border-radius: var(--a-radius-s);
+  cursor: pointer;
+  transition:
+    background-color 0.12s,
+    border-color 0.12s,
+    color 0.12s;
+}
+button:hover:not(:disabled) {
+  background: var(--canvas);
+}
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+button.haupt {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+button.haupt:hover:not(:disabled) {
+  background: var(--ink-hover);
+  border-color: var(--ink-hover);
+}
+button.quiet {
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+}
+button.quiet:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text);
+}
+button.wide {
+  width: 100%;
+  min-height: 40px;
+}
+input:not([type='checkbox']),
+select {
+  height: 38px;
+  padding: 6px 10px;
+  font: inherit;
+  font-size: 0.92rem;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--a-radius-s);
+}
+button:focus-visible,
+input:not([type='checkbox']):focus-visible,
+select:focus-visible {
+  border-radius: var(--radius-btn);
+}
+input:disabled,
+select:disabled {
+  opacity: 0.55;
+}
+input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  vertical-align: -3px;
+  accent-color: var(--accent);
+}
+label {
+  font-size: 0.9rem;
+}
+label > input[type='checkbox'] + span {
+  margin-left: 6px;
+}
+fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.icon {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* --- Leuchtdioden und Marken wie am Switch-Port --- */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px;
+  border-radius: var(--radius-pill);
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+  background: var(--surface-2);
+  color: var(--muted);
+}
+.pill.ok {
+  background: var(--a-ok-soft);
+  color: var(--a-ok);
+}
+.pill.live {
+  background: var(--a-live-soft);
+  color: var(--a-live);
+}
+.pill.warn {
+  background: var(--a-warn-soft);
+  color: var(--a-warn);
+}
+.pill.alert {
+  background: var(--a-alert-soft);
+  color: var(--a-alert);
+}
+/* Leuchtdiode wie am Switch-Port: an, blinkend (Aktivität), aus. */
+.led {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--a-idle);
+  flex: none;
+}
+.led.ok {
+  background: var(--a-ok);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--a-ok) 22%, transparent);
+}
+.led.live {
+  background: var(--a-live);
+  animation: admin-blink 1.6s steps(2, start) infinite;
+}
+.led.warn {
+  background: var(--a-warn);
+}
+.led.alert {
+  background: var(--a-alert);
+}
+@keyframes admin-blink {
+  to {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .led.live {
+    animation: none;
+  }
+}
+
+/* --- Seite und Anmeldung --- */
+.admin-page {
+  display: flex;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+}
+.login-wrap {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 440px) minmax(0, 1fr);
+  align-items: center;
+  min-height: 100dvh;
+  padding: 24px;
+}
+.login-side {
+  grid-column: 1;
+  justify-self: end;
+  width: min(320px, 100%);
+  color: var(--accent);
+  opacity: 0.9;
+}
+.topo path {
+  fill: none;
+  stroke: var(--cable);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-dasharray: 4 7;
+}
+.topo circle {
+  fill: var(--surface);
+  stroke: var(--ink);
+  stroke-width: 2.5;
+}
+.topo rect {
+  fill: var(--accent);
+}
+.login-card {
+  grid-column: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 32px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  box-shadow: 0 18px 40px -24px var(--shadow);
+}
+.login-card h1 {
+  margin: 4px 0 0;
+  font-size: 1.9rem;
+  letter-spacing: -0.045em;
+}
+.login-card p {
+  margin: 0;
+}
+.field {
+  display: grid;
+  gap: 6px;
+  font-weight: 550;
+}
+.wortmarke {
+  flex: none;
+  align-self: flex-start;
+  width: auto;
+  height: 26px;
+}
+.login-card .wortmarke {
+  height: 30px;
+}
+
+/* --- Seitenleiste --- */
+.nav {
+  width: 252px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 20px 12px 14px;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  overflow: auto;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 10px;
+  color: var(--text);
+}
+.brand-sub {
+  padding-left: 10px;
+  border-left: 1px solid var(--border);
+  color: var(--muted);
+  font-weight: 550;
+}
+nav {
+  display: grid;
+  gap: 16px;
+}
+.group {
+  display: grid;
+  gap: 2px;
+}
+.group-label {
+  padding: 0 12px 4px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+.nav-item {
+  position: relative;
+  justify-content: flex-start;
+  width: 100%;
+  gap: 12px;
+  min-height: 38px;
+  padding: 0 12px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+.nav-item:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text);
+}
+.nav-item[aria-current] {
+  background: var(--selected-soft);
+  color: var(--text);
+  font-weight: 620;
+}
+.nav-item[aria-current]::before {
+  content: '';
+  position: absolute;
+  left: -12px;
+  top: 8px;
+  bottom: 8px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--accent);
+}
+.nav-item[aria-current] .icon {
+  color: var(--accent);
+}
+.nav-item .label {
+  flex: 1;
+  text-align: left;
+  white-space: normal;
+}
+.foot {
+  margin-top: auto;
+  display: grid;
+  gap: 2px;
+  padding-top: 12px;
+  border-top: 1px solid var(--a-line);
+}
+.account {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px 10px;
+  font-size: 0.88rem;
+  line-height: 1.3;
+}
+.avatar {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--a-ok-soft);
+  color: var(--a-ok);
+  flex: none;
+}
+
+/* --- Inhalt --- */
+.content {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+}
+.inner {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 28px 36px 56px;
+}
+.page-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 4px 0 22px;
+}
+.page-head p {
+  margin: 6px 0 0;
+  max-width: 68ch;
+  font-size: 1.0625rem;
+}
+.head-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+}
+.sync {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.msg {
+  padding: 10px 14px;
+  border-radius: var(--a-radius-s);
+  margin: 0 0 16px;
+}
+.msg.error {
+  background: var(--a-alert-soft);
+  color: var(--a-alert);
+}
+.live-bar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 10px 14px 10px 16px;
+  margin-bottom: 20px;
+  border-radius: var(--a-radius);
+  background: var(--a-live-soft);
+  border: 1px solid color-mix(in srgb, var(--osi-4) 35%, var(--border));
+}
+.ports {
+  list-style: none;
+  margin: 18px 0 12px;
+  padding: 12px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 8px;
+  background: var(--surface-2);
+  border-radius: var(--a-radius-s);
+}
+.port {
+  position: relative;
+  display: grid;
+  gap: 0;
+  align-content: start;
+  min-height: 78px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: inset 0 -3px 0 color-mix(in srgb, var(--border) 60%, transparent);
+}
+.port .led {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 7px;
+  height: 7px;
+  box-shadow: none;
+}
+.port.ok {
+  background: var(--a-ok-soft);
+  border-color: color-mix(in srgb, var(--a-ok) 35%, var(--border));
+}
+.port-legend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+.port-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+/* Rolle als Marke im Ton von leyoOS (Blau) */
+#rolle {
+  padding: 1px 10px;
+  border: 1px solid color-mix(in srgb, var(--osi-4) 45%, var(--border));
+  border-radius: var(--radius-pill);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--a-live);
+  background: var(--a-live-soft);
+}
+.meldungen {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+}
+.meldungen > * {
+  box-shadow: 0 10px 24px -18px var(--shadow);
+}
+.live-bar.warn {
+  background: var(--a-warn-soft);
+  border-color: color-mix(in srgb, var(--a-warn) 45%, var(--border));
+}
+.live-bar strong {
+  flex: 1;
+}
+.lage {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+.lage:not(:has([role='status']:not(:empty))) {
+  display: none;
+}
+.panel {
+  padding: 18px 20px;
+  margin: 0 0 var(--a-gap);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--a-radius);
+}
+section h3:not(:first-child) {
+  margin-top: 24px;
+}
+.panel h3:first-child {
+  margin-top: 0;
+}
+footer {
+  margin-top: 32px;
+}
+
+/* Reiter wie im Gerätefenster */
+.tabs {
+  display: flex;
+  gap: 2px;
+  margin-bottom: 20px;
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+}
+.tabs button {
+  min-height: 0;
+  padding: 9px 12px 7px;
+  border: none;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+}
+.tabs button[aria-selected='true'] {
+  color: var(--text);
+  font-weight: 600;
+  border-bottom-color: var(--accent);
+}
+.tabs button:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+.tabs button:focus-visible {
+  outline-offset: -3px;
+}
+
+/* --- Tabellen --- */
+.rollen {
+  margin: 0 0 var(--a-gap);
+  overflow: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--a-radius);
+}
+.rollen:has(> table[hidden]) {
+  display: none;
+}
+#rahmen {
+  max-height: 40vh;
+}
+table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.9rem;
+}
+th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 10px;
+  text-align: left;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+}
+th.zahl {
+  text-align: right;
+}
+td {
+  padding: 9px 10px;
+  vertical-align: middle;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--a-line);
+}
+tbody tr:last-child td {
+  border-bottom: none;
+}
+tbody tr:hover td {
+  background: var(--hover);
+}
+th:first-child,
+td:first-child {
+  padding-left: 16px;
+}
+/* Schmale Nummernspalte links statt einer breiten rechtsbündigen. */
+th.zahl:first-child,
+td.zahl:first-child {
+  width: 1%;
+  text-align: left;
+}
+.rate {
+  font-size: 0.82rem;
+  line-height: 1.35;
+  white-space: pre;
+}
+td button {
+  min-height: 30px;
+  padding: 0 10px;
+  border-width: 1px;
+  border-color: var(--border);
+  font-size: 0.82rem;
+}
+#sfpListe td:not(.fest) {
+  white-space: normal;
+}
+#swPorts .zustand {
+  white-space: normal;
+  min-width: 11rem;
+}
+#swPorts .zustand button {
+  display: flex;
+  margin-top: 4px;
+}
+.knoepfe button + button {
+  margin-left: 4px;
+}
+/* Firewall: Farbstreifen je Regel */
+.regel td:first-child {
+  box-shadow: inset 3px 0 0 var(--k);
+}
+.regel.allow {
+  --k: var(--a-ok);
+}
+.regel.deny {
+  --k: var(--a-alert);
+}
+#fwRegeln td {
+  padding: 7px 8px;
+}
+#fwRegeln input {
+  width: 100%;
+  min-width: 5rem;
+}
+
+/* --- Paketliste und Paketdetails --- */
+#rahmen th {
+  padding: 6px 10px;
+}
+#rahmen td {
+  padding: 2px 10px;
+  font-size: 0.86rem;
+}
+#rahmen tbody tr {
+  cursor: pointer;
+}
+#rahmen tbody tr:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+#rahmen tbody tr[aria-selected='true'] td {
+  background: var(--selected-soft);
+}
+#rahmen tbody td.proto {
+  font-weight: 600;
+  text-align: center;
+  background: var(--proto, transparent);
+}
+#detail {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
+  gap: 6px var(--a-gap);
+  align-items: start;
+}
+#detail > p,
+#detail > h3 {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+details {
+  margin-bottom: 8px;
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--osi, var(--border));
+  border-radius: var(--a-radius-s);
+}
+summary {
+  padding: 8px 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.osi-1 {
+  --osi: var(--osi-1);
+}
+.osi-2 {
+  --osi: var(--osi-2);
+}
+.osi-3 {
+  --osi: var(--osi-3);
+}
+.osi-4 {
+  --osi: var(--osi-4);
+}
+.osi-5 {
+  --osi: var(--osi-5);
+}
+.osi-6 {
+  --osi: var(--osi-6);
+}
+.osi-7 {
+  --osi: var(--osi-7);
+}
+button.feld {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  min-height: 28px;
+  padding: 3px 12px;
+  text-align: left;
+  white-space: normal;
+  font-weight: 400;
+  border: 0;
+  border-radius: 0;
+}
+button.feld.leise {
+  color: var(--muted);
+}
+button.feld[aria-pressed='true'] {
+  background: var(--selected-soft);
+}
+.feld .wert {
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+.erklaerung {
+  margin: 0;
+  padding: 2px 12px 8px;
+  font-size: 0.86rem;
+}
+.hex {
+  padding: 12px 14px;
+  line-height: 1.7;
+  white-space: pre;
+}
+.hex .an {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+/* --- Eingabereihen --- */
+.steuerung {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  align-items: end;
+}
+.steuerung:not(.panel) {
+  margin: 0 0 var(--a-gap);
+}
+.steuerung label > span {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+.steuerung label:has(> input[type='checkbox']) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+}
+.steuerung input[type='number'] {
+  width: 7rem;
+}
+/* Anwenden und Verwerfen bleiben beim Rollen erreichbar. */
+.leiste {
+  position: sticky;
+  bottom: 12px;
+  z-index: 2;
+  margin-top: 20px;
+  padding: 12px 16px;
+  box-shadow: 0 10px 24px -18px var(--shadow);
+}
+.leiste label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.leiste label > span {
+  margin: 0;
+}
+.leiste .pill {
+  align-self: center;
+}
+
+label + .hinweis,
+label + div > .hinweis:first-child {
+  margin-top: 8px;
+}
+
+/* --- Fenster --- */
+dialog {
+  width: min(42rem, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  padding: 20px 24px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+}
+dialog::backdrop {
+  background: var(--shadow);
+}
+dialog h2 {
+  margin-bottom: 10px;
+  font-size: 1.3rem;
+}
+dialog button {
+  margin-top: 8px;
+}
+#werkForm label {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+  margin-top: 12px;
+}
+
+/* --- Schmale Fenster --- */
+@media (max-width: 860px) {
+  .login-wrap {
+    grid-template-columns: 1fr;
+  }
+  .login-side {
+    display: none;
+  }
+  .login-card {
+    grid-column: 1;
+    justify-self: center;
+    width: min(440px, 100%);
+  }
+  .admin-page {
+    flex-direction: column;
+    overflow: auto;
+  }
+  .nav {
+    width: auto;
+    gap: 12px;
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+    overflow: visible;
+  }
+  /* Kompaktes Menü: Einträge nebeneinander, ohne Gruppentitel. */
+  nav,
+  .foot {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px;
+  }
+  .group {
+    display: contents;
+  }
+  .group-label,
+  .account {
+    display: none;
+  }
+  .nav-item {
+    width: auto;
+    min-height: 34px;
+    gap: 7px;
+    padding: 0 9px;
+  }
+  .nav-item[aria-current]::before {
+    display: none;
+  }
+  .foot {
+    margin: 0;
+    padding-top: 8px;
+  }
+  .leiste {
+    position: static;
+  }
+  .content {
+    flex: none;
+    overflow: visible;
+  }
+  .inner {
+    padding: 20px 16px 40px;
+  }
+  .page-head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

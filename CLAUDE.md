@@ -99,3 +99,12 @@ Vor dem Export gilt weiterhin: Polycount-Limits und bake.py-Regeln von oben.
 - Roh-Daten bleiben lokal und sind reproduzierbar (fetch_ambientcg.py, Mixamo-Download,
   Blender-Tasks). Bereits getrackte Pfade nur per git rm --cached entfernen, ohne
   Historien-Umbau.
+
+## Grafik-Auftraege an Codex (User 2026-12-28)
+
+- Codex arbeitet im Repo als Grafiker, nur nach Auftraegen in docs/grafik/auftraege/ (Einstieg fuer Codex: AGENTS.md).
+- Claude ist Auftraggeber und Abnehmer: Auftraege schreiben (Vorlage docs/grafik/AUFTRAG_VORLAGE.md, Ist-Zustand mit
+  Bildern + Messwerten, Referenz, Vertrag, Abnahmewerte), PRs von codex/* nach Leitplanken (docs/grafik/LEITPLANKEN.md
+  Kap. 6) pruefen, selbst nachmessen (qualitaet.mjs, ueberlappung.mjs, npm run check), dann nach develop mergen oder mit
+  konkreten Punkten zurueckgeben. Code-Vorschlaege aus den Berichten setzt Claude um.
+- Merge von codex/*-PRs nach develop ist erlaubt; main weiterhin nur auf Auftrag des Users.

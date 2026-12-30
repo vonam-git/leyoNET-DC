@@ -50,6 +50,7 @@ uniform vec3 color;
 uniform vec3 uSunDir;
 uniform vec3 uSunColor;
 uniform vec3 uAmbient;
+uniform vec3 uGround;
 uniform vec3 uGlowColor;
 uniform vec3 uGlowPos;
 uniform float uGlow;
@@ -86,7 +87,8 @@ void main() {
   alb = vTint * (0.45 + 0.9 * dot(alb, vec3(0.2126, 0.7152, 0.0722)));
 #endif
   vec3 n = normalize(vN);
-  vec3 l = uAmbient * (0.55 + 0.45 * (0.5 + 0.5 * n.y)) + uSunColor * max(dot(n, uSunDir), 0.0);
+  // Himmel von oben, Rueckstrahlung von Platz und Wiese von unten (G03: Schattenfassade sonst blaustichig)
+  vec3 l = mix(uGround, uAmbient, 0.5 + 0.5 * n.y) + uSunColor * max(dot(n, uSunDir), 0.0);
   vec3 d = vW - uGlowPos;
   l += uGlowColor * uGlow * max(dot(n, normalize(-d)) * 0.5 + 0.5, 0.0) / (1.0 + dot(d, d) * uGlowK);
   // Leuchtbuchstaben: Front (Acryl, Blick zum Gebaeude = +z) hell, Flanken schwaecher; Farbe des Buchstabens
@@ -186,7 +188,7 @@ export class Aussen {
     this.hour = 10;
     this.dayMinutes = DAY_MINUTES;
     this.lightsOn = true; // leuchtet von selbst, sobald es dunkel wird; der Schalter «Garten» schaltet aus
-    this.u = { uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunColor: { value: new THREE.Color() }, uAmbient: { value: new THREE.Color() },
+    this.u = { uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunColor: { value: new THREE.Color() }, uAmbient: { value: new THREE.Color() }, uGround: { value: new THREE.Color() },
       uGlowColor: { value: new THREE.Color(1.0, 0.62, 0.30) }, uGlowPos: { value: new THREE.Vector3() }, uGlow: { value: 0 },
       uGlowK: { value: 0.35 / STATUE_SCALE ** 2 } };
     this.uSelf = { value: 0 }; // nur die Buchstaben
@@ -300,6 +302,7 @@ export class Aussen {
     const low = 1 - THREE.MathUtils.smoothstep(Math.sin(el), -0.05, 0.45); // tiefe Sonne: warm
     this.u.uSunColor.value.setRGB(1.0, 0.92 - 0.30 * low, 0.80 - 0.45 * low).multiplyScalar(2.4 * day);
     this.u.uAmbient.value.setRGB(0.05 + 0.40 * day, 0.06 + 0.48 * day, 0.10 + 0.58 * day);
+    this.u.uGround.value.setRGB(0.03 + 0.40 * day, 0.035 + 0.41 * day, 0.04 + 0.36 * day); // Platz/Wiese, leicht warm
     // Plan v17 A: Dunst wie der Horizont der HDRI (~0.35/0.38/0.45 linear), nicht weiss
     this.fog.color.setRGB(0.03 + 0.44 * day + 0.12 * low * day, 0.04 + 0.48 * day, 0.08 + 0.52 * day - 0.15 * low * day);
     const night = 1 - day;
