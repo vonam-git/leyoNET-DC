@@ -5,7 +5,7 @@ ROOT = Path(__file__).resolve().parents[2]
 DEST = ROOT / "assets/build/devices/G06"
 ROWS = "switch coreswitch poeswitch server router firewall wlc patchpanel lwl isp kvm pdu ups".split()
 SW = ROWS[:3]
-COLOURS = dict(case="#25282b", edge="#545c65", black="#101216", shade="#08090b", zinc="#afb7bc",
+COLOURS = dict(case="#25282b", edge="#545c65", black="#1a1c20", shade="#141516", zinc="#afb7bc",
                brushed="#79838b", gold="#d69a45", blue="#2671b1", green="#357c55", amber="#9a6823",
                orange="#e98131", aqua="#32aeb7", lens="#18313a", light="#d1d9dc", red="#a3342b")
 S = 5
@@ -26,13 +26,13 @@ def create():
     DEST.mkdir(parents=True, exist_ok=True)
     base = Image.new("RGBA", (SIZE, SIZE), COLOURS["case"])
     draw = ImageDraw.Draw(base)
-    orm = Image.new("RGB", base.size, (255,137,20))
+    orm = Image.new("RGB", base.size, (255,137,0))
     masks = ImageDraw.Draw(orm)
     relief = Image.new("L", base.size, 128)
     bump = ImageDraw.Draw(relief)
     ink = "#e4eaee"
 
-    def rect(x,z,w,h,c,ao=255,rough=135,metal=10,height=128):
+    def rect(x,z,w,h,c,ao=255,rough=135,metal=0,height=128):
         bounds = (round((250+x-w/2)*S),round((b-z-h/2)*S),round((250+x+w/2)*S),round((b-z+h/2)*S))
         draw.rectangle(bounds,fill=c)
         masks.rectangle(bounds,fill=(ao,rough,metal))
@@ -109,7 +109,7 @@ def create():
             for i in range(12 if fiber else 24):
                 x = -141.5+23*i+30*(i//6) if fiber else -201.75+16.5*i+8*(i//6)
                 rect(x,35,22 if fiber else 16,10.5,"#c8d0d0",250,65)
-                rect(x,39,21 if fiber else 15,0.5,"#faffff")
+                rect(x,39,21 if fiber else 15,0.5,"#e9eff0")
                 label(x,35,str(i+1).zfill(2),6.5,"#182028")
             if fiber:
                 label(-184,22,"LC / 12",6)
@@ -137,12 +137,18 @@ def create():
             for i in range(8):
                 label(-100+i*42,38,str(i+1).zfill(2),5)
             rect(45,4,327,1,"#df913c")
+        # Eine schwach polierte Griffspur pro Blende. Nur die Rauheit variiert.
+        x,z = {"server":(-201,22),"kvm":(0,17),"pdu":(-198,22),"ups":(53,48),
+               "patchpanel":(-199,19),"lwl":(111,17),"isp":(29,14)}.get(key,(-154,19) if key in SW else (-66,23))
+        for j in range(9):
+            u,v = (250+x+j*0.31)*S,(b-z+j*0.14)*S
+            masks.arc((u-58,v-36,u+58,v+36),172,280,fill=(243,106+j,0),width=2)
     for name,c in COLOURS.items():
         x,b = tile(name)
         metal = name in ("zinc","brushed","gold")
-        rect(x-250,0,48,48,c,130 if name=="shade" else 255,93 if metal else 137,196 if metal else 14)
+        rect(x-250,0,48,48,c,130 if name=="shade" else 255,93 if metal else 137,255 if metal else 0)
     b = 251
-    rect(310,0,48,38,"#131517",98)
+    rect(310,0,48,38,"#151719",98)
     for i in range(8):
         rect(296+4*i,0,1.8,22,"#c18e42",178,90,190,188)
     b = 316
