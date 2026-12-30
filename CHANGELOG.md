@@ -11,6 +11,8 @@ Alle Versionen von leyoNET DC. Copyright © 2026 Mark v. A., AGPL-3.0-or-later.
 - Netzgeräte im Rack: Switches mit Portnummern, Kontakten und zwei LEDs je Buchse, SFP-Schächte mit Metallkäfig,
   Server mit Laufwerkseinschüben und Entriegelung, Lochblech, Rackschrauben und Beschriftung. Router, Firewall und
   WLAN-Controller tragen farbige Kennlinien. Aus der Nähe beim Stecken sind die Geräte jetzt klar lesbar.
+- Kabel und Stecker: RJ45-Stecker mit klarem Körper, sichtbaren Adern und Knickschutz in der Kabelfarbe, Kabelmantel mit
+  Aufdruck, Bündel aus einzelnen Leitungen und Klettbinder. Glasfaser-, Strom- und SFP-Stecker sind ebenfalls neu.
 
 ### Behoben
 
