@@ -1,6 +1,6 @@
 # G06 - Netzgeräte im Rack
 
-Status: zurueck 2026-12-30 - Nacharbeit nach [Pruefung](../pruefung/2026-12-30-G06.md) (3 Punkte)
+Status: abgenommen 2026-12-30 nach Nacharbeit (PR #45, HD-PR #6), [Pruefung](../pruefung/2026-12-30-G06.md)
 Branch: `codex/G06-geraete` (öffentlich) / `codex/G06-geraete` (HD-Repo)
 Priorität: 6
 

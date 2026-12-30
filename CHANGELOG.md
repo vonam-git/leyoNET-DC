@@ -8,6 +8,9 @@ Alle Versionen von leyoNET DC. Copyright © 2026 Mark v. A., AGPL-3.0-or-later.
 
 - Landschaft: verschiedene Baumformen mit Rinde und offenen Kronen, Büsche mit Trieben, ein Waldrand statt einer
   Reihe gleicher Stämme, weicher Wegsaum und Wiese mit trockenen Halmen. Draussen läuft das Spiel dabei etwas flüssiger.
+- Netzgeräte im Rack: Switches mit Portnummern, Kontakten und zwei LEDs je Buchse, SFP-Schächte mit Metallkäfig,
+  Server mit Laufwerkseinschüben und Entriegelung, Lochblech, Rackschrauben und Beschriftung. Router, Firewall und
+  WLAN-Controller tragen farbige Kennlinien. Aus der Nähe beim Stecken sind die Geräte jetzt klar lesbar.
 
 ## 2.4.0 – 2026-12-30
 
