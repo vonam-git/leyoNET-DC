@@ -51,3 +51,13 @@ Nur Referenzen, nicht im Spiel. Auf 1600 bzw. 1200 px verkleinert.
 |---|---|---|---|---|
 | `ref_switch_rack_leds.jpg` | Switches im Rack: Siebdruck, LEDs, Rackschiene mit Käfigmuttern | Shixart1985 | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) | [Commons](https://commons.wikimedia.org/wiki/File:Network_switches_arranged_in_a_server_rack_with_visible_LED_lights_indicating_connection_status_and_power_levels.jpg) |
 | `ref_lab_network_shelf.jpg` | Netzwerk-Laborregal: RJ45-Reihen, GBIC, Lochung, Inventaretiketten | Adam Bartlett | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) | [Commons](https://commons.wikimedia.org/wiki/File:The_Lab_network_stuff.jpg) |
+
+## G07 – Kabel und Stecker
+
+Nur Referenzen, nicht im Spiel. Auf 1600 px verkleinert.
+
+| Datei | Motiv | Urheber | Lizenz | Quelle |
+|---|---|---|---|---|
+| `ref_rj45_klar.jpg` | RJ45-Stecker klar: Goldkontakte, Adern sichtbar, Rastnase, Mantel matt | Raysonho @ Open Grid Scheduler | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) | [Commons](https://commons.wikimedia.org/wiki/File:EthernetCableBlue2.jpg) |
+| `ref_rj45_knickschutz.jpg` | RJ45 mit Knickschutz-Tülle und Rastnasenschutz | Yuri Samoilov | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) | [Commons](https://commons.wikimedia.org/wiki/File:Network_connector_(14017157970).jpg) |
+| `ref_rack_kabelbuendel.jpg` | Kabelbündel im Rack mit Klettbindern, Rackschienen, Dachlüfter | Jemimus | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) | [Commons](https://commons.wikimedia.org/wiki/File:Server_cable_management_-_IMG_3545.jpg) |
