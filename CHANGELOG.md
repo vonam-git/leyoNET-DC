@@ -2,6 +2,13 @@
 
 Alle Versionen von leyoNET DC. Copyright © 2026 Mark v. A., AGPL-3.0-or-later.
 
+## Unveröffentlicht
+
+### Neu
+
+- Landschaft: verschiedene Baumformen mit Rinde und offenen Kronen, Büsche mit Trieben, ein Waldrand statt einer
+  Reihe gleicher Stämme, weicher Wegsaum und Wiese mit trockenen Halmen. Draussen läuft das Spiel dabei etwas flüssiger.
+
 ## 2.4.0 – 2026-12-30
 
 ### Neu

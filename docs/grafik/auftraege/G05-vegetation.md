@@ -1,6 +1,6 @@
 # G05 - Bäume, Büsche, Wiese
 
-Status: offen - freigegeben 2026-12-30 (G04 ist auf develop)
+Status: abgenommen 2026-12-30
 Branch: `codex/G05-natur`
 Priorität: 5
 
