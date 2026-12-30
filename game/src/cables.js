@@ -782,7 +782,16 @@ export class CableManager {
   setTeile(teile) {
     if (!teile) return;
     this.teile = teile;
-    this.mesh.material = teile.mantel;
+    // Karten ins vorhandene Material uebernehmen statt es zu ersetzen: three.js sortiert Deckendes auch nach Material-ID. Ein neues
+    // (spaetes) Material zeichnet die Kabel nach den Geraeten dahinter -> ~10 % Bildzeit vor dem Rack (G07-Messung).
+    const m = teile.mantel;
+    for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap']) this.material[k] = m[k] ?? null;
+    if (m.normalMap) this.material.normalScale.copy(m.normalScale);
+    this.material.color.copy(m.color);
+    this.material.roughness = m.roughness;
+    this.material.metalness = m.metalness;
+    this.material.vertexColors = true;
+    this.material.needsUpdate = true;
     this._geo = null;
     if (this.manifest) this._rebuildSfp();
     this._rebuild();
@@ -1049,7 +1058,6 @@ export class CableManager {
     grp.name = 'kabel_teile';
     for (const [typ, liste] of Object.entries(typen)) grp.add(instanzen(this.teile, typ, liste));
     grp.add(instanzen(this.teile, 'kabelbinder_kabel', parts.flatMap((g) => g.binder ?? [])));
-    this.scene ??= this.mesh.parent;
     this.mesh.parent?.add(grp);
     this.teilGruppe = grp;
   }
