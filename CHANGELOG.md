@@ -13,6 +13,8 @@ Alle Versionen von leyoNET DC. Copyright © 2026 Mark v. A., AGPL-3.0-or-later.
 - Gebäude aussen: ein Haus aus einem Guss mit Faserzementfassade, Flachdach mit Attika, Sockel, tiefen
   Fensterlaibungen, Eingang mit Vordach und Hausnummer, Platz aus Betonplatten (Web und HD). Schattenseiten der
   Fassade bekommen Licht vom Platz zurück statt nur blaues Himmelslicht.
+- Büros: Die Bilder an den Wänden sind nicht mehr schwarz, die Bürostühle haben Netzlehnen, Tageslicht und Deckenlicht
+  wirken neutraler. Dazu Kontaktschatten unter Möbeln, Kabelschlaufen, Tasse, Zettel und ein Mantel.
 - leyoOS auf den Netzgeräten: Im Browser des Notebooks öffnet die Adresse eines Core-Switches, Routers oder einer
   Firewall die echte Weboberfläche von leyoOS (VLANs, Trunks, Routen, NAT, DHCP, Firewall), mit Änderungen auf Probe.
   Anmelden mit dem Benutzer, den man an der Gerätekonsole anlegt (`username … password …`).
