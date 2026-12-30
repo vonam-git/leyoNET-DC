@@ -54,6 +54,27 @@ def _leaf_lo(m, base, direction, up, length, mat, step=8, curl=0.2):
         m.face([verts[k] for k in face],mat,[uv[k] for k in face])
 
 
+def _thin_leaves(bm):
+    """Bei fast deckungsgleichen Blattflaechen das jeweils spaetere ganze Blatt entfernen."""
+    import bmesh
+    from mathutils.bvhtree import BVHTree
+
+    bm.normal_update()
+    bm.faces.index_update()
+    tree = BVHTree.FromBMesh(bm)
+    remove = set()
+    for face in bm.faces:
+        # _leaf_lo erzeugt vier aufeinanderfolgende Dreiecke je Blatt.
+        leaf = face.index // 4
+        for _, normal, idx, _ in tree.find_nearest_range(face.calc_center_median(), 0.00065):
+            other = idx // 4
+            if other != leaf and abs(normal.dot(face.normal)) > 0.998:
+                remove.add(max(leaf, other))
+    verts = {v for f in bm.faces if f.index // 4 in remove for v in f.verts}
+    if verts:
+        bmesh.ops.delete(bm, geom=list(verts), context="VERTS")
+
+
 def _crown_leaves(lf, rnd, twigs, n, size, mats, step):
     """Blaetter an den Zweigenden verteilen (aussen dichter), Blattflaeche nach aussen/oben."""
     for i in range(n):
@@ -137,6 +158,7 @@ def build_tree(name="baum_1", seed=1, height=7.5, leaves=1800, leaf=0.17, step=8
         mat = mats[0] if rnd.random() < bright else mats[1]
         _leaf_lo(lf,pos,out,(0,0,1),leaf*rnd.uniform(0.74,1.24),mat,curl=rnd.uniform(0.10,0.40))
     obj = m.finish("aussen", collection, bevel=False)
+    _thin_leaves(lf.bm)
     lv = lf.finish("aussen", collection, bevel=False)
     for o in (obj, lv):
         for p in o.data.polygons:
@@ -239,6 +261,7 @@ def build_bush(name="busch_1", seed=1, size=1.1, leaves=700, collection=None):
             mat = "bush_leaf" if rnd.random() < 0.38+0.36*t else "tree_leaf_dark"
             _leaf_lo(lf,origin,out,(0,0,1),size*rnd.uniform(0.084,0.135),mat,curl=rnd.uniform(0.15,0.44))
     obj = m.finish("aussen", collection, bevel=False)
+    _thin_leaves(lf.bm)
     lv = lf.finish("aussen", collection, bevel=False)
     for o in (obj, lv):
         for p in o.data.polygons:
