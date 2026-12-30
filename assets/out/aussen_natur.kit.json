@@ -105,6 +105,38 @@
     ]
    ],
    "breite": 1.4
+  },
+  {
+   "node": "baum_buche_2b",
+   "type": "aussen",
+   "he": 0,
+   "ports": {},
+   "leds": [],
+   "natur": "baum"
+  },
+  {
+   "node": "baum_ahorn_2b",
+   "type": "aussen",
+   "he": 0,
+   "ports": {},
+   "leds": [],
+   "natur": "baum"
+  },
+  {
+   "node": "baum_linde_2b",
+   "type": "aussen",
+   "he": 0,
+   "ports": {},
+   "leds": [],
+   "natur": "baum"
+  },
+  {
+   "node": "baum_fichte_2b",
+   "type": "aussen",
+   "he": 0,
+   "ports": {},
+   "leds": [],
+   "natur": "baum"
   }
  ]
 }

@@ -141,7 +141,8 @@ export function grasFeld({ max, uniforms, frei, mitte = [6, 1] }) {
   const mesh = new THREE.InstancedMesh(bueschel(), mat, max);
   mesh.name = 'aussen_gras';
   const r = rng(20261222), m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), c = new THREE.Color();
-  const cols = [[0.10, 0.20, 0.035], [0.13, 0.23, 0.04], [0.08, 0.17, 0.03], [0.17, 0.22, 0.06], [0.20, 0.21, 0.08]];
+  // G05: Toene wie der Wegsaum in landschaft.py (sRGB 86/117/46, 107/129/53, 75/100/39, trocken 174/153/88, linear), 10 % trocken
+  const cols = [[0.093, 0.178, 0.027], [0.147, 0.219, 0.036], [0.071, 0.127, 0.020]], trocken = [0.42, 0.32, 0.097];
   let n = 0, tries = 0;
   while (n < max && tries < max * 20) {
     tries++;
@@ -149,10 +150,11 @@ export function grasFeld({ max, uniforms, frei, mitte = [6, 1] }) {
     const x = mitte[0] + Math.cos(a) * d * 1.25, z = mitte[1] + Math.sin(a) * d;
     if (!frei(x, z)) continue;
     const s = 0.7 + r() * 0.8;
+    const rand = !frei(x + 0.8, z) || !frei(x - 0.8, z) || !frei(x, z + 0.8) || !frei(x, z - 0.8); // Saum: kuerzer
     e.set((r() - 0.5) * 0.15, r() * Math.PI * 2, (r() - 0.5) * 0.15);
-    m.compose(new THREE.Vector3(x, -0.02, z), q.setFromEuler(e), new THREE.Vector3(s, s * (0.8 + r() * 0.5), s));
+    m.compose(new THREE.Vector3(x, -0.02, z), q.setFromEuler(e), new THREE.Vector3(s, s * (0.8 + r() * 0.5) * (rand ? 0.55 : 1), s));
     mesh.setMatrixAt(n, m);
-    const k = cols[Math.floor(r() * cols.length)];
+    const k = r() < 0.1 ? trocken : cols[Math.floor(r() * cols.length)];
     mesh.setColorAt(n, c.setRGB(k[0] * (0.85 + r() * 0.3), k[1] * (0.85 + r() * 0.3), k[2]));
     n++;
   }
@@ -181,9 +183,10 @@ export function aufWeg(x, z, rand = 0.25) {
 }
 
 // Standorte (Spiel x, z, Drehung, Groesse; Plan v17 Q6: auch Pappel und Fichte): mind. 3 m vom Haus und von der Terrasse, 2.5 m vom Weg; Sicht zur Statue frei
-const BAEUME = [['baum_2', -11, -16, 0.3, 1.0], ['baum_1', -15, -4, 1.2, 0.95], ['baum_3', -9, -30, 2.0, 1.0], ['baum_1', 19, -16, 0.8, 1.05],
-  ['baum_3', 22, -4, 2.6, 0.9], ['baum_pappel', 25, 8, 4.0, 1.0], ['baum_1', -13, 14, 3.3, 1.0], ['baum_3', 2, 19, 1.7, 0.95], ['baum_2', 14, 20, 5.1, 0.9],
-  ['baum_1', 16, -34, 0.2, 1.1], ['baum_fichte', -20, -44, 1.0, 1.1], ['baum_fichte', 26, -48, 2.2, 1.0], ['baum_pappel', -4, 30, 4.4, 1.0], ['baum_fichte', -22, -20, 5.5, 0.9]];
+// G05: jedes zweite Vorkommen als zweite Form (baum_1 Buche, baum_2 Ahorn, baum_3 Linde, Fichte)
+const BAEUME = [['baum_2', -11, -16, 0.3, 1.0], ['baum_1', -15, -4, 1.2, 0.95], ['baum_3', -9, -30, 2.0, 1.0], ['baum_buche_2b', 19, -16, 0.8, 1.05],
+  ['baum_linde_2b', 22, -4, 2.6, 0.9], ['baum_pappel', 25, 8, 4.0, 1.0], ['baum_1', -13, 14, 3.3, 1.0], ['baum_3', 2, 19, 1.7, 0.95], ['baum_ahorn_2b', 14, 20, 5.1, 0.9],
+  ['baum_buche_2b', 16, -34, 0.2, 1.1], ['baum_fichte', -20, -44, 1.0, 1.1], ['baum_fichte_2b', 26, -48, 2.2, 1.0], ['baum_pappel', -4, 30, 4.4, 1.0], ['baum_fichte', -22, -20, 5.5, 0.9]];
 const BUESCHE = [['busch_1', -7.6, -9, 0.2, 1.0], ['busch_2', -7.4, -3, 1.0, 1.1], ['busch_1', 15.6, -9, 2.1, 0.9], ['busch_2', 18.6, -2, 3.0, 1.0],
   ['busch_2', 2.6, -20, 0.5, 1.0], ['busch_1', 8.0, -27, 1.5, 0.9], ['busch_2', 2.4, -38, 2.5, 1.1], ['busch_1', 8.3, -46, 3.5, 1.0],
   ['busch_2', 2.8, -53, 4.5, 0.9], ['busch_1', 7.9, -55.5, 5.5, 1.0], ['busch_1', -6.6, 6, 0.8, 1.0], ['busch_2', 18.7, 6, 1.8, 1.0],
@@ -215,6 +218,7 @@ uniform sampler2D map;
 uniform float hasMap;
 uniform vec3 color;
 uniform float uLeaf;
+uniform float uCut;   // MASK-Materialien (G05): Fragmente unter dem Schwellwert verwerfen
 uniform vec3 uSunDir;
 uniform vec3 uSunColor;
 uniform vec3 uAmbient;
@@ -223,7 +227,9 @@ varying vec3 vN;
 varying float vAo;
 #include <fog_pars_fragment>
 void main() {
-  vec3 alb = color * (hasMap > 0.5 ? texture2D(map, vUv).rgb : vec3(1.0));
+  vec4 tx = hasMap > 0.5 ? texture2D(map, vUv) : vec4(1.0);
+  if (tx.a < uCut) discard;
+  vec3 alb = color * tx.rgb;
   vec3 n = normalize(gl_FrontFacing ? vN : -vN);
   float nd = dot(n, uSunDir);
   float sunL = max(nd, 0.0) + uLeaf * 0.45 * max(-nd, 0.0);         // Blatt: Licht scheint durch
@@ -274,7 +280,7 @@ export function natur(root, uniforms, { fern = 140 } = {}) {
         const mat = new THREE.ShaderMaterial({
           vertexShader: NAT_VERT, fragmentShader: NAT_FRAG, side: THREE.DoubleSide, fog: true,
           uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { map: { value: null }, hasMap: { value: 0 }, color: { value: new THREE.Color() },
-            uLeaf: { value: leaf ? 1 : 0 }, uWind: { value: leaf ? 1 : 0.25 }, uCrown: { value: new THREE.Vector3() }, uCrownR: { value: 0 } }]),
+            uLeaf: { value: leaf ? 1 : 0 }, uCut: { value: src.alphaTest ?? 0 }, uWind: { value: leaf ? 1 : 0.25 }, uCrown: { value: new THREE.Vector3() }, uCrownR: { value: 0 } }]),
         });
         Object.assign(mat.uniforms, { uSunDir: uniforms.uSunDir, uSunColor: uniforms.uSunColor, uAmbient: uniforms.uAmbient, uTime: time });
         mat.uniforms.map.value = src.map ?? null;
@@ -304,7 +310,7 @@ export function natur(root, uniforms, { fern = 140 } = {}) {
           .replace('mat3(modelMatrix * instanceMatrix)', 'mat3(modelMatrix)'),
         fragmentShader: NAT_FRAG, side: THREE.DoubleSide, fog: true,
         uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { map: { value: src.map ?? null }, hasMap: { value: src.map ? 1 : 0 },
-          color: { value: (src.color ?? new THREE.Color(1, 1, 1)).clone() }, uLeaf: { value: 0 }, uWind: { value: 0 }, uCrown: { value: new THREE.Vector3() },
+          color: { value: (src.color ?? new THREE.Color(1, 1, 1)).clone() }, uLeaf: { value: 0 }, uCut: { value: 0 }, uWind: { value: 0 }, uCrown: { value: new THREE.Vector3() },
           uCrownR: { value: 0 } }]),
       });
       Object.assign(mat.uniforms, { uSunDir: uniforms.uSunDir, uSunColor: uniforms.uSunColor, uAmbient: uniforms.uAmbient, uTime: time });
