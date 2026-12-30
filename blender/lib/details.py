@@ -179,6 +179,27 @@ def build_coat_rack(name, width=0.90, z=1.62):
         mb.box(x - 0.010, x + 0.010, 0.0, 0.020, z + 0.200, z + 0.280, "steel_chrome")
     for y in (0.07, 0.15, 0.23):
         _cyl_x(mb, -W, W, y, z + 0.310, 0.010, "steel_chrome")
+    # Am mittleren Haken gefalteter Wollmantel mit unregelmaessigem Saum.
+    rings = []
+    for height, width, depth in ((1.70,0.033,0.012),(1.61,0.115,0.043),(1.53,0.192,0.057),
+                                 (1.28,0.157,0.055),(0.97,0.156,0.059),(0.61,0.172,0.064)):
+        ring = []
+        for k in range(36):
+            a = k*math.tau/36
+            fold = 1+0.15*math.sin(9*a+height)+0.055*math.cos(5*a)
+            ring.append((width*math.cos(a),0.102+depth*math.sin(a)*fold,
+                         height+0.013*math.sin(3*a)*(1.7-height)))
+        if rings:
+            for k in range(36):
+                a = (k-0.5)*math.tau/36
+                mb._face([rings[-1][k-1], rings[-1][k], ring[k], ring[k-1]],
+                         (math.cos(a),math.sin(a),0),mb._mi("chair_fabric")).smooth = True
+        rings.append(ring)
+    for sign in (-1,1):
+        from .props import tube, catmull_rom
+        tube(mb.bm, catmull_rom([(sign*x,y,h) for x,y,h in
+            [(0.13,0.11,1.54),(0.185,0.12,1.45),(0.196,0.17,1.22),(0.156,0.18,0.98)]]),
+            0.038,mb._mi("chair_fabric"),sides=12)
     return _finish(mb)
 
 

@@ -546,7 +546,7 @@ def bake_and_export(name, groups, unbaked=(), res=None, samples=128, default_res
         unwrap_lightmap(objs, res=r)
         check_lightmap_uv(objs)
         img, scale, stats = bake_lightmap(group, objs, build, res=r, samples=samples,
-                                          contact=contact if group == "room" else None)
+                                          contact=contact.get(group) if isinstance(contact, dict) else (contact if group == "room" else None))
         lightmaps[group] = (stats["png"], scale)
         manifest["groups"][group] = {"objects": len(objs), **stats}
     path = export_glb(name, groups, lightmaps, unbaked)

@@ -15,7 +15,7 @@ import bpy  # noqa: E402
 
 import check_mesh  # noqa: E402
 import check_overlap  # noqa: E402
-from lib import bake, office_ext, render, textures  # noqa: E402
+from lib import bake, office_finish, office_ext, render, textures  # noqa: E402
 
 NAME = "office_ext"
 textures.NORMAL_SIZE.update({"PaintedMetal004": 512, "Plastic012A": 512, "Metal009": 512, "Metal027": 512,
@@ -44,10 +44,14 @@ print("FLAT materials:", sorted(k for k, v in audit.items() if v == "FLAT"))
 
 sc = bpy.context.scene
 sc.cycles.max_bounces = 6
+sc.cycles.adaptive_threshold = 0.045
+sc.cycles.adaptive_min_samples = 4
 for view, (loc, tgt, lens) in office_ext.VIEWS.items():
     render.render_view(NAME, f"pbr_{view}", loc, tgt, lens=lens, res=(1600, 900), samples=48)
 
-path, manifest = bake.bake_and_export(NAME, r["groups"], unbaked=r["unbaked"], res=LM_RES, samples=64)
+sc.cycles.adaptive_threshold = 0.0
+sc.cycles.adaptive_min_samples = 0
+path, manifest = bake.bake_and_export(NAME, r["groups"], contact=office_finish.lightmaps(r["groups"]), unbaked=r["unbaked"], res=LM_RES, samples=64)
 
 mf = Path(manifest["room_manifest"])
 mf = mf if mf.is_absolute() else bake.ROOT / mf

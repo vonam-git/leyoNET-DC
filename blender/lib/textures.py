@@ -202,6 +202,7 @@ SETS = {
     "hydrant_red":         dict(asset="Metal027", tile=1.0, rough=0.35, noise=0.02, color=(0.50, 0.025, 0.02)),       # Wasserloeschposten RAL 3000
     "whiteboard_enamel":   dict(asset="Plastic010", tile=0.8, rough=0.12, noise=0.03, color=(0.84, 0.85, 0.84)),      # Email-Tafel
     # --- glazing ---------------------------------------------------------------------
+    "picture_glass":       dict(asset="Smear004", tile=1.0, size=512, rough=0.05, alpha=0.055),
     "glass_smudged":       dict(asset="Smear004", tile=1.0, size=512, rough=None, alpha=0.15),  # subtle smear relief
     "polycarbonate_smudged": dict(asset="Smear004", tile=1.2, size=512, rough=None, alpha=0.22),
 }

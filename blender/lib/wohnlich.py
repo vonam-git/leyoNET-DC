@@ -243,7 +243,7 @@ def build_picture(name="bild_1", cell=0, w=0.50, h=0.50, collection=None):
     pic = m.finish("furniture", collection)
     g = _Mesh(f"{name}_glas")
     gv = [g.bm.verts.new(p) for p in ((ix0, -fd + 0.004, iz0), (ix1, -fd + 0.004, iz0), (ix1, -fd + 0.004, iz1), (ix0, -fd + 0.004, iz1))]
-    g.face(gv, "glass_smudged", [(p.co.x, p.co.z) for p in gv], smooth=False)
+    g.face(gv, "picture_glass", [(p.co.x, p.co.z) for p in gv], smooth=False)
     glass = g.finish("prop", collection, bevel=False)
     glass.parent = pic
     return pic, glass
@@ -279,6 +279,21 @@ def build_pen_cup(name="stifte_1", seed=3, collection=None):
             side = d.cross(Vector((0, 0, 1))).normalized() if abs(d.z) < 0.999 else Vector((1, 0, 0))
             off = side.cross(d).normalized() * (r * 1.12 + 0.0008)
             tube(m.bm, [tip - d * 0.040 + off, tip - d * 0.004 + off], 0.0007, m.mi("brushed_steel"), sides=4, uv_layer=m.uv)
+    # Kleine Notizzettel neben dem Becher, auf zwei freien Tischenden.
+    if name in ("stifte_B1", "stifte_C1"):
+        for k in range(4):
+            a = 0.066 + k*0.0009
+            _box(m,a,a+0.078,-0.039,0.039,k*0.002,k*0.002+0.0019,"passepartout")
+    if name == "stifte_L1":
+        # Keramiktasse mit Henkel, gemeinsam mit dem Becher auf der Platte.
+        old = set(m.bm.verts)
+        _lathe(m, [(0.03,0),(0.04,0.012),(0.042,0.094),(0.041,0.096)], "pen_cup",
+               inside=[(0.038,0.096),(0.036,0.011)])
+        _disc(m,0.037,0.068,"frame_wood")
+        tube(m.bm,catmull_rom([(0.04,0,0.079),(0.07,0,0.067),(0.069,0,0.032),(0.039,0,0.025)]),
+             0.005,m.mi("pen_cup"),sides=10,uv_layer=m.uv)
+        for v in set(m.bm.verts)-old:
+            v.co.x += 0.116
     obj = m.finish("furniture", collection)
     return obj
 

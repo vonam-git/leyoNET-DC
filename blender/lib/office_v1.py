@@ -222,14 +222,14 @@ def smoke_detectors(lb, spots, hc=None):
 
 
 def build_lights():
-    """Rasterleuchten 0.6 x 0.6 m (Einbau, opal) - einzige Lichtquelle beim Bake."""
+    """Rasterleuchten 0.6 x 0.6 m (Einbau, opal) - ergaenzt durch Tageslicht."""
     lb = MeshBuilder("office_lights")
     grid = {"B": ([1.3, 3.9], [-3.4, -4.9, -6.4, -7.9]), "S": ([6.7], [-3.4, -5.1, -6.8]), "K": ([-3.3, -1.3], [-1.4, -2.9, -4.4])}
     for key, (xs, ys) in grid.items():
         for x in xs:
             for y in ys:
                 lb.box(x - 0.30, x + 0.30, y - 0.30, y + 0.30, HC - 0.012, HC, "brushed_steel", skip=("+z",))
-                lb.box(x - 0.285, x + 0.285, y - 0.285, y + 0.285, HC - 0.014, HC - 0.012, "led_diffuser_warm", skip=("+z",))
+                lb.box(x - 0.285, x + 0.285, y - 0.285, y + 0.285, HC - 0.014, HC - 0.012, "led_diffuser_3500", skip=("+z",))
     smoke_detectors(lb, [(2.6, -4.15), (6.1, -4.25), (-2.3, -3.65)])          # B, S, K (AP-Punkte bei y -6.0 / -6.0 / -2.4)
     obj = lb.finish("room")
     uvtools.box_project_aligned(obj, 1.0)
@@ -328,14 +328,14 @@ def _empty(name, loc, yaw, **props_):
     return e
 
 
-def build_furniture():
+def build_furniture(hd=False):
     """Tische, Stuehle, Regal, Sideboard (Drucker), Besprechungstisch, Bildschirme.
     Returns (objs_roots[list], slots[list], screens[list])."""
     roots, slots, screens = [], [], []
     for key, n, x, y, face, kind in DESKS:
-        desk = buero_moebel.build_office_desk(f"desk_{key}{n}", length=1.6, depth=0.8, wall=-1 if face == "-x" else 1)
+        desk = buero_moebel.build_office_desk(f"desk_{key}{n}", length=1.6, depth=0.8, cable=True, wall=-1 if face == "-x" else 1)
         desk.location = (x, y, 0.0)
-        chair = buero_moebel.build_office_chair(f"chair_{key}{n}")
+        chair = buero_moebel.build_office_chair(f"chair_{key}{n}", mesh_sheet=True, woven=hd)
         cx = x + (0.78 if face == "-x" else -0.78)
         chair.location = (cx, y, 0.0)
         chair.rotation_euler = (0.0, 0.0, _yaw_to(face))
@@ -416,11 +416,14 @@ def build_switches(table=None):
     return out
 
 
-def build_office_v1():
+def build_office_v1(hd=False):
+    from . import office_finish
+    windows = {k: [(side, a, b, *WIN_Z, "win") for a, b in spans] for k, (side, spans) in WINDOWS.items()}
+    office_finish.setup(ROOMS, windows, _wall_plane, hd)
     shell, frames, glass = build_shell()
     lights = build_lights()
     trunk, labels, outlet_slots = build_trunking()
-    roots, ws_slots, screens = build_furniture()
+    roots, ws_slots, screens = build_furniture(hd)
     switches = build_switches()
     # Plan v17 Q5: Heizkoerper + Raffstoren je Fenster, Papierkoerbe, Whiteboard in der Besprechung
     rads, blinds = details.window_details(ROOMS, [(k, side, a, b) for k, (side, spans) in WINDOWS.items() for a, b in spans],

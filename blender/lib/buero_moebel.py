@@ -31,7 +31,7 @@ def _finish(mb, collection=None, bevel=(0.002, 3), angle=None):
 
 
 # ---------------------------------------------------------------- Tisch
-def build_office_desk(name="desk_1", length=1.6, depth=0.8, height=DESK_H, wall=-1, collection=None):
+def build_office_desk(name="desk_1", length=1.6, depth=0.8, height=DESK_H, wall=-1, collection=None, cable=False):
     """Schreibtisch mit weisser Platte (Ecken R 20 mm, Kante gerundet) auf mattschwarzem C-Fuss-Gestell:
     je Seite Bodenkufe ueber die ganze Tiefe mit Stellfuessen, Saeule an der Wandseite, Ausleger unter der Platte;
     Traverse zwischen den Saeulen, Kabelwanne unter der hinteren Kante. wall = Seite der Saeulen in lokal x
@@ -59,6 +59,14 @@ def build_office_desk(name="desk_1", length=1.6, depth=0.8, height=DESK_H, wall=
         fr.box(x0, x1, y0, y1, zt - 0.150, zt - 0.146, STEEL)
         for xe in (x0, x1 - 0.003):
             fr.box(xe, xe + 0.003, y0, y1, zt - 0.150, zt - 0.070, STEEL)
+        if cable:
+            # Eine lose Schlaufe zwischen Kabelwanne und Plattenunterseite.
+            x = wall * (depth/2 - 0.22)
+            path = [(x, y0+0.06, zt-0.003), (x, y0+0.09, zt-0.14),
+                    (x, y0+0.22, zt-0.212), (x, y0+0.36, zt-0.16),
+                    (x, y0+0.40, zt-0.046), (x+wall*0.045, y0+0.44, zt-0.045),
+                    (x+wall*0.048, y0+0.47, zt-0.143)]
+            tube(fr.bm, catmull_rom(path, samples_per_m=24), 0.003, fr._mi("plastic_black"), sides=8)
     fr_obj = _finish(fr, collection, (0.0015, 3))
     fr_obj.parent = top_obj
     top_obj["leyonet_desk_top"] = height
@@ -66,7 +74,7 @@ def build_office_desk(name="desk_1", length=1.6, depth=0.8, height=DESK_H, wall=
 
 
 # ---------------------------------------------------------------- Buerostuhl
-def build_office_chair(name="chair_1", collection=None, mesh_sheet=False):
+def build_office_chair(name="chair_1", collection=None, mesh_sheet=False, woven=False):
     """Buerostuhl mit Netzruecken: Fuenfstern aus poliertem Aluminium, Doppelrollen, Gasfeder, Synchronmechanik,
     Sitz gepolstert (Stoff anthrazit), Rueckenrahmen schwarz mit Netzbespannung und Lordosenstuetze, 3D-Armlehnen.
     Nutzer blickt nach +Y (Lehne bei -Y), Ursprung Boden unter Sitzmitte. Kind-Empty `<name>_sit` (leyonet_sit)."""
@@ -104,7 +112,15 @@ def build_office_chair(name="chair_1", collection=None, mesh_sheet=False):
     w, h, fw = 0.235, 0.60, 0.028                         # halbe Breite, Hoehe, Rahmenbreite
     for x0, x1, z0, z1 in ((-w, -w + fw, 0.0, h), (w - fw, w, 0.0, h), (-w, w, 0.0, fw), (-w, w, h - fw, h)):
         back.box(x0, x1, -0.018, 0.012, z0, z1, "plastic_black")                         # Rahmen
-    if mesh_sheet:
+    if woven:
+        # HD: zwei Hoehen fuer Kette und Schuss, unterhalb der Lordosenstuetze.
+        for i in range(83):
+            x = -w+fw + (i+0.5)*(2*w-2*fw)/83
+            back.quad_front(x-0.0008, x+0.0008, fw, h-fw, 0.001, "chair_mesh")
+        for i in range(152):
+            z = fw + (i+0.5)*(h-2*fw)/152
+            back.quad_front(-w+fw, w-fw, z-0.0006, z+0.0006, 0.0003, "chair_mesh")
+    elif mesh_sheet:
         back.quad_front(-w + fw, w - fw, fw, h - fw, 0.001, "chair_mesh")
     else:
         back.box(-w + fw, w - fw, -0.004, 0.002, fw, h - fw, "chair_mesh")

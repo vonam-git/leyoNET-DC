@@ -14,7 +14,7 @@
   ],
   "npm_zweck": { "three": "3D-Darstellung" },
   "prozedural": {
-    "chair_mesh": "G02, selbst erzeugtes Stuhlgewebe mit Alpha-Maske in blender/lib/rz_finish.py.",
+    "chair_mesh": "G02 und G04, eigene Gewebemaske in blender/lib/rz_finish.py. G04 HD verwendet modellierte Faeden mit Fabric030.",
     "wall_concrete": "G02, Concrete030 mit eigener Schalung und Ankerstellen in blender/lib/rz_finish.py.",
     "outside_paving": "G03, eigene Betonplatten im Halbverband in blender/lib/fassade.py. G02-Muster mit PavingStones070 in blender/lib/rz_finish.py.",
     "facade": "G03, selbst erzeugter Atlas für Faserzement, Blech, Sockel, Kies und Gras in blender/lib/fassade.py.",
