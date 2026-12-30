@@ -1,6 +1,6 @@
 # G04 - Büros: Feinschliff von «gut» zu «Foto»
 
-Status: offen - freigegeben 2026-12-29 (G03 ist auf develop)
+Status: abgenommen 2026-12-30
 Branch: `codex/G04-buero`
 Priorität: 4
 

@@ -83,6 +83,8 @@ Ein Auftrag ist erst fertig, wenn alles hier gruen ist. Bericht: `docs/grafik/be
    Zielwerte stehen im Auftrag. Bildreihe `reihe_*.png` vorher/nachher nebeneinander.
    Spanne (YHIGH - YLOW) nur in Ansichten ohne Aussenblick werten: Cycles zeigt draussen Weiss, das Spiel Himmel und
    Park; SSIM sinkt dort auch durch Spiel-Inhalte (Graffiti, Geraete), die der Bake nicht kennt (Pruefung G02).
+   Aendert ein Auftrag die Cycles-Referenz selbst (z.B. Fensterglas mit Spiegelung, Pruefung G04), ist ein SSIM-Rueckgang
+   kein Befund: dann zaehlt der Vergleich der Spielbilder vorher/nachher.
 6. **Spiel-Ueberlappung** `game/scripts/ueberlappung.mjs`: 0 Treffer.
 7. **Tests** `cd game && npm run check` rc=0 und `node scripts/herkunft-bot.mjs --check` gruen.
 8. **Herkunft**: jede neue Quelle in `docs/herkunft.json`.

@@ -22,8 +22,8 @@ Codex arbeitet als Grafiker nach Auftraegen von Claude. Einstieg fuer Codex: `AG
 | [G01](auftraege/G01-rack-tueren-korpus.md) | Rack-Tueren (Lochblech) und Rack-Korpus | 1 | abgenommen 2026-12-28 (PR #39, HD-PR #1), [Pruefung](pruefung/2026-12-28-G01.md) |
 | [G02](auftraege/G02-serverraum-licht-boden.md) | Serverraum: Licht, Doppelboden, Waende | 2 | abgenommen 2026-12-29 (PR #40, HD-PR #2), [Pruefung](pruefung/2026-12-29-G02.md) |
 | [G03](auftraege/G03-gebaeude-aussen.md) | Gebaeude aussen: Fassade, Attika, Sockel, Eingang | 3 | abgenommen 2026-12-29 (PR #41, HD-PR #3), [Pruefung](pruefung/2026-12-29-G03.md) |
-| [G04](auftraege/G04-buero-feinschliff.md) | Bueros: Bilder, Stuehle, Tageslicht, Kontaktschatten | 4 | offen - als naechstes |
-| [G05](auftraege/G05-vegetation.md) | Baeume, Buesche, Wiese, Ferne | 5 | offen |
+| [G04](auftraege/G04-buero-feinschliff.md) | Bueros: Bilder, Stuehle, Tageslicht, Kontaktschatten | 4 | abgenommen 2026-12-30 (PR #42, HD-PR #4), [Pruefung](pruefung/2026-12-30-G04.md) |
+| [G05](auftraege/G05-vegetation.md) | Baeume, Buesche, Wiese, Ferne | 5 | offen - als naechstes |
 
 Ausgangsmessung: `blender/render/qualitaet/bericht.md` vom 2026-12-24 (Web SSIM-Mittel 0.862, schwaechste Ansichten
 im Serverraum: view_desk 0.600, view_glass 0.719, view_bench 0.738, view_door 0.741).
