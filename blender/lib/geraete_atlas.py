@@ -12,6 +12,16 @@ S = 5
 SIZE = 4096
 
 
+# Ausschnitte in mm. Eine Quelle fuer Farbatlas und die separaten MASK-Quads.
+VENTS = {
+    **{k: ((-174,14,17,18), (172,22,84,34)) for k in SW},
+    **{k: ((135,21,150,28),) for k in ("router","firewall","wlc")},
+    "isp": ((154,21,113,28),),
+    "server": ((193,22,42,36),),
+    "ups": ((-151,44,121,77), (157,44,107,77)),
+}
+
+
 def bottom(key):
     return ROWS.index(key)*54 + (99 if key == "ups" else 50)
 
@@ -66,7 +76,6 @@ def create():
             for j,t in enumerate(("PWR","SYS","FAN","PoE" if key=="poeswitch" else "AUX")):
                 label(-210,28.9-j*6.2,t,3.6)
             label(-196,20,"CONSOLE",3.8)
-            vent(-174,14,17,18)
             for i in range(12):
                 x = -152.75+14.5*i+8*(i//6)
                 for j,z in enumerate((37.7,2.5)):
@@ -81,7 +90,6 @@ def create():
             if key=="coreswitch":
                 label(98,6,"PSU 1 + 2",4,accent)
                 rect(87,39,26,1.5,accent)
-            vent(172,22,84,34)
         elif key in ("router","firewall","wlc","isp"):
             a,model,names = dict(router=("#3086d8","RT 400","eth0 eth1 eth2 eth3"),
                 firewall=("#d63e39","FW 400","WAN LAN DMZ OPT1"), wlc=("#40b879","WLC 400","MGMT P2 P3 P4"),
@@ -103,7 +111,6 @@ def create():
                 x = (10 if isp else -70)+20*i
                 label(x,29,t,5)
                 rect(x,6,14,0.65,a)
-            vent(154 if isp else 135,21,113 if isp else 150,28)
         elif key in ("patchpanel","lwl"):
             fiber = key=="lwl"
             for i in range(12 if fiber else 24):
@@ -115,14 +122,11 @@ def create():
                 label(-184,22,"LC / 12",6)
                 label(184,22,"OS2",6)
         elif key=="server":
-            vent(193,22,42,36,True)
-            label(156,36,"R 810",5)
+            label(156,36,"SV 210",5)
             label(-198,36,"leyoNET",5)
             label(-190,12,"ID",4)
             label(156,6,"SERVICE",4)
         elif key=="ups":
-            vent(-151,44,121,77,True)
-            vent(157,44,107,77,True)
             label(-35,26,"leyoNET",9)
             label(54,25,"UPS 2200",6)
             for i,t in enumerate(("LINE","BATT","FAULT")):
@@ -137,6 +141,8 @@ def create():
             for i in range(8):
                 label(-100+i*42,38,str(i+1).zfill(2),5)
             rect(45,4,327,1,"#df913c")
+        for field in VENTS.get(key, ()):
+            vent(*field, honey=key in ("server", "ups"))
         # Eine schwach polierte Griffspur pro Blende. Nur die Rauheit variiert.
         x,z = {"server":(-201,22),"kvm":(0,17),"pdu":(-198,22),"ups":(53,48),
                "patchpanel":(-199,19),"lwl":(111,17),"isp":(29,14)}.get(key,(-154,19) if key in SW else (-66,23))

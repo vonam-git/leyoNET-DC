@@ -272,9 +272,10 @@ class Faceplate:
         self.uv = self.bm.loops.layers.uv.new("UVMap")
         self.holes = []
 
-    def face(self, coords, surface):
+    def face(self, coords, surface, masked=False):
         vs = [self.bm.verts.new((x/1000,y/1000,z/1000)) for x,y,z in coords]
         f = self.bm.faces.new(vs)
+        f.material_index = int(masked)
         for loop,(x,y,z) in zip(f.loops,coords):
             if surface == "print":
                 u,v = 250+x,self.art.bottom(self.key)-z
@@ -287,8 +288,8 @@ class Faceplate:
                 v -= (z+y)*0.027
             loop[self.uv].uv = (u*self.art.S/self.art.SIZE,1-v*self.art.S/self.art.SIZE)
 
-    def plate(self,x,z,w,h,y,surface):
-        self.face([(x+i*w/2,y,z+j*h/2) for i,j in ((-1,-1),(1,-1),(1,1),(-1,1))],surface)
+    def plate(self,x,z,w,h,y,surface,masked=False):
+        self.face([(x+i*w/2,y,z+j*h/2) for i,j in ((-1,-1),(1,-1),(1,1),(-1,1))],surface,masked)
 
     def bridge(self,a,b,c):
         for i in range(len(a)):
@@ -370,7 +371,7 @@ class Faceplate:
         self.part(x,z,74,18.2,-23.2,-18,"black",0.45)
         self.part(x,z,72.4,16.8,-24.1,-23.2,"edge",0.36)
         self.part(x,z,70.6,15.2,-24.6,-24.1,"shade")
-        self.plate(x-4,z,48,13,-24.8,(640,316,155,39,x-4,z,48,13))
+        self.plate(x-4,z,48,13,-25.35,(640,316,155,39,x-4,z,48,13),masked=True)
         for s in (-1,1):
             self.part(x-3+s*26,z,3.8,12.8,-26.25,-24.6,"brushed",0.42)
         self.part(x-3,z-4.2,49,3.9,-26.5,-25.1,"zinc",0.48,"brushed")
@@ -384,12 +385,16 @@ class Faceplate:
 
     def sheet(self,w,h,y):
         # Blechstreifen zwischen den realen Ausschnitten, ohne verdeckende Frontquads.
-        levels = sorted({0.9,h-0.9,*(v for hole in self.holes for v in hole[2:])})
+        cuts_all = self.holes.copy()
+        for x,z,width,height in self.art.VENTS.get(self.key, ()):
+            cuts_all.append((x-width/2,x+width/2,z-height/2,z+height/2))
+            self.plate(x,z,width,height,y,"print",masked=True)
+        levels = sorted({0.9,h-0.9,*(v for hole in cuts_all for v in hole[2:])})
         for a,b in zip(levels,levels[1:]):
             if b-a<0.001:
                 continue
             start = -w
-            cuts = sorted((l,r) for l,r,lo,hi in self.holes if lo<(a+b)/2<hi)
+            cuts = sorted((l,r) for l,r,lo,hi in cuts_all if lo<(a+b)/2<hi)
             for l,r in cuts+[(w,w)]:
                 if l-start>0.001:
                     self.plate((start+l)/2,(a+b)/2,l-start,b-a,y,"print")
@@ -415,12 +420,6 @@ class Faceplate:
             mat["texset"] = {"source":"procedural G06","maps":"color+normal+orm"}
             nt = mat.node_tree
             bs = nt.nodes["Principled BSDF"]
-            tex = bs.inputs["Base Color"].links[0].from_node
-            alpha = nt.nodes.new("ShaderNodeMath")
-            alpha.operation = "ROUND"
-            nt.links.new(tex.outputs["Alpha"],alpha.inputs[0])
-            nt.links.new(alpha.outputs[0],bs.inputs["Alpha"])
-            mat.surface_render_method = "DITHERED"
             group = bpy.data.node_groups.new("glTF Material Output","ShaderNodeTree")
             group.interface.new_socket(name="Occlusion",in_out="INPUT",socket_type="NodeSocketFloat")
             node = nt.nodes.new("ShaderNodeGroup")
@@ -429,8 +428,23 @@ class Faceplate:
             nt.links.new(sep.outputs["Red"],node.inputs["Occlusion"])
         slot = len(obj.data.materials)
         obj.data.materials.append(mat)
+        # Nur die Lochfelder benoetigen den Alpha-Test. Beide Materialien teilen die Bilder.
+        if any(f.material_index for f in self.bm.faces):
+            mask = bpy.data.materials.get(key+"_vent")
+            if mask is None:
+                mask = mat.copy()
+                mask.name = key+"_vent"
+                nt = mask.node_tree
+                bs = nt.nodes["Principled BSDF"]
+                tex = bs.inputs["Base Color"].links[0].from_node
+                alpha = nt.nodes.new("ShaderNodeMath")
+                alpha.operation = "ROUND"
+                nt.links.new(tex.outputs["Alpha"],alpha.inputs[0])
+                nt.links.new(alpha.outputs[0],bs.inputs["Alpha"])
+                mask.surface_render_method = "DITHERED"
+            obj.data.materials.append(mask)
         for f in self.bm.faces:
-            f.material_index = slot
+            f.material_index += slot
         self.bm.from_mesh(obj.data)
         self.bm.to_mesh(obj.data)
         self.bm.free()

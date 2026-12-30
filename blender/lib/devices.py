@@ -258,7 +258,11 @@ def _front_device(type_key, mb, lb, kind, he, depth, collection=None, **kwargs):
     obj.modifiers.clear()
     bm = bmesh.new()
     bm.from_mesh(obj.data)
-    bmesh.ops.delete(bm,geom=[v for v in bm.verts if v.co.y < depth-0.016 or key in ("patchpanel","lwl")],context="VERTS")
+    # Die UVs und die Lage separat aufgebrachter Etiketten beim Fronttausch erhalten.
+    keep = getattr(mb, "front_decals", set())
+    remove = [v for v in bm.verts if v.index not in keep
+              and (v.co.y < depth-0.016 or key in ("patchpanel","lwl"))]
+    bmesh.ops.delete(bm, geom=remove, context="VERTS")
     bm.to_mesh(obj.data)
     bm.free()
     panel.controls(mb.ports)
