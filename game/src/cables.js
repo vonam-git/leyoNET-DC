@@ -55,8 +55,8 @@ export function finePlug(p) {
   return mergeGeometries(parts);
 }
 /** Lage des feinen Steckers: aufrecht (die Spalten der Port-Matrix sind nach Groesse sortiert, nicht nach oben); Strom dreht mit der Dose */
-/** HD-Detailstufe der Stecker: naeher als das fein (Steckabstand, Rack-Totale bis ~1.5 m) */
-export const LOD_M = 1.6;
+/** HD-Detailstufe der Stecker: naeher als das fein (Steckabstand 40 cm, Nahsicht am Rack) */
+export const LOD_M = 1.0;
 
 /** Lage des feinen Steckers (alt) */
 export function plugMatrix(p) {

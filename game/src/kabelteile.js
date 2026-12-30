@@ -94,6 +94,7 @@ export function verteilen(fein, grob, liste, cam, grenze) {
         if (mesh.instanceColor) mesh.setColorAt(i, x.color ?? new THREE.Color(0xffffff));
       });
       mesh.count = l.length;
+      mesh.visible = l.length > 0; // leere Haelfte kostet sonst einen Draw Call
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       mesh.computeBoundingSphere();
