@@ -63,7 +63,8 @@ Unten von links nach rechts:
 - **Access Point von unten:**
   - Das Gehäuse wirkt grau statt weiss, ohne Logofeld.
   - Ein hellblaues Quadrat sieht aus wie ein Platzhalter. Das Spiel zeichnet LEDs als Viereck über der Hülle des
-    LED-Knotens, und aus dem LED-Ring `kit_ap_led_pwr` (Ø 9.2 cm) wird so ein Quadrat. Das behebt Claude im Spiel, nicht Codex.
+    LED-Knotens, und aus dem LED-Ring `kit_ap_led_pwr` (Ø 9.2 cm) wird so ein Quadrat. Claude hat das im Spiel behoben (20125cc, 2026-12-31): Ring-LEDs werden jetzt als Ring gezeichnet. Bleibt
+    `kit_ap_led_pwr` ein flacher Kreisring mit Normale nach unten, braucht Codex nichts zu tun.
 - **Dock:** ein Quader mit zwei Öffnungen.
 
 **`vergleich_web_hd.jpg`** (oben PC, unten Telefon; jeweils links Web, rechts HD): HD ist identisch, für Endgeräte gibt es keine eigene HD-Fassung.
