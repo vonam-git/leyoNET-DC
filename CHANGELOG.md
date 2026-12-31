@@ -13,6 +13,9 @@ Alle Versionen von leyoNET DC. Copyright © 2026 Mark v. A., AGPL-3.0-or-later.
   WLAN-Controller tragen farbige Kennlinien. Aus der Nähe beim Stecken sind die Geräte jetzt klar lesbar.
 - Kabel und Stecker: RJ45-Stecker mit klarem Körper, sichtbaren Adern und Knickschutz in der Kabelfarbe, Kabelmantel mit
   Aufdruck, Bündel aus einzelnen Leitungen und Klettbinder. Glasfaser-, Strom- und SFP-Stecker sind ebenfalls neu.
+- Bürogeräte: Tower-PC mit gegliederter Front und Monitor auf rundem Fuss, IP-Telefon mit Hörer, Spiralkabel und
+  beschrifteten Tasten, Konferenztelefon mit drei Armen, Multifunktionsdrucker aus glattem weissem Kunststoff, Access
+  Point mit Logofeld und Dockingstation. In HD mit vertieften Lüftungs- und Lautsprechergittern.
 
 ### Behoben
 

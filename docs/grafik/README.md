@@ -26,7 +26,7 @@ Codex arbeitet als Grafiker nach Auftraegen von Claude. Einstieg fuer Codex: `AG
 | [G05](auftraege/G05-vegetation.md) | Baeume, Buesche, Wiese, Ferne | 5 | abgenommen 2026-12-30 (PR #44, HD-PR #5), [Pruefung](pruefung/2026-12-30-G05.md) |
 | [G06](auftraege/G06-netzgeraete-rack.md) | Netzgeraete im Rack: Switch, Router, Firewall, Server, Patchpanel (Ports, SFP, Lochung, Siebdruck; Nahansicht 30-50 cm) | 6 | abgenommen 2026-12-30 nach Nacharbeit (PR #45, HD-PR #6), [Pruefung](pruefung/2026-12-30-G06.md) |
 | [G07](auftraege/G07-kabel-stecker.md) | Kabel und Stecker: RJ45 klar mit Tuelle, LC, C13/C14, SFP-Modul, Klettbinder, Mantel- und Buendel-Material (kabel.glb, Einbau Claude) | 7 | abgenommen 2026-12-30, Einbau Claude, [Pruefung](pruefung/2026-12-30-G07.md) |
-| [G08](auftraege/G08-endgeraete.md) | Endgeraete am Arbeitsplatz: PC mit Monitor, IP-Telefon, Konferenztelefon, Drucker, Access Point, Dock (kit.glb) | 8 | zurueck 2026-12-31 (HD-Bildzeit Buero, UVs nach Flaechengroesse), [Pruefung](pruefung/2026-12-31-G08.md) |
+| [G08](auftraege/G08-endgeraete.md) | Endgeraete am Arbeitsplatz: PC mit Monitor, IP-Telefon, Konferenztelefon, Drucker, Access Point, Dock (kit.glb) | 8 | abgenommen 2026-12-31 nach Nacharbeit (PR #47, HD-PR #9), [Pruefung](pruefung/2026-12-31-G08.md) |
 
 Ausgangsmessung: `blender/render/qualitaet/bericht.md` vom 2026-12-24 (Web SSIM-Mittel 0.862, schwaechste Ansichten
 im Serverraum: view_desk 0.600, view_glass 0.719, view_bench 0.738, view_door 0.741).

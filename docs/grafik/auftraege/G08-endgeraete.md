@@ -1,6 +1,6 @@
 # G08 - Endgeräte am Arbeitsplatz
 
-Status: zurueck 2026-12-31 - Nacharbeit nach [Pruefung](../pruefung/2026-12-31-G08.md) (2 Punkte)
+Status: abgenommen 2026-12-31 nach Nacharbeit (PR #47, HD-PR #9), [Pruefung](../pruefung/2026-12-31-G08.md)
 Branch: `codex/G08-endgeraete` (öffentlich) / `codex/G08-endgeraete` (HD-Repo)
 Priorität: 8
 
