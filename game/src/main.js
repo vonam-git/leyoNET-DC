@@ -206,6 +206,13 @@ assetUrl('room_v3_env', envUrl, hdNow && !!HD_BYTES.umgebung, 'hdr').then((u) =>
 // Lightmaps tragen das diffuse Licht im Raum; Hemi nur als Grundlicht (Figur, Rack ohne Bake).
 const hemi = new THREE.HemisphereLight(0xdfe6ff, 0x3a3530, 1.4);
 scene.add(hemi);
+// Aufheller von unten ausserhalb des Serverraums (2026-12-31): Geraete haben als Umgebung das Panorama des Serverraums, nach unten
+// sieht es dort den dunklen Doppelboden. Der AP an der Buerodecke wirkte darum grau (Grauwert 102) statt weiss wie die gebackenen
+// Rauchmelder aus demselben Kunststoff daneben (176-212). Nur Licht von unten (Himmel schwarz), warm wie Tische, Boden und Waende;
+// gebackene Flaechen nimmt bild.js aus. Immer in der Szene (Intensitaet 0), damit beim Zonenwechsel kein Shader neu kompiliert.
+const FILL = 2.0;
+const fill = new THREE.HemisphereLight(0x000000, 0xffe8d0, 0);
+scene.add(fill);
 const sun = new THREE.DirectionalLight(0xffffff, 1.6);
 sun.position.set(4, 8, 3);
 scene.add(sun);
@@ -1907,6 +1914,7 @@ function lichtFolgen(force = false) {
   lichtZone = z;
   const on = room.licht.isOn(z);
   hemi.intensity = on ? 0.6 : 0.2;
+  fill.intensity = z && z !== 'raum' ? (on ? FILL : FILL / 3) : 0;
   scene.environmentIntensity = room.licht.isOn('raum') ? ENV.an : ENV.aus; // Geraete stehen im Serverraum
   setOwnEnv(kitEnvLevel(scene));
 }
