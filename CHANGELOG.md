@@ -23,6 +23,7 @@ Alle Versionen von leyoNET DC. Copyright © 2026 Mark v. A., AGPL-3.0-or-later.
   einem weichen Bogen nach unten ab.
 - Access Points an der Bürodecke wirken jetzt weiss wie die Rauchmelder daneben statt grau. In den Büros und im Gang
   bekommen Geräte und Figuren etwas Licht von unten, wie es von Tischen und Boden zurückkommt.
+- Glasfaser-Stecker (LC) haben jetzt einen aqua Körper wie ihr OM3-Kabel. Blau steht bei Glasfaser für Singlemode.
 
 ## 2.4.0 – 2026-12-30
 
