@@ -70,6 +70,15 @@
 | Referenzfoto Besprechungsraum, Breather (Unsplash) | https://commons.wikimedia.org/wiki/File:Chairs_in_a_meeting_room_(Unsplash).jpg | CC0 |
 | Referenzfoto weisse Bürowand, Breather (Unsplash) | https://commons.wikimedia.org/wiki/File:Minimalist_office_decor_at_1540_7th_St_(Unsplash).jpg | CC0 |
 | Referenzfoto Grossraumbüro, Crew (Unsplash) | https://commons.wikimedia.org/wiki/File:Working_in_open_office_space_(Unsplash).jpg | CC0 |
+| Referenzfoto Kabeltrassen unter der Decke, Santeri Viinamäki | https://commons.wikimedia.org/wiki/File:Cable_tray_with_cables_20170514.jpg | CC BY-SA 4.0 |
+| Referenzfoto CO2-Löscher an der Wand, Aashaa | https://commons.wikimedia.org/wiki/File:Fire_Extinguisher,_3KG_Carbon_Die_Oxide_2014.jpg | CC BY-SA 3.0 |
+| Referenzfoto Flammen und Löschstrahl, Joandrés | https://commons.wikimedia.org/wiki/File:Extintor_de_CO2.jpg | CC BY-SA 4.0 |
+| Referenzfoto Kaltgang im Rechenzentrum, Robert.Harker | https://commons.wikimedia.org/wiki/File:Cabinet_Asile.jpg | CC BY-SA 3.0 |
+| Referenzfoto Klimaschränke im Rechenzentrum, Robert.Harker | https://commons.wikimedia.org/wiki/File:CRAC_Cabinets_2.jpg | CC BY-SA 3.0 |
+| Referenzfoto Sprinklerkopf mit Glasfass, Trinidade | https://commons.wikimedia.org/wiki/File:Fire_Sprinkler.jpg | CC BY-SA 3.0 |
+| Referenzfoto USB-Sticks, Hundehalter | https://commons.wikimedia.org/wiki/File:3usbsticks.jpg | CC BY-SA 4.0 |
+| Referenzfoto Notausgangsschild, Tony Webster | https://commons.wikimedia.org/wiki/File:Emergency_Exit_Sign_Europe_EU_(17490734555).jpg | CC BY 2.0 |
+| Referenzfoto Badge-Leser an der Wand, Sezeruludag | https://commons.wikimedia.org/wiki/File:BioAffix_Cardreader_Wall.png | CC BY 4.0 |
 | Quellenliste der Referenzfotos | eigene Datei | AGPL-3.0-or-later |
 
 Werkzeuge zum Bauen: @gltf-transform/core (MIT), @gltf-transform/extensions (MIT), @oxc-project/types (MIT), @rolldown/pluginutils (MIT), detect-libc (Apache-2.0), esbuild (MIT), fdir (MIT), fsevents (MIT), gl-matrix (MIT), iwer (MIT), ktx-parse (MIT), lightningcss (MPL-2.0), lightningcss-android-arm64 (MPL-2.0), lightningcss-darwin-arm64 (MPL-2.0), lightningcss-darwin-x64 (MPL-2.0), lightningcss-freebsd-x64 (MPL-2.0), lightningcss-linux-arm-gnueabihf (MPL-2.0), lightningcss-linux-arm64-gnu (MPL-2.0), lightningcss-linux-arm64-musl (MPL-2.0), lightningcss-linux-x64-gnu (MPL-2.0), lightningcss-linux-x64-musl (MPL-2.0), lightningcss-win32-arm64-msvc (MPL-2.0), lightningcss-win32-x64-msvc (MPL-2.0), nanoid (MIT), picocolors (ISC), picomatch (MIT), playwright-core (Apache-2.0), postcss (MIT), property-graph (MIT), rolldown (MIT), source-map-js (BSD-3-Clause), tinyglobby (MIT), tslib (0BSD), tsx (MIT), vite (MIT), webxr-layers-polyfill (Apache-2.0).
