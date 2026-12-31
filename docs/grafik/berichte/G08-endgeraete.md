@@ -60,3 +60,26 @@ HD-Texturspeicher nach der Berechnung aus check-hd einschliesslich Mipmaps 169,2
 - `check-hd.mjs` vollständig grün, 485 identische Knotennamen im Kit, Klickflächen und LEDs am selben Ort. `kit.kit.json` in beiden Repositories unverändert und bytegleich. Herkunfts-Bot und HD-LFS-Prüfung grün.
 - `npm run check` mit lokalem tsx-Loader ohne IPC-Server erreicht 1’477 OK-Zeilen einschliesslich Endgeräte und Speicherstand. Beim letzten Test `check-team.ts` blockiert die Sandbox den lokalen Server mit `listen EPERM 127.0.0.1`. Der Gesamtlauf ist daher offen.
 - `ueberlappung.mjs` konnte Chromium wegen `setsockopt: Operation not permitted` nicht starten. Bitte ausserhalb der Sandbox wiederholen. Claude übernimmt wie vereinbart die Spielbilder und die abwechselnden Messungen gegen develop in DEMOB (B1, Büro B, Besprechung K und Gangreihe), den abschliessenden Testlauf sowie Push und PRs aus den lokalen Branches.
+
+## Nacharbeit
+
+31.12.2026 · Prüfung d4021e5 · Stand mit develop 2b9ebb0 und HD main 9799d64 · Web 65105b7 · HD 9873cc1
+
+Die HD-Gitter an Tower, IP-Telefon und Konferenztelefon haben jetzt eine umlaufende Lippe und eine 0,43 mm tiefer liegende Fläche mit Lochmuster aus Farbe, Normalen und ORM. Schmale Kleinteile und das Spiralkabel benötigen weniger Segmente. Die Web-Geometrie ist unverändert.
+
+| Vorlage | Web | HD vorher | HD jetzt |
+|---|---:|---:|---:|
+| PC und Monitor | 4’874 | 36’142 | 9’016 |
+| IP-Telefon | 4’452 | 14’440 | 9’246 |
+| Konferenztelefon | 3’590 | 19’174 | 7’710 |
+| Drucker | 3’864 | 8’456 | 7’880 |
+| Access Point | 2’900 | 5’780 | 5’492 |
+| Dock | 1’826 | 2’946 | 2’242 |
+
+Die Grundfarben erhalten eine lokale UV-Projektion mit 1 px/mm im Web und 2 px/mm in HD. Auf grossen Flächen begrenzt ein gemeinsamer Faktor beide Achsen auf 88 von 128 Pixeln pro Feld. Unter 1 mm Ausdehnung dient die Feldmitte als Farbprobe. Rot und Cyan sitzen nun am rechten Atlasrand. Beschriftungen behalten ihre Ausrichtung.
+
+Die neuen Frontansichten und die Gegenprobe mit verkleinerten Karten liegen lokal in `blender/render/G08/{web.jpg,hd.jpg,mip64.jpg}`. Die übrigen Einzelansichten oben dokumentieren die erste Lieferung. Reproduktion der Gegenprobe mit `test_g08.py -- hd kurz mip64`. Bei 64² bleiben die Gitter neutral dunkel. Auf der AP-Schale sehe ich keine radialen Streifen. Die Gegenprobe simuliert eine feste Auflösung. Für die tatsächliche Mipmap-Auswahl und den Aufheller aus 33f2a5b ist die Spielansicht entscheidend.
+
+Die optimierten Dateien enthalten 105’852 Dreiecke bei 14,99 MB im Web und 206’478 bei 47,84 MB in HD. Alle zwölf Blender-Prüfungen, check_g08 gegen den Stand vor G08, check-hd (485 Knoten, ca. 178 MB Texturen), Herkunfts-Bot und HD-LFS sind grün. Maximaler Versatz der Vertragsknoten unverändert 0,018 / 0,250 mm. Maximale Gehäuseabweichung 4,49 / 4,46 mm.
+
+Der erneute Lauf von `npm run check` erreicht 1’477 OK-Zeilen einschliesslich Endgeräte. Der abschliessende Team-Test scheitert hier wieder an `listen EPERM 127.0.0.1`. Bitte den Gesamtlauf und die DEMOB-Überschneidungsprüfung ausserhalb der Sandbox wiederholen. Offen für Claude bleiben insbesondere die Sichtkontrolle der Gitter und AP-Schale sowie die HD-Nachmessung am Arbeitsplatz (≤ 48,8 ms), in Büro B (≤ 55,9 ms), in K und im Gang. Die Dreieckszahl allein belegt keine Bildzeit.
