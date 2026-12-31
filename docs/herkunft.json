@@ -17,6 +17,7 @@
     "kabel_teile": "G07, selbst erzeugter PBR-Atlas aus blender/lib/kabel.py mit Courier Prime Bold (SIL OFL 1.1) für die Prägung und das Etikett.",
     "kabel_mantel": "G07, eigenes PVC-Material mit Aufdruck in Courier Prime Bold (SIL OFL 1.1) aus blender/lib/kabel.py.",
     "buendel_mantel": "G07, prozedurale Einzelbahnen, Normalen und AO aus blender/lib/kabel.py.",
+    "endgeraete": "G08_endgeraete, eigener opaker Atlas aus blender/lib/buero_atlas.py (Farbe, ORM, Normalen). Courier Prime Bold (SIL OFL 1.1) gerastert.",
     "front": "G06_panel, eigener Frontatlas für Netzgeräte mit Farbe, Alpha, ORM und Normalen aus blender/lib/geraete_atlas.py. Beschriftung mit Courier Prime Bold (SIL OFL 1.1), nur als gerasterte Schrift ausgeliefert.",
     "verge_grass": "G05, eigenes Farbband mit drei Grüntönen und trockenen Halmen in blender/lib/landschaft.py.",
     "forest_leaf": "G05, eigene Kronentextur für den Waldrand in blender/lib/landschaft.py.",

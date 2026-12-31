@@ -34,6 +34,7 @@ OUT = ROOT / "assets" / "build" / "textures"
 
 # Eigene Geraeteatlanten mit direkter UV-Zuordnung. Der Schluessel ist der GLB-Bildpraefix.
 PANEL_ATLASES = {
+    "endgeraete": dict(material="G08_endgeraete", maps=("color", "normal", "orm"), size=(1024, 1024)),
     "front": dict(material="G06", maps=("color", "normal", "orm"), size=(4096, 4096)),
 }
 
