@@ -1,6 +1,6 @@
 # G08 - Endgeräte am Arbeitsplatz
 
-Status: offen - freigegeben 2026-12-30 (G07 ist auf develop)
+Status: zurueck 2026-12-31 - Nacharbeit nach [Pruefung](../pruefung/2026-12-31-G08.md) (2 Punkte)
 Branch: `codex/G08-endgeraete` (öffentlich) / `codex/G08-endgeraete` (HD-Repo)
 Priorität: 8
 
