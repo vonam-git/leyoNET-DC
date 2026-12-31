@@ -10,6 +10,9 @@ PALETTE = dict(case=("30343a", 125), rim=("565e66", 110), ink=("101217", 147),
                dark=("23262b", 120), gold=("d29c45", 86), blue=("416278", 92),
                pearl=("d8dbdb", 92))
 RECT = {k: (i % 8 * 128, 768 + i // 8 * 128, 128, 128) for i, k in enumerate(PALETTE)}
+# Gesaettigte Akzente am rechten Rand, getrennt von den Gehaeusefarben.
+for left,right in [("red","alloy"),("cyan","pearl"),("gold","paper")]:
+    RECT[left],RECT[right] = RECT[right],RECT[left]
 for i, key in enumerate("123456789*0#"):
     RECT[key] = (i % 4 * 128, i // 4 * 112, 128, 112)
 RECT.update(vent=(512, 0, 512, 512), logo=(0, 336, 512, 112), stamp=(0, 448, 512, 112),

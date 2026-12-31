@@ -14,6 +14,8 @@ args = sys.argv[sys.argv.index("--")+1:] if "--" in sys.argv else []
 failed = []
 buero.HD = "hd" in args
 dest = render.RENDER_DIR/"G08"/("hd" if buero.HD else "web")
+if "mip64" in args:
+    dest = dest/"mip64"
 dest.mkdir(parents=True,exist_ok=True)
 units = dict(desktop_pc="workstation_pc",dock="dock",ap="access_point",printer="printer",
              ipphone="ip_phone",confphone="conference_phone")
@@ -34,6 +36,10 @@ for name,fn in units.items():
         failed.append(name)
     if "check" in args:
         continue
+    if "mip64" in args:
+        for image in bpy.data.images:
+            if image.name.startswith("endgeraete_"):
+                image.scale(64,64)
     render.setup_lights(objs,floor=False)
     lo,hi = render.world_bbox(objs)
     center = (lo+hi)/2

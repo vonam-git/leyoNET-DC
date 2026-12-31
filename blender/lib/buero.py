@@ -66,11 +66,26 @@ class Form:
 
     def face(self, ids, key, coords=None, smooth=False):
         x,y,w,h = art.RECT[key]
-        if coords is None:
-            coords = [(0,0),(1,0),(1,1),(0,1)][:len(ids)]
         self.faces.append(ids)
         self.smooth.append(smooth)
-        self.uv.extend(((x+4+(w-8)*u)/1024,1-(y+4+(h-8)*(1-v))/1024) for u,v in coords)
+        if key in art.PALETTE:
+            # Lokale Ebene in mm. Beide Richtungen gemeinsam begrenzen, damit
+            # schmale Fasen keine quer gestreckte Koernung bekommen.
+            pts = [self.points[i]*1000 for i in ids]
+            u = max((p-pts[i-1] for i,p in enumerate(pts)),key=lambda e:e.length_squared)
+            u.normalize()
+            diffs = [p-pts[0] for p in pts]
+            v = max((d-u*d.dot(u) for d in diffs),key=lambda e:e.length_squared).normalized()
+            us,vs = zip(*[(d.dot(u),d.dot(v)) for d in diffs])
+            cu,cv = (max(us)+min(us))/2,(max(vs)+min(vs))/2
+            extent = max(max(us)-min(us),max(vs)-min(vs))
+            scale = 0 if extent < 1 else min(1,88/extent)
+            self.uv.extend(((x+w/2+(a-cu)*scale)/1024,1-(y+h/2-(b-cv)*scale)/1024)
+                           for a,b in zip(us,vs))
+        else:
+            # Aufdrucke und Lochmuster behalten die definierte Ausrichtung.
+            pad = 16 if key=="vent" else 6
+            self.uv.extend(((x+pad+(w-2*pad)*u)/1024,1-(y+pad+(h-2*pad)*(1-v))/1024) for u,v in coords)
 
     def join(self,a,b,key,smooth=True):
         assert len(a)==len(b)
@@ -94,13 +109,13 @@ class Form:
         if b:
             b = min(b,d*.92,min(w,h)*.25)
             levels.append((0,z+d-b))
-            steps = 4 if HD else 2
+            steps = 4 if HD and min(w,h)>10 else 2
             for i in range(1,steps+1):
                 a = pi*.5*i/steps
                 levels.append((b*(1-cos(a)),z+d-b+b*sin(a)))
         else:
             levels.append((0,z+d))
-        rings = [[(x+u,y+v,t) for u,v in outline(w-2*f,h-2*f,max(.05,r-f) if r else 0,n*(2 if HD else 1))]
+        rings = [[(x+u,y+v,t) for u,v in outline(w-2*f,h-2*f,max(.05,r-f) if r else 0,n*(2 if HD and min(w,h)>10 else 1))]
                  for f,t in levels]
         self.loft(rings,key,cap,bool(r))
 
@@ -108,23 +123,20 @@ class Form:
         self.box(x,y,z,diam,diam,d,key,diam/2,b,n=n)
 
     def grille(self,x,y,z,nx,ny,pitch,round_field=False):
-        # Schwarzer Hohlraum unter dem perforierten Blech. Web zeichnet die Praegung im Atlas.
         w,h = nx*pitch,ny*pitch
         if not HD:
             self.box(x,y,z,w,h,.8,"dark",w/2 if round_field else 0,cap="vent",n=10)
             return
-        for i in range(nx):
-            for j in range(ny):
-                cx,cy = (i+.5-nx/2)*pitch,(j+.5-ny/2)*pitch
-                if round_field and cx*cx+cy*cy > (w/2)**2:
-                    continue
-                def loop(r,d,square=False):
-                    dirs = [(cos(k*pi/4),sin(k*pi/4)) for k in range(8)]
-                    return self.ring((x+cx+u*r/m,y+cy+v*r/m,z+d) for u,v in dirs
-                                     for m in [max(abs(u),abs(v)) if square else 1])
-                rim = loop(pitch*.31,.85)
-                self.join(loop(pitch*.5,.85,True),rim,"case",False)
-                self.join(rim,loop(pitch*.27,0),"dark")
+        # Umlaufende Lippe statt Tausenden von subpixelgrossen Dreiecken.
+        for inset,height in [(0,0),(0,.85),(.65,.85),(1,.42)]:
+            a,b = w-2*inset,h-2*inset
+            pts = outline(a,b,a/2 if round_field else 0,14)
+            ids = self.ring((x+u,y+v,z+height) for u,v in pts)
+            if height:
+                self.join(prev,ids,"dark",False)
+            prev = ids
+        density = min(4,470/max(a,b))
+        self.face(ids,"vent",[(.5+u*density/480,.5+v*density/480) for u,v in pts])
 
     def socket(self,x,y,kind,z=0):
         w,h = {"A":(14,6),"USB":(10,4),"HDMI":(15,5),"DP":(17,6),"LAN":(17,14),"AC":(29,20)}[kind]
@@ -285,9 +297,9 @@ def cord(m):
         t = i/48
         path.append((-98+4.5*cos(a),-75+58*t,19+4.5*sin(a)-9*sin(pi*t)))
     path.extend([(-96,-10,21),(-93,-5,24),(-88,-5,26)])
-    pts = list(spline(path,4 if HD else 2))
+    pts = list(spline(path,3 if HD else 2))
     axis = Vector((1,0,0))
-    sides = 10 if HD else 6
+    sides = 8 if HD else 6
     for i,p in enumerate(pts):
         tan = (pts[min(i+1,len(pts)-1)]-pts[max(0,i-1)]).normalized()
         other = tan.cross(axis).normalized()
