@@ -72,3 +72,19 @@ Nur Referenzen, nicht im Spiel. Auf 1600 px verkleinert.
 | `ref_konferenztelefon.jpg` | Konferenztelefon (Spinne): geschwungene Arme, Lautsprechergitter, Tastenfeld mit Display | Tony Webster | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) | [Commons](https://commons.wikimedia.org/wiki/File:Polycom_Conference_Room_Telephone_(53839158666).jpg) |
 | `ref_drucker_mfp.jpg` | A4-Farblaser-Multifunktionsgerät: Scanner mit Einzug, Bedienfeld, Kassette, Ausgabefach | OkiUkraine | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) | [Commons](https://commons.wikimedia.org/wiki/File:MC562dn_PR.jpg) |
 | `ref_ap_decke.jpg` | WLAN-Access-Point an der Decke: weisses Kunststoffgehäuse, Status-LEDs, Patchkabel | Rodrigo César | gemeinfrei | [Commons](https://commons.wikimedia.org/wiki/File:Access-point-wireless.jpg) |
+
+## G09 – Serverraum-Ausstattung und Vorfälle
+
+Nur Referenzen, nicht im Spiel. Auf 1600 px verkleinert.
+
+| Datei | Motiv | Urheber | Lizenz | Quelle |
+|---|---|---|---|---|
+| `ref_gitterrinne_decke.jpg` | Kabeltrassen unter der Decke mit Gewindestangen, Konsolen und Kabeln | Santeri Viinamäki | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) | [Commons](https://commons.wikimedia.org/wiki/File:Cable_tray_with_cables_20170514.jpg) |
+| `ref_co2_loescher_wand.jpg` | CO₂-Löscher 2 kg an der Wand: Halter, Schlauch, schwarzes Schneehorn, Etikett | Aashaa | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) | [Commons](https://commons.wikimedia.org/wiki/File:Fire_Extinguisher,_3KG_Carbon_Die_Oxide_2014.jpg) |
+| `ref_brand_loeschen.jpg` | Flammen und Rauch beim Löschen: Farbverlauf der Flamme, Rauchfarbe, Löschstrahl | Joandrés | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) | [Commons](https://commons.wikimedia.org/wiki/File:Extintor_de_CO2.jpg) |
+| `ref_kaltgang.jpg` | Kaltgang zwischen Rackreihen, Lochplatten im Doppelboden | Robert.Harker | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) | [Commons](https://commons.wikimedia.org/wiki/File:Cabinet_Asile.jpg) |
+| `ref_klimaschraenke.jpg` | Klimaschränke im Rechenzentrum: Blechfronten, Bedienfeld, Lochplatten | Robert.Harker | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) | [Commons](https://commons.wikimedia.org/wiki/File:CRAC_Cabinets_2.jpg) |
+| `ref_sprinkler.jpg` | Sprinklerkopf mit Glasfass und Sprühteller | Trinidade | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) | [Commons](https://commons.wikimedia.org/wiki/File:Fire_Sprinkler.jpg) |
+| `ref_usb_sticks.jpg` | USB-Sticks: Kappe, Schiebe- und Drehbügel, Metallstecker | Hundehalter | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) | [Commons](https://commons.wikimedia.org/wiki/File:3usbsticks.jpg) |
+| `ref_notausgang.jpg` | Notausgangsschild (grün, ISO 7010) über einer Tür | Tony Webster | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) | [Commons](https://commons.wikimedia.org/wiki/File:Emergency_Exit_Sign_Europe_EU_(17490734555).jpg) |
+| `ref_badge_leser.jpg` | Badge-Leser an der Wand: dunkles Gehäuse, Statusanzeige | Sezeruludag | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | [Commons](https://commons.wikimedia.org/wiki/File:BioAffix_Cardreader_Wall.png) |
