@@ -18,6 +18,7 @@ Alle Versionen von leyoNET DC. Copyright © 2026 Mark v. A., AGPL-3.0-or-later.
 
 - Geräte-Etiketten an Router, Firewall und WLAN-Controller kleben jetzt auf dem Logo-Feld und verdecken nicht mehr
   die Aufschrift «CONSOLE» und die Status-LEDs.
+- Der Status-Ring der Access Points an der Decke leuchtet jetzt als schmaler Ring statt als hellblaues Quadrat.
 
 ## 2.4.0 – 2026-12-30
 
