@@ -17,7 +17,7 @@ LIMITS = {"stecker_rj45": (298, 1500), "stecker_lc": (400, 2000),
           "stecker_c13": (300, 1500), "stecker_c14": (300, 1500),
           "sfp_modul": (200, 1000), "kabelbinder_kabel": (80, 300),
           "kabelbinder_buendel": (80, 300), "kabel_muster": (24, 48), "buendel_muster": (48, 96)}
-TILES = "klar adern kontakte gold feder blau keramik schwarz stempel zink etikett klett stirn gummi buchsen rand".split()
+TILES = "klar adern kontakte gold feder aqua keramik schwarz stempel zink etikett klett stirn gummi buchsen rand".split()
 
 
 def _png(path, values):
@@ -106,8 +106,8 @@ def _atlas(folder, hd, rng):
                 b *= 0.42
         elif key=="gold":
             c[:],m,r = (235,178,73),0.93,0.24
-        elif key=="blau":
-            c[:],r = (24,89,179),0.43
+        elif key=="aqua":  # LC-Koerper: Aqua wie OM3 (TIA-598), Blau waere Singlemode
+            c[:],r = (38,170,178),0.43
         elif key=="keramik":
             c[:],r = (230,232,226),0.22
         elif key in ("schwarz","stempel"):
@@ -341,13 +341,13 @@ def _lc(body,boot):
     for x in (-3.125,3.125):
         n=20 if body.hd else 8
         body.sweep([body.ring(x,0,t,0.625,n) for t in (0,3)],"keramik")
-        body.body(x,0,3,15,4.5,5.4,"blau")
-        body.box(x,2.98,5,15,2.3,0.56,"blau",shift=1.4)
+        body.body(x,0,3,15,4.5,5.4,"aqua")
+        body.box(x,2.98,5,15,2.3,0.56,"aqua",shift=1.4)
         if body.hd:
-            body.box(x,0,13,17.7,5.65,6.2,"blau",0.45)
+            body.box(x,0,13,17.7,5.65,6.2,"aqua",0.45)
             body.box(x,0,14.1,14.9,5.8,6.4,"feder",0.3)
-    body.box(0,0,15 if not body.hd else 17.7,21,12.4,7.1,"blau",0.5)
-    body.box(0,4.69,14.7,20,9,0.9,"blau",shift=-0.8)
+    body.box(0,0,15 if not body.hd else 17.7,21,12.4,7.1,"aqua",0.5)
+    body.box(0,4.69,14.7,20,9,0.9,"aqua",shift=-0.8)
     boot.boot(21,39,12.3,7.2)
 
 

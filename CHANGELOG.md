@@ -18,6 +18,12 @@ Alle Versionen von leyoNET DC. Copyright © 2026 Mark v. A., AGPL-3.0-or-later.
 
 - Geräte-Etiketten an Router, Firewall und WLAN-Controller kleben jetzt auf dem Logo-Feld und verdecken nicht mehr
   die Aufschrift «CONSOLE» und die Status-LEDs.
+- Der Status-Ring der Access Points an der Decke leuchtet jetzt als schmaler Ring statt als hellblaues Quadrat.
+- Stromkabel an der Steckdosenleiste im Rack machen hinter dem Stecker keine enge Haarnadel mehr, sondern biegen in
+  einem weichen Bogen nach unten ab.
+- Access Points an der Bürodecke wirken jetzt weiss wie die Rauchmelder daneben statt grau. In den Büros und im Gang
+  bekommen Geräte und Figuren etwas Licht von unten, wie es von Tischen und Boden zurückkommt.
+- Glasfaser-Stecker (LC) haben jetzt einen aqua Körper wie ihr OM3-Kabel. Blau steht bei Glasfaser für Singlemode.
 
 ## 2.4.0 – 2026-12-30
 

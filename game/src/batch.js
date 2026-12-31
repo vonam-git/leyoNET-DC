@@ -39,17 +39,60 @@ function ledColor(mat) {
   return mat.color.clone();
 }
 
+/**
+ * Ring-LED erkennen (z.B. AP-Statusring kit_ap_led_pwr): viele Ecken, alle auf dem Umkreis der Box
+ * (ein Rechteck hat Ecken bei Radius sqrt(2)). Rueckgabe: Innenradius relativ zum Aussenradius, sonst -1.
+ */
+export function ringInner(mesh) {
+  const g = mesh.geometry;
+  const pos = g.getAttribute('position');
+  if (!pos || pos.count <= 8) return -1;
+  g.computeBoundingBox();
+  const { min, max } = g.boundingBox;
+  const size = new THREE.Vector3().subVectors(max, min);
+  const [, uAx, vAx] = [0, 1, 2].sort((a, b) => size.getComponent(a) - size.getComponent(b));
+  const hu = size.getComponent(uAx) / 2, hv = size.getComponent(vAx) / 2;
+  if (!(hu > 0 && hv > 0)) return -1;
+  const cu = (min.getComponent(uAx) + max.getComponent(uAx)) / 2, cv = (min.getComponent(vAx) + max.getComponent(vAx)) / 2;
+  let lo = Infinity, hi = 0;
+  for (let i = 0; i < pos.count; i++) {
+    const r = Math.hypot((pos.getComponent(i, uAx) - cu) / hu, (pos.getComponent(i, vAx) - cv) / hv);
+    lo = Math.min(lo, r); hi = Math.max(hi, r);
+  }
+  return hi < 1.1 ? lo / hi : -1;
+}
+
+/** LED-Material: Instanz-Attribut ledRing >= 0 schneidet das Quad zum Ring (Innenradius relativ), -1 = volles Quad. */
+function ringMaterial(mat) {
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float ledRing;\nvarying float vLedRing;\nvarying vec2 vLedP;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLedRing = ledRing;\nvLedP = position.xy * 2.0;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vLedRing;\nvarying vec2 vLedP;')
+      .replace('void main() {', 'void main() {\n  if (vLedRing >= 0.0) { float lr = length(vLedP); if (lr > 1.0 || lr < vLedRing) discard; }');
+  };
+  mat.customProgramCacheKey = () => 'led_ring';
+  return mat;
+}
+
 function instanced(meshes, material, kind) {
   const geo = new THREE.PlaneGeometry(1, 1);
   const im = new THREE.InstancedMesh(geo, material, meshes.length);
   im.name = `${kind}_instances`;
   im.userData.names = [];
   im.userData.extras = [];
+  const ring = kind === 'led' ? new Float32Array(Math.max(1, meshes.length)).fill(-1) : null;
   meshes.forEach((m, i) => {
     im.setMatrixAt(i, quadMatrix(m));
     im.userData.names.push(m.name);
     im.userData.extras.push({ ...m.userData });
+    if (ring) ring[i] = ringInner(m);
   });
+  if (ring) {
+    geo.setAttribute('ledRing', new THREE.InstancedBufferAttribute(ring, 1));
+    ringMaterial(material);
+  }
   im.instanceMatrix.needsUpdate = true;
   if (meshes.length) im.computeBoundingSphere();
   else im.visible = false;

@@ -287,6 +287,8 @@ const RK_FILLET = 0.03;
 const RK_FLOOR = 0.12; // ueber dem Sockel (0.085) plus Kabel
 
 /** Ecken einer Polylinie abrunden (Punkte vor/nach jeder Ecke) -> CatmullRom-Kurve */
+const PDU_DROP = 0.08; // m: Stromkabel an der 0U-PDU biegt so weit unter der Dose nach vorn ab
+
 function filletCurve(poly) {
   const pts = [poly[0]];
   for (let k = 1; k < poly.length - 1; k++) {
@@ -326,6 +328,13 @@ export function rackRoute(pA, nA, pB, nB, rackMat, { pdu = null, length = null, 
   const left = path.left.map(V);
   let right = path.right.map(V);
   const { x, z } = path;
+  if (pdu && right.length === 4) {
+    // Nur Zeichnung (Laenge im Kern bleibt rackPath): Die Dose zeigt nach hinten, das Kabel kommt von vorn. Statt einer
+    // 4 cm schmalen Haarnadel neben der PDU (sah aus wie ein Knick) hinter der PDU schraeg nach unten innen und
+    // PDU_DROP tiefer nach vorn in die Strom-Gasse.
+    const [, , back, plug] = right, y = back.y - PDU_DROP;
+    right = [new THREE.Vector3(x, y, z), new THREE.Vector3(x, y, back.z - 0.02), back, plug];
+  }
   const extra = length ? length - polyLength([...path.left, ...path.right]) : 0;
   let mid = [];
   if (extra > 0.04) {
